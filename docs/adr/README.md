@@ -58,3 +58,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0024](0024-the-brightness-axis-is-what-you-hear.md) | The region space's third axis is effective brightness, not in-loop damping | Accepted |
 | [0025](0025-name-the-instruction-set-in-the-artifact.md) | Build for an explicit instruction set, and name it in the artifact | Accepted |
 | [0026](0026-the-angle-that-mixes-best-depends-on-the-line-count.md) | The rotation angle that mixes best depends on the line count | Accepted |
+| [0027](0027-asynchronous-modulation-rates-change-nothing-measurable.md) | Asynchronous per-line modulation rates change nothing measurable | Accepted |

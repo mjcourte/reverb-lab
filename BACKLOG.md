@@ -14,11 +14,25 @@ bundles building, verified across 44.1–192 kHz.
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
-**R23. Asynchronous per-line modulation rates.** The line LFO is a single oscillator with
-a per-line phase offset, so all sixteen lines sweep at the same rate and their motion is
-correlated. Several slow LFOs at slightly different rates is the standard answer and is a
-few lines of code. The `throb` and `ringing` tools already measure what it should improve,
-so it is testable rather than a matter of taste.
+**R54. Modulation depth: 0.5 ms leaves peakiness on the table.** `MAX_MOD_DEPTH_MS`
+is 0.5 ms, giving 3.8 cents of peak pitch deviation. Averaged over mode layouts, the
+shipped setting reads 32.0 +/- 3.9 % late-band peakiness; at 0.7 ms it reads 28.0 +/- 1.1
+at a cost of 5.3 cents. The constant's own docs argue vibrato does not begin until well
+past 11 cents, so 5.3 is inside the budget that reasoning allows.
+
+The scatter is the more interesting half. Unmodulated the figure is 46.1 +/- 13.7: how
+smooth the tail is depends on where the modes happen to fall. Depth collapses that to
++/- 1.1, so the tail stops being a lottery. ADR-0027.
+
+A hypothesis the same measurement raises, not yet tested: the depth ramp starts at
+density 0.55, so mid densities get almost none. The room point (density 0.68, spine depth
+0.144 ms) reads 39.1 +/- 4.2 against an ideal reference's 29.6, the worst of the four
+points measured and beyond its own scatter. If depth is the cause there too, the ramp's
+start is the thing to move, not the ceiling.
+
+Whether 5.3 cents is acceptable is a judgement about audible character, which is why this
+is a ticket and not a commit: the figures say it is safe by the project's own stated
+threshold, and nobody has heard it.
 
 **R24. Input diffuser chain: count and delays.** Four allpasses, at the bottom of the
 4-to-8 range the literature suggests, and R16 showed the per-line chain gained a lot

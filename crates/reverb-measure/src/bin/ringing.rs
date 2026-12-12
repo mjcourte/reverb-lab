@@ -7,6 +7,14 @@
 //! the filter's bandwidth, not from how finely you step the centre frequency. That run
 //! measured nothing and is kept here as the reason this one is built differently.
 //!
+//! **Every figure here is a mean over several nearby sizes, with its scatter beside it.**
+//! One capture is one draw: size sets every prime delay length, so whether a given mode
+//! lands inside a Q=30 band is luck, and a single reading moves by about four points for
+//! no change in setting. This tool used to print single draws. That is how asynchronous
+//! per-line modulation rates appeared to win six points at one operating point when they
+//! do nothing at all: averaged, the win was 1.6 points against a scatter of 3.4. A
+//! difference smaller than the scatter printed beside it is not an effect. ADR-0027.
+//!
 //! Ringing is a few modes standing out from their neighbours in the late tail, so:
 //! narrow filters (Q 30, cascaded, roughly a thirtieth of an octave), late-tail energy
 //! per band, then the smooth frequency tilt from the damping filter divided out with a
@@ -76,21 +84,48 @@ fn peakiness(ir: &[f32], sr: f32) -> (f32, f32) {
     (var.sqrt() / mean * 100.0, worst * 100.0)
 }
 
-fn measure(label: &str, diffusion: f32, mod_ms: f32) {
+/// Sizes the average is taken over, as fractions either side of the stated one. Each
+/// moves every prime delay length, so each gives an independent mode layout.
+const SIZE_SPREAD: [f32; 5] = [-0.06, -0.03, 0.0, 0.03, 0.06];
+
+/// One reading: peakiness at a setting, meaned over `SIZE_SPREAD`, with its own spread.
+fn at(diffusion: Option<f32>, mod_ms: Option<f32>) -> (f32, f32, f32) {
     let sr = 48_000.0;
-    let mut rev = Fdn::new(sr);
-    DensitySpine::new(0.97).apply_to(&mut rev);
-    rev.set_t60(2.2);
-    rev.set_size(0.70);
-    rev.set_damping_hz(9_500.0);
-    rev.set_diffusion(diffusion);
-    rev.set_modulation(mod_ms, 0.7);
-    rev.prepare(sr, 512);
-    let ir = capture_ir(&mut rev, sr, 4.0, 256);
-    let (cv, worst) = peakiness(&ir.left, sr);
+    let mut cvs = Vec::new();
+    let mut worsts = Vec::new();
+    for frac in SIZE_SPREAD {
+        let mut rev = Fdn::new(sr);
+        DensitySpine::new(0.97).apply_to(&mut rev);
+        rev.set_t60(2.2);
+        rev.set_size(0.70 * (1.0 + frac));
+        rev.set_damping_hz(9_500.0);
+        // Left alone when `None`, so the spine's own value stands and the line cannot
+        // go stale against it. The shipped reading used to pass 0.0375 ms by hand, a
+        // figure the spine stopped using when MAX_MOD_DEPTH_MS went to 0.5.
+        if let Some(d) = diffusion {
+            rev.set_diffusion(d);
+        }
+        if let Some(m) = mod_ms {
+            rev.set_modulation(m, 0.7);
+        }
+        rev.prepare(sr, 512);
+        let ir = capture_ir(&mut rev, sr, 4.0, 256);
+        let (cv, worst) = peakiness(&ir.left, sr);
+        cvs.push(cv);
+        worsts.push(worst);
+    }
+    let mean = cvs.iter().sum::<f32>() / cvs.len() as f32;
+    let var = cvs.iter().map(|x| (x - mean) * (x - mean)).sum::<f32>() / (cvs.len() - 1) as f32;
+    let worst = worsts.iter().sum::<f32>() / worsts.len() as f32;
+    (mean, var.sqrt(), worst)
+}
+
+fn measure(label: &str, diffusion: Option<f32>, mod_ms: Option<f32>) {
+    let (cv, scatter, worst) = at(diffusion, mod_ms);
+    let d = diffusion.map_or("spine".to_string(), |v| format!("{v:.2}"));
+    let m = mod_ms.map_or("spine".to_string(), |v| format!("{v:.3}"));
     println!(
-        "  {label:<24} diff {diffusion:.2}  mod {mod_ms:.3} ms   spread {cv:5.1} %   worst peak {:5.0} % of local",
-        worst
+        "  {label:<20} diff {d:>5}  mod {m:>5} ms   spread {cv:5.1} +/- {scatter:4.1} %   worst {worst:4.0} %"
     );
 }
 
@@ -132,20 +167,21 @@ fn main() {
     );
     println!();
 
-    println!("As shipped:");
-    measure("shipped", 0.63, 0.0375);
+    // Nothing overridden, so this cannot drift from what the spine actually asks for.
+    println!("As shipped, the spine's own values at density 0.97:");
+    measure("shipped", None, None);
 
-    println!("\nDiffusion alone:");
+    println!("\nDiffusion alone, modulation left at the spine's:");
     for d in [0.30, 0.50, 0.70, 0.80] {
-        measure("diffusion", d, 0.0375);
+        measure("diffusion", Some(d), None);
     }
 
     println!("\nModulation alone:");
     for m in [0.0, 0.15, 0.35, 0.70, 1.50] {
-        measure("modulation", 0.63, m);
+        measure("modulation", Some(0.63), Some(m));
     }
 
     println!("\nBoth raised:");
-    measure("both", 0.78, 0.35);
-    measure("both, more", 0.80, 0.80);
+    measure("both", Some(0.78), Some(0.35));
+    measure("both, more", Some(0.80), Some(0.80));
 }

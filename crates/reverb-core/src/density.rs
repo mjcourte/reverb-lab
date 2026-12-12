@@ -75,9 +75,19 @@ const MAX_INPUT_DIFFUSION: f32 = 0.7;
 ///
 /// This matters because a static tail is heard as ringing even when it is spectrally
 /// smooth, and measurement confirmed the tail here *is* smooth: late-band peakiness reads
-/// 29.9 % against 29.6 % for an ideally diffuse reference, so the diffusion was never the
-/// problem. Modulation moves the modes, and its effect is temporal, which is precisely
-/// what a spectral measure cannot see.
+/// 32.0 % with a scatter of 3.9 against 29.6 % for an ideally diffuse reference — within
+/// the scatter, so the diffusion was never the problem. Modulation moves the modes, and
+/// its effect is temporal, which is precisely what a spectral measure cannot see.
+///
+/// The 29.9 % recorded here before was a single capture. That metric moves about four
+/// points on mode luck alone, so the `ringing` tool now averages over several sizes and
+/// prints the scatter beside every figure. The conclusion is unchanged; the evidence for
+/// it is no longer a single draw. ADR-0027.
+///
+/// What the averaging did show is that depth buys more than this constant takes: at
+/// 0.7 ms peakiness reads 28.0 % with a scatter of only 1.1, because modulation does not
+/// merely lower peakiness, it stops mode layout mattering. That costs 5.3 cents against
+/// this value's 3.8. See R54.
 const MAX_MOD_DEPTH_MS: f32 = 0.5;
 
 /// Maps a single `density` value to the network's six structural settings.
