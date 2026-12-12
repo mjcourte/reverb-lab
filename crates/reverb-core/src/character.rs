@@ -602,49 +602,67 @@ mod character_spine_tests {
         assert!(tape.mod_depth_ms > 0.0, "wow and flutter");
 
         let digital = CharacterSpine::new(Flavour::Digital, 1.0).settings();
-        assert_eq!(digital.bbd, 0.0, "a fixed sample rate does not sweep a filter");
+        assert_eq!(
+            digital.bbd, 0.0,
+            "a fixed sample rate does not sweep a filter"
+        );
         assert_eq!(digital.mod_depth_ms, 0.0, "no transport, no wow");
         assert!(digital.bits < 10.0, "the word length is the point");
         assert!(digital.downsample > 3.0, "and the sample rate with it");
     }
 
+    /// Every output of the spine, named, in one place: both checks below read it.
+    fn legs(flavour: Flavour, amount: f32) -> crate::macro_checks::Legs {
+        let s = CharacterSpine::new(flavour, amount).settings();
+        vec![
+            ("drive", s.drive),
+            ("bits", s.bits),
+            ("downsample", s.downsample),
+            ("bbd", s.bbd),
+            ("damping_scale", s.damping_scale),
+            ("mod_depth_ms", s.mod_depth_ms),
+        ]
+    }
+
     #[test]
     fn every_leg_is_monotonic_in_the_amount() {
+        use crate::macro_checks::{each_leg_moves_as_declared, Dir};
         for flavour in [Flavour::Analog, Flavour::Tape, Flavour::Digital] {
-            let mut prev = CharacterSpine::new(flavour, 0.0).settings();
-            for k in 1..=40 {
-                let s = CharacterSpine::new(flavour, k as f32 / 40.0).settings();
-                assert!(s.drive >= prev.drive - 1e-6, "{flavour:?} drive");
-                assert!(s.bits <= prev.bits + 1e-6, "{flavour:?} bits");
-                assert!(s.downsample >= prev.downsample - 1e-6, "{flavour:?} rate");
-                assert!(s.bbd >= prev.bbd - 1e-6, "{flavour:?} bbd");
-                assert!(
-                    s.damping_scale <= prev.damping_scale + 1e-6,
-                    "{flavour:?} damping"
-                );
-                assert!(s.mod_depth_ms >= prev.mod_depth_ms - 1e-6, "{flavour:?} mod");
-                prev = s;
-            }
+            each_leg_moves_as_declared(
+                &format!("character/{flavour:?}"),
+                40,
+                &[
+                    ("drive", Dir::Up),
+                    ("bits", Dir::Down),
+                    ("downsample", Dir::Up),
+                    ("bbd", Dir::Up),
+                    ("damping_scale", Dir::Down),
+                    ("mod_depth_ms", Dir::Up),
+                ],
+                |amount| legs(flavour, amount),
+            );
         }
     }
 
     #[test]
     fn nothing_the_character_spine_asks_for_is_outside_the_blocks_limits() {
         for flavour in [Flavour::Analog, Flavour::Tape, Flavour::Digital] {
-            for k in 0..=50 {
-                let s = CharacterSpine::new(flavour, k as f32 / 50.0).settings();
-                assert!(s.bits >= MIN_BITS && s.bits <= MAX_BITS, "{flavour:?} {s:?}");
-                assert!(
-                    s.downsample >= 1.0 && s.downsample <= MAX_DOWNSAMPLE,
-                    "{flavour:?} {s:?}"
-                );
-                assert!((0.0..=1.0).contains(&s.bbd), "{flavour:?} {s:?}");
-                assert!(s.drive >= 0.0 && s.drive.is_finite(), "{flavour:?} {s:?}");
-                assert!(
-                    s.damping_scale > 0.0 && s.damping_scale <= 1.0,
-                    "{flavour:?} {s:?}"
-                );
-            }
+            crate::macro_checks::every_leg_stays_within(
+                &format!("character/{flavour:?}"),
+                50,
+                &[
+                    ("bits", MIN_BITS, MAX_BITS),
+                    ("downsample", 1.0, MAX_DOWNSAMPLE),
+                    ("bbd", 0.0, 1.0),
+                    // A finite upper bound also rules out inf and NaN, which the
+                    // hand-written version checked with `is_finite`.
+                    ("drive", 0.0, 1e6),
+                    // Strictly positive: a damping scale of zero would mean no damping
+                    // at all rather than less of it.
+                    ("damping_scale", 1e-6, 1.0),
+                ],
+                |amount| legs(flavour, amount),
+            );
         }
     }
 
@@ -655,7 +673,8 @@ mod character_spine_tests {
         // deviation about fifteenfold, so this is the figure that matters, not the knob.
         let tape = CharacterSpine::new(Flavour::Tape, 1.0).settings();
         let rate = 0.7f32;
-        let single_pass_cents = 1200.0 * (1.0 + 2.0 * std::f32::consts::PI * rate * tape.mod_depth_ms * 1e-3).log2();
+        let single_pass_cents =
+            1200.0 * (1.0 + 2.0 * std::f32::consts::PI * rate * tape.mod_depth_ms * 1e-3).log2();
         let compounded = single_pass_cents * 15.0;
         assert!(
             compounded < 40.0,

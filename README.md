@@ -602,6 +602,51 @@ whenever that distance is greater than one.
 The bounds come from the landmarks themselves rather than being chosen, so adding a region
 cannot put it off the edge of its own map.
 
+### The macro trait that turned out to belong in the tests
+
+Density, tone and character look like one thing wearing three hats: a scalar in, several
+internal settings out. The obvious move is a `Macro` trait, and it is wrong.
+
+**There is no call site to serve.** All three are invoked by name in `process`. Their
+targets are different types — two drive an `Fdn`, one a `StereoDelay` — and `apply_to`
+does not even have the same arity, because character needs a base damping to scale
+against. A trait would have added a layer and dispatched nothing.
+
+**What was actually duplicated was the testing.** Each macro had its own "every leg is
+monotonic" test: the same loop written three times, with the direction of each leg spelled
+out by hand at every comparison, and the tolerance handled a little differently each time.
+The density version gave `lines()` no tolerance because it is an integer and gave the
+other five `1e-6`; the tone version used none at all; character used `1e-6` on everything.
+
+The cost of that is not the duplicated lines. It is that **adding a leg to a macro meant
+remembering to add an assertion for it, and nothing failed if you forgot.** Each macro now
+has one `legs()` returning every output named, which both shared checks read, so a leg is
+covered by both the moment it exists:
+
+```rust
+each_leg_moves_as_declared("tone", 100, &[
+    ("damping_hz", Dir::Up),
+    ("bass_multiply", Dir::Down),
+    ("lf_crossover_hz", Dir::Up),
+], legs);
+```
+
+**Declared, not inferred.** Taking each direction from the endpoints would have been
+tidier and strictly weaker: a leg that reversed its meaning entirely would still pass,
+because the inference would follow it. The table is the claim; the check tests it.
+
+**A check nobody has tried to break is not a check.** Four mutations, each caught:
+
+```
+  leg declared Up that falls      tone: leg `bass_multiply` is declared Up but went 1.8 -> 1.7875664
+  leg left out of the table       density: 6 legs sampled but 5 declared
+  limit tightened under the curve tone: leg `damping_hz` reached 8065.368 at amount 0.15
+  leg name misspelt in the table  tone: no leg named `bass_muliply`
+```
+
+The second is the one worth having. Dropping a leg from the table is the exact mistake the
+old tests failed silently on, and it is now the loudest failure of the four.
+
 ### How many allpasses per line? Four, measured
 
 `DIFFUSERS_PER_LINE` had been a hard-coded 2 since the network was built — a number

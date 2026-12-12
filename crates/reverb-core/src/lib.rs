@@ -10,33 +10,35 @@
 //!   [`denormal::DenormalGuard`] for the duration of the audio callback.
 
 pub mod allpass;
+pub mod character;
 pub mod delay;
 pub mod denormal;
+pub mod density;
 pub mod fdn;
 pub mod filter;
 pub mod lfo;
-pub mod mixer;
+#[cfg(test)]
+pub mod macro_checks;
 pub mod micropitch;
+pub mod mixer;
 pub mod regions;
-pub mod density;
 pub mod stereo_delay;
-pub mod character;
 pub mod tone;
 pub mod util;
 
 pub use allpass::Allpass;
+pub use character::Character;
 pub use delay::DelayLine;
 pub use denormal::DenormalGuard;
+pub use density::DensitySpine;
 pub use fdn::{Fdn, DIFFUSERS_PER_LINE};
 pub use filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};
 pub use lfo::{Lfo, LfoShape};
 pub use micropitch::Micropitch;
 pub use mixer::{Mixer, Topology, MAX_LINES};
 pub use regions::{by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS};
-pub use density::DensitySpine;
-pub use character::Character;
-pub use tone::Tone;
 pub use stereo_delay::StereoDelay;
+pub use tone::Tone;
 
 /// A stereo reverb processor.
 ///

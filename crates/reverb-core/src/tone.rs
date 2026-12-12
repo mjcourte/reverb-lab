@@ -124,19 +124,31 @@ mod tests {
         assert!((even.bass_multiply() - BASS_EVEN).abs() < 1e-5);
         assert!((even.lf_crossover_hz() - CROSSOVER_EVEN_HZ).abs() < 1.0);
     }
+    /// Every output of the macro, named, in one place: both checks below read it, so a
+    /// new leg is covered by both the moment it is added here.
+    fn legs(amount: f32) -> crate::macro_checks::Legs {
+        let t = Tone::new(amount);
+        vec![
+            ("damping_hz", t.damping_hz()),
+            ("bass_multiply", t.bass_multiply()),
+            ("lf_crossover_hz", t.lf_crossover_hz()),
+        ]
+    }
 
     #[test]
     fn every_leg_is_monotonic() {
         // A macro whose parts double back is unusable: moving it has to mean one thing.
-        let mut prev = (0.0f32, f32::MAX, 0.0f32);
-        for step in 0..=100 {
-            let t = Tone::new(step as f32 / 100.0);
-            let (d, b, x) = (t.damping_hz(), t.bass_multiply(), t.lf_crossover_hz());
-            assert!(d >= prev.0, "damping fell at tone {}", t.tone());
-            assert!(b <= prev.1, "bass multiply rose at tone {}", t.tone());
-            assert!(x >= prev.2, "crossover fell at tone {}", t.tone());
-            prev = (d, b, x);
-        }
+        use crate::macro_checks::{each_leg_moves_as_declared, Dir};
+        each_leg_moves_as_declared(
+            "tone",
+            100,
+            &[
+                ("damping_hz", Dir::Up),
+                ("bass_multiply", Dir::Down),
+                ("lf_crossover_hz", Dir::Up),
+            ],
+            legs,
+        );
     }
 
     #[test]
@@ -157,14 +169,17 @@ mod tests {
 
     #[test]
     fn every_value_stays_inside_the_engine_s_limits() {
-        // The ranges Fdn and the plugin accept: damping 200 Hz to 20 kHz, bass multiply
-        // 0.25 to 4, crossover 40 Hz to 2 kHz.
-        for step in 0..=100 {
-            let t = Tone::new(step as f32 / 100.0);
-            assert!((200.0..=20_000.0).contains(&t.damping_hz()));
-            assert!((0.25..=4.0).contains(&t.bass_multiply()));
-            assert!((40.0..=2_000.0).contains(&t.lf_crossover_hz()));
-        }
+        // The ranges Fdn and the plugin accept.
+        crate::macro_checks::every_leg_stays_within(
+            "tone",
+            100,
+            &[
+                ("damping_hz", 200.0, 20_000.0),
+                ("bass_multiply", 0.25, 4.0),
+                ("lf_crossover_hz", 40.0, 2_000.0),
+            ],
+            legs,
+        );
     }
 
     #[test]

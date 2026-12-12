@@ -49,11 +49,6 @@ ping-pong, which is what they already are. The second is half of what R11 origin
 proposed and is still open.
 
 
-**R15. A shared `Macro` trait over density, tone and character.** All three are the same
-shape: one scalar in, several internal settings out, fitted and asserted at the
-endpoints. Worth checking whether the abstraction pays for itself or just adds a layer —
-the three differ in what they drive and in whether they own their targets.
-
 **R18. A noise gate / expander module.** After the reverb it gives the gated-reverb
 sound; before the delay lines it allows a dynamic feed. Worth the full SSL-style control
 set — attack, hold, decay, release, depth — since a gate with two controls is a different
@@ -157,6 +152,16 @@ the tools it needed are waiting; the work itself is not started.
 ---
 
 ## Done
+
+**R15. No macro trait; a shared test harness instead.** The three macros have no
+polymorphic call site — different target types, different `apply_to` arity — so a trait
+would dispatch nothing. The duplication was in the tests: three hand-written
+monotonicity loops, each spelling out every leg's direction by hand with its own
+tolerance convention. Each macro now has one `legs()` feeding two shared checks,
+`each_leg_moves_as_declared` and `every_leg_stays_within`, so a new leg is covered by
+both as soon as it exists. Directions are declared rather than inferred, since inference
+would pass a leg that reversed its meaning. Verified by four mutations, all caught; the
+one that matters is a leg missing from the table, which the old tests ignored silently.
 
 **R16. Four allpasses per line, not two.** Measured rather than argued: mixing time at
 16 lines and full density goes 155, 150, 95, 55 ms for counts 1 to 4, and density at

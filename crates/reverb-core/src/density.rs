@@ -99,13 +99,19 @@ pub struct DensitySpine {
 
 impl Default for DensitySpine {
     fn default() -> Self {
-        Self { density: 1.0, max_lines: MAX_LINES }
+        Self {
+            density: 1.0,
+            max_lines: MAX_LINES,
+        }
     }
 }
 
 impl DensitySpine {
     pub fn new(density: f32) -> Self {
-        Self { density: density.clamp(0.0, 1.0), max_lines: MAX_LINES }
+        Self {
+            density: density.clamp(0.0, 1.0),
+            max_lines: MAX_LINES,
+        }
     }
 
     pub fn set_density(&mut self, density: f32) {
@@ -219,18 +225,30 @@ mod tests {
     #[test]
     fn every_output_is_monotonic_in_density() {
         // A macro control that goes backwards anywhere is worse than no macro at all.
-        let steps = 400;
-        let mut prev = DensitySpine::new(0.0);
-        for k in 1..=steps {
-            let s = DensitySpine::new(k as f32 / steps as f32);
-            assert!(s.lines() >= prev.lines(), "lines fell at {}", s.density());
-            assert!(s.scatter() >= prev.scatter() - 1e-6, "scatter fell");
-            assert!(s.line_diffusion() >= prev.line_diffusion() - 1e-6, "line diff fell");
-            assert!(s.input_diffusion() >= prev.input_diffusion() - 1e-6, "input diff fell");
-            assert!(s.pan_spread() >= prev.pan_spread() - 1e-6, "pan fell");
-            assert!(s.mod_depth() >= prev.mod_depth() - 1e-6, "mod fell");
-            prev = s;
-        }
+        use crate::macro_checks::{each_leg_moves_as_declared, Dir};
+        each_leg_moves_as_declared(
+            "density",
+            400,
+            &[
+                ("lines", Dir::Up),
+                ("scatter", Dir::Up),
+                ("line_diffusion", Dir::Up),
+                ("input_diffusion", Dir::Up),
+                ("pan_spread", Dir::Up),
+                ("mod_depth", Dir::Up),
+            ],
+            |amount| {
+                let s = DensitySpine::new(amount);
+                vec![
+                    ("lines", s.lines() as f32),
+                    ("scatter", s.scatter()),
+                    ("line_diffusion", s.line_diffusion()),
+                    ("input_diffusion", s.input_diffusion()),
+                    ("pan_spread", s.pan_spread()),
+                    ("mod_depth", s.mod_depth()),
+                ]
+            },
+        );
     }
 
     #[test]
