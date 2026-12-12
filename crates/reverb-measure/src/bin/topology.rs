@@ -4,30 +4,50 @@
 /// cycles over `n` elements, the sign is `(-1)^(n-m)`.
 fn permutation_sign(n: usize, shift: usize) -> i32 {
     let cycles = gcd(shift, n);
-    if (n - cycles) % 2 == 0 { 1 } else { -1 }
+    if (n - cycles) % 2 == 0 {
+        1
+    } else {
+        -1
+    }
 }
 
 fn gcd(a: usize, b: usize) -> usize {
-    if b == 0 { a } else { gcd(b, a % b) }
+    if b == 0 {
+        a
+    } else {
+        gcd(b, a % b)
+    }
 }
 
 /// Determinant by Gaussian elimination, to check the formula numerically rather than
 /// trusting it.
 fn determinant(m: &[Vec<f32>]) -> f32 {
     let n = m.len();
-    let mut a: Vec<Vec<f64>> = m.iter().map(|r| r.iter().map(|&v| v as f64).collect()).collect();
+    let mut a: Vec<Vec<f64>> = m
+        .iter()
+        .map(|r| r.iter().map(|&v| v as f64).collect())
+        .collect();
     let mut det = 1.0f64;
     for col in 0..n {
         let mut pivot = col;
         for row in col..n {
-            if a[row][col].abs() > a[pivot][col].abs() { pivot = row; }
+            if a[row][col].abs() > a[pivot][col].abs() {
+                pivot = row;
+            }
         }
-        if a[pivot][col].abs() < 1e-12 { return 0.0; }
-        if pivot != col { a.swap(pivot, col); det = -det; }
+        if a[pivot][col].abs() < 1e-12 {
+            return 0.0;
+        }
+        if pivot != col {
+            a.swap(pivot, col);
+            det = -det;
+        }
         det *= a[col][col];
         for row in (col + 1)..n {
             let f = a[row][col] / a[col][col];
-            for k in col..n { a[row][k] -= f * a[col][k]; }
+            for k in col..n {
+                a[row][k] -= f * a[col][k];
+            }
         }
     }
     det as f32
@@ -40,7 +60,9 @@ fn shift_matrix(n: usize, shift: usize, flip_one_sign: bool) -> Vec<Vec<f32>> {
         m[(i + shift) % n][i] = 1.0;
     }
     if flip_one_sign {
-        for v in m[0].iter_mut() { *v = -*v; }
+        for v in m[0].iter_mut() {
+            *v = -*v;
+        }
     }
     m
 }
@@ -60,7 +82,9 @@ fn reach(m: &[Vec<f32>], passes: usize) -> usize {
             }
         }
         for i in 0..n {
-            if next[i].abs() > 1e-6 { touched[i] = true; }
+            if next[i].abs() > 1e-6 {
+                touched[i] = true;
+            }
         }
         state = next;
     }
@@ -86,14 +110,22 @@ fn main() {
                 n / cycles,
                 formula,
                 measured,
-                if formula > 0 { "yes" } else { "NO — mode only" }
+                if formula > 0 {
+                    "yes"
+                } else {
+                    "NO — mode only"
+                }
             );
         }
         // What one sign flip does.
         let flipped = determinant(&shift_matrix(n, 1, true));
         println!(
             "    shift 1 with one row negated: det {flipped:+.1}  ->  {}",
-            if flipped > 0.0 { "continuous!" } else { "still a mode" }
+            if flipped > 0.0 {
+                "continuous!"
+            } else {
+                "still a mode"
+            }
         );
         println!();
     }
@@ -104,7 +136,7 @@ fn main() {
 
 /// Uniform versus focused injection into the ring.
 fn ring_tap_structure() {
-    use reverb_core::{Fdn, DensitySpine, Topology};
+    use reverb_core::{DensitySpine, Fdn, Topology};
 
     let sr = 48_000.0;
     let build = |focus: f32| {
@@ -124,7 +156,10 @@ fn ring_tap_structure() {
     println!("\n\nRing topology, 4 lines, no diffusion.");
     println!(
         "Line delays: {:?} ms",
-        delays.iter().map(|d| (d / sr * 1e4).round() / 10.0).collect::<Vec<_>>()
+        delays
+            .iter()
+            .map(|d| (d / sr * 1e4).round() / 10.0)
+            .collect::<Vec<_>>()
     );
 
     let taps = |focus: f32| -> Vec<(f32, f32)> {
@@ -150,10 +185,16 @@ fn ring_tap_structure() {
     }
     println!(
         "\nCumulative sums, where a circulating delay should place its taps: {:?} ms",
-        cumulative.iter().map(|m| (m * 10.0).round() / 10.0).collect::<Vec<_>>()
+        cumulative
+            .iter()
+            .map(|m| (m * 10.0).round() / 10.0)
+            .collect::<Vec<_>>()
     );
 
-    for (label, focus) in [("Input Focus 0 (uniform)", 0.0), ("Input Focus 1 (one line)", 1.0)] {
+    for (label, focus) in [
+        ("Input Focus 0 (uniform)", 0.0),
+        ("Input Focus 1 (one line)", 1.0),
+    ] {
         println!("\n  {label}");
         for (ms, a) in taps(focus).iter().take(9) {
             let marker = if cumulative.iter().any(|c| (c - ms).abs() < 1.0) {
@@ -164,9 +205,7 @@ fn ring_tap_structure() {
             println!("    {ms:6.1} ms   {a:.3}{marker}");
         }
     }
-    println!(
-        "\n  Uniform injection strikes every line at once, so each line's own delay"
-    );
+    println!("\n  Uniform injection strikes every line at once, so each line's own delay");
     println!("  sounds and the circulating taps are buried among them. Focused injection");
     println!("  leaves only the cumulative sums: a pattern that rotates around the field");
     println!("  and repeats once per lap.");
@@ -175,13 +214,15 @@ fn ring_tap_structure() {
 /// The prediction the backlog recorded: more rings means fewer distinct paths, so the
 /// tail should be less dense and mix more slowly at the same line count.
 fn rings_vs_density() {
-    use reverb_core::{Fdn, Reverb, DensitySpine, Topology};
+    use reverb_core::{DensitySpine, Fdn, Reverb, Topology};
     use reverb_measure::{capture_ir, echo_density, mean_density, mixing_time_secs};
 
     let sr = 48_000.0;
     println!("\n\nSixteen lines, equal decay, split into independent rings.");
     println!("Prediction: more rings -> fewer paths -> lower density, slower mixing.\n");
-    println!("  groups  lines/ring   NED 30-100ms  100-300ms  300-800ms    mixing    T60    L/R corr");
+    println!(
+        "  groups  lines/ring   NED 30-100ms  100-300ms  300-800ms    mixing    T60    L/R corr"
+    );
 
     for groups in [1usize, 2, 4, 8, 16] {
         let mut rev = Fdn::new(sr);
@@ -199,7 +240,9 @@ fn rings_vs_density() {
         let late = mean_density(&profile, 0.300, 0.800);
         let mix = mixing_time_secs(&profile);
         let edc = reverb_measure::schroeder_edc(&ir.left);
-        let t60 = reverb_measure::decay(&edc, sr).map(|d| d.t60).unwrap_or(0.0);
+        let t60 = reverb_measure::decay(&edc, sr)
+            .map(|d| d.t60)
+            .unwrap_or(0.0);
 
         // Echo density turned out flat across group counts, so measure the thing the
         // groups actually change: how alike the two output channels are. Independent
@@ -212,7 +255,11 @@ fn rings_vs_density() {
             el += l * l;
             er += r * r;
         }
-        let corr = if el > 0.0 && er > 0.0 { num / (el * er).sqrt() } else { 1.0 };
+        let corr = if el > 0.0 && er > 0.0 {
+            num / (el * er).sqrt()
+        } else {
+            1.0
+        };
 
         let fmt = |v: Option<f32>| v.map(|x| format!("{x:.3}")).unwrap_or("  -  ".into());
         let mixs = mix

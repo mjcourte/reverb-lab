@@ -25,7 +25,7 @@
 //! tool's own error floor.
 
 use realfft::RealFftPlanner;
-use reverb_core::{Allpass, Fdn, Reverb, DensitySpine, Topology};
+use reverb_core::{Allpass, DensitySpine, Fdn, Reverb, Topology};
 
 const SR: f32 = 48_000.0;
 
@@ -114,9 +114,7 @@ fn allpasses_swing_their_group_delay_on_purpose() {
     for count in [1usize, 2, 4] {
         let len = 16384;
         let mut chain: Vec<Allpass> = (0..count)
-            .map(|i| {
-                Allpass::new(221 * (i + 1) + 1, 0.7)
-            })
+            .map(|i| Allpass::new(221 * (i + 1) + 1, 0.7))
             .collect();
         let mut h = vec![0.0f32; len];
         for (k, slot) in h.iter_mut().enumerate() {

@@ -1,6 +1,6 @@
 //! Decay analysis: Schroeder backward integration, least-squares T60, octave bands.
 
-use reverb_core::{Biquad, util::lin_to_db};
+use reverb_core::{util::lin_to_db, Biquad};
 
 /// ISO 3382 octave band centres, Hz.
 pub const OCTAVE_CENTERS: [f32; 7] = [125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0];
@@ -186,12 +186,7 @@ const VALID_FLOOR_DB: f32 = -50.0;
 /// This is the metric the density spine is tuned against. "Lusher" is not a quantity,
 /// but this is, and it is the only way to tell whether a macro control progresses
 /// smoothly or collapses somewhere in the middle.
-pub fn echo_density(
-    ir: &[f32],
-    sample_rate: f32,
-    window_ms: f32,
-    hop_ms: f32,
-) -> Vec<EchoDensity> {
+pub fn echo_density(ir: &[f32], sample_rate: f32, window_ms: f32, hop_ms: f32) -> Vec<EchoDensity> {
     let window = ((window_ms * 1e-3 * sample_rate) as usize).max(16);
     let hop = ((hop_ms * 1e-3 * sample_rate) as usize).max(1);
     if ir.len() < window {
@@ -288,8 +283,7 @@ mod density_tests {
     fn gaussian_noise_reads_as_fully_diffuse() {
         let noise = gaussian_noise(48_000, 0x1234_5678);
         let profile = echo_density(&noise, 48_000.0, 30.0, 10.0);
-        let mean: f32 =
-            profile.iter().map(|p| p.normalised).sum::<f32>() / profile.len() as f32;
+        let mean: f32 = profile.iter().map(|p| p.normalised).sum::<f32>() / profile.len() as f32;
         println!("gaussian noise: mean normalised density {mean:.4}");
         assert!((mean - 1.0).abs() < 0.08, "expected ~1.0, got {mean}");
     }
@@ -299,7 +293,11 @@ mod density_tests {
         let mut ir = vec![0.0f32; 48_000];
         ir[0] = 1.0;
         let profile = echo_density(&ir, 48_000.0, 30.0, 10.0);
-        assert!(profile[0].normalised < 0.05, "got {}", profile[0].normalised);
+        assert!(
+            profile[0].normalised < 0.05,
+            "got {}",
+            profile[0].normalised
+        );
     }
 
     #[test]
@@ -313,7 +311,10 @@ mod density_tests {
         let mean = |p: &[EchoDensity]| p.iter().map(|d| d.normalised).sum::<f32>() / p.len() as f32;
         let (sparse_mean, noise_mean) = (mean(&sparse_profile), mean(&noise_profile));
         println!("sparse train {sparse_mean:.4} vs noise {noise_mean:.4}");
-        assert!(sparse_mean < noise_mean * 0.5, "{sparse_mean} vs {noise_mean}");
+        assert!(
+            sparse_mean < noise_mean * 0.5,
+            "{sparse_mean} vs {noise_mean}"
+        );
     }
 
     #[test]

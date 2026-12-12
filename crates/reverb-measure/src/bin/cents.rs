@@ -54,7 +54,10 @@ fn run(cents: f32, carrier: f32, secs: f32) -> (f32, f32) {
         right.extend_from_slice(&or_);
     }
     let from = SR as usize;
-    (cents_of(&left[from..], carrier), cents_of(&right[from..], carrier))
+    (
+        cents_of(&left[from..], carrier),
+        cents_of(&right[from..], carrier),
+    )
 }
 
 fn main() {

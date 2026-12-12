@@ -76,7 +76,9 @@ fn parse_args() -> Result<Args, String> {
             );
             std::process::exit(0);
         }
-        let val = argv.get(i + 1).ok_or_else(|| format!("{key} needs a value"))?;
+        let val = argv
+            .get(i + 1)
+            .ok_or_else(|| format!("{key} needs a value"))?;
         let num = |s: &str| s.parse::<f32>().map_err(|e| format!("{key}: {e}"));
         match key {
             "--sr" => args.sample_rate = num(val)?,
@@ -149,7 +151,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  denormal flush   {}", DenormalGuard::is_active());
 
     let ir = capture_ir(&mut rev, args.sample_rate, tail, args.block);
-    println!("\ncaptured {:.2} s, peak {:.4}", ir.duration_secs(), ir.peak());
+    println!(
+        "\ncaptured {:.2} s, peak {:.4}",
+        ir.duration_secs(),
+        ir.peak()
+    );
 
     // Broadband, then per octave band. The requested T60 applies at DC, so with damping
     // engaged the high bands are expected to come in short; that gradient is the point.
@@ -174,7 +180,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 d.t60,
                 100.0 * (d.t60 / args.t60 - 1.0),
                 d.r_squared,
-                if d.r_squared < 0.98 { "  <-- not a straight line" } else { "" }
+                if d.r_squared < 0.98 {
+                    "  <-- not a straight line"
+                } else {
+                    ""
+                }
             ),
             None => println!("  {fc:>5.0} Hz      --     (no usable decay range)"),
         }
@@ -204,7 +214,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let without_flush = bench(false);
     println!("\ndecaying into silence, ns/sample:");
     println!("  FTZ+DAZ on   {with_flush:6.2}");
-    println!("  FTZ+DAZ off  {without_flush:6.2}   ({:.1}x)", without_flush / with_flush);
+    println!(
+        "  FTZ+DAZ off  {without_flush:6.2}   ({:.1}x)",
+        without_flush / with_flush
+    );
 
     std::fs::create_dir_all(&args.out_dir)?;
     let wav_path = format!("{}/ir.wav", args.out_dir);
@@ -234,11 +247,17 @@ fn density_sweep(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     const STEPS: usize = 11;
     const CAPTURE_SECS: f32 = 2.0;
 
-    println!("density spine sweep: {} Hz, T60 {:.2} s, damping {:.0} Hz, line ceiling {}",
-             args.sample_rate, args.t60, args.damping_hz, args.lines);
+    println!(
+        "density spine sweep: {} Hz, T60 {:.2} s, damping {:.0} Hz, line ceiling {}",
+        args.sample_rate, args.t60, args.damping_hz, args.lines
+    );
     println!("  NED = mean normalised echo density over each window range (1.0 = noise-like)\n");
-    println!("  dens  lines  scat  ldiff  idiff   pan     30-100ms 100-300ms  300-800ms   mix    T60");
-    println!("  ----  -----  ----  -----  -----  ----   --------  --------  ---------  -----  -----");
+    println!(
+        "  dens  lines  scat  ldiff  idiff   pan     30-100ms 100-300ms  300-800ms   mix    T60"
+    );
+    println!(
+        "  ----  -----  ----  -----  -----  ----   --------  --------  ---------  -----  -----"
+    );
 
     let mut previous_ned: Option<f32> = None;
     let mut stalls = 0;
@@ -291,7 +310,10 @@ fn density_sweep(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     if stalls > 2 {
         println!("  {stalls} stalled steps mid-tail: the curve has a flat stretch, retune it");
     } else {
-        println!("  no stalled stretch mid-tail ({stalls} flat steps of {})", STEPS - 1);
+        println!(
+            "  no stalled stretch mid-tail ({stalls} flat steps of {})",
+            STEPS - 1
+        );
     }
     Ok(())
 }
@@ -372,9 +394,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Pairwise: is any pair indistinguishable by measurement?
-    println!(
-        "\n  distinctness at equal decay (flagged when echo density AND mixing time match):"
-    );
+    println!("\n  distinctness at equal decay (flagged when echo density AND mixing time match):");
     let mut flagged = 0;
     for i in 0..signatures.len() {
         for j in (i + 1)..signatures.len() {
@@ -401,7 +421,10 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if flagged == 0 {
-        println!("    none: all {} regions are measurably distinct", signatures.len());
+        println!(
+            "    none: all {} regions are measurably distinct",
+            signatures.len()
+        );
     }
 
     // The notation, which is the point of naming regions at all: every position in the
@@ -416,19 +439,35 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     }
     show(
         "halfway Chamber to Hall",
-        reverb_core::Coord { density: 0.825, size: 1.33, damping_hz: 4472.0 },
+        reverb_core::Coord {
+            density: 0.825,
+            size: 1.33,
+            damping_hz: 4472.0,
+        },
     );
     show(
         "hall-sized but plate-bright",
-        reverb_core::Coord { density: 0.90, size: 1.6, damping_hz: 9500.0 },
+        reverb_core::Coord {
+            density: 0.90,
+            size: 1.6,
+            damping_hz: 9500.0,
+        },
     );
     show(
         "dense, small, bright",
-        reverb_core::Coord { density: 0.95, size: 0.4, damping_hz: 7000.0 },
+        reverb_core::Coord {
+            density: 0.95,
+            size: 0.4,
+            damping_hz: 7000.0,
+        },
     );
     show(
         "nowhere in particular",
-        reverb_core::Coord { density: 0.5, size: 0.3, damping_hz: 15000.0 },
+        reverb_core::Coord {
+            density: 0.5,
+            size: 0.3,
+            damping_hz: 15000.0,
+        },
     );
     Ok(())
 }

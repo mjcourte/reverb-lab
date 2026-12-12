@@ -216,7 +216,11 @@ fn matrix_exp(m: &Matrix, n: usize) -> Matrix {
         let row: f32 = (0..n).map(|j| m[i][j].abs()).sum();
         norm = norm.max(row);
     }
-    let squarings = if norm > 0.5 { (norm / 0.5).log2().ceil() as u32 } else { 0 };
+    let squarings = if norm > 0.5 {
+        (norm / 0.5).log2().ceil() as u32
+    } else {
+        0
+    };
     let scale = 1.0 / (1u32 << squarings) as f32;
 
     let mut x = [[0.0; MAX_LINES]; MAX_LINES];
@@ -541,8 +545,14 @@ mod tests {
                 least_foreign = least_foreign.min(1.0 - a[i][i] * a[i][i]);
             }
             println!("n={n:2} max|diag|={worst_diagonal:.3} min foreign={least_foreign:.3}");
-            assert!(worst_diagonal < 0.8, "n={n}: line feeds mostly itself ({worst_diagonal})");
-            assert!(least_foreign > 0.4, "n={n}: line nearly isolated ({least_foreign})");
+            assert!(
+                worst_diagonal < 0.8,
+                "n={n}: line feeds mostly itself ({worst_diagonal})"
+            );
+            assert!(
+                least_foreign > 0.4,
+                "n={n}: line nearly isolated ({least_foreign})"
+            );
         }
     }
 
@@ -570,8 +580,7 @@ mod tests {
                 x = y;
             }
             let uniform_share = 1.0 / n as f32;
-            let least =
-                (0..n).map(|i| received[i]).fold(f32::INFINITY, f32::min) / PASSES as f32;
+            let least = (0..n).map(|i| received[i]).fold(f32::INFINITY, f32::min) / PASSES as f32;
             println!("n={n:2} over {PASSES} passes: least={least:.4} uniform={uniform_share:.4}");
             assert!(
                 least > uniform_share * 0.05,
@@ -596,8 +605,11 @@ mod tests {
                 .map(|(i, j)| a[i][j] * a[i][j])
                 .sum()
         };
-        let (none, half, full) =
-            (off_diagonal_energy(0.0), off_diagonal_energy(0.5), off_diagonal_energy(1.0));
+        let (none, half, full) = (
+            off_diagonal_energy(0.0),
+            off_diagonal_energy(0.5),
+            off_diagonal_energy(1.0),
+        );
         println!("off-diagonal energy: 0.0 -> {none:.3}, 0.5 -> {half:.3}, 1.0 -> {full:.3}");
         assert!(none < 1e-6, "scatter 0 should be the identity");
         assert!(half > none, "half scatter did not open the mix");
@@ -638,7 +650,10 @@ mod tests {
             let mut y = [0.0f32; MAX_LINES];
             m.apply(&x, &mut y);
             let after: f32 = y.iter().take(n).map(|v| v * v).sum();
-            assert!((after / before - 1.0).abs() < 1e-5, "n={n}: {before} -> {after}");
+            assert!(
+                (after / before - 1.0).abs() < 1e-5,
+                "n={n}: {before} -> {after}"
+            );
         }
     }
 

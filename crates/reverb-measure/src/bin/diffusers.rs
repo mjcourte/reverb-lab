@@ -12,8 +12,8 @@
 //! For reference, the **input** diffuser chain is 4 allpasses in series (4.77, 3.59,
 //! 12.73 and 9.31 ms), with a second set of 4 for the side path.
 
-use reverb_measure::analysis::{density_at, echo_density, mixing_time_secs};
 use reverb_core::{DensitySpine, Fdn, Reverb, Topology, DIFFUSERS_PER_LINE};
+use reverb_measure::analysis::{density_at, echo_density, mixing_time_secs};
 use std::time::Instant;
 
 const SR: f32 = 48_000.0;

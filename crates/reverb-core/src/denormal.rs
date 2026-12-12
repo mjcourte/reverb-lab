@@ -124,8 +124,8 @@ mod tests {
     fn flushes_subnormals() {
         let _g = DenormalGuard::new();
         let tiny = f32::from_bits(1); // smallest positive subnormal
-        // Reading through a black box so the result is not constant-folded by rustc,
-        // which does not model MXCSR.
+                                      // Reading through a black box so the result is not constant-folded by rustc,
+                                      // which does not model MXCSR.
         let x = std::hint::black_box(tiny);
         let y = std::hint::black_box(1.0f32);
         assert_eq!(x * y, 0.0);

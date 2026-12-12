@@ -67,8 +67,7 @@ const MAX_LF_SHELF: f32 = 16.0;
 
 /// Diffuser delays as fractions of their line's delay. Kept well below 1/2 so they
 /// smear rather than echo, and mutually coprime-ish so they do not reinforce.
-const DIFFUSER_FRACTION: [f32; DIFFUSERS_PER_LINE] =
-    [1.0 / 3.0, 1.0 / 7.0, 1.0 / 13.0, 1.0 / 19.0];
+const DIFFUSER_FRACTION: [f32; DIFFUSERS_PER_LINE] = [1.0 / 3.0, 1.0 / 7.0, 1.0 / 13.0, 1.0 / 19.0];
 
 /// Input diffuser delays in milliseconds.
 const INPUT_DIFFUSER_MS: [f32; INPUT_DIFFUSERS] = [4.77, 3.59, 12.73, 9.31];
@@ -269,7 +268,10 @@ fn star_step(m: usize) -> usize {
             gcd(b, a % b)
         }
     }
-    (1..=(m / 2).max(1)).rev().find(|h| gcd(*h, m) == 1).unwrap_or(1)
+    (1..=(m / 2).max(1))
+        .rev()
+        .find(|h| gcd(*h, m) == 1)
+        .unwrap_or(1)
 }
 
 fn pan_pattern(i: usize, n: usize) -> f32 {
@@ -555,7 +557,11 @@ impl Fdn {
         // control changes where the signal enters and not how loud the result is. At
         // focus 0 the sum is exactly `n`, so the scale is exactly 1.0 and every gain stays
         // bit-exact 1.0: "off" has to mean off.
-        let scale = if energy > 1e-12 { (n as f32 / energy).sqrt() } else { 1.0 };
+        let scale = if energy > 1e-12 {
+            (n as f32 / energy).sqrt()
+        } else {
+            1.0
+        };
         for i in 0..n {
             self.input_gain[i] *= scale;
         }
@@ -642,7 +648,8 @@ impl Fdn {
     pub fn set_matrix_modulation(&mut self, depth: f32, rate_hz: f32) {
         self.matrix_mod_depth = depth.clamp(0.0, 1.0);
         self.matrix_mod_rate = rate_hz.max(0.0);
-        self.matrix_lfo.set_rate(self.matrix_mod_rate, self.sample_rate);
+        self.matrix_lfo
+            .set_rate(self.matrix_mod_rate, self.sample_rate);
     }
 
     pub fn matrix_mod_depth(&self) -> f32 {
@@ -761,7 +768,11 @@ impl Fdn {
     /// Total delay across the active network in seconds; compare with
     /// [`crate::util::min_total_delay_secs`] for the target T60.
     pub fn total_delay_secs(&self) -> f32 {
-        self.lines[..self.n].iter().map(|l| l.loop_length).sum::<f32>() / self.sample_rate
+        self.lines[..self.n]
+            .iter()
+            .map(|l| l.loop_length)
+            .sum::<f32>()
+            / self.sample_rate
     }
 
     /// Recompute delay lengths for the current line count and size.
@@ -845,7 +856,10 @@ impl Fdn {
             let shelf = if exponent == 0.0 {
                 1.0
             } else {
-                line.gain.max(1e-12).powf(exponent).clamp(MIN_LF_SHELF, MAX_LF_SHELF)
+                line.gain
+                    .max(1e-12)
+                    .powf(exponent)
+                    .clamp(MIN_LF_SHELF, MAX_LF_SHELF)
             };
             line.lf.set_gain(shelf);
         }
@@ -860,7 +874,10 @@ impl Fdn {
                 gcd(b, a % b)
             }
         }
-        let d: Vec<usize> = self.lines[..self.n].iter().map(|l| l.base_time as usize).collect();
+        let d: Vec<usize> = self.lines[..self.n]
+            .iter()
+            .map(|l| l.base_time as usize)
+            .collect();
         for i in 0..d.len() {
             if !is_prime(d[i]) {
                 return false;
@@ -1056,7 +1073,10 @@ mod tests {
             let early: f32 = ir[..4_800].iter().map(|x| x * x).sum();
             let late: f32 = ir[96_000..].iter().map(|x| x * x).sum();
             assert!(early > 0.0, "n={n}: silent");
-            assert!(late < early * 1e-3, "n={n}: tail did not decay ({early} -> {late})");
+            assert!(
+                late < early * 1e-3,
+                "n={n}: tail did not decay ({early} -> {late})"
+            );
         }
     }
 
@@ -1079,7 +1099,10 @@ mod tests {
         rev.set_diffusion(0.0);
         let delays = rev.delays();
         for (i, loop_length) in rev.loop_lengths().iter().enumerate() {
-            assert_eq!(*loop_length, delays[i], "line {i}: bypassed diffuser cost delay");
+            assert_eq!(
+                *loop_length, delays[i],
+                "line {i}: bypassed diffuser cost delay"
+            );
         }
 
         rev.set_diffusion(0.6);
@@ -1107,7 +1130,11 @@ mod tests {
             let total = rev.total_delay_secs();
             let jump = total - previous;
             assert!(jump >= -1e-9, "loop shrank at g={}", k as f32 * 0.02);
-            assert!(jump < 0.010, "loop jumped {jump:.4} s at g={}", k as f32 * 0.02);
+            assert!(
+                jump < 0.010,
+                "loop jumped {jump:.4} s at g={}",
+                k as f32 * 0.02
+            );
             previous = total;
         }
     }
@@ -1254,9 +1281,17 @@ mod tests {
             ir[96_000..].iter().map(|x| x * x).sum()
         };
         let (short, unity, long) = (tail_energy(0.25), tail_energy(1.0), tail_energy(4.0));
-        println!("tail energy at 2 s: mult 0.25 -> {short:.3e}, 1.0 -> {unity:.3e}, 4.0 -> {long:.3e}");
-        assert!(long > unity * 2.0, "4x did not lengthen the tail: {unity:.3e} -> {long:.3e}");
-        assert!(short < unity, "0.25x did not shorten the tail: {unity:.3e} -> {short:.3e}");
+        println!(
+            "tail energy at 2 s: mult 0.25 -> {short:.3e}, 1.0 -> {unity:.3e}, 4.0 -> {long:.3e}"
+        );
+        assert!(
+            long > unity * 2.0,
+            "4x did not lengthen the tail: {unity:.3e} -> {long:.3e}"
+        );
+        assert!(
+            short < unity,
+            "0.25x did not shorten the tail: {unity:.3e} -> {short:.3e}"
+        );
     }
 
     #[test]
@@ -1300,7 +1335,10 @@ mod tests {
                 );
             }
             let total_drift = (total - reference.1).abs() / reference.1;
-            assert!(total_drift < 0.01, "{sr} Hz: total delay drifted {total_drift:.4}");
+            assert!(
+                total_drift < 0.01,
+                "{sr} Hz: total delay drifted {total_drift:.4}"
+            );
         }
     }
 
@@ -1423,8 +1461,14 @@ mod tests {
         };
         let (none, half, full) = (decay_ratio(0.0), decay_ratio(0.5), decay_ratio(1.0));
         println!("decay ratio: focus 0 -> {none:.4}, 0.5 -> {half:.4}, 1.0 -> {full:.4}");
-        assert!((half / none - 1.0).abs() < 0.15, "focus 0.5 moved the decay: {none} vs {half}");
-        assert!((full / none - 1.0).abs() < 0.15, "focus 1.0 moved the decay: {none} vs {full}");
+        assert!(
+            (half / none - 1.0).abs() < 0.15,
+            "focus 0.5 moved the decay: {none} vs {half}"
+        );
+        assert!(
+            (full / none - 1.0).abs() < 0.15,
+            "focus 1.0 moved the decay: {none} vs {full}"
+        );
     }
 
     #[test]
@@ -1463,16 +1507,34 @@ mod tests {
         for (i, d) in delays.iter().enumerate() {
             running += d;
             let a = energy_near(running);
-            println!("  cumulative tap {} at {:.1} ms -> {:.3}", i + 1, running / sr * 1e3, a);
-            assert!(a > 0.1, "no tap at cumulative sum {} ({:.1} ms), got {a:.4}", i + 1, running / sr * 1e3);
+            println!(
+                "  cumulative tap {} at {:.1} ms -> {:.3}",
+                i + 1,
+                running / sr * 1e3,
+                a
+            );
+            assert!(
+                a > 0.1,
+                "no tap at cumulative sum {} ({:.1} ms), got {a:.4}",
+                i + 1,
+                running / sr * 1e3
+            );
         }
 
         // Lines 1.. are reachable only through the ring, so their bare delays must be
         // quiet. This is what distinguishes a circulating delay from a multi-tap burst.
         for (i, d) in delays.iter().enumerate().skip(1) {
             let a = energy_near(*d);
-            println!("  bare delay of line {} at {:.1} ms -> {:.3}", i, d / sr * 1e3, a);
-            assert!(a < 0.05, "line {i} sounded at its own delay ({a:.4}); input is not focused");
+            println!(
+                "  bare delay of line {} at {:.1} ms -> {:.3}",
+                i,
+                d / sr * 1e3,
+                a
+            );
+            assert!(
+                a < 0.05,
+                "line {i} sounded at its own delay ({a:.4}); input is not focused"
+            );
         }
     }
 
@@ -1554,8 +1616,14 @@ mod tests {
         };
         let (mono_l, mono_r) = energy(0.0);
         let (st_l, st_r) = energy(1.0);
-        println!("mono sum: L {mono_l:.4} R {mono_r:.4}  (ratio {:.3})", mono_l / mono_r);
-        println!("stereo:   L {st_l:.4} R {st_r:.4}  (ratio {:.3})", st_l / st_r);
+        println!(
+            "mono sum: L {mono_l:.4} R {mono_r:.4}  (ratio {:.3})",
+            mono_l / mono_r
+        );
+        println!(
+            "stereo:   L {st_l:.4} R {st_r:.4}  (ratio {:.3})",
+            st_l / st_r
+        );
         // Summing to mono cannot tell left from right, so the sides come out even.
         assert!(
             (mono_l / mono_r - 1.0).abs() < 0.25,
@@ -1689,7 +1757,10 @@ mod tests {
         );
         // And the two sides should behave symmetrically.
         let asymmetry = (l_in_l / r_in_r).max(r_in_r / l_in_l);
-        assert!(asymmetry < 1.6, "the two rings differ by {asymmetry:.2}x in level");
+        assert!(
+            asymmetry < 1.6,
+            "the two rings differ by {asymmetry:.2}x in level"
+        );
     }
 
     #[test]
@@ -1806,7 +1877,11 @@ mod tests {
             ir.iter().map(|x| x * x).sum()
         };
 
-        for topology in [Topology::Scatter, Topology::PingPong, Topology::Rings { groups: 2 }] {
+        for topology in [
+            Topology::Scatter,
+            Topology::PingPong,
+            Topology::Rings { groups: 2 },
+        ] {
             let base = energy(0.0, 0.11, topology);
             for (depth, rate) in [(0.1f32, 0.11f32), (0.5, 0.5), (0.9, 1.0), (1.0, 4.0)] {
                 let e = energy(depth, rate, topology);

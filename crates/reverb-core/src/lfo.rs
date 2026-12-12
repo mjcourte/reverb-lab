@@ -29,7 +29,11 @@ pub struct Lfo {
 
 impl Default for Lfo {
     fn default() -> Self {
-        Self { phase: 0.0, inc: 0.0, shape: LfoShape::Sine }
+        Self {
+            phase: 0.0,
+            inc: 0.0,
+            shape: LfoShape::Sine,
+        }
     }
 }
 
@@ -113,10 +117,18 @@ mod tests {
         lfo.set_shape(LfoShape::Triangle);
         // A quarter period in should be at the positive peak.
         lfo.advance((fs / 2.0 / 4.0) as usize);
-        assert!((lfo.value() - 1.0).abs() < 1e-3, "quarter-cycle value {}", lfo.value());
+        assert!(
+            (lfo.value() - 1.0).abs() < 1e-3,
+            "quarter-cycle value {}",
+            lfo.value()
+        );
         // Three quarters in, the negative peak.
         lfo.advance((fs / 2.0 / 2.0) as usize);
-        assert!((lfo.value() + 1.0).abs() < 1e-3, "three-quarter value {}", lfo.value());
+        assert!(
+            (lfo.value() + 1.0).abs() < 1e-3,
+            "three-quarter value {}",
+            lfo.value()
+        );
     }
 
     #[test]

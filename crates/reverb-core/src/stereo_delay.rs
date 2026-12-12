@@ -229,8 +229,8 @@ impl StereoDelay {
         shape: LfoShape,
         stereo_phase_turns: f32,
     ) {
-        self.mod_depth_samples = (depth_ms.max(0.0) * 1e-3 * self.sample_rate)
-            .min(self.max_delay_samples * 0.5);
+        self.mod_depth_samples =
+            (depth_ms.max(0.0) * 1e-3 * self.sample_rate).min(self.max_delay_samples * 0.5);
         self.lfo.set_rate(rate_hz, self.sample_rate);
         self.lfo.set_shape(shape);
         self.stereo_phase_turns = stereo_phase_turns;
@@ -299,9 +299,15 @@ impl StereoDelay {
         // block; at flanger depths that step is a fraction of a sample every block,
         // which is an audible stair in the sweep. Ramping costs two sine calls per block
         // and makes the sweep piecewise-linear instead.
-        let start = [self.lfo.value_offset(0.0), self.lfo.value_offset(self.stereo_phase_turns)];
+        let start = [
+            self.lfo.value_offset(0.0),
+            self.lfo.value_offset(self.stereo_phase_turns),
+        ];
         self.lfo.advance(n);
-        let end = [self.lfo.value_offset(0.0), self.lfo.value_offset(self.stereo_phase_turns)];
+        let end = [
+            self.lfo.value_offset(0.0),
+            self.lfo.value_offset(self.stereo_phase_turns),
+        ];
         let inv_n = if n > 0 { 1.0 / n as f32 } else { 0.0 };
 
         // Cubic interpolation needs two taps of headroom on each side.
@@ -421,7 +427,11 @@ mod tests {
         let second = l[step * 2].abs();
         let third = l[step * 3].abs();
         assert!(first > 0.9, "first repeat {first}");
-        assert!((second / first - 0.5).abs() < 0.05, "ratio {}", second / first);
+        assert!(
+            (second / first - 0.5).abs() < 0.05,
+            "ratio {}",
+            second / first
+        );
         assert!(third < second);
     }
 
@@ -521,7 +531,9 @@ mod tests {
             d.process(&noise, &noise, &mut ol, &mut or_);
             // The flanger sums dry with wet; check that sum, not the wet alone.
             for k in 0..64 {
-                peak = peak.max((noise[k] + ol[k]).abs()).max((noise[k] + or_[k]).abs());
+                peak = peak
+                    .max((noise[k] + ol[k]).abs())
+                    .max((noise[k] + or_[k]).abs());
             }
         }
         assert!(peak.is_finite() && peak < 8.0, "peak {peak}");
@@ -562,7 +574,9 @@ mod tests {
         };
         // Peak magnitude in a small window around the k-th repeat.
         let at = |v: &Vec<f32>, k: usize| -> f32 {
-            v[step * k - 3..step * k + 4].iter().fold(0.0f32, |m, x| m.max(x.abs()))
+            v[step * k - 3..step * k + 4]
+                .iter()
+                .fold(0.0f32, |m, x| m.max(x.abs()))
         };
         let ratio = |v: &Vec<f32>| at(v, 2) / at(v, 1);
 
@@ -574,9 +588,21 @@ mod tests {
         let side_full = run(1.0, 1.0, -1.0);
 
         println!("repeat-to-repeat ratio (feedback = 0.8)");
-        println!("  c=0.0  mid {:.4}  side {:.4}", ratio(&mid_0), ratio(&side_0));
-        println!("  c=0.5  mid {:.4}  side {:.4}", ratio(&mid_half), ratio(&side_half));
-        println!("  c=1.0  mid {:.4}  side {:.4}", ratio(&mid_full), ratio(&side_full));
+        println!(
+            "  c=0.0  mid {:.4}  side {:.4}",
+            ratio(&mid_0),
+            ratio(&side_0)
+        );
+        println!(
+            "  c=0.5  mid {:.4}  side {:.4}",
+            ratio(&mid_half),
+            ratio(&side_half)
+        );
+        println!(
+            "  c=1.0  mid {:.4}  side {:.4}",
+            ratio(&mid_full),
+            ratio(&side_full)
+        );
 
         // With no cross-feed the channels are independent, so mid and side are alike.
         assert!(
@@ -637,7 +663,9 @@ mod tests {
             right.extend_from_slice(&or_[..n]);
         }
         let peak_near = |v: &Vec<f32>, centre: usize| -> f32 {
-            v[centre - 3..centre + 4].iter().fold(0.0f32, |m, x| m.max(x.abs()))
+            v[centre - 3..centre + 4]
+                .iter()
+                .fold(0.0f32, |m, x| m.max(x.abs()))
         };
 
         // Left repeats land on multiples of the delay time.
@@ -719,7 +747,10 @@ mod tests {
         for (ms, side) in &proper {
             println!("    {ms:7.1} ms  {side}");
         }
-        assert!(proper.len() >= 4, "expected several repeats, got {proper:?}");
+        assert!(
+            proper.len() >= 4,
+            "expected several repeats, got {proper:?}"
+        );
         // The defining property: consecutive repeats land on opposite sides.
         for w in proper.windows(2) {
             assert_ne!(
@@ -1005,7 +1036,10 @@ mod tests {
 
         // What a linear loop would do over the same span, for scale.
         let unbounded = 1.5f32.powf(repeats);
-        assert!(unbounded > 1e6, "the comparison should be stark: {unbounded:e}");
+        assert!(
+            unbounded > 1e6,
+            "the comparison should be stark: {unbounded:e}"
+        );
 
         let saturated = run(true, 0.9, 1.5);
         assert!(

@@ -32,7 +32,7 @@ mod presets;
 
 use nice_plug::prelude::*;
 use reverb_core::{
-    Biquad, DelayLine, DenormalGuard, Fdn, LfoShape, Reverb, DensitySpine, StereoDelay, Topology,
+    Biquad, DelayLine, DenormalGuard, DensitySpine, Fdn, LfoShape, Reverb, StereoDelay, Topology,
 };
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -601,7 +601,10 @@ impl ReverbLabParams {
             micropitch_cents: FloatParam::new(
                 "Micropitch",
                 9.0,
-                FloatRange::Linear { min: 0.0, max: 50.0 },
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 50.0,
+                },
             )
             .with_unit(" cents")
             .with_value_to_string(formatters::v2s_f32_rounded(1)),
@@ -785,19 +788,19 @@ impl ReverbLabParams {
             // ---- Delay modulation ----
             // Depth is a fraction of the range's own maximum, so one control stays
             // useful whether you are flanging at 1 ms or wobbling a 1 s delay.
-            mod_depth: FloatParam::new(
-                "Mod Depth",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            mod_depth: FloatParam::new("Mod Depth", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
 
             mod_rate: FloatParam::new(
                 "Mod Rate",
                 0.3,
-                FloatRange::Skewed { min: 0.01, max: 30.0, factor: FloatRange::skew_factor(-1.5) },
+                FloatRange::Skewed {
+                    min: 0.01,
+                    max: 30.0,
+                    factor: FloatRange::skew_factor(-1.5),
+                },
             )
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
@@ -807,7 +810,10 @@ impl ReverbLabParams {
             mod_stereo_phase: FloatParam::new(
                 "Mod Stereo Phase",
                 90.0,
-                FloatRange::Linear { min: 0.0, max: 180.0 },
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 180.0,
+                },
             )
             .with_unit(" deg")
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
@@ -861,24 +867,31 @@ impl ReverbLabParams {
             late_decay: FloatParam::new(
                 "Decay (T60)",
                 1.8,
-                FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-1.5) },
+                FloatRange::Skewed {
+                    min: 0.05,
+                    max: 20.0,
+                    factor: FloatRange::skew_factor(-1.5),
+                },
             )
             .with_unit(" s")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
-            late_size: FloatParam::new("Size", 1.0, FloatRange::Linear { min: 0.25, max: 2.0 })
-                .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            late_size: FloatParam::new(
+                "Size",
+                1.0,
+                FloatRange::Linear {
+                    min: 0.25,
+                    max: 2.0,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
             // In-loop, and the only control that can make a band ring LONGER than
             // the calibrated decay. A damping low-pass can only ever shorten.
-            late_tone: FloatParam::new(
-                "Tone",
-                0.5,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            late_tone: FloatParam::new("Tone", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
 
             // At 0 the delay sees the dry signal as it is; at 1 the whole signal
             // enters the left line and nothing enters the right, so cross-feed has
@@ -954,14 +967,10 @@ impl ReverbLabParams {
             // circulating delay, where wide pans are the whole point: at density
             // 0.10 the spine gave a spread of 0.300 and the taps nearly collapsed
             // to the centre. Density and stereo width are not the same axis.
-            late_width: FloatParam::new(
-                "Width",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            late_width: FloatParam::new("Width", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
 
             late_ring_amount: FloatParam::new(
                 "Ring Amount",
@@ -1140,10 +1149,15 @@ impl Plugin for ReverbLab {
         // Dual Mono means the two sides must not talk to each other, so the cross-feed is
         // forced off rather than merely defaulted off.
         let mode = p.channel_mode.value();
-        let crossfeed = if mode.isolate_sides() { 0.0 } else { p.delay_crossfeed.value() };
+        let crossfeed = if mode.isolate_sides() {
+            0.0
+        } else {
+            p.delay_crossfeed.value()
+        };
         self.delay.set_crossfeed(crossfeed);
         // Mono modes sum before the network, so the mid/side placement is switched off.
-        self.late.set_input_stereo(if mode.stereo_in() { 1.0 } else { 0.0 });
+        self.late
+            .set_input_stereo(if mode.stereo_in() { 1.0 } else { 0.0 });
         // Dual Mono forces full separation, for the same reason it forces the
         // delay cross-feed off: the mode is a promise about independence.
         let separation = if mode.isolate_sides() {
@@ -1195,8 +1209,10 @@ impl Plugin for ReverbLab {
         self.late.set_pan_spread(p.late_width.value());
         self.late.set_ring_amount(p.late_ring_amount.value());
         self.late.set_group_separation(separation);
-        self.late.set_modulation(p.late_mod_depth.value(), p.late_mod_rate.value());
-        self.late.set_matrix_modulation(p.late_matrix_depth.value(), p.late_matrix_rate.value());
+        self.late
+            .set_modulation(p.late_mod_depth.value(), p.late_mod_rate.value());
+        self.late
+            .set_matrix_modulation(p.late_matrix_depth.value(), p.late_matrix_rate.value());
         let topology = p.late_topology.value().to_core();
         self.late.set_topology(topology);
         // Under a ring, the line count is the number of stops energy visits before it
@@ -1297,8 +1313,10 @@ impl Plugin for ReverbLab {
         // stereo modes it is what lets left and right reach the network as themselves.
         for k in 0..n {
             let send_amount = p.delay_send.smoothed.next();
-            self.predelay.write(self.dry_l[k] + self.del_l[k] * send_amount);
-            self.predelay_r.write(self.dry_r[k] + self.del_r[k] * send_amount);
+            self.predelay
+                .write(self.dry_l[k] + self.del_l[k] * send_amount);
+            self.predelay_r
+                .write(self.dry_r[k] + self.del_r[k] * send_amount);
             self.send[k] = self.predelay.tap(predelay_samples);
             self.send_r[k] = self.predelay_r.tap(predelay_samples);
         }
@@ -1307,7 +1325,8 @@ impl Plugin for ReverbLab {
         // it places them across the lines by pan. Either way it is given both sides.
         let (send, send_r) = (&self.send, &self.send_r);
         let (wet_l, wet_r) = (&mut self.wet_l, &mut self.wet_r);
-        self.late.process(&send[..n], &send_r[..n], &mut wet_l[..n], &mut wet_r[..n]);
+        self.late
+            .process(&send[..n], &send_r[..n], &mut wet_l[..n], &mut wet_r[..n]);
 
         // ---- level, width, mix, output gain ----
         let channels = buffer.as_slice();
@@ -1316,7 +1335,6 @@ impl Plugin for ReverbLab {
             let delay_level = p.delay_level.smoothed.next();
             let late_level = p.late_level.smoothed.next();
             let gain = p.output_gain.smoothed.next();
-
 
             let mut wet_left = self.del_l[k] * delay_level + self.wet_l[k] * late_level;
             let mut wet_right = self.del_r[k] * delay_level + self.wet_r[k] * late_level;
@@ -1375,8 +1393,11 @@ impl Vst3Plugin for ReverbLab {
     // Must be exactly 16 bytes and stable forever: it is how a host finds this plugin
     // inside saved projects.
     const VST3_CLASS_ID: [u8; 16] = *b"RvbLabFdn4Delay1";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
-        &[Vst3SubCategory::Fx, Vst3SubCategory::Reverb, Vst3SubCategory::Delay];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[
+        Vst3SubCategory::Fx,
+        Vst3SubCategory::Reverb,
+        Vst3SubCategory::Delay,
+    ];
 }
 
 nice_export_clap!(ReverbLab);
@@ -1388,11 +1409,18 @@ mod tests {
 
     #[test]
     fn range_mapping_is_monotonic_and_hits_its_bounds() {
-        for range in [DelayRange::Flange, DelayRange::Chorus, DelayRange::Short, DelayRange::Long]
-        {
+        for range in [
+            DelayRange::Flange,
+            DelayRange::Chorus,
+            DelayRange::Short,
+            DelayRange::Long,
+        ] {
             let (lo, hi) = range.bounds_ms();
             assert!((range.time_ms(0.0) - lo).abs() < 1e-3, "{range:?} low end");
-            assert!((range.time_ms(1.0) - hi).abs() < hi * 1e-4, "{range:?} high end");
+            assert!(
+                (range.time_ms(1.0) - hi).abs() < hi * 1e-4,
+                "{range:?} high end"
+            );
             let mut prev = f32::NEG_INFINITY;
             for i in 0..=100 {
                 let v = range.time_ms(i as f32 / 100.0);
@@ -1404,8 +1432,12 @@ mod tests {
 
     #[test]
     fn range_mapping_round_trips() {
-        for range in [DelayRange::Flange, DelayRange::Chorus, DelayRange::Short, DelayRange::Long]
-        {
+        for range in [
+            DelayRange::Flange,
+            DelayRange::Chorus,
+            DelayRange::Short,
+            DelayRange::Long,
+        ] {
             for i in 0..=20 {
                 let norm = i as f32 / 20.0;
                 let back = range.norm_from_ms(range.time_ms(norm));
@@ -1416,8 +1448,12 @@ mod tests {
 
     #[test]
     fn range_index_round_trips() {
-        for range in [DelayRange::Flange, DelayRange::Chorus, DelayRange::Short, DelayRange::Long]
-        {
+        for range in [
+            DelayRange::Flange,
+            DelayRange::Chorus,
+            DelayRange::Short,
+            DelayRange::Long,
+        ] {
             assert_eq!(DelayRange::from_u32(range.to_u32()), range);
         }
     }
@@ -1477,7 +1513,11 @@ mod tests {
         let mut sorted = names.to_vec();
         sorted.sort_unstable();
         sorted.dedup();
-        assert_eq!(sorted.len(), names.len(), "duplicate mode name in {names:?}");
+        assert_eq!(
+            sorted.len(),
+            names.len(),
+            "duplicate mode name in {names:?}"
+        );
         // And the index round-trip the editor's selector relies on.
         for (i, _) in names.iter().enumerate() {
             assert_eq!(ChannelMode::from_index(i).to_index(), i);
@@ -1519,19 +1559,49 @@ mod tests {
             check(n, "mix", &params.mix, p.mix);
             check(n, "post_highpass", &params.post_highpass, p.post_highpass);
             check(n, "post_lowpass", &params.post_lowpass, p.post_lowpass);
-            check(n, "delay_offset_l", &params.delay_offset_l, p.delay_offset_l);
-            check(n, "delay_offset_r", &params.delay_offset_r, p.delay_offset_r);
-            check(n, "delay_feedback", &params.delay_feedback, p.delay_feedback);
-            check(n, "delay_crossfeed", &params.delay_crossfeed, p.delay_crossfeed);
+            check(
+                n,
+                "delay_offset_l",
+                &params.delay_offset_l,
+                p.delay_offset_l,
+            );
+            check(
+                n,
+                "delay_offset_r",
+                &params.delay_offset_r,
+                p.delay_offset_r,
+            );
+            check(
+                n,
+                "delay_feedback",
+                &params.delay_feedback,
+                p.delay_feedback,
+            );
+            check(
+                n,
+                "delay_crossfeed",
+                &params.delay_crossfeed,
+                p.delay_crossfeed,
+            );
             check(n, "delay_damping", &params.delay_damping, p.delay_damping);
             check(n, "delay_level", &params.delay_level, p.delay_level);
             check(n, "delay_send", &params.delay_send, p.delay_send);
             check(n, "mod_depth", &params.mod_depth, p.mod_depth);
             check(n, "mod_rate", &params.mod_rate, p.mod_rate);
-            check(n, "mod_stereo_phase", &params.mod_stereo_phase, p.mod_stereo_phase);
+            check(
+                n,
+                "mod_stereo_phase",
+                &params.mod_stereo_phase,
+                p.mod_stereo_phase,
+            );
             check(n, "late_predelay", &params.late_predelay, p.late_predelay);
             check(n, "late_density", &params.late_density, p.late_density);
-            check(n, "late_input_focus", &params.late_input_focus, p.late_input_focus);
+            check(
+                n,
+                "late_input_focus",
+                &params.late_input_focus,
+                p.late_input_focus,
+            );
             check(n, "late_decay", &params.late_decay, p.late_decay);
             check(n, "late_size", &params.late_size, p.late_size);
             check(n, "late_level", &params.late_level, p.late_level);
@@ -1583,7 +1653,10 @@ mod tests {
         let circ = by("Circulating Delay");
         assert_eq!(circ.late_topology, MixTopology::PingPong);
         assert!(circ.late_input_focus > 0.9);
-        assert!(circ.late_density < 0.3, "a circulating delay must stay sparse");
+        assert!(
+            circ.late_density < 0.3,
+            "a circulating delay must stay sparse"
+        );
     }
 
     #[test]
@@ -1647,7 +1720,10 @@ mod tests {
             ),
         ] {
             let b = plain.beats();
-            assert!((dotted.beats() - b * 1.5).abs() < 1e-6, "{dotted:?} is not dotted");
+            assert!(
+                (dotted.beats() - b * 1.5).abs() < 1e-6,
+                "{dotted:?} is not dotted"
+            );
             assert!(
                 (triplet.beats() - b * 2.0 / 3.0).abs() < 1e-6,
                 "{triplet:?} is not a triplet"
@@ -1658,9 +1734,11 @@ mod tests {
     #[test]
     fn sync_scales_with_tempo_and_clamps_at_the_delay_ceiling() {
         // Doubling the tempo halves the time, across the whole set.
-        for div in TempoDivision::variants().iter().enumerate().map(|(i, _)| {
-            <TempoDivision as Enum>::from_index(i)
-        }) {
+        for div in TempoDivision::variants()
+            .iter()
+            .enumerate()
+            .map(|(i, _)| <TempoDivision as Enum>::from_index(i))
+        {
             let slow = div.time_ms(60.0);
             let fast = div.time_ms(120.0);
             let ceiling = MAX_DELAY_SECS * 1000.0;
@@ -1670,7 +1748,10 @@ mod tests {
                     "{div:?}: {slow} at 60 bpm against {fast} at 120"
                 );
             }
-            assert!(slow <= ceiling + 0.01, "{div:?} exceeded the delay capacity");
+            assert!(
+                slow <= ceiling + 0.01,
+                "{div:?} exceeded the delay capacity"
+            );
         }
         // 1/1 at 60 bpm is four seconds, which the delay cannot hold, so it sits on the
         // ceiling rather than wrapping or going silent.

@@ -12,7 +12,7 @@
 //! per band, then the smooth frequency tilt from the damping filter divided out with a
 //! running median. What is left is peakiness, and its spread is the number that matters.
 
-use reverb_core::{Biquad, Fdn, Reverb, DensitySpine};
+use reverb_core::{Biquad, DensitySpine, Fdn, Reverb};
 use reverb_measure::capture_ir;
 
 const Q: f32 = 30.0;
@@ -67,7 +67,10 @@ fn peakiness(ir: &[f32], sr: f32) -> (f32, f32) {
         residual.push(energies[i] / trend);
     }
     let mean = residual.iter().sum::<f32>() / residual.len() as f32;
-    let var = residual.iter().map(|r| (r - mean) * (r - mean)).sum::<f32>()
+    let var = residual
+        .iter()
+        .map(|r| (r - mean) * (r - mean))
+        .sum::<f32>()
         / residual.len() as f32;
     let worst = residual.iter().fold(0.0f32, |m, &r| m.max(r));
     (var.sqrt() / mean * 100.0, worst * 100.0)

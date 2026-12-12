@@ -13,7 +13,7 @@
 //! Zero crossings give the period without needing an FFT, and a settled tone has clean
 //! ones.
 
-use reverb_core::{Fdn, Reverb, DensitySpine, Topology};
+use reverb_core::{DensitySpine, Fdn, Reverb, Topology};
 
 const CARRIER_HZ: f32 = 4_000.0;
 
@@ -75,8 +75,11 @@ fn measure(delay_depth: f32, delay_rate: f32, matrix_depth: f32, matrix_rate: f3
     }
     let periods: Vec<f32> = crossings.windows(2).map(|w| w[1] - w[0]).collect();
     let pmean = periods.iter().sum::<f32>() / periods.len() as f32;
-    let pvar =
-        periods.iter().map(|p| (p - pmean) * (p - pmean)).sum::<f32>() / periods.len() as f32;
+    let pvar = periods
+        .iter()
+        .map(|p| (p - pmean) * (p - pmean))
+        .sum::<f32>()
+        / periods.len() as f32;
     // A period ratio is a frequency ratio inverted, so convert the spread to cents.
     let period_spread_cents = 1200.0 * (1.0 + pvar.sqrt() / pmean).log2();
 

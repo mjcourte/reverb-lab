@@ -233,10 +233,7 @@ where
             .show_ui(ui, |ui| {
                 for (i, name) in names.iter().enumerate() {
                     let variant = T::from_index(i);
-                    if ui
-                        .selectable_label(current == variant, *name)
-                        .clicked()
-                    {
+                    if ui.selectable_label(current == variant, *name).clicked() {
                         setter.begin_set_parameter(param);
                         setter.set_parameter(param, variant);
                         setter.end_set_parameter(param);
@@ -298,7 +295,11 @@ impl NiceEguiApp for ReverbLabApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut Frame) {
         // Split borrows, so the preset list can stay put instead of being cloned once a
         // frame just to satisfy the borrow checker.
-        let Self { params, presets, gui } = self;
+        let Self {
+            params,
+            presets,
+            gui,
+        } = self;
         let Some(gui) = gui.as_ref() else {
             return;
         };
@@ -459,7 +460,6 @@ impl NiceEguiApp for ReverbLabApp {
     }
 }
 
-
 /// Where you are in the region space, as a picture (the M4 item).
 ///
 /// # Why the notation was not enough
@@ -521,10 +521,8 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
         rect.min,
         egui::pos2(rect.max.x - strip_width - 10.0, rect.max.y),
     );
-    let strip = egui::Rect::from_min_max(
-        egui::pos2(rect.max.x - strip_width, rect.min.y),
-        rect.max,
-    );
+    let strip =
+        egui::Rect::from_min_max(egui::pos2(rect.max.x - strip_width, rect.min.y), rect.max);
     for r in [main, strip] {
         painter.rect_stroke(
             r,
@@ -544,10 +542,8 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
         strip.max.y - ((damping_oct - d_lo) / (d_hi - d_lo)).clamp(-0.1, 1.1) * strip.height()
     };
 
-    let inside: Vec<(&regions::Region, f32)> = REGIONS
-        .iter()
-        .map(|r| (r, r.distance(at)))
-        .collect();
+    let inside: Vec<(&regions::Region, f32)> =
+        REGIONS.iter().map(|r| (r, r.distance(at))).collect();
 
     for (r, dist) in &inside {
         let c = to_main(r.centre.density, r.centre.size.log2());
@@ -584,7 +580,10 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
         // Each region's damping band on the side strip, so the dropped axis is visible
         // rather than merely absent.
         let d = r.centre.damping_hz.log2();
-        let (top, bot) = (to_strip(d + r.extent.damping_oct), to_strip(d - r.extent.damping_oct));
+        let (top, bot) = (
+            to_strip(d + r.extent.damping_oct),
+            to_strip(d - r.extent.damping_oct),
+        );
         painter.rect_filled(
             egui::Rect::from_min_max(
                 egui::pos2(strip.min.x + 3.0, top),
@@ -602,11 +601,17 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
     let marker = to_main(at.density, at.size.log2());
     let accent = vis.selection.bg_fill;
     painter.line_segment(
-        [egui::pos2(main.min.x, marker.y), egui::pos2(main.max.x, marker.y)],
+        [
+            egui::pos2(main.min.x, marker.y),
+            egui::pos2(main.max.x, marker.y),
+        ],
         egui::Stroke::new(0.6, accent.gamma_multiply(0.45)),
     );
     painter.line_segment(
-        [egui::pos2(marker.x, main.min.y), egui::pos2(marker.x, main.max.y)],
+        [
+            egui::pos2(marker.x, main.min.y),
+            egui::pos2(marker.x, main.max.y),
+        ],
         egui::Stroke::new(0.6, accent.gamma_multiply(0.45)),
     );
     painter.circle_filled(marker, 4.0, accent);

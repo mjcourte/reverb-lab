@@ -55,11 +55,7 @@ fn ridge(x: &[f32]) -> Vec<(f32, f32)> {
             }
         }
         // Parabola through the log magnitudes of the peak and its neighbours.
-        let (a, b, c) = (
-            mags[peak - 1].ln(),
-            mags[peak].ln(),
-            mags[peak + 1].ln(),
-        );
+        let (a, b, c) = (mags[peak - 1].ln(), mags[peak].ln(), mags[peak + 1].ln());
         let denom = a - 2.0 * b + c;
         let delta = if denom.abs() < 1e-12 {
             0.0
@@ -92,14 +88,23 @@ fn a_known_chirp_is_tracked() {
     let centre = FFT as f32 / (2.0 * SR);
     let pts: Vec<(f32, f32)> = r.iter().map(|(t, f)| (t + centre, *f)).collect();
     let n_p = pts.len() as f32;
-    let (sx, sy) = pts.iter().fold((0.0f32, 0.0f32), |a, p| (a.0 + p.0, a.1 + p.1));
+    let (sx, sy) = pts
+        .iter()
+        .fold((0.0f32, 0.0f32), |a, p| (a.0 + p.0, a.1 + p.1));
     let (mx, my) = (sx / n_p, sy / n_p);
     let num: f32 = pts.iter().map(|(t, f)| (t - mx) * (f - my)).sum();
     let den: f32 = pts.iter().map(|(t, _)| (t - mx) * (t - mx)).sum();
     let slope = num / den;
-    println!("    frames {}   measured slope {slope:.1} Hz/s   error {:.2} %",
-        pts.len(), (slope / 2250.0 - 1.0).abs() * 100.0);
-    println!("    first frame {:.1} Hz, last {:.1} Hz", pts[0].1, pts[pts.len() - 1].1);
+    println!(
+        "    frames {}   measured slope {slope:.1} Hz/s   error {:.2} %",
+        pts.len(),
+        (slope / 2250.0 - 1.0).abs() * 100.0
+    );
+    println!(
+        "    first frame {:.1} Hz, last {:.1} Hz",
+        pts[0].1,
+        pts[pts.len() - 1].1
+    );
     println!("  A chirp is the case a spring would have to be judged against, and this is");
     println!("  the accuracy available for judging it.");
 }

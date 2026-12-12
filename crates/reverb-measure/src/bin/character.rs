@@ -252,7 +252,11 @@ fn which_of_the_two_digital_noises_is_it() {
     for w in 1..8 {
         let (a, b) = (w * win, ((w + 1) * win).min(clean.len()));
         let base = rms(&clean[a..b]);
-        print!("    {:4.2}   {:9.1}  ", a as f32 / sr, 20.0 * (base + 1e-30).log10());
+        print!(
+            "    {:4.2}   {:9.1}  ",
+            a as f32 / sr,
+            20.0 * (base + 1e-30).log10()
+        );
         for out in &rendered {
             let diff: Vec<f32> = (a..b).map(|i| out[i] - clean[i]).collect();
             let d = rms(&diff);

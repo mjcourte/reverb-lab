@@ -21,7 +21,11 @@ impl DelayLine {
     /// Create a line able to hold at least `max_delay` samples of history.
     pub fn new(max_delay: usize) -> Self {
         let cap = (max_delay + 1).next_power_of_two().max(2);
-        Self { buf: vec![0.0; cap], mask: cap - 1, write: 0 }
+        Self {
+            buf: vec![0.0; cap],
+            mask: cap - 1,
+            write: 0,
+        }
     }
 
     /// Backing buffer length in samples (a power of two, >= requested max delay + 1).
@@ -75,7 +79,6 @@ impl DelayLine {
         let b = self.tap(i + 1);
         a + (b - a) * frac
     }
-
 
     /// Fractionally delayed tap with 4-point cubic (Catmull-Rom) interpolation.
     ///
@@ -223,7 +226,10 @@ mod tests {
         let rms_cub = (sq_cub / count as f64).sqrt();
         assert!(rms_lin > 0.03, "linear error unexpectedly small: {rms_lin}");
         assert!(rms_cub < 0.015, "cubic error too large: {rms_cub}");
-        assert!(rms_cub * 3.0 < rms_lin, "cubic {rms_cub} vs linear {rms_lin}");
+        assert!(
+            rms_cub * 3.0 < rms_lin,
+            "cubic {rms_cub} vs linear {rms_lin}"
+        );
     }
 
     #[test]

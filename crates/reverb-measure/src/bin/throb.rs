@@ -11,7 +11,7 @@
 //! fluctuates on its own — without the reference there is no way to tell an excessive
 //! wobble from the irreducible one.
 
-use reverb_core::{Fdn, Reverb, DensitySpine};
+use reverb_core::{DensitySpine, Fdn, Reverb};
 use reverb_measure::capture_ir;
 
 const WINDOW_MS: f32 = 20.0;
@@ -20,7 +20,10 @@ const TREND_FRAMES: usize = 25;
 
 fn throb(signal: &[f32], sr: f32, from_s: f32, to_s: f32) -> f32 {
     let win = (WINDOW_MS * 1e-3 * sr) as usize;
-    let (a, b) = ((from_s * sr) as usize, ((to_s * sr) as usize).min(signal.len()));
+    let (a, b) = (
+        (from_s * sr) as usize,
+        ((to_s * sr) as usize).min(signal.len()),
+    );
     let mut env = Vec::new();
     let mut k = a;
     while k + win <= b {
@@ -43,7 +46,10 @@ fn throb(signal: &[f32], sr: f32, from_s: f32, to_s: f32) -> f32 {
     }
     // Spread of the log residual, converted to a percentage of level.
     let mean = residual.iter().sum::<f32>() / residual.len() as f32;
-    let var = residual.iter().map(|r| (r - mean) * (r - mean)).sum::<f32>()
+    let var = residual
+        .iter()
+        .map(|r| (r - mean) * (r - mean))
+        .sum::<f32>()
         / residual.len() as f32;
     // Half the log-energy spread is the amplitude spread.
     (var.sqrt() * 0.5).exp_m1() * 100.0
@@ -241,7 +247,12 @@ fn landmarks_before_and_after() {
         };
         let before = run(old_damp, 20_000.0, 1.0, 400.0);
         let t = reverb_core::Tone::new(tone);
-        let after = run(t.damping_hz(), new_lp, t.bass_multiply(), t.lf_crossover_hz());
+        let after = run(
+            t.damping_hz(),
+            new_lp,
+            t.bass_multiply(),
+            t.lf_crossover_hz(),
+        );
         // A tail shorter than the median window cannot be detrended, so say so rather
         // than print NaN: the measure needs about a second of tail to mean anything.
         let show = |v: f32| {

@@ -58,7 +58,11 @@ pub fn capture_ir<R: Reverb>(reverb: &mut R, sample_rate: f32, secs: f32, block:
         right.extend_from_slice(&out_r[..n]);
     }
 
-    Ir { left, right, sample_rate }
+    Ir {
+        left,
+        right,
+        sample_rate,
+    }
 }
 
 /// Write a stereo 32-bit float WAV.

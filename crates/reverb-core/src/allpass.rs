@@ -26,7 +26,11 @@ impl Allpass {
 
     /// `delay` in samples, `g` the diffusion coefficient (|g| < 1; 0.5..0.75 is typical).
     pub fn new(delay: usize, g: f32) -> Self {
-        Self { line: DelayLine::new(delay + 1), delay, g }
+        Self {
+            line: DelayLine::new(delay + 1),
+            delay,
+            g,
+        }
     }
 
     /// Change the delay length in samples, clamped to what was allocated.

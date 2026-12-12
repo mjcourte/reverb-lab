@@ -27,8 +27,8 @@
 //! in **octaves**, and every axis is divided by its own extent before the distances are
 //! combined. A distance of 1.0 means "on the surface of this region"; 0 means dead centre.
 
-use crate::fdn::Fdn;
 use crate::density::DensitySpine;
+use crate::fdn::Fdn;
 
 /// A point in the space a region is defined over.
 ///
@@ -97,7 +97,11 @@ impl Region {
     /// Normalised distance from this region's centre. 0 is dead centre, 1 is the surface,
     /// and above 1 is outside.
     pub fn distance(&self, at: Coord) -> f32 {
-        let (c, p, e) = (self.centre.perceptual(), at.perceptual(), self.extent.as_array());
+        let (c, p, e) = (
+            self.centre.perceptual(),
+            at.perceptual(),
+            self.extent.as_array(),
+        );
         let mut sum = 0.0;
         for i in 0..3 {
             let d = (p[i] - c[i]) / e[i].max(1e-6);
@@ -141,64 +145,136 @@ impl Region {
 pub const REGIONS: &[Region] = &[
     Region {
         name: "Slapback",
-        centre: Coord { density: 0.0, size: 0.5, damping_hz: 8_000.0 },
-        extent: Extent { density: 0.10, size_oct: 0.7, damping_oct: 1.0 },
+        centre: Coord {
+            density: 0.0,
+            size: 0.5,
+            damping_hz: 8_000.0,
+        },
+        extent: Extent {
+            density: 0.10,
+            size_oct: 0.7,
+            damping_oct: 1.0,
+        },
         suggested_t60: 0.25,
         note: "One clean repeat. The far clean end of the density spine.",
     },
     Region {
         name: "Plex",
-        centre: Coord { density: 0.22, size: 1.0, damping_hz: 6_000.0 },
-        extent: Extent { density: 0.12, size_oct: 0.6, damping_oct: 1.0 },
+        centre: Coord {
+            density: 0.22,
+            size: 1.0,
+            damping_hz: 6_000.0,
+        },
+        extent: Extent {
+            density: 0.12,
+            size_oct: 0.6,
+            damping_oct: 1.0,
+        },
         suggested_t60: 0.9,
         note: "Discrete multi-tap cluster: countable echoes, not yet a wash.",
     },
     Region {
         name: "Bloom",
-        centre: Coord { density: 0.40, size: 1.2, damping_hz: 7_000.0 },
-        extent: Extent { density: 0.12, size_oct: 0.6, damping_oct: 1.0 },
+        centre: Coord {
+            density: 0.40,
+            size: 1.2,
+            damping_hz: 7_000.0,
+        },
+        extent: Extent {
+            density: 0.12,
+            size_oct: 0.6,
+            damping_oct: 1.0,
+        },
         suggested_t60: 1.2,
         note: "Sparse early, dense late: the wash arrives after the first echoes.",
     },
     Region {
         name: "Ambience",
-        centre: Coord { density: 0.55, size: 0.6, damping_hz: 9_000.0 },
-        extent: Extent { density: 0.15, size_oct: 0.6, damping_oct: 1.0 },
+        centre: Coord {
+            density: 0.55,
+            size: 0.6,
+            damping_hz: 9_000.0,
+        },
+        extent: Extent {
+            density: 0.15,
+            size_oct: 0.6,
+            damping_oct: 1.0,
+        },
         suggested_t60: 0.35,
         note: "Short and dense. Space without tail.",
     },
     Region {
         name: "Room",
-        centre: Coord { density: 0.68, size: 0.8, damping_hz: 6_000.0 },
-        extent: Extent { density: 0.13, size_oct: 0.5, damping_oct: 0.9 },
+        centre: Coord {
+            density: 0.68,
+            size: 0.8,
+            damping_hz: 6_000.0,
+        },
+        extent: Extent {
+            density: 0.13,
+            size_oct: 0.5,
+            damping_oct: 0.9,
+        },
         suggested_t60: 0.8,
         note: "Small, slightly damped, believable.",
     },
     Region {
         name: "Chamber",
-        centre: Coord { density: 0.80, size: 1.1, damping_hz: 5_000.0 },
-        extent: Extent { density: 0.13, size_oct: 0.5, damping_oct: 0.9 },
+        centre: Coord {
+            density: 0.80,
+            size: 1.1,
+            damping_hz: 5_000.0,
+        },
+        extent: Extent {
+            density: 0.13,
+            size_oct: 0.5,
+            damping_oct: 0.9,
+        },
         suggested_t60: 1.5,
         note: "Mid-sized and warm, between room and hall.",
     },
     Region {
         name: "Plate",
-        centre: Coord { density: 0.97, size: 0.7, damping_hz: 9_500.0 },
-        extent: Extent { density: 0.10, size_oct: 0.5, damping_oct: 0.8 },
+        centre: Coord {
+            density: 0.97,
+            size: 0.7,
+            damping_hz: 9_500.0,
+        },
+        extent: Extent {
+            density: 0.10,
+            size_oct: 0.5,
+            damping_oct: 0.8,
+        },
         suggested_t60: 2.2,
         note: "Dense and bright with no discrete early reflections. Small, not short.",
     },
     Region {
         name: "Hall",
-        centre: Coord { density: 0.85, size: 1.6, damping_hz: 4_000.0 },
-        extent: Extent { density: 0.12, size_oct: 0.5, damping_oct: 0.8 },
+        centre: Coord {
+            density: 0.85,
+            size: 1.6,
+            damping_hz: 4_000.0,
+        },
+        extent: Extent {
+            density: 0.12,
+            size_oct: 0.5,
+            damping_oct: 0.8,
+        },
         suggested_t60: 2.6,
         note: "Large and darker, with early reflections you can still hear.",
     },
     Region {
         name: "Cathedral",
-        centre: Coord { density: 0.95, size: 2.0, damping_hz: 2_500.0 },
-        extent: Extent { density: 0.12, size_oct: 0.5, damping_oct: 0.8 },
+        centre: Coord {
+            density: 0.95,
+            size: 2.0,
+            damping_hz: 2_500.0,
+        },
+        extent: Extent {
+            density: 0.12,
+            size_oct: 0.5,
+            damping_oct: 0.8,
+        },
         suggested_t60: 6.0,
         note: "Very long and dark. Jot's bound is the limit here, not taste.",
     },
@@ -273,7 +349,11 @@ mod tests {
     fn every_centre_notates_as_its_own_region() {
         for region in REGIONS {
             let (nearest_region, distance) = nearest(region.centre);
-            assert_eq!(distance, 0.0, "{}: centre is not at distance 0", region.name);
+            assert_eq!(
+                distance, 0.0,
+                "{}: centre is not at distance 0",
+                region.name
+            );
             assert_eq!(nearest_region.name, region.name);
             assert!(
                 notate(region.centre).contains(region.name),
@@ -306,10 +386,22 @@ mod tests {
 
     #[test]
     fn the_landmarks_span_the_density_spine() {
-        let lowest = REGIONS.iter().map(|r| r.centre.density).fold(1.0f32, f32::min);
-        let highest = REGIONS.iter().map(|r| r.centre.density).fold(0.0f32, f32::max);
-        assert!(lowest <= 0.05, "nothing at the clean end, lowest is {lowest}");
-        assert!(highest >= 0.95, "nothing at the dense end, highest is {highest}");
+        let lowest = REGIONS
+            .iter()
+            .map(|r| r.centre.density)
+            .fold(1.0f32, f32::min);
+        let highest = REGIONS
+            .iter()
+            .map(|r| r.centre.density)
+            .fold(0.0f32, f32::max);
+        assert!(
+            lowest <= 0.05,
+            "nothing at the clean end, lowest is {lowest}"
+        );
+        assert!(
+            highest >= 0.95,
+            "nothing at the dense end, highest is {highest}"
+        );
         // No large gap along the density axis, or there are unreachable sounds between
         // landmarks that cannot be described.
         let mut densities: Vec<f32> = REGIONS.iter().map(|r| r.centre.density).collect();
@@ -347,7 +439,10 @@ mod tests {
         // Doubling the damping cutoff should be the same distance wherever you start,
         // which a linear metric would get wrong.
         let region = by_name("Hall").unwrap();
-        let at = |damping_hz: f32| Coord { damping_hz, ..region.centre };
+        let at = |damping_hz: f32| Coord {
+            damping_hz,
+            ..region.centre
+        };
         let a = (region.distance(at(1_000.0)) - region.distance(at(2_000.0))).abs();
         let b = (region.distance(at(8_000.0)) - region.distance(at(16_000.0))).abs();
         assert!((a - b).abs() < 1e-4, "octave steps unequal: {a} vs {b}");
@@ -384,12 +479,7 @@ mod tests {
             let mut fdn = Fdn::new(48_000.0);
             fdn.set_t60(2.75);
             region.apply_to(&mut fdn);
-            assert_eq!(
-                fdn.t60(),
-                2.75,
-                "{} overwrote the decay time",
-                region.name
-            );
+            assert_eq!(fdn.t60(), 2.75, "{} overwrote the decay time", region.name);
         }
     }
 
@@ -406,7 +496,10 @@ mod tests {
     #[test]
     fn names_are_unique_and_looked_up_case_insensitively() {
         for region in REGIONS {
-            assert_eq!(by_name(&region.name.to_lowercase()).unwrap().name, region.name);
+            assert_eq!(
+                by_name(&region.name.to_lowercase()).unwrap().name,
+                region.name
+            );
             let same = REGIONS.iter().filter(|r| r.name == region.name).count();
             assert_eq!(same, 1, "{} appears twice", region.name);
         }

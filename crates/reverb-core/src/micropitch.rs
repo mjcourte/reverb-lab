@@ -188,8 +188,8 @@ impl Micropitch {
 
             let wet_l = gla * self.lines[0].tap_cubic(lowering_a)
                 + glb * self.lines[0].tap_cubic(lowering_b);
-            let wet_r = gra * self.lines[1].tap_cubic(raising_a)
-                + grb * self.lines[1].tap_cubic(raising_b);
+            let wet_r =
+                gra * self.lines[1].tap_cubic(raising_a) + grb * self.lines[1].tap_cubic(raising_b);
 
             let out_l = dry * in_l[k] + mix * wet_l;
             let out_r = dry * in_r[k] + mix * wet_r;
