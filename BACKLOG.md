@@ -14,10 +14,6 @@ bundles building, verified across 44.1–192 kHz.
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
-**R41. Padding at the window edges.** The "R" of "Reverb Lab" sits against the frame, and
-so does every left-most character in every column. There is no outer margin: the editor
-sets internal spacing with `add_space` and never an inset on the window itself.
-
 **R42. Name the two halves for what they are.** "Delay" becomes "Early Reflections
 (Delay)" and "Late (reverb)" becomes "Late Reflections (Reverb)". Check the headings still
 fit `COLUMN_WIDTH`, which is derived from a row's parts and not from heading text.

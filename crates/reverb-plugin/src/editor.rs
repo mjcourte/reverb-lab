@@ -48,14 +48,21 @@ const TOGGLE_WIDTH: f32 = 36.0;
 /// app read up close, not a plugin window across a desk on a second monitor. Secondary
 /// text keeps the full text colour and separates itself by size alone.
 const SECONDARY_SIZE: f32 = 11.5;
+/// Inset between the window frame and anything drawn in it.
+///
+/// There was none, which is why the "R" of the title and every left-most character sat
+/// against the edge. `i8` because that is what `egui::Margin` takes.
+const WINDOW_MARGIN: i8 = 10;
 const ROW_HEIGHT: f32 = 20.0;
 const ROW_SPACING: f32 = 6.0;
 
 /// What one row actually needs, plus a little slack.
 const COLUMN_WIDTH: f32 = LABEL_WIDTH + ROW_SPACING + SLIDER_WIDTH + 8.0;
 
-/// Three columns, two separators, window margins, and room for a scrollbar.
-const WIDTH: u32 = (COLUMN_WIDTH * 3.0) as u32 + 80;
+/// Three columns, the margin now that it is real, and an allowance for the two separators
+/// and a scrollbar. That allowance was 80 while it also stood in for a margin that was
+/// never applied, so the total width is unchanged.
+const WIDTH: u32 = (COLUMN_WIDTH * 3.0 + 2.0 * WINDOW_MARGIN as f32) as u32 + 60;
 
 /// One section heading: a label plus its spacing.
 const HEADING_HEIGHT: f32 = 26.0;
@@ -99,15 +106,16 @@ const COLUMN_1: f32 = column_height(COLUMN_ROWS[0], COLUMN_HEADINGS[0], 0.0);
 const COLUMN_2: f32 = column_height(COLUMN_ROWS[1], COLUMN_HEADINGS[1], 0.0);
 const COLUMN_3: f32 = column_height(COLUMN_ROWS[2], COLUMN_HEADINGS[2], NOTES_HEIGHT);
 const TALLEST_COLUMN: f32 = taller(COLUMN_1, taller(COLUMN_2, COLUMN_3));
-/// The preset row and its separator, plus the window's own margins. The title row is not
+/// The preset row and its separator. The title row is not
 /// counted here and never was; `SLACK` absorbs it.
 ///
 /// The presets were a wrapped grid of fixed-width buttons, eighteen of them at
-/// `PRESET_BUTTON_WIDTH`, which ran to three rows inside this width — the 96 this held
-/// before, at 118 pixels each. One dropdown is one row: 20 for the row, 10 for the
-/// separator and about 17 of
-/// margin, rounded up. Worth fifty pixels of window height.
-const CHROME_HEIGHT: f32 = 50.0;
+/// 118 pixels each, which ran to three rows inside this width — the 96 this held
+/// before. One dropdown is one row: 20 for the row and 10 for the separator.
+///
+/// It also used to carry about 17 pixels for a margin that was never applied. That is
+/// real now and counted in `HEIGHT` instead, so this no longer claims it.
+const CHROME_HEIGHT: f32 = 32.0;
 /// The region map, its separator and the notation line beneath it. Kept as a named
 /// constant rather than folded into SLACK so that changing the map does not quietly make
 /// the window the wrong size.
@@ -115,7 +123,8 @@ const MAP_HEIGHT: f32 = 112.0 + 10.0 + 22.0;
 /// Slack, because these are estimates of what egui will lay out and the cost of being a
 /// little too tall is nothing while the cost of being short is a hidden section.
 const SLACK: f32 = 40.0;
-const HEIGHT: u32 = (TALLEST_COLUMN + CHROME_HEIGHT + MAP_HEIGHT + SLACK) as u32;
+const HEIGHT: u32 =
+    (TALLEST_COLUMN + CHROME_HEIGHT + MAP_HEIGHT + SLACK + 2.0 * WINDOW_MARGIN as f32) as u32;
 
 pub fn default_state() -> Arc<EguiEditorState> {
     // A logical size and an explicit zoom factor, so the state carries the host's
@@ -321,157 +330,176 @@ impl NiceEguiApp for ReverbLabApp {
             ResizableWindow::new("reverb-lab")
                 .min_size(egui::Vec2::new(420.0, 320.0))
                 .show(ui, |ui| {
-                    let p: &ReverbLabParams = params;
+                    // NONE rather than default: it paints no fill or stroke, so this is an inset and
+                    // nothing else.
+                    egui::Frame::NONE
+                        .inner_margin(WINDOW_MARGIN)
+                        .show(ui, |ui| {
+                            let p: &ReverbLabParams = params;
 
-                    ui.horizontal(|ui| {
-                        ui.heading("Reverb Lab");
-                        ui.add_space(12.0);
-                        let subtitle = secondary(
-                            ui,
-                            "Density walks a continuum from one delay to a diffuse cloud.",
-                        );
-                        ui.label(subtitle);
-                    });
-                    ui.separator();
-
-                    // Starting points. The parameter space is continuous and mostly
-                    // unnamed, so without these the only way in is to guess.
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                        let start = secondary(ui, "Start from");
-                        ui.label(start);
-                        // Names the preset last applied, which is not a claim that the
-                        // parameters still match it: every control stays live afterwards,
-                        // and a preset here is a starting point rather than a mode. Hence
-                        // "Start from". Empty until one is chosen, including after
-                        // reopening the editor, because the plugin's state holds
-                        // parameter values and not where they came from.
-                        egui::ComboBox::from_id_salt("preset")
-                            .selected_text(last_preset.map_or("", |i| presets[i].name))
-                            .width(SLIDER_WIDTH)
-                            .show_ui(ui, |ui| {
-                                for (i, preset) in presets.iter().enumerate() {
-                                    if ui
-                                        .selectable_label(*last_preset == Some(i), preset.name)
-                                        .on_hover_text(preset.note)
-                                        .clicked()
-                                    {
-                                        preset.apply(p, setter);
-                                        *last_preset = Some(i);
-                                    }
-                                }
+                            ui.horizontal(|ui| {
+                                ui.heading("Reverb Lab");
+                                ui.add_space(12.0);
+                                let subtitle = secondary(
+                                    ui,
+                                    "Density walks a continuum from one delay to a diffuse cloud.",
+                                );
+                                ui.label(subtitle);
                             });
-                    });
-                    ui.separator();
-
-                    egui::ScrollArea::both().show(ui, |ui| {
-                        ui.horizontal_top(|ui| {
-                            column(ui, |ui| {
-                                section(ui, "Delay", |ui| {
-                                    dropdown(ui, "Range", &p.range, setter);
-                                    row(ui, "Time L", &p.delay_time_l, setter);
-                                    row(ui, "Time R", &p.delay_time_r, setter);
-                                    row(ui, "Offset L", &p.delay_offset_l, setter);
-                                    row(ui, "Offset R", &p.delay_offset_r, setter);
-                                    toggle(ui, "Link R to L", &p.delay_link, setter);
-                                    toggle(ui, "Tempo Sync", &p.delay_sync, setter);
-                                    // Sliders, not segmented buttons: thirteen
-                                    // note lengths wrap to five rows each as
-                                    // buttons, and they are an ordered scale
-                                    // anyway, which a slider reads as.
-                                    dropdown(ui, "Div L", &p.delay_div_l, setter);
-                                    dropdown(ui, "Div R", &p.delay_div_r, setter);
-                                    row(ui, "Feedback", &p.delay_feedback, setter);
-                                    row(ui, "Feedback R", &p.delay_feedback_r, setter);
-                                    toggle(ui, "Feedback Link", &p.delay_fb_link, setter);
-                                    row(ui, "Delay Input", &p.delay_input_focus, setter);
-                                    row(ui, "Cross-feed", &p.delay_crossfeed, setter);
-                                    row(ui, "Damping", &p.delay_damping, setter);
-                                    row(ui, "Character", &p.delay_character, setter);
-                                    dropdown(ui, "Flavour", &p.delay_flavour, setter);
-                                    toggle(ui, "Char In Loop", &p.delay_char_in_loop, setter);
-                                    row(ui, "Level", &p.delay_level, setter);
-                                    row(ui, "Send to Late", &p.delay_send, setter);
-                                });
-                            });
-
                             ui.separator();
 
-                            column(ui, |ui| {
-                                section(ui, "Late (reverb)", |ui| {
-                                    toggle(ui, "Freeze", &p.late_freeze, setter);
-                                    row(ui, "Density", &p.late_density, setter);
-                                    row(ui, "Decay (T60)", &p.late_decay, setter);
-                                    row(ui, "Size", &p.late_size, setter);
-                                    row(ui, "Width", &p.late_width, setter);
-                                    row(ui, "Pre-delay", &p.late_predelay, setter);
-                                    row(ui, "Tone", &p.late_tone, setter);
-                                    row(ui, "Level", &p.late_level, setter);
-                                    region_row(ui, p);
-                                });
-                                section(ui, "Structure", |ui| {
-                                    dropdown(ui, "Lines (Max)", &p.late_lines, setter);
-                                    dropdown(ui, "Mix Topology", &p.late_topology, setter);
-                                    row(ui, "Input Focus", &p.late_input_focus, setter);
-                                    row(ui, "Ring Amount", &p.late_ring_amount, setter);
-                                    row(ui, "Ring Separation", &p.late_group_separation, setter);
-                                });
-                                section(ui, "Gate", |ui| {
-                                    dropdown(ui, "Position", &p.gate_position, setter);
-                                    row(ui, "Threshold", &p.gate_threshold, setter);
-                                    row(ui, "Range", &p.gate_range, setter);
-                                    row(ui, "Ratio", &p.gate_ratio, setter);
-                                    row(ui, "Attack", &p.gate_attack, setter);
-                                    row(ui, "Hold", &p.gate_hold, setter);
-                                    row(ui, "Release", &p.gate_release, setter);
-                                });
+                            // Starting points. The parameter space is continuous and mostly
+                            // unnamed, so without these the only way in is to guess.
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = ROW_SPACING;
+                                let start = secondary(ui, "Start from");
+                                ui.label(start);
+                                // Names the preset last applied, which is not a claim that the
+                                // parameters still match it: every control stays live afterwards,
+                                // and a preset here is a starting point rather than a mode. Hence
+                                // "Start from". Empty until one is chosen, including after
+                                // reopening the editor, because the plugin's state holds
+                                // parameter values and not where they came from.
+                                egui::ComboBox::from_id_salt("preset")
+                                    .selected_text(last_preset.map_or("", |i| presets[i].name))
+                                    .width(SLIDER_WIDTH)
+                                    .show_ui(ui, |ui| {
+                                        for (i, preset) in presets.iter().enumerate() {
+                                            if ui
+                                                .selectable_label(
+                                                    *last_preset == Some(i),
+                                                    preset.name,
+                                                )
+                                                .on_hover_text(preset.note)
+                                                .clicked()
+                                            {
+                                                preset.apply(p, setter);
+                                                *last_preset = Some(i);
+                                            }
+                                        }
+                                    });
                             });
-
                             ui.separator();
 
-                            column(ui, |ui| {
-                                section(ui, "Modulation", |ui| {
-                                    row(ui, "Delay Depth", &p.mod_depth, setter);
-                                    row(ui, "Delay Rate", &p.mod_rate, setter);
-                                    choice(ui, "Shape", &p.mod_shape, setter);
-                                    row(ui, "Stereo Phase", &p.mod_stereo_phase, setter);
-                                    row(ui, "Reverb Depth", &p.late_mod_depth, setter);
-                                    row(ui, "Reverb Rate", &p.late_mod_rate, setter);
-                                    row(ui, "Matrix Depth", &p.late_matrix_depth, setter);
-                                    row(ui, "Matrix Rate", &p.late_matrix_rate, setter);
-                                });
-                                section(ui, "Channels", |ui| {
-                                    dropdown(ui, "Mode", &p.channel_mode, setter);
-                                });
-                                section(ui, "Tone (post)", |ui| {
-                                    row(ui, "Micropitch", &p.micropitch_cents, setter);
-                                    row(ui, "Micro Mix", &p.micropitch_mix, setter);
-                                    row(ui, "High-pass", &p.post_highpass, setter);
-                                    row(ui, "Low-pass", &p.post_lowpass, setter);
-                                });
-                                section(ui, "Output", |ui| {
-                                    row(ui, "Mix", &p.mix, setter);
-                                    row(ui, "Out Gain", &p.output_gain, setter);
-                                });
-                                section(ui, "Notes", |ui| {
-                                    let note = |ui: &mut egui::Ui, text: &str| {
-                                        ui.label(secondary(ui, text));
-                                        ui.add_space(8.0);
-                                    };
-                                    note(
-                                        ui,
-                                        "Hover any control to read what it does. \
+                            egui::ScrollArea::both().show(ui, |ui| {
+                                ui.horizontal_top(|ui| {
+                                    column(ui, |ui| {
+                                        section(ui, "Delay", |ui| {
+                                            dropdown(ui, "Range", &p.range, setter);
+                                            row(ui, "Time L", &p.delay_time_l, setter);
+                                            row(ui, "Time R", &p.delay_time_r, setter);
+                                            row(ui, "Offset L", &p.delay_offset_l, setter);
+                                            row(ui, "Offset R", &p.delay_offset_r, setter);
+                                            toggle(ui, "Link R to L", &p.delay_link, setter);
+                                            toggle(ui, "Tempo Sync", &p.delay_sync, setter);
+                                            // Sliders, not segmented buttons: thirteen
+                                            // note lengths wrap to five rows each as
+                                            // buttons, and they are an ordered scale
+                                            // anyway, which a slider reads as.
+                                            dropdown(ui, "Div L", &p.delay_div_l, setter);
+                                            dropdown(ui, "Div R", &p.delay_div_r, setter);
+                                            row(ui, "Feedback", &p.delay_feedback, setter);
+                                            row(ui, "Feedback R", &p.delay_feedback_r, setter);
+                                            toggle(ui, "Feedback Link", &p.delay_fb_link, setter);
+                                            row(ui, "Delay Input", &p.delay_input_focus, setter);
+                                            row(ui, "Cross-feed", &p.delay_crossfeed, setter);
+                                            row(ui, "Damping", &p.delay_damping, setter);
+                                            row(ui, "Character", &p.delay_character, setter);
+                                            dropdown(ui, "Flavour", &p.delay_flavour, setter);
+                                            toggle(
+                                                ui,
+                                                "Char In Loop",
+                                                &p.delay_char_in_loop,
+                                                setter,
+                                            );
+                                            row(ui, "Level", &p.delay_level, setter);
+                                            row(ui, "Send to Late", &p.delay_send, setter);
+                                        });
+                                    });
+
+                                    ui.separator();
+
+                                    column(ui, |ui| {
+                                        section(ui, "Late (reverb)", |ui| {
+                                            toggle(ui, "Freeze", &p.late_freeze, setter);
+                                            row(ui, "Density", &p.late_density, setter);
+                                            row(ui, "Decay (T60)", &p.late_decay, setter);
+                                            row(ui, "Size", &p.late_size, setter);
+                                            row(ui, "Width", &p.late_width, setter);
+                                            row(ui, "Pre-delay", &p.late_predelay, setter);
+                                            row(ui, "Tone", &p.late_tone, setter);
+                                            row(ui, "Level", &p.late_level, setter);
+                                            region_row(ui, p);
+                                        });
+                                        section(ui, "Structure", |ui| {
+                                            dropdown(ui, "Lines (Max)", &p.late_lines, setter);
+                                            dropdown(ui, "Mix Topology", &p.late_topology, setter);
+                                            row(ui, "Input Focus", &p.late_input_focus, setter);
+                                            row(ui, "Ring Amount", &p.late_ring_amount, setter);
+                                            row(
+                                                ui,
+                                                "Ring Separation",
+                                                &p.late_group_separation,
+                                                setter,
+                                            );
+                                        });
+                                        section(ui, "Gate", |ui| {
+                                            dropdown(ui, "Position", &p.gate_position, setter);
+                                            row(ui, "Threshold", &p.gate_threshold, setter);
+                                            row(ui, "Range", &p.gate_range, setter);
+                                            row(ui, "Ratio", &p.gate_ratio, setter);
+                                            row(ui, "Attack", &p.gate_attack, setter);
+                                            row(ui, "Hold", &p.gate_hold, setter);
+                                            row(ui, "Release", &p.gate_release, setter);
+                                        });
+                                    });
+
+                                    ui.separator();
+
+                                    column(ui, |ui| {
+                                        section(ui, "Modulation", |ui| {
+                                            row(ui, "Delay Depth", &p.mod_depth, setter);
+                                            row(ui, "Delay Rate", &p.mod_rate, setter);
+                                            choice(ui, "Shape", &p.mod_shape, setter);
+                                            row(ui, "Stereo Phase", &p.mod_stereo_phase, setter);
+                                            row(ui, "Reverb Depth", &p.late_mod_depth, setter);
+                                            row(ui, "Reverb Rate", &p.late_mod_rate, setter);
+                                            row(ui, "Matrix Depth", &p.late_matrix_depth, setter);
+                                            row(ui, "Matrix Rate", &p.late_matrix_rate, setter);
+                                        });
+                                        section(ui, "Channels", |ui| {
+                                            dropdown(ui, "Mode", &p.channel_mode, setter);
+                                        });
+                                        section(ui, "Tone (post)", |ui| {
+                                            row(ui, "Micropitch", &p.micropitch_cents, setter);
+                                            row(ui, "Micro Mix", &p.micropitch_mix, setter);
+                                            row(ui, "High-pass", &p.post_highpass, setter);
+                                            row(ui, "Low-pass", &p.post_lowpass, setter);
+                                        });
+                                        section(ui, "Output", |ui| {
+                                            row(ui, "Mix", &p.mix, setter);
+                                            row(ui, "Out Gain", &p.output_gain, setter);
+                                        });
+                                        section(ui, "Notes", |ui| {
+                                            let note = |ui: &mut egui::Ui, text: &str| {
+                                                ui.label(secondary(ui, text));
+                                                ui.add_space(8.0);
+                                            };
+                                            note(
+                                                ui,
+                                                "Hover any control to read what it does. \
                                          Double-click or Ctrl+click a slider to reset \
                                          it, Shift+drag for fine adjustment, or click \
                                          the value to type one.",
-                                    );
+                                            );
+                                        });
+                                    });
                                 });
                             });
-                        });
-                    });
 
-                    ui.separator();
-                    region_map(ui, p);
+                            ui.separator();
+                            region_map(ui, p);
+                        });
                 });
         }
     }
@@ -781,12 +809,17 @@ mod tests {
         let (mut rows, mut headings) = (Vec::new(), Vec::new());
         for line in source.lines() {
             let body = line.trim_start();
-            // Only real call sites: the doc comments above describe these patterns, and a
-            // `///` line must never be counted as one.
+            // The call name and nothing more. Matching `row(ui, "` instead looks safer and
+            // is not: rustfmt wraps a call that runs past `max_width`, and at this nesting
+            // depth two of them do, so the fuller pattern counted one row fewer in two
+            // columns and failed pointing at the layout when the formatting had moved.
+            //
+            // Definitions start with `fn ` and so cannot match. Doc comments are skipped
+            // because they describe these very patterns.
             if line.starts_with("///") || body.starts_with("///") {
                 continue;
             }
-            if body.starts_with("column(ui, |ui| {") {
+            if body.starts_with("column(") {
                 rows.push(0.0);
                 headings.push(0.0);
                 continue;
@@ -794,18 +827,12 @@ mod tests {
             let Some(slot) = rows.len().checked_sub(1) else {
                 continue;
             };
-            if body.starts_with("section(ui, \"") {
+            if body.starts_with("section(") {
                 headings[slot] += 1.0;
             }
-            let is_row = [
-                "row(ui, \"",
-                "toggle(ui, \"",
-                "choice(ui, \"",
-                "dropdown(ui, \"",
-            ]
-            .iter()
-            .any(|call| body.starts_with(call))
-                || body.starts_with("region_row(ui,");
+            let is_row = ["row(", "toggle(", "choice(", "dropdown(", "region_row("]
+                .iter()
+                .any(|call| body.starts_with(call));
             if is_row {
                 rows[slot] += 1.0;
             }
