@@ -55,3 +55,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0021](0021-depend-on-published-crates.md) | Depend on published crates, not a git branch | Accepted |
 | [0022](0022-character-is-a-flavour-and-an-amount.md) | Character is a flavour and an amount, not one axis | Accepted |
 | [0023](0023-quote-decay-per-band.md) | Quote decay per octave band, never broadband | Accepted |
+| [0024](0024-the-brightness-axis-is-what-you-hear.md) | The region space's third axis is effective brightness, not in-loop damping | Accepted |

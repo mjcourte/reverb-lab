@@ -32,8 +32,11 @@
 use crate::Fdn;
 
 /// Loop damping at the warm end. Not lower, for the reason in the module docs.
-const DAMPING_WARM_HZ: f32 = 7_000.0;
-const DAMPING_EVEN_HZ: f32 = 18_000.0;
+///
+/// Public because `regions` has to know where the loop stops being able to darken, so it
+/// can put the rest of a landmark's darkness outside the loop. See ADR-0024.
+pub const DAMPING_WARM_HZ: f32 = 7_000.0;
+pub const DAMPING_EVEN_HZ: f32 = 18_000.0;
 /// Bass decays nearly twice as long as the rest at the warm end, slightly less at the
 /// even end — which thins the tail rather than merely leaving it alone.
 const BASS_WARM: f32 = 1.8;

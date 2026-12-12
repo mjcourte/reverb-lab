@@ -19,7 +19,7 @@
 //!
 //! # The metric has to be perceptual
 //!
-//! The axes have incompatible units — a density of 0 to 1, a decay in seconds, a damping
+//! The axes have incompatible units — a density of 0 to 1, a decay in seconds, a brightness
 //! cutoff in hertz — so a plain Euclidean distance would be meaningless, dominated by
 //! whichever axis happens to have big numbers. Worse, two of the axes are *ratio* axes:
 //! the step from 0.5 s to 1.0 s of decay is the same musical step as 2.0 s to 4.0 s, and
@@ -41,17 +41,35 @@ pub struct Coord {
     pub density: f32,
     /// Size multiplier on the delay lengths. Compared logarithmically.
     pub size: f32,
-    /// Damping cutoff in hertz. Compared logarithmically.
-    pub damping_hz: f32,
+    /// Where the tail's top sits, in hertz. Compared logarithmically.
+    ///
+    /// The *effective* brightness: the lower of the in-loop damping cutoff and the post
+    /// low-pass, because the darker of the two decides what is still audible. Build it
+    /// with [`Coord::new`] rather than by hand. See ADR-0024.
+    pub brightness_hz: f32,
 }
 
 impl Coord {
+    /// A position in the space, from the two filters that between them set the top.
+    ///
+    /// Brightness is the lower of the two. Reading the in-loop cutoff alone is what left
+    /// Hall and Cathedral unreachable: the loop will not darken below
+    /// [`DAMPING_WARM_HZ`](crate::tone::DAMPING_WARM_HZ), so a landmark darker than that
+    /// can only be met outside the loop.
+    pub fn new(density: f32, size: f32, in_loop_hz: f32, post_lowpass_hz: f32) -> Self {
+        Self {
+            density,
+            size,
+            brightness_hz: in_loop_hz.min(post_lowpass_hz),
+        }
+    }
+
     /// Axes rescaled so that equal numeric steps are roughly equal perceptual steps.
     fn perceptual(&self) -> [f32; 3] {
         [
             self.density,
             self.size.max(1e-3).log2(),
-            self.damping_hz.max(1.0).log2(),
+            self.brightness_hz.max(1.0).log2(),
         ]
     }
 }
@@ -63,13 +81,13 @@ pub struct Extent {
     pub density: f32,
     /// In octaves of size.
     pub size_oct: f32,
-    /// In octaves of damping cutoff.
-    pub damping_oct: f32,
+    /// In octaves of brightness.
+    pub brightness_oct: f32,
 }
 
 impl Extent {
     fn as_array(&self) -> [f32; 3] {
-        [self.density, self.size_oct, self.damping_oct]
+        [self.density, self.size_oct, self.brightness_oct]
     }
 }
 
@@ -118,18 +136,33 @@ impl Region {
     ///
     /// Decay is a deviation the user owns, so moving to a landmark must not overwrite it.
     /// Use [`suggested_t60`](Self::suggested_t60) explicitly if you want a starting point.
-    pub fn apply_to(&self, fdn: &mut Fdn) {
+    ///
+    /// Returns the post low-pass cutoff the caller has to apply **outside** the loop. An
+    /// `Fdn` cannot hold a region's brightness on its own: the loop will not darken below
+    /// [`DAMPING_WARM_HZ`](crate::tone::DAMPING_WARM_HZ), so the rest has to happen after
+    /// it. Dropping the return value leaves every dark landmark too bright, which is the
+    /// bug ADR-0024 is about, so it is `must_use`.
+    #[must_use]
+    pub fn apply_to(&self, fdn: &mut Fdn) -> f32 {
         let c = self.centre;
         fdn.set_size(c.size);
-        fdn.set_damping_hz(c.damping_hz);
+        // The loop darkens as far as it safely can and the post filter does the rest.
+        // Set unconditionally rather than branched: when the landmark is brighter than
+        // the band, the post filter sits at or above the loop's cutoff, so the lower of
+        // the two is still exactly `brightness_hz`.
+        fdn.set_damping_hz(
+            c.brightness_hz
+                .clamp(crate::tone::DAMPING_WARM_HZ, crate::tone::DAMPING_EVEN_HZ),
+        );
         DensitySpine::new(c.density).apply_to(fdn);
+        c.brightness_hz
     }
 }
 
 /// The landmarks, ordered along the density spine.
 ///
 /// There is no "Cloud" here, and its absence is the metric working. It was defined at
-/// density 1.0, size 1.8, damping 3500 Hz and a 12 s decay — but strip the decay, which is
+/// density 1.0, size 1.8, brightness 3500 Hz and a 12 s decay — but strip the decay, which is
 /// not part of a region's identity, and its centre falls inside Cathedral at a distance of
 /// 0.78. A cloud is Cathedral held for a long time: a landmark plus a deviation, which is
 /// exactly how the design is supposed to express it. Naming it separately would have
@@ -138,8 +171,8 @@ impl Region {
 /// The familiar names are kept because they are the words people reach for, but the
 /// values come from what each thing actually is rather than from tradition. A plate is
 /// dense, bright and has no discrete early reflections, so it sits at high density, high
-/// damping cutoff and small size. A hall is large and darker with genuinely discrete early
-/// reflections, so it sits at large size, low damping cutoff and slightly lower density.
+/// brightness and small size. A hall is large and darker with genuinely discrete early
+/// reflections, so it sits at large size, low brightness and slightly lower density.
 /// Those two differ most in *size* and *brightness*, not in decay time, which is why
 /// choosing between them from a decay knob never worked.
 pub const REGIONS: &[Region] = &[
@@ -148,12 +181,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.0,
             size: 0.5,
-            damping_hz: 8_000.0,
+            brightness_hz: 8_000.0,
         },
         extent: Extent {
             density: 0.10,
             size_oct: 0.7,
-            damping_oct: 1.0,
+            brightness_oct: 1.0,
         },
         suggested_t60: 0.25,
         note: "One clean repeat. The far clean end of the density spine.",
@@ -163,12 +196,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.22,
             size: 1.0,
-            damping_hz: 6_000.0,
+            brightness_hz: 6_000.0,
         },
         extent: Extent {
             density: 0.12,
             size_oct: 0.6,
-            damping_oct: 1.0,
+            brightness_oct: 1.0,
         },
         suggested_t60: 0.9,
         note: "Discrete multi-tap cluster: countable echoes, not yet a wash.",
@@ -178,12 +211,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.40,
             size: 1.2,
-            damping_hz: 7_000.0,
+            brightness_hz: 7_000.0,
         },
         extent: Extent {
             density: 0.12,
             size_oct: 0.6,
-            damping_oct: 1.0,
+            brightness_oct: 1.0,
         },
         suggested_t60: 1.2,
         note: "Sparse early, dense late: the wash arrives after the first echoes.",
@@ -193,12 +226,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.55,
             size: 0.6,
-            damping_hz: 9_000.0,
+            brightness_hz: 9_000.0,
         },
         extent: Extent {
             density: 0.15,
             size_oct: 0.6,
-            damping_oct: 1.0,
+            brightness_oct: 1.0,
         },
         suggested_t60: 0.35,
         note: "Short and dense. Space without tail.",
@@ -208,12 +241,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.68,
             size: 0.8,
-            damping_hz: 6_000.0,
+            brightness_hz: 6_000.0,
         },
         extent: Extent {
             density: 0.13,
             size_oct: 0.5,
-            damping_oct: 0.9,
+            brightness_oct: 0.9,
         },
         suggested_t60: 0.8,
         note: "Small, slightly damped, believable.",
@@ -223,12 +256,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.80,
             size: 1.1,
-            damping_hz: 5_000.0,
+            brightness_hz: 5_000.0,
         },
         extent: Extent {
             density: 0.13,
             size_oct: 0.5,
-            damping_oct: 0.9,
+            brightness_oct: 0.9,
         },
         suggested_t60: 1.5,
         note: "Mid-sized and warm, between room and hall.",
@@ -238,12 +271,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.97,
             size: 0.7,
-            damping_hz: 9_500.0,
+            brightness_hz: 9_500.0,
         },
         extent: Extent {
             density: 0.10,
             size_oct: 0.5,
-            damping_oct: 0.8,
+            brightness_oct: 0.8,
         },
         suggested_t60: 2.2,
         note: "Dense and bright with no discrete early reflections. Small, not short.",
@@ -253,12 +286,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.85,
             size: 1.6,
-            damping_hz: 4_000.0,
+            brightness_hz: 4_000.0,
         },
         extent: Extent {
             density: 0.12,
             size_oct: 0.5,
-            damping_oct: 0.8,
+            brightness_oct: 0.8,
         },
         suggested_t60: 2.6,
         note: "Large and darker, with early reflections you can still hear.",
@@ -268,12 +301,12 @@ pub const REGIONS: &[Region] = &[
         centre: Coord {
             density: 0.95,
             size: 2.0,
-            damping_hz: 2_500.0,
+            brightness_hz: 2_500.0,
         },
         extent: Extent {
             density: 0.12,
             size_oct: 0.5,
-            damping_oct: 0.8,
+            brightness_oct: 0.8,
         },
         suggested_t60: 6.0,
         note: "Very long and dark. Jot's bound is the limit here, not taste.",
@@ -424,7 +457,7 @@ mod tests {
             density: (hall.density + chamber.density) * 0.5,
 
             size: (hall.size * chamber.size).sqrt(),
-            damping_hz: (hall.damping_hz * chamber.damping_hz).sqrt(),
+            brightness_hz: (hall.brightness_hz * chamber.brightness_hz).sqrt(),
         };
         let text = notate(midpoint);
         println!("midpoint of Chamber and Hall notates as {text:?}");
@@ -436,11 +469,11 @@ mod tests {
 
     #[test]
     fn the_metric_is_logarithmic_on_the_ratio_axes() {
-        // Doubling the damping cutoff should be the same distance wherever you start,
+        // Doubling the brightness should be the same distance wherever you start,
         // which a linear metric would get wrong.
         let region = by_name("Hall").unwrap();
-        let at = |damping_hz: f32| Coord {
-            damping_hz,
+        let at = |brightness_hz: f32| Coord {
+            brightness_hz,
             ..region.centre
         };
         let a = (region.distance(at(1_000.0)) - region.distance(at(2_000.0))).abs();

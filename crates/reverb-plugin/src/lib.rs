@@ -593,6 +593,11 @@ const GAIN_SMOOTH_MS: f32 = 20.0;
 /// run with a near-unity response, so "off" costs nothing and colours nothing.
 const POST_HP_MIN_HZ: f32 = 20.0;
 const POST_HP_MAX_HZ: f32 = 1_000.0;
+/// Size bounds. Named because the region reachability test sweeps them, and a test
+/// carrying its own copy of a range is a test that stops meaning anything when the
+/// range moves.
+const LATE_SIZE_MIN: f32 = 0.25;
+const LATE_SIZE_MAX: f32 = 2.0;
 const POST_LP_MIN_HZ: f32 = 1_000.0;
 const POST_LP_MAX_HZ: f32 = 20_000.0;
 
@@ -918,8 +923,8 @@ impl ReverbLabParams {
                 "Size",
                 1.0,
                 FloatRange::Linear {
-                    min: 0.25,
-                    max: 2.0,
+                    min: LATE_SIZE_MIN,
+                    max: LATE_SIZE_MAX,
                 },
             )
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
@@ -2017,5 +2022,62 @@ mod tests {
                 "{name} does not read as a note length"
             );
         }
+    }
+    /// Every landmark can actually be reached with the controls the editor offers.
+    ///
+    /// Seven of the nine could. Hall and Cathedral could not, and nothing noticed: their
+    /// centres were fixed when damping was a raw parameter reaching down to 2.5 kHz,
+    /// ADR-0006 then held in-loop damping at or above 7 kHz to stop the tail throbbing,
+    /// and the region table was never moved on. So the region row and the map could name
+    /// seven landmarks out of nine, and the Hall and Cathedral presets sat outside the
+    /// regions they are named for. See ADR-0024.
+    ///
+    /// Reachability is the property that was missing. `--regions` already checks that the
+    /// landmarks measure differently from each other, which says nothing about whether
+    /// you can get to one.
+    #[test]
+    fn every_region_is_reachable_with_the_controls() {
+        use reverb_core::regions::{Coord, REGIONS};
+
+        // Coarse on purpose: the question is whether a landmark is inside the controls'
+        // reach at all, and the half-widths are far wider than these steps.
+        let (nd, ns, nt, np) = (20, 20, 10, 20);
+        let closest = |r: &reverb_core::regions::Region| {
+            let mut best = f32::INFINITY;
+            for di in 0..=nd {
+                for si in 0..=ns {
+                    for ti in 0..=nt {
+                        for pi in 0..=np {
+                            let size = LATE_SIZE_MIN
+                                + (LATE_SIZE_MAX - LATE_SIZE_MIN) * si as f32 / ns as f32;
+                            // Geometric, because brightness is compared in octaves.
+                            let post = POST_LP_MIN_HZ
+                                * (POST_LP_MAX_HZ / POST_LP_MIN_HZ).powf(pi as f32 / np as f32);
+                            let at = Coord::new(
+                                di as f32 / nd as f32,
+                                size,
+                                reverb_core::Tone::new(ti as f32 / nt as f32).damping_hz(),
+                                post,
+                            );
+                            best = best.min(r.distance(at));
+                        }
+                    }
+                }
+            }
+            best
+        };
+
+        let out: Vec<String> = REGIONS
+            .iter()
+            .map(|r| (r.name, closest(r)))
+            .filter(|(_, d)| *d > 1.0)
+            .map(|(name, d)| format!("{name} (closest {d:.3})"))
+            .collect();
+        assert!(
+            out.is_empty(),
+            "these landmarks cannot be reached with density, size, tone and the post \
+             low-pass, so nothing can ever be notated as being in one: {}",
+            out.join(", ")
+        );
     }
 }

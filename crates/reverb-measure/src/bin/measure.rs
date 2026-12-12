@@ -350,6 +350,9 @@ struct Signature {
     name: &'static str,
     early: f32,
     mid: f32,
+    /// Measured brightness. Part of the signature because brightness is an axis of the
+    /// space, and the density and timing measures cannot see a post filter at all.
+    bright: f32,
     late: Option<f32>,
     mixing: Option<f32>,
     t60: Option<f32>,
@@ -372,8 +375,12 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         args.t60
     );
     println!("  of a region's identity. The 'sugg' column is only a starting point.\n");
-    println!("  region      dens  size  damp   sugg     NED early   mid   late   mix     T60");
-    println!("  ---------  -----  ----  -----  -----    ---------  ----  -----  -----  -----");
+    println!(
+        "  region      dens  size  brgt   sugg     NED early   mid   late     hf    mix     T60"
+    );
+    println!(
+        "  ---------  -----  ----  -----  -----    ---------  ----  -----  -----  -----  -----"
+    );
 
     let mut signatures = Vec::new();
     for region in reverb_core::REGIONS {
@@ -381,35 +388,41 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         let mut rev = Fdn::new(args.sample_rate);
         // Decay first, then the region: apply_to deliberately leaves it alone.
         rev.set_t60(args.t60);
-        region.apply_to(&mut rev);
+        // The loop holds only the part of a region's brightness above its own floor, so
+        // the rest has to be applied to the capture. Leaving it out measured the dark
+        // landmarks as though they were bright.
+        let post_lp_hz = region.apply_to(&mut rev);
 
         let capture = (args.t60 * 0.7).clamp(1.5, 9.0);
         let ir = reverb_measure::capture_ir(&mut rev, args.sample_rate, capture, args.block);
-        let profile = reverb_measure::echo_density(&ir.left, args.sample_rate, 25.0, 5.0);
+        let wet = reverb_measure::post_lowpass(&ir.left, args.sample_rate, post_lp_hz);
+        let profile = reverb_measure::echo_density(&wet, args.sample_rate, 25.0, 5.0);
         let mean = |a: f32, b: f32| reverb_measure::mean_density(&profile, a, b).unwrap_or(0.0);
-        let edc = reverb_measure::schroeder_edc(&ir.left);
+        let edc = reverb_measure::schroeder_edc(&wet);
         let decay = reverb_measure::decay(&edc, args.sample_rate);
 
         let sig = Signature {
             name: region.name,
             early: mean(0.030, 0.100),
             mid: mean(0.100, 0.300),
+            bright: reverb_measure::hf_share(&wet, args.sample_rate),
             late: reverb_measure::mean_density(&profile, 0.300, 0.800),
             mixing: reverb_measure::mixing_time_secs(&profile),
             t60: decay.map(|d| d.t60),
         };
         println!(
-            "  {:<9}  {:.2}  {:.2}  {:>5.0}  {:>5.1}     {:>6.3} {:>6.3} {}  {}  {}",
+            "  {:<9}  {:.2}  {:.2}  {:>5.0}  {:>5.1}     {:>6.3} {:>6.3} {}  {:>5.3}  {}  {}",
             sig.name,
             c.density,
             c.size,
-            c.damping_hz,
+            c.brightness_hz,
             region.suggested_t60,
             sig.early,
             sig.mid,
             sig.late
                 .map(|v| format!("{v:>6.3}"))
                 .unwrap_or_else(|| "     -".to_string()),
+            sig.bright,
             sig.mixing
                 .map(|m| format!("{:>4.0}ms", m * 1e3))
                 .unwrap_or_else(|| "    -".to_string()),
@@ -421,7 +434,10 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Pairwise: is any pair indistinguishable by measurement?
-    println!("\n  distinctness at equal decay (flagged when echo density AND mixing time match):");
+    println!(
+        "\n  distinctness at equal decay (flagged when echo density AND mixing time AND \
+         brightness all match):"
+    );
     let mut flagged = 0;
     for i in 0..signatures.len() {
         for j in (i + 1)..signatures.len() {
@@ -435,10 +451,20 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
                 (None, None) => 0.0,
                 _ => f32::INFINITY,
             };
-            if d_early < 0.08 && d_mid < 0.08 && d_mix < 0.060 {
+            // Brightness counts as a difference. Without it Hall and Cathedral read as
+            // one region: what separated them was in-loop damping, and ADR-0024 moved
+            // the dark end of that axis outside the loop, where neither echo density
+            // nor mixing time can see it.
+            //
+            // 0.05 rather than the 0.08 used above, and it is load-bearing: Hall and
+            // Cathedral differ by 0.076, so at 0.08 they would merge. They are genuinely
+            // close on the identity axes, and what separates them most is the decay the
+            // check deliberately ignores.
+            let d_bright = (a.bright - b.bright).abs();
+            if d_early < 0.08 && d_mid < 0.08 && d_mix < 0.060 && d_bright < 0.05 {
                 println!(
                     "    {} and {} are too close: d_early {d_early:.3}, d_mid {d_mid:.3}, \
-                     d_mix {:.0} ms",
+                     d_mix {:.0} ms, d_bright {d_bright:.3}",
                     a.name,
                     b.name,
                     d_mix * 1e3
@@ -469,7 +495,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         reverb_core::Coord {
             density: 0.825,
             size: 1.33,
-            damping_hz: 4472.0,
+            brightness_hz: 4472.0,
         },
     );
     show(
@@ -477,7 +503,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         reverb_core::Coord {
             density: 0.90,
             size: 1.6,
-            damping_hz: 9500.0,
+            brightness_hz: 9500.0,
         },
     );
     show(
@@ -485,7 +511,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         reverb_core::Coord {
             density: 0.95,
             size: 0.4,
-            damping_hz: 7000.0,
+            brightness_hz: 7000.0,
         },
     );
     show(
@@ -493,7 +519,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         reverb_core::Coord {
             density: 0.5,
             size: 0.3,
-            damping_hz: 15000.0,
+            brightness_hz: 15000.0,
         },
     );
     Ok(())

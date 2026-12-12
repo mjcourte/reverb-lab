@@ -47,7 +47,10 @@ VST3/CLAP wrapper for testing in a DAW.
   damping, bass multiply and its crossover. Holds loop damping above the band
   that makes a tail throb; brightness is the post low-pass's job, not this.
 * `regions` — the nine notated landmarks and the perceptual metric over them. Converts a
-  coordinate to a name, or to a description of where it sits between two names.
+  coordinate to a name, or to a description of where it sits between two names. Its third
+  axis is *effective* brightness, the lower of in-loop damping and the post low-pass:
+  reading in-loop damping alone left Hall and Cathedral unreachable, since ADR-0006 holds
+  the loop above 7 kHz. See ADR-0024.
 * `denormal` — FTZ/DAZ scope guard. Measured at 1.5x on the 16-line network and 5.4x on
   a 4-line one; the ratio shrinks as the baseline work grows, but the cost it removes is
   the same.
@@ -609,7 +612,7 @@ Room to Hall or a long way off it in a third direction. The answer is a picture,
 belongs in the editor.
 
 **The projection is a lie, so the colour tells the truth.** The space has three axes —
-density, size in octaves, damping in octaves — and a map has two. Dropping damping onto a
+density, size in octaves, brightness in octaves — and a map has two. Dropping brightness onto a
 side strip means a point can sit inside a region's *ellipse* while being nowhere near that
 region, because it is outside in the axis the main panel does not show.
 

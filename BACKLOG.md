@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 165 tests, zero warnings, a working editor, VST3 and CLAP
+Status: 55 plugin parameters, 166 tests, zero warnings, a working editor, VST3 and CLAP
 bundles building, verified across 44.1–192 kHz.
 
 ---
@@ -14,34 +14,19 @@ bundles building, verified across 44.1–192 kHz.
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
-**R43. Two of the nine regions cannot be reached.** Blocks R44, and undermines the region
-row and map. Measured by sweeping density, size and tone over the ranges the editor
-offers: every region is reachable except **Hall**, whose closest approach is 1.009, and
-**Cathedral**, at 1.857. Containment needs 1.0 or less, so neither can ever be reported as
-the current position.
-
-The cause is a conflict between two decisions that were right separately. Region centres
-were fixed when damping was a raw parameter and run from 9.5 kHz down to 2.5 kHz;
-ADR-0006 then held in-loop damping at or above 7 kHz because that is what makes a tail
-throb. The tone macro spans 7–18 kHz, so Hall's centre at 4 kHz is 0.807 octaves outside a
-0.8-octave half-width — it misses by a hair, and Cathedral misses by a mile.
-
-There are still Hall and Cathedral *presets*, so the presets sit outside the regions they
-are named for. Options: move those centres into the band the macro can reach, widen their
-damping extents, or define the space in tone-macro units rather than raw hertz, which is
-the one that stops this recurring. Letting tone go below 7 kHz is not an option —
-ADR-0006 is why.
-
 **R32. What does scatter actually do?** Blocks R33. The control is the mixer's rotation
 along a geodesic from the identity to a well-mixed matrix (ADR-0003), and that sentence is
 true but says nothing about what a listener hears. Measure and document it in the terms
 the other continuum controls use, before offering variations on it.
 
-**R44. Region "go to" controls.** Needs R43. Buttons or a dropdown near Density that jump
-to a region's centre, as the natural follow-on to the region row. `Region::apply_to` takes
-an `Fdn` and the editor sets parameters, so this needs the centre mapped back to density,
-size and tone — and tone is a macro, so that is an inverse of its damping curve. R43 is
-first because jumping to a region you cannot occupy is worse than no button.
+**R44. Region "go to" controls.** Buttons or a dropdown near Density that jump
+to a region's centre, as the natural follow-on to the region row. ADR-0024 made every
+landmark reachable, so a button can now land on any of the nine.
+
+The work is the inverse mapping. `Region::apply_to` takes an `Fdn` and the editor sets
+parameters, so a button has to turn a centre back into control values: brightness above
+the loop's floor inverts the tone curve, and below it the post low-pass takes the
+difference, which is the same split `apply_to` already makes.
 
 **R23. Asynchronous per-line modulation rates.** The line LFO is a single oscillator with
 a per-line phase offset, so all sixteen lines sweep at the same rate and their motion is

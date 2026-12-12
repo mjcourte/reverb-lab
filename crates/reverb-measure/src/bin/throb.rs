@@ -128,37 +128,6 @@ fn main() {
     }
 }
 
-/// One-pole low-pass, to stand in for the plugin's post filter.
-fn post_lp(signal: &[f32], sr: f32, hz: f32) -> Vec<f32> {
-    let a = (-2.0 * std::f32::consts::PI * hz / sr).exp();
-    let mut y = 0.0f32;
-    signal
-        .iter()
-        .map(|&x| {
-            y = x * (1.0 - a) + y * a;
-            y
-        })
-        .collect()
-}
-
-/// Energy-weighted mean frequency, as a stand-in for perceived brightness.
-fn centroid(signal: &[f32], sr: f32) -> f32 {
-    // Crude but adequate: compare zero-crossing-ish energy in two halves via a split
-    // filter, which is enough to say whether two tails are equally dark.
-    let hi: Vec<f32> = signal
-        .iter()
-        .zip(post_lp(signal, sr, 1_000.0))
-        .map(|(x, l)| x - l)
-        .collect();
-    let eh: f32 = hi.iter().map(|x| x * x).sum();
-    let et: f32 = signal.iter().map(|x| x * x).sum();
-    if et > 0.0 {
-        eh / et
-    } else {
-        0.0
-    }
-}
-
 /// Is the darkness better taken outside the loop than inside it?
 ///
 /// In-loop damping shortens the HF decay, so the surviving tail is narrowband and its
@@ -178,12 +147,12 @@ fn darkness_inside_versus_outside() {
         let mut rev = cathedral(0.35, 0.7, damp, sr);
         let ir = capture_ir(&mut rev, sr, secs, 256);
         let sig = if lp > 0.0 {
-            post_lp(&ir.left, sr, lp)
+            reverb_measure::post_lowpass(&ir.left, sr, lp)
         } else {
             ir.left.clone()
         };
         let t = throb(&sig, sr, 1.0, 5.0);
-        let c = centroid(&sig, sr);
+        let c = reverb_measure::hf_share(&sig, sr);
         let lps = if lp > 0.0 {
             format!("{lp:7.0}")
         } else {
@@ -206,7 +175,7 @@ fn cathedral_versus_cloud() {
         let mut rev = cathedral(depth, 0.25, damp, sr);
         rev.set_t60(t60);
         let ir = capture_ir(&mut rev, sr, secs, 256);
-        let sig = post_lp(&ir.left, sr, lp);
+        let sig = reverb_measure::post_lowpass(&ir.left, sr, lp);
         // Measure over the first half of the decay, so both are judged on the same part
         // of their own tail rather than one being judged on its last gasp.
         let t = throb(&sig, sr, 1.0, (t60 * 0.5).min(secs - 1.0));
@@ -239,7 +208,7 @@ fn landmarks_before_and_after() {
             rev.prepare(sr, 512);
             let ir = capture_ir(&mut rev, sr, t60 * 1.5 + 2.0, 256);
             let sig = if lp < 19_000.0 {
-                post_lp(&ir.left, sr, lp)
+                reverb_measure::post_lowpass(&ir.left, sr, lp)
             } else {
                 ir.left.clone()
             };

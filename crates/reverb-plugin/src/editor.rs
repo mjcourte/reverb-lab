@@ -507,22 +507,24 @@ impl NiceEguiApp for ReverbLabApp {
 
 /// Where the late settings sit in the region space.
 ///
-/// Damping is not a parameter any more, so it comes from the tone macro. Shared by the
-/// map and the region row rather than built twice, because two copies of this would
-/// disagree the first time tone changed shape.
+/// The brightness axis needs both filters: the tone macro sets the in-loop cutoff, the
+/// post low-pass is its own parameter, and the darker of the two is what the space
+/// measures. Shared by the map and the region row rather than built twice, because two
+/// copies of this would disagree the first time tone changed shape.
 fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
-    reverb_core::regions::Coord {
-        density: p.late_density.value(),
-        size: p.late_size.value(),
-        damping_hz: reverb_core::Tone::new(p.late_tone.value()).damping_hz(),
-    }
+    reverb_core::regions::Coord::new(
+        p.late_density.value(),
+        p.late_size.value(),
+        reverb_core::Tone::new(p.late_tone.value()).damping_hz(),
+        p.post_lowpass.value(),
+    )
 }
 
 /// Names the region the late settings land in, as the last row of the section that sets
 /// them.
 ///
 /// At the end of "Late Reflections (Reverb)" rather than beside Density, because the
-/// function of three controls — density, size and the tone macro's damping — and all
+/// function of four controls — density, size, the tone macro and the post low-pass — and
 /// three are in that section. Beside Density it would read as though density decided it.
 ///
 /// The map below says the same thing and more, including how far outside every landmark
@@ -555,8 +557,8 @@ fn region_row(ui: &mut egui::Ui, p: &ReverbLabParams) {
 ///
 /// # The projection is a lie, so the colour tells the truth
 ///
-/// The space has three axes — density, size in octaves, damping in octaves — and a map
-/// has two. Dropping damping onto a side strip means a point can sit inside a region's
+/// The space has three axes — density, size in octaves, brightness in octaves — and a map
+/// has two. Dropping brightness onto a side strip means a point can sit inside a region's
 /// **ellipse** while being nowhere near the region, because it is outside in the axis the
 /// main panel does not show.
 ///
@@ -574,11 +576,11 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
     let (mut y_lo, mut y_hi) = (f32::INFINITY, f32::NEG_INFINITY);
     let (mut d_lo, mut d_hi) = (f32::INFINITY, f32::NEG_INFINITY);
     for r in REGIONS {
-        let (s, d) = (r.centre.size.log2(), r.centre.damping_hz.log2());
+        let (s, d) = (r.centre.size.log2(), r.centre.brightness_hz.log2());
         y_lo = y_lo.min(s - r.extent.size_oct);
         y_hi = y_hi.max(s + r.extent.size_oct);
-        d_lo = d_lo.min(d - r.extent.damping_oct);
-        d_hi = d_hi.max(d + r.extent.damping_oct);
+        d_lo = d_lo.min(d - r.extent.brightness_oct);
+        d_hi = d_hi.max(d + r.extent.brightness_oct);
     }
     let pad = 0.35;
     y_lo -= pad;
@@ -618,8 +620,8 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
             main.max.y - ((size_oct - y_lo) / (y_hi - y_lo)).clamp(-0.1, 1.1) * main.height(),
         )
     };
-    let to_strip = |damping_oct: f32| {
-        strip.max.y - ((damping_oct - d_lo) / (d_hi - d_lo)).clamp(-0.1, 1.1) * strip.height()
+    let to_strip = |brightness_oct: f32| {
+        strip.max.y - ((brightness_oct - d_lo) / (d_hi - d_lo)).clamp(-0.1, 1.1) * strip.height()
     };
 
     let inside: Vec<(&regions::Region, f32)> =
@@ -657,12 +659,12 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
             egui::FontId::proportional(10.5),
             if here { strong } else { faint },
         );
-        // Each region's damping band on the side strip, so the dropped axis is visible
+        // Each region's brightness band on the side strip, so the dropped axis is visible
         // rather than merely absent.
-        let d = r.centre.damping_hz.log2();
+        let d = r.centre.brightness_hz.log2();
         let (top, bot) = (
-            to_strip(d + r.extent.damping_oct),
-            to_strip(d - r.extent.damping_oct),
+            to_strip(d + r.extent.brightness_oct),
+            to_strip(d - r.extent.brightness_oct),
         );
         painter.rect_filled(
             egui::Rect::from_min_max(
@@ -697,7 +699,7 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
     painter.circle_filled(marker, 4.0, accent);
     painter.circle_stroke(marker, 4.0, egui::Stroke::new(1.0, strong));
 
-    let my = to_strip(at.damping_hz.log2());
+    let my = to_strip(at.brightness_hz.log2());
     painter.line_segment(
         [egui::pos2(strip.min.x, my), egui::pos2(strip.max.x, my)],
         egui::Stroke::new(1.5, accent),
@@ -720,7 +722,7 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
     painter.text(
         egui::pos2(strip.center().x, strip.min.y + 2.0),
         egui::Align2::CENTER_TOP,
-        "damping",
+        "bright",
         egui::FontId::proportional(10.5),
         faint,
     );
