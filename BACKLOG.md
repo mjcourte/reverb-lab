@@ -14,15 +14,6 @@ bundles building, verified across 44.1–192 kHz.
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
-**R28. ADR titles that stand alone.** "Three matrices, not one", "Geodesic scatter" and
-"Rings are a position" only parse if you already know the project, which defeats the point
-of an archive meant to outlive the code. "Dense feedback matrix" is the model. Retitle and
-fix the index.
-
-**R30. Density region label in the UI.** The region map knows which of the nine notated
-regions the current settings sit in; the density control does not say. A label costs
-nothing and makes the headline control self-describing.
-
 **R31. Stop quoting broadband T60** (was D6). Broadband T60 drifts 1.74 s at 44.1 kHz to
 1.52 s at 192 kHz, which is not a bug — the statistic integrates a wider spectrum at
 higher rates — but it means the number is misleading wherever it appears alone. Decide

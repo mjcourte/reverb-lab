@@ -57,41 +57,55 @@ const COLUMN_WIDTH: f32 = LABEL_WIDTH + ROW_SPACING + SLIDER_WIDTH + 8.0;
 /// Three columns, two separators, window margins, and room for a scrollbar.
 const WIDTH: u32 = (COLUMN_WIDTH * 3.0) as u32 + 80;
 
-/// Row slots in the tallest column, counted rather than guessed.
-///
-/// Still the third column, counted by script rather than by eye, but now only just.
-/// Re-counted after R18 put the seven Gate rows in the second column: columns 1, 2 and 3
-/// hold 20, 20 and 15 rows over 1, 3 and 5 headings, which is 546, 598 and 520 pixels
-/// before the Notes block puts another 88 on the third.
-///
-/// That makes the third column 608 against the second's 598 — tallest by ten pixels,
-/// where before R14 and R18 it led by 154. The margin is now smaller than one row, so the
-/// next row added to the second column takes the lead and this constant stops describing
-/// the right column. Run the count rather than assume, and if the second column wins,
-/// model that one: nothing here reads the columns at run time.
-///
-/// This figure has now been wrong twice, both times because rows were added to a column
-/// without re-counting — tempo sync put the Modulation heading off the bottom, and
-/// micropitch left the window 52 pixels short. The count is one `awk` line over this
-/// file; the lesson is to run it rather than to reason about which column grew.
-///
-/// Every multi-row selector is one row now that the enums are drop-downs, which is where
-/// the space for the three new delay rows came from: Range was four rows, Channel Mode
-/// four, Mix Topology three.
-const TALLEST_COLUMN_ROWS: f32 = 15.0;
-/// Section headings in that column, each a label plus its separator.
-const HEADINGS: f32 = 5.0;
+/// One section heading: a label plus its spacing.
 const HEADING_HEIGHT: f32 = 26.0;
 /// The Notes block, which is one wrapped paragraph since R14 moved the other two onto
 /// the controls they describe. At SECONDARY_SIZE rather than egui's
 /// 9 pt small, which makes them taller as well as legible.
 const NOTES_HEIGHT: f32 = 88.0;
+
+/// What a column needs, from its row and heading counts.
+const fn column_height(rows: f32, headings: f32, extra: f32) -> f32 {
+    rows * (ROW_HEIGHT + ROW_SPACING) + headings * HEADING_HEIGHT + extra
+}
+
+/// Taller of two, since `f32::max` is not a `const fn`.
+const fn taller(a: f32, b: f32) -> f32 {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+/// Every column is modelled, and the window takes the tallest.
+///
+/// It used to model only the column believed to be tallest, and that figure was wrong
+/// three times — tempo sync put the Modulation heading off the bottom, micropitch left
+/// the window 52 pixels short, and the region row below moved the lead from the third
+/// column to the second, which is what prompted this. Modelling all three means a row
+/// moving between columns cannot silently pick the wrong one.
+///
+/// The counts are not reasoned about and no longer need re-running by hand:
+/// `the_column_counts_match_the_layout` reads this file and recounts them, so a row added
+/// without updating these fails the suite rather than quietly resizing the window.
+///
+/// Only the third column carries the Notes block. Every multi-row selector is one row
+/// now that the enums are drop-downs, which is where the space for the delay rows came
+/// from: Range was four rows, Channel Mode four, Mix Topology three.
+const COLUMN_ROWS: [f32; 3] = [20.0, 21.0, 15.0];
+const COLUMN_HEADINGS: [f32; 3] = [1.0, 3.0, 5.0];
+const COLUMN_1: f32 = column_height(COLUMN_ROWS[0], COLUMN_HEADINGS[0], 0.0);
+const COLUMN_2: f32 = column_height(COLUMN_ROWS[1], COLUMN_HEADINGS[1], 0.0);
+const COLUMN_3: f32 = column_height(COLUMN_ROWS[2], COLUMN_HEADINGS[2], NOTES_HEIGHT);
+const TALLEST_COLUMN: f32 = taller(COLUMN_1, taller(COLUMN_2, COLUMN_3));
 /// The preset row and its separator, plus the window's own margins. The title row is not
 /// counted here and never was; `SLACK` absorbs it.
 ///
 /// The presets were a wrapped grid of fixed-width buttons, eighteen of them at
 /// `PRESET_BUTTON_WIDTH`, which ran to three rows inside this width — the 96 this held
-/// before. One dropdown is one row: 20 for the row, 10 for the separator and about 17 of
+/// before, at 118 pixels each. One dropdown is one row: 20 for the row, 10 for the
+/// separator and about 17 of
 /// margin, rounded up. Worth fifty pixels of window height.
 const CHROME_HEIGHT: f32 = 50.0;
 /// The region map, its separator and the notation line beneath it. Kept as a named
@@ -101,12 +115,7 @@ const MAP_HEIGHT: f32 = 112.0 + 10.0 + 22.0;
 /// Slack, because these are estimates of what egui will lay out and the cost of being a
 /// little too tall is nothing while the cost of being short is a hidden section.
 const SLACK: f32 = 40.0;
-const HEIGHT: u32 = (TALLEST_COLUMN_ROWS * (ROW_HEIGHT + ROW_SPACING)
-    + HEADINGS * HEADING_HEIGHT
-    + NOTES_HEIGHT
-    + CHROME_HEIGHT
-    + MAP_HEIGHT
-    + SLACK) as u32;
+const HEIGHT: u32 = (TALLEST_COLUMN + CHROME_HEIGHT + MAP_HEIGHT + SLACK) as u32;
 
 pub fn default_state() -> Arc<EguiEditorState> {
     // A logical size and an explicit zoom factor, so the state carries the host's
@@ -398,6 +407,7 @@ impl NiceEguiApp for ReverbLabApp {
                                     row(ui, "Pre-delay", &p.late_predelay, setter);
                                     row(ui, "Tone", &p.late_tone, setter);
                                     row(ui, "Level", &p.late_level, setter);
+                                    region_row(ui, p);
                                 });
                                 section(ui, "Structure", |ui| {
                                     dropdown(ui, "Lines (Max)", &p.late_lines, setter);
@@ -467,6 +477,45 @@ impl NiceEguiApp for ReverbLabApp {
     }
 }
 
+/// Where the late settings sit in the region space.
+///
+/// Damping is not a parameter any more, so it comes from the tone macro. Shared by the
+/// map and the region row rather than built twice, because two copies of this would
+/// disagree the first time tone changed shape.
+fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
+    reverb_core::regions::Coord {
+        density: p.late_density.value(),
+        size: p.late_size.value(),
+        damping_hz: reverb_core::Tone::new(p.late_tone.value()).damping_hz(),
+    }
+}
+
+/// Names the region the late settings land in, as the last row of the section that sets
+/// them.
+///
+/// At the end of "Late (reverb)" rather than beside Density, because the position is a
+/// function of three controls — density, size and the tone macro's damping — and all
+/// three are in that section. Beside Density it would read as though density decided it.
+///
+/// The map below says the same thing and more, including how far outside every landmark
+/// you are. This row exists so that the answer is next to the controls that move it.
+fn region_row(ui: &mut egui::Ui, p: &ReverbLabParams) {
+    let at = late_coord(p);
+    let row = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = ROW_SPACING;
+        ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new("Region"));
+        let text = secondary(ui, &reverb_core::regions::notate(at));
+        ui.label(text.strong());
+    });
+    row.response.on_hover_text(
+        "Where Density, Size and Tone put you in the notated region space. Two names \
+         means you are inside both, which is a true statement about a sound. Outside \
+         every landmark it reports the two nearest and how far along you are between \
+         them. The map at the bottom shows the same position, and whether you are \
+         outside the volume those two span.",
+    );
+}
+
 /// Where you are in the region space, as a picture (the M4 item).
 ///
 /// # Why the notation was not enough
@@ -488,13 +537,9 @@ impl NiceEguiApp for ReverbLabApp {
 /// outlined one is not, however close the ellipse looks. The picture can mislead about
 /// position; it cannot mislead about membership.
 fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
-    use reverb_core::regions::{self, Coord, REGIONS};
+    use reverb_core::regions::{self, REGIONS};
 
-    let at = Coord {
-        density: p.late_density.value(),
-        size: p.late_size.value(),
-        damping_hz: reverb_core::Tone::new(p.late_tone.value()).damping_hz(),
-    };
+    let at = late_coord(p);
 
     // Bounds from the landmarks themselves, padded, so adding a region cannot put it off
     // the edge of its own map.
@@ -718,5 +763,97 @@ pub fn create(params: Arc<ReverbLabParams>) -> Option<EguiEditor<ReverbLabApp>> 
 fn explain(response: egui::Response, name: &str) {
     if let Some(text) = crate::help::help(name) {
         response.on_hover_text(text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COLUMN_HEADINGS, COLUMN_ROWS};
+
+    /// Counts the rows and headings each column actually lays out, by reading this file.
+    ///
+    /// The window height is derived from hand-written counts, and that figure has been
+    /// wrong three times — each time because rows were added without re-counting, and
+    /// once because the extra row moved which column was tallest. Nothing reads the
+    /// columns at run time, so this reads the source instead.
+    fn counted() -> (Vec<f32>, Vec<f32>) {
+        let source = include_str!("editor.rs");
+        let (mut rows, mut headings) = (Vec::new(), Vec::new());
+        for line in source.lines() {
+            let body = line.trim_start();
+            // Only real call sites: the doc comments above describe these patterns, and a
+            // `///` line must never be counted as one.
+            if line.starts_with("///") || body.starts_with("///") {
+                continue;
+            }
+            if body.starts_with("column(ui, |ui| {") {
+                rows.push(0.0);
+                headings.push(0.0);
+                continue;
+            }
+            let Some(slot) = rows.len().checked_sub(1) else {
+                continue;
+            };
+            if body.starts_with("section(ui, \"") {
+                headings[slot] += 1.0;
+            }
+            let is_row = [
+                "row(ui, \"",
+                "toggle(ui, \"",
+                "choice(ui, \"",
+                "dropdown(ui, \"",
+            ]
+            .iter()
+            .any(|call| body.starts_with(call))
+                || body.starts_with("region_row(ui,");
+            if is_row {
+                rows[slot] += 1.0;
+            }
+        }
+        (rows, headings)
+    }
+
+    #[test]
+    fn the_column_counts_match_the_layout() {
+        let (rows, headings) = counted();
+        assert_eq!(
+            rows.len(),
+            COLUMN_ROWS.len(),
+            "found {} columns in the layout but {} are modelled",
+            rows.len(),
+            COLUMN_ROWS.len()
+        );
+        assert_eq!(
+            rows.as_slice(),
+            COLUMN_ROWS.as_slice(),
+            "rows per column have changed: update COLUMN_ROWS, and check which column is \
+             now tallest"
+        );
+        assert_eq!(
+            headings.as_slice(),
+            COLUMN_HEADINGS.as_slice(),
+            "section headings per column have changed: update COLUMN_HEADINGS"
+        );
+    }
+
+    /// The reason the counts matter: the window is sized from the tallest column, so a
+    /// column being modelled short hides whatever sits at the bottom of it.
+    #[test]
+    fn the_window_is_sized_for_the_tallest_column() {
+        let tallest = super::TALLEST_COLUMN;
+        for (i, height) in [super::COLUMN_1, super::COLUMN_2, super::COLUMN_3]
+            .iter()
+            .enumerate()
+        {
+            assert!(
+                *height <= tallest,
+                "column {} needs {height} px but the window models {tallest}",
+                i + 1
+            );
+        }
+        assert!(
+            super::HEIGHT as f32 >= tallest,
+            "the window is shorter than its tallest column"
+        );
     }
 }
