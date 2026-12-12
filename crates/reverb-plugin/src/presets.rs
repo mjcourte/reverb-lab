@@ -494,7 +494,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Plate",
-            note: "Very dense, small, bright. Mixes in 72 ms.",
+            note: "Very dense, small, bright. The quickest of these to become noise.",
             late_density: 0.97,
             late_size: 0.70,
             late_tone: 0.8,
@@ -506,7 +506,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Hall",
-            note: "Large and darker. Mixes in 412 ms, 5.7x slower than Plate.",
+            note: "Large and darker. Slower to mix than the plate.",
             late_density: 0.85,
             late_size: 1.60,
             late_tone: 0.25,

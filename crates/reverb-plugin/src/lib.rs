@@ -2097,4 +2097,43 @@ mod tests {
             );
         }
     }
+    /// No preset note quotes a measured figure, because nothing checks one.
+    ///
+    /// Two of them did. Plate claimed it mixed in 72 ms and Hall in 412 ms, "5.7x slower
+    /// than Plate"; the pair were consistent with each other and with no measurement that
+    /// can be reproduced now — the landmark centres read 52 and 102 ms, and the settings
+    /// rebuilt over `Fdn` and the density spine read 48 and 118. Neither is the chain a
+    /// preset actually describes, which is assembled here in `ReverbLab` and so cannot be
+    /// reached from `reverb-measure` at all. See R53.
+    ///
+    /// A figure in a note is user-visible, has no test behind it and ages silently, which
+    /// is the whole argument for keeping it out. Relative claims are fine and the other
+    /// seventeen notes are already written that way. Settings are fine too — "nine cents",
+    /// "8-bit", "1/8D" are all checkable against the preset beside them, and none of them
+    /// puts a unit after a digit.
+    ///
+    /// A bare "x" is forbidden because a ratio is a measurement: "5.7x slower" was half of
+    /// what was wrong here, and checking for "x slower" alone let "2.5x denser" through.
+    #[test]
+    fn no_preset_note_quotes_a_measurement() {
+        for p in presets::all() {
+            let note = p.note;
+            let chars: Vec<char> = note.chars().collect();
+            for (i, c) in chars.iter().enumerate() {
+                if !c.is_ascii_digit() {
+                    continue;
+                }
+                let rest: String = chars[i + 1..].iter().collect();
+                let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+                let unit = tail.trim_start();
+                for bad in ["ms", "Hz", "kHz", "x", "%"] {
+                    assert!(
+                        !unit.starts_with(bad),
+                        "{}'s note quotes a measurement: {note:?}",
+                        p.name
+                    );
+                }
+            }
+        }
+    }
 }

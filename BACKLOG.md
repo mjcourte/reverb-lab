@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 172 tests, zero warnings, a working editor, VST3 and CLAP
+Status: 55 plugin parameters, 173 tests, zero warnings, a working editor, VST3 and CLAP
 bundles building, verified across 44.1–192 kHz.
 
 ---
@@ -13,23 +13,6 @@ bundles building, verified across 44.1–192 kHz.
 
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
-
-**R52. The Plate and Hall preset notes quote mixing times that do not
-reproduce.** They say "Mixes in 72 ms" and "Mixes in 412 ms, 5.7x slower than Plate".
-The two are consistent with each other, 412/72 being 5.7, so they were measured together
-by some path — but not one that can be found now. The region centres for those landmarks
-measure 52 ms and 102 ms, and the preset settings reconstructed over `Fdn` plus the
-density spine give 48 ms and 118 ms.
-
-Not caused by ADR-0026: Hall reads 118 ms under the old angle and the new one alike, and
-Plate moves 52 to 48. Checked for that reason and left alone, because a reconstruction
-over the late section is a different measurement, not a refutation — the plugin's own
-path adds early reflections, pre-delay, the post filters and a 0.3 mix.
-
-The fix is a way to measure a preset through the path the preset actually describes.
-`reverb-measure` depends on `reverb-core` only, so it cannot see `presets.rs` at all;
-either the presets move somewhere both crates can read them, or the figures come out of
-the notes.
 
 **R23. Asynchronous per-line modulation rates.** The line LFO is a single oscillator with
 a per-line phase offset, so all sixteen lines sweep at the same rate and their motion is
@@ -162,6 +145,23 @@ loop's own length with the diffusers included, so an isolated line should decay 
 requested time, and why the identity lands 20 % long is not yet explained. Worth finding
 out before deciding whether to compensate: "Decay" not delivering the requested time at
 low density is the user-visible half of it.
+
+**R53. No preset can be measured through the path it describes.** The chain —
+the stereo delay, pre-delay, the FDN, the post filters, micropitch, the gate and the
+wet/dry mix — is assembled in `ReverbLab` in the plugin crate and driven by nice_plug
+buffers. `reverb-core` holds every component and no assembly, and `reverb-measure`
+depends on `reverb-core` alone. So nothing can measure what a preset does, which is how
+two notes came to quote mixing times that reproduce under no method available (R52), and
+why `no_preset_note_quotes_a_measurement` has to forbid the figures rather than check
+them.
+
+The fix is to move the assembly into `reverb-core`: an engine over plain slices with a
+plain config struct, leaving the plugin as the parameter adapter it should be. `Preset`'s
+eight enums are nice_plug derives, so they would have to split from their parameter
+definitions to come along. A preset then becomes a config the measure crate can drive.
+
+Worth more than the two figures: today only individual components can be measured, and
+every finding about the instrument as a whole has been assembled by hand from pieces.
 
 **R33. Cross-feed variants: random, and a variable number.** Random cross-feed, and
 scatter with fewer or more cross-feeds rather than a single uniform rotation. R32
