@@ -602,6 +602,91 @@ whenever that distance is greater than one.
 The bounds come from the landmarks themselves rather than being chosen, so adding a region
 cannot put it off the edge of its own map.
 
+### A gate with five controls, and why two would not do
+
+A gate with threshold and depth is a switch, and a switch on real material chatters:
+anything hovering near the threshold opens and shuts at the rate of its own envelope
+ripple. Everything else in the module exists either to stop that or to shape what happens
+once it has been stopped.
+
+```
+  attack knob    10-90 % open    ratio to the knob
+      0.10 ms         0.23 ms             2.29x
+      1.00 ms         2.21 ms             2.21x
+     50.00 ms       109.85 ms             2.20x
+
+  hold knob      stays open      detector fall
+      0.0 ms        19.5 ms           19.5 ms
+     25.0 ms        44.5 ms           19.5 ms
+    250.0 ms       269.5 ms           19.5 ms
+
+  threshold -20.0 dB, hysteresis 3.0 dB
+  opens rising at   -19.9 dB
+  closes falling at -23.1 dB
+  measured window     3.2 dB
+
+  ratio      gain at -30 dB in
+    1.0                 0.0 dB
+    2.0               -10.0 dB
+    4.0               -30.0 dB
+    8.0               -60.0 dB   (the range floor)
+```
+
+**A time control is a time constant, not a data-sheet figure.** A one-pole approaches its
+target asymptotically, so it never arrives and "attack time" has to be defined rather than
+assumed. Here it is the interval over which the remaining distance falls by a factor of e,
+which makes the 10–90 % figure a hardware spec would quote about 2.2 times larger — and
+the measurement agrees to two decimal places across three orders of magnitude. Both
+numbers are now written down, which is cheaper than rediscovering the ratio later.
+
+**Hold overshoots by a constant, not a proportion.** Every setting stays open 19.5 ms
+longer than asked, because hold starts when the detector falls past the close level rather
+than when the signal stops, and that fall is the detector's own 10 ms time constant
+covering about two constants' worth of distance. A constant offset is the right shape: it
+means hold still does what the knob says, with a fixed latency rather than a scaling error.
+
+**Gate and expander are one knob.** The desks this follows have a mode switch between a
+hard gate and a 2:1 expander. The ratio column shows why that is not worth two controls:
+at 1:1 nothing happens, 2:1 and 4:1 are genuine expanders that thin quiet passages, and by
+8:1 the curve has already hit the range floor and nothing can tell it from a gate. The
+switch is a special case of the knob.
+
+**Hysteresis is fixed at 3 dB and is not exposed.** On the hardware it is an internal
+margin, and a control for it would only be a way to switch the fix off. The sweep opens at
+−19.9 dB and closes at −23.1 dB, which is the 3 dB window plus the 0.1 dB step the sweep
+uses.
+
+**Stereo is linked and has no setting.** One detector reads both channels and one gain is
+applied to both. A gate with per-channel gains moves the stereo image every time it opens,
+because the two sides cross the threshold at different moments. The unlinked version has
+no use, so there is nothing to choose.
+
+**Two positions, two different devices.** Across the wet output the tail is cut off when
+the source stops, which is the gated-reverb sound, and it is keyed from the dry signal
+rather than the tail: self-keying would follow the tail's own smooth decay and merely
+shorten it. Ahead of the effects it gates what the delay and the network are fed, so quiet
+playing never earns a tail. Either way the dry path the listener hears underneath is
+untouched, which is why the effects read a separate `fed_*` copy.
+
+### A panic in `process` that the guard was not guarding
+
+Found while adding buffers to the same machinery. `activate` resized the per-block buffers
+from a list, and three of them — `send_r`, `din_l`, `din_r` — were never on it: they were
+sized once at construction to 16384 and left there. The guard at the top of `process` only
+measured `dry_l`, which *was* on the list, so a host negotiating a block larger than 16384
+passed the guard and then indexed off the end of `din_l`.
+
+A panic on the audio thread, which this crate's first design rule forbids. Reaching it
+needs a host asking for more than 16384 samples a block, which is why nothing had.
+
+The fix is two-sided. All the buffers are on the list now, and the guard asks the buffers
+how long they actually are rather than trusting one of them, so the next omission is a
+refused block instead of a crash. The sizing moved into its own method because `activate`
+needs a host context a test cannot supply — which is exactly how three buffers stayed off
+the list unnoticed — and `every_block_buffer_is_sized_for_the_whole_block` now crosses the
+list that resizes against the list that measures. Removing `din_l` from the resize list
+again fails it with `after sizing for 32768 the shortest buffer is 16384`.
+
 ### Tooltips, and the one failure worth testing for
 
 Forty-eight controls and a Notes block carrying three paragraphs, two of which were
@@ -1465,6 +1550,7 @@ cargo run --release -p reverb-measure --bin ridge
 cargo run --release -p reverb-measure --bin ringpan
 cargo run --release -p reverb-measure --bin lofi
 cargo run --release -p reverb-measure --bin diffusers
+cargo run --release -p reverb-measure --bin gate
 ```
 
 ### Presets

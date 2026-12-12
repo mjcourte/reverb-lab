@@ -83,6 +83,11 @@ pub fn lin_to_db(x: f32) -> f32 {
     20.0 * x.abs().max(1e-30).log10()
 }
 
+/// Decibel-to-linear, the inverse of [`lin_to_db`].
+#[inline]
+pub fn db_to_lin(db: f32) -> f32 {
+    10.0f32.powf(db / 20.0)
+}
 #[cfg(test)]
 mod tests {
     use super::*;

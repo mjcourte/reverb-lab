@@ -312,6 +312,22 @@ impl LineCount {
     }
 }
 
+/// Where the gate sits in the chain (the R18 item).
+///
+/// Two useful positions and they are different devices. Across the wet output it is the
+/// gated-reverb sound: the tail is cut off rather than allowed to decay. Ahead of the
+/// effects it is a dynamic feed, so quiet playing never enters the delay or the network
+/// at all and the tail belongs to the notes that earned it.
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GatePosition {
+    #[name = "Off"]
+    Off,
+    #[name = "Into Effects"]
+    IntoEffects,
+    #[name = "Wet Output"]
+    WetOutput,
+}
+
 /// Host-facing mirror of [`Topology`].
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MixTopology {
@@ -390,9 +406,18 @@ pub struct ReverbLab {
     send_r: Vec<f32>,
     din_l: Vec<f32>,
     din_r: Vec<f32>,
+    /// The dry signal as the effects hear it, which is the gated copy when the gate is
+    /// ahead of them. Separate from `dry_*` because gating what the delay is fed must
+    /// not gate what the listener hears underneath it.
+    fed_l: Vec<f32>,
+    fed_r: Vec<f32>,
     wet_l: Vec<f32>,
     wet_r: Vec<f32>,
     micropitch: reverb_core::Micropitch,
+    gate: reverb_core::Gate,
+    /// So the gate can be reset when it moves, rather than resuming with a stale
+    /// envelope and whatever was left of its hold.
+    gate_was: GatePosition,
 }
 
 #[derive(Params)]
@@ -507,6 +532,22 @@ pub struct ReverbLabParams {
     pub late_freeze: BoolParam,
     #[id = "llevel"]
     pub late_level: FloatParam,
+
+    // ---- Gate / expander ----
+    #[id = "gatepos"]
+    pub gate_position: EnumParam<GatePosition>,
+    #[id = "gatethr"]
+    pub gate_threshold: FloatParam,
+    #[id = "gaterng"]
+    pub gate_range: FloatParam,
+    #[id = "gaterat"]
+    pub gate_ratio: FloatParam,
+    #[id = "gateatk"]
+    pub gate_attack: FloatParam,
+    #[id = "gatehld"]
+    pub gate_hold: FloatParam,
+    #[id = "gaterel"]
+    pub gate_release: FloatParam,
 }
 
 impl Default for ReverbLab {
@@ -532,9 +573,13 @@ impl Default for ReverbLab {
             send_r: vec![0.0; DEFAULT_MAX_BLOCK],
             din_l: vec![0.0; DEFAULT_MAX_BLOCK],
             din_r: vec![0.0; DEFAULT_MAX_BLOCK],
+            fed_l: vec![0.0; DEFAULT_MAX_BLOCK],
+            fed_r: vec![0.0; DEFAULT_MAX_BLOCK],
             wet_l: vec![0.0; DEFAULT_MAX_BLOCK],
             wet_r: vec![0.0; DEFAULT_MAX_BLOCK],
             micropitch: reverb_core::Micropitch::new(44_100.0),
+            gate: reverb_core::Gate::new(44_100.0),
+            gate_was: GatePosition::Off,
         }
     }
 }
@@ -1004,9 +1049,132 @@ impl ReverbLabParams {
             .with_unit(" %")
             .with_value_to_string(formatters::v2s_f32_percentage(1))
             .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            gate_position: EnumParam::new("Gate", GatePosition::Off),
+
+            gate_threshold: FloatParam::new(
+                "Gate Threshold",
+                -40.0,
+                FloatRange::Linear {
+                    min: -80.0,
+                    max: 0.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_step_size(0.1),
+
+            // A floor rather than a target: 40 dB down already reads as a gate, and
+            // cutting all the way to silence reads as a fault instead.
+            gate_range: FloatParam::new(
+                "Gate Range",
+                40.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 80.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_step_size(0.1),
+
+            // 1:1 is the bypass and 20:1 is indistinguishable from a hard gate, so this
+            // one knob covers both the gate and the expander the hardware splits into a
+            // mode switch.
+            gate_ratio: FloatParam::new(
+                "Gate Ratio",
+                20.0,
+                FloatRange::Linear {
+                    min: 1.0,
+                    max: 20.0,
+                },
+            )
+            .with_step_size(0.1),
+
+            gate_attack: FloatParam::new(
+                "Gate Attack",
+                1.0,
+                FloatRange::Skewed {
+                    min: 0.05,
+                    max: 100.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" ms"),
+
+            gate_hold: FloatParam::new(
+                "Gate Hold",
+                10.0,
+                FloatRange::Skewed {
+                    min: 0.0,
+                    max: 500.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" ms"),
+
+            gate_release: FloatParam::new(
+                "Gate Release",
+                100.0,
+                FloatRange::Skewed {
+                    min: 1.0,
+                    max: 2_000.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" ms"),
         }
     }
 }
+impl ReverbLab {
+    /// Give every per-block buffer room for a whole block.
+    ///
+    /// Its own method so the invariant can be tested: `activate` needs a host context,
+    /// which a test has no way to supply, and that is how three buffers stayed out of
+    /// this list unnoticed.
+    fn size_block_buffers(&mut self, max_block: usize) {
+        for buf in [
+            &mut self.dry_l,
+            &mut self.dry_r,
+            &mut self.del_l,
+            &mut self.del_r,
+            &mut self.send,
+            &mut self.send_r,
+            &mut self.din_l,
+            &mut self.din_r,
+            &mut self.fed_l,
+            &mut self.fed_r,
+            &mut self.wet_l,
+            &mut self.wet_r,
+        ] {
+            buf.clear();
+            buf.resize(max_block, 0.0);
+        }
+    }
+
+    /// The longest block `process` can accept: the shortest of the per-block buffers.
+    ///
+    /// Computed rather than remembered. A stored figure would be whatever `activate` was
+    /// told, which is exactly the number that was already wrong.
+    fn min_block_len(&self) -> usize {
+        [
+            self.dry_l.len(),
+            self.dry_r.len(),
+            self.del_l.len(),
+            self.del_r.len(),
+            self.send.len(),
+            self.send_r.len(),
+            self.din_l.len(),
+            self.din_r.len(),
+            self.fed_l.len(),
+            self.fed_r.len(),
+            self.wet_l.len(),
+            self.wet_r.len(),
+        ]
+        .into_iter()
+        .min()
+        .unwrap_or(0)
+    }
+}
+
 impl Plugin for ReverbLab {
     const NAME: &'static str = "Reverb Lab FDN";
     const VENDOR: &'static str = "Reverb Lab";
@@ -1060,26 +1228,17 @@ impl Plugin for ReverbLab {
         self.late.prepare(sr, max_block);
         self.delay.set_sample_rate(sr, MAX_DELAY_SECS);
         self.micropitch.prepare(sr);
+        self.gate.prepare(sr);
         self.predelay = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
         self.predelay_r = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
 
-        for buf in [
-            &mut self.dry_l,
-            &mut self.dry_r,
-            &mut self.del_l,
-            &mut self.del_r,
-            &mut self.send,
-            &mut self.wet_l,
-            &mut self.wet_r,
-        ] {
-            buf.clear();
-            buf.resize(max_block, 0.0);
-        }
+        self.size_block_buffers(max_block);
         true
     }
 
     fn reset(&mut self) {
         self.late.reset();
+        self.gate.reset();
         self.delay.clear();
         self.predelay.clear();
         self.predelay_r.clear();
@@ -1096,9 +1255,15 @@ impl Plugin for ReverbLab {
         let _denormals = DenormalGuard::new();
 
         let n = buffer.samples();
-        if n > self.dry_l.len() {
-            // The host broke its own max_buffer_size promise; refuse rather than
-            // allocate on the audio thread.
+        // The shortest of the per-block buffers rather than `dry_l`, because they are all
+        // the same length only if every one of them made it into the list in `activate`.
+        // Three had not: `send_r`, `din_l` and `din_r` were sized once at construction and
+        // never resized, so a host negotiating a block larger than DEFAULT_MAX_BLOCK
+        // passed a guard that looked only at `dry_l` and then indexed past the end of
+        // `din_l` — a panic on the audio thread, which this crate's rules forbid. They are
+        // in the list now, and asking the buffers their real length means the next
+        // omission is a refused block rather than a crash.
+        if n > self.min_block_len() {
             return ProcessStatus::Error("block larger than the negotiated maximum");
         }
         let p = Arc::clone(&self.params);
@@ -1235,6 +1400,18 @@ impl Plugin for ReverbLab {
         let lp_hz = p.post_lowpass.value();
         self.micropitch.set_detune_cents(p.micropitch_cents.value());
         self.micropitch.set_mix(p.micropitch_mix.value());
+
+        let gate_at = p.gate_position.value();
+        if gate_at != self.gate_was {
+            self.gate.reset();
+            self.gate_was = gate_at;
+        }
+        self.gate.set_threshold_db(p.gate_threshold.value());
+        self.gate.set_range_db(p.gate_range.value());
+        self.gate.set_ratio(p.gate_ratio.value());
+        self.gate.set_attack_ms(p.gate_attack.value());
+        self.gate.set_hold_ms(p.gate_hold.value());
+        self.gate.set_release_ms(p.gate_release.value());
         if hp_hz != self.post_hp_hz {
             self.post_hp_hz = hp_hz;
             for f in &mut self.post_hp {
@@ -1282,6 +1459,30 @@ impl Plugin for ReverbLab {
             }
         }
 
+        // ---- gate, ahead of the effects ----
+        //
+        // Keyed on the signal it is attenuating, which is what makes this a dynamic feed:
+        // quiet playing never reaches the delay or the network. `fed_*` and not `dry_*`
+        // so the dry path the listener hears underneath is untouched.
+        {
+            let gating = gate_at == GatePosition::IntoEffects;
+            for k in 0..n {
+                if gating {
+                    let (l, r) = self.gate.process_sample(
+                        self.dry_l[k],
+                        self.dry_r[k],
+                        self.dry_l[k],
+                        self.dry_r[k],
+                    );
+                    self.fed_l[k] = l;
+                    self.fed_r[k] = r;
+                } else {
+                    self.fed_l[k] = self.dry_l[k];
+                    self.fed_r[k] = self.dry_r[k];
+                }
+            }
+        }
+
         // ---- delay input routing ----
         //
         // At focus 0 the delay sees the dry signal as it is. At 1 the whole signal enters
@@ -1291,9 +1492,9 @@ impl Plugin for ReverbLab {
         {
             let focus = p.delay_input_focus.value();
             for k in 0..n {
-                let mono = 0.5 * (self.dry_l[k] + self.dry_r[k]);
-                self.din_l[k] = (1.0 - focus) * self.dry_l[k] + focus * mono;
-                self.din_r[k] = (1.0 - focus) * self.dry_r[k];
+                let mono = 0.5 * (self.fed_l[k] + self.fed_r[k]);
+                self.din_l[k] = (1.0 - focus) * self.fed_l[k] + focus * mono;
+                self.din_r[k] = (1.0 - focus) * self.fed_r[k];
             }
         }
 
@@ -1315,9 +1516,9 @@ impl Plugin for ReverbLab {
         for k in 0..n {
             let send_amount = p.delay_send.smoothed.next();
             self.predelay
-                .write(self.dry_l[k] + self.del_l[k] * send_amount);
+                .write(self.fed_l[k] + self.del_l[k] * send_amount);
             self.predelay_r
-                .write(self.dry_r[k] + self.del_r[k] * send_amount);
+                .write(self.fed_r[k] + self.del_r[k] * send_amount);
             self.send[k] = self.predelay.tap(predelay_samples);
             self.send_r[k] = self.predelay_r.tap(predelay_samples);
         }
@@ -1339,6 +1540,18 @@ impl Plugin for ReverbLab {
 
             let mut wet_left = self.del_l[k] * delay_level + self.wet_l[k] * late_level;
             let mut wet_right = self.del_r[k] * delay_level + self.wet_r[k] * late_level;
+
+            // Keyed on the dry signal rather than on the tail it is cutting. Self-keying
+            // would follow the tail's own smooth decay and only shorten it; keyed on the
+            // dry, the tail is chopped when the source stops, which is the gated-reverb
+            // sound this position exists for.
+            if gate_at == GatePosition::WetOutput {
+                let (l, r) =
+                    self.gate
+                        .process_sample(wet_left, wet_right, self.dry_l[k], self.dry_r[k]);
+                wet_left = l;
+                wet_right = r;
+            }
             // On the summed wet path, so it widens delay and reverb together, and ahead
             // of the post filters so the detuned copy stays inside the same band.
             let detuned = self.micropitch.process_sample(wet_left, wet_right);
@@ -1661,6 +1874,32 @@ mod tests {
     }
 
     #[test]
+    fn every_block_buffer_is_sized_for_the_whole_block() {
+        // `send_r`, `din_l` and `din_r` were sized once at construction and never
+        // resized, while the guard in `process` only measured `dry_l`. A host that
+        // negotiated a block larger than DEFAULT_MAX_BLOCK therefore got past the guard
+        // and indexed off the end of `din_l`.
+        //
+        // The two lists this crosses — the one that resizes and the one that measures —
+        // have to agree, and that is what is actually being checked here.
+        let mut plugin = ReverbLab::default();
+        assert_eq!(
+            plugin.min_block_len(),
+            DEFAULT_MAX_BLOCK,
+            "a freshly built plugin has buffers of unequal length"
+        );
+        for max_block in [1usize, 64, 512, DEFAULT_MAX_BLOCK, DEFAULT_MAX_BLOCK * 2] {
+            plugin.size_block_buffers(max_block);
+            assert_eq!(
+                plugin.min_block_len(),
+                max_block,
+                "after sizing for {max_block} the shortest buffer is {}",
+                plugin.min_block_len()
+            );
+        }
+    }
+
+    #[test]
     fn every_parameter_explains_itself() {
         // The failure mode this exists for is a parameter added with no hover text. That
         // cannot be caught at the call site, because a control helper that is given no
@@ -1694,7 +1933,7 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 48,
+            exposed, 55,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );

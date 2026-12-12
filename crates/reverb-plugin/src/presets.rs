@@ -20,8 +20,8 @@
 use nice_plug::prelude::*;
 
 use crate::{
-    ChannelMode, DelayFlavour, DelayRange, LineCount, MixTopology, ModShape, ReverbLabParams,
-    TempoDivision,
+    ChannelMode, DelayFlavour, DelayRange, GatePosition, LineCount, MixTopology, ModShape,
+    ReverbLabParams, TempoDivision,
 };
 
 /// A complete parameter snapshot.
@@ -79,6 +79,14 @@ pub struct Preset {
     pub late_ring_amount: f32,
     pub late_group_separation: f32,
     pub late_level: f32,
+
+    pub gate_position: GatePosition,
+    pub gate_threshold: f32,
+    pub gate_range: f32,
+    pub gate_ratio: f32,
+    pub gate_attack: f32,
+    pub gate_hold: f32,
+    pub gate_release: f32,
 }
 
 impl Preset {
@@ -134,6 +142,18 @@ impl Preset {
             late_ring_amount: 1.0,
             late_group_separation: 0.0,
             late_level: 1.0,
+
+            // Off in the base, so every existing preset is unchanged by the gate's
+            // arrival. The rest are the settings a gate would want if it were switched
+            // on, rather than neutral ones: a preset that turns it on should not also
+            // have to supply six numbers to make it do anything.
+            gate_position: GatePosition::Off,
+            gate_threshold: -40.0,
+            gate_range: 40.0,
+            gate_ratio: 20.0,
+            gate_attack: 1.0,
+            gate_hold: 10.0,
+            gate_release: 100.0,
         }
     }
 
@@ -197,6 +217,13 @@ impl Preset {
         set!(&p.late_ring_amount, self.late_ring_amount);
         set!(&p.late_group_separation, self.late_group_separation);
         set!(&p.late_level, self.late_level);
+        set!(&p.gate_position, self.gate_position);
+        set!(&p.gate_threshold, self.gate_threshold);
+        set!(&p.gate_range, self.gate_range);
+        set!(&p.gate_ratio, self.gate_ratio);
+        set!(&p.gate_attack, self.gate_attack);
+        set!(&p.gate_hold, self.gate_hold);
+        set!(&p.gate_release, self.gate_release);
     }
 }
 

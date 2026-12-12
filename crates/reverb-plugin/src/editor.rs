@@ -74,12 +74,16 @@ const WIDTH: u32 = (COLUMN_WIDTH * 3.0) as u32 + 80;
 
 /// Row slots in the tallest column, counted rather than guessed.
 ///
-/// Still the third column, counted by script rather than by eye. Re-counted after the two
-/// micropitch rows landed in Tone (post): columns 1, 2 and 3 hold 20, 13 and 15 rows over
-/// 1, 2 and 5 headings, which is 546, 390 and 520 pixels before the Notes block puts
-/// another 88 on the third. R14 took that block from 180 to 88 by moving two of its three
-/// paragraphs onto the controls they describe, which leaves the third column tallest by
-/// 62 pixels rather than by 154 — still the right one to model, but by less.
+/// Still the third column, counted by script rather than by eye, but now only just.
+/// Re-counted after R18 put the seven Gate rows in the second column: columns 1, 2 and 3
+/// hold 20, 20 and 15 rows over 1, 3 and 5 headings, which is 546, 598 and 520 pixels
+/// before the Notes block puts another 88 on the third.
+///
+/// That makes the third column 608 against the second's 598 — tallest by ten pixels,
+/// where before R14 and R18 it led by 154. The margin is now smaller than one row, so the
+/// next row added to the second column takes the lead and this constant stops describing
+/// the right column. Run the count rather than assume, and if the second column wins,
+/// model that one: nothing here reads the columns at run time.
 ///
 /// This figure has now been wrong twice, both times because rows were added to a column
 /// without re-counting — tempo sync put the Modulation heading off the bottom, and
@@ -403,6 +407,15 @@ impl NiceEguiApp for ReverbLabApp {
                                     row(ui, "Input Focus", &p.late_input_focus, setter);
                                     row(ui, "Ring Amount", &p.late_ring_amount, setter);
                                     row(ui, "Ring Separation", &p.late_group_separation, setter);
+                                });
+                                section(ui, "Gate", |ui| {
+                                    dropdown(ui, "Position", &p.gate_position, setter);
+                                    row(ui, "Threshold", &p.gate_threshold, setter);
+                                    row(ui, "Range", &p.gate_range, setter);
+                                    row(ui, "Ratio", &p.gate_ratio, setter);
+                                    row(ui, "Attack", &p.gate_attack, setter);
+                                    row(ui, "Hold", &p.gate_hold, setter);
+                                    row(ui, "Release", &p.gate_release, setter);
                                 });
                             });
 

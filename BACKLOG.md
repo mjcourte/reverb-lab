@@ -49,11 +49,6 @@ ping-pong, which is what they already are. The second is half of what R11 origin
 proposed and is still open.
 
 
-**R18. A noise gate / expander module.** After the reverb it gives the gated-reverb
-sound; before the delay lines it allows a dynamic feed. Worth the full SSL-style control
-set — attack, hold, decay, release, depth — since a gate with two controls is a different
-and much less useful device.
-
 **R19. The density macro zippers.** Audible stepping when the control moves. It drives
 six settings at once and several of them are not smoothed, so this is probably a missing
 smoother rather than a block-rate problem. Needs identifying per target rather than
@@ -148,6 +143,23 @@ the tools it needed are waiting; the work itself is not started.
 ---
 
 ## Done
+
+**R18. Gate and downward expander, with an envelope follower R26 can share.** Threshold,
+range, ratio, attack, hold and release, in either of two positions: across the wet output
+for the gated-reverb sound, keyed from the dry so the tail is chopped rather than merely
+shortened, or ahead of the effects for a dynamic feed. The dry path is untouched in both,
+via a separate `fed_*` copy. Hysteresis is a fixed 3 dB and stereo is linked, neither
+exposed, because the alternatives have no use. Gate and expander are one ratio knob rather
+than a mode switch: by 8:1 the curve is already at the range floor. The `gate` bin records
+that a time knob is a one-pole time constant, so the 10–90 % figure is 2.2x larger, and
+that hold overshoots by a constant 19.5 ms — the detector's own fall, not a scaling error.
+
+**Found while doing it: a panic path in `process`.** `send_r`, `din_l` and `din_r` were
+sized once at construction and never in the resize list, while the guard measured only
+`dry_l`. A host negotiating a block over 16384 passed the guard and indexed off the end.
+Fixed both ways — all buffers on the list, and the guard now takes the shortest buffer, so
+a future omission refuses the block instead of crashing. The sizing was extracted so a
+test could reach it at all.
 
 **R14. Hover text on all 48 controls.** Keyed on each parameter's own `name()` rather
 than passed in at the call site, so `every_parameter_explains_itself` can walk
