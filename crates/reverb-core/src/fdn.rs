@@ -702,12 +702,10 @@ impl Fdn {
             // Rings are strided, so line i belongs to ring i % groups.
             let group = i % groups;
             let walk = if ring {
-                // Each ring gets its **own** member count. `n / groups` assumes they are
-                // all the same size, and when n does not divide by groups they are not:
-                // 8 lines in 3 rings holds 3, 3 and 2, while `n / groups` says 2 for all
-                // three. The position index then runs past the end of the circle and
-                // `cos` wraps back to +1, so a third of the lines pan hard right twice
-                // over. That is the reported skew — mean pan +0.25 at 8 lines, 3 rings.
+                // Each ring gets its **own** member count: strided dealing makes rings
+                // unequal whenever groups does not divide n, and `n / groups` then runs the
+                // position index past the end of the circle, where `cos` wraps back to +1.
+                // That was the reported pan skew; `ringpan` measures it.
                 ring_pan(i / groups, ring_members(n, group, groups), group, groups)
             } else {
                 pan_pattern(i, n)
@@ -746,7 +744,7 @@ impl Fdn {
     /// every sample rate, so a reverb specified that way modulates half as deep at
     /// 96 kHz as at 48 kHz — the tail would be measurably less smooth on a session
     /// opened at a higher rate, for no reason the user could see. The delay side has
-    /// always used milliseconds; this now matches it.
+    /// always used milliseconds, and this matches it.
     ///
     /// About 0.04 ms (two samples at 48 kHz) is enough to stop modes ringing without
     /// audible pitch movement.

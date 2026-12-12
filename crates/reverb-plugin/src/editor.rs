@@ -105,8 +105,8 @@ const HEIGHT: u32 = (TALLEST_COLUMN_ROWS * (ROW_HEIGHT + ROW_SPACING)
     + SLACK) as u32;
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    // A logical size and an explicit zoom factor, where this used to be a bare pair of
-    // pixel counts: the editor state now carries the host's scaling with it.
+    // A logical size and an explicit zoom factor, so the state carries the host's
+    // scaling rather than assuming pixels.
     EguiEditorState::from_size(LogicalSize::new(WIDTH as f64, HEIGHT as f64), 1.0)
 }
 
@@ -263,10 +263,8 @@ fn column(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 
 /// The editor, as a value the framework drives.
 ///
-/// The adapter used to take a pair of closures and hand the update one a `ParamSetter`
-/// each frame. It now takes a type implementing [`NiceEguiApp`], and the context arrives
-/// once in `build` rather than every frame — so the app holds it and makes a setter from
-/// it when it draws.
+/// The context arrives once in `build` rather than every frame, so the app holds it and
+/// makes a setter from it when it draws.
 pub struct ReverbLabApp {
     params: Arc<ReverbLabParams>,
     presets: Vec<presets::Preset>,

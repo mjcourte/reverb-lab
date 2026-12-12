@@ -641,9 +641,8 @@ impl ReverbLabParams {
             // Post tone, outside every feedback loop. These are NOT substitutes for
             // the in-loop damping controls: damping changes T60 per band, these change
             // level per band and leave every decay time alone.
-            // A few cents apart, opposite on each side. Cheap where pitch shifting is
-            // not, because the splice interval is window / |1 - ratio|: eight seconds at
-            // nine cents against forty milliseconds at an octave.
+            // Cheap where pitch shifting is not: the splice interval is
+            // window / |1 - ratio|, so nine cents splices ~190x rarer than an octave.
             micropitch_cents: FloatParam::new(
                 "Micropitch",
                 9.0,
@@ -877,9 +876,6 @@ impl ReverbLabParams {
             .with_unit(" ms")
             .with_value_to_string(formatters::v2s_f32_rounded(1)),
 
-            // The density spine. One control walks the whole journey from a clean
-            // single repeat to a diffuse cloud, by driving line count, scatter,
-            // both diffusion stages, pan spread and modulation along a tuned curve.
             // See reverb_core::density for why those six are not independent.
             late_density: FloatParam::new(
                 "Density",
@@ -896,11 +892,7 @@ impl ReverbLabParams {
 
             late_topology: EnumParam::new("Mix Topology", MixTopology::Scatter),
 
-            // Pairs with Mix Topology rather than with Density. At 0 the input enters
-            // every line at once, which is what a reverb wants; at 1 it enters a single
-            // line, which turns the ring topology into a circulating delay whose taps
-            // land at the cumulative sums of the line delays. Defaults to 0, so existing
-            // sessions are unchanged.
+            // Defaults to 0, so existing sessions are unchanged.
             late_input_focus: FloatParam::new(
                 "Input Focus",
                 0.0,
@@ -939,9 +931,6 @@ impl ReverbLabParams {
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            // At 0 the delay sees the dry signal as it is; at 1 the whole signal
-            // enters the left line and nothing enters the right, so cross-feed has
-            // something to bounce. That asymmetry is what makes a ping-pong.
             delay_input_focus: FloatParam::new(
                 "Delay Input",
                 0.0,
@@ -1188,7 +1177,6 @@ impl Plugin for ReverbLab {
         ..AudioIOLayout::const_default()
     }];
 
-    // The editor is an associated type now, not a boxed trait object.
     type Editor = nice_plug_egui::EguiEditor<editor::ReverbLabApp>;
     type SysExMessage = ();
     type BackgroundTask = ();
@@ -1255,14 +1243,11 @@ impl Plugin for ReverbLab {
         let _denormals = DenormalGuard::new();
 
         let n = buffer.samples();
-        // The shortest of the per-block buffers rather than `dry_l`, because they are all
-        // the same length only if every one of them made it into the list in `activate`.
-        // Three had not: `send_r`, `din_l` and `din_r` were sized once at construction and
-        // never resized, so a host negotiating a block larger than DEFAULT_MAX_BLOCK
-        // passed a guard that looked only at `dry_l` and then indexed past the end of
-        // `din_l` — a panic on the audio thread, which this crate's rules forbid. They are
-        // in the list now, and asking the buffers their real length means the next
-        // omission is a refused block rather than a crash.
+        // The shortest of the per-block buffers, not `dry_l`: three of them were once
+        // sized at construction and never resized, so a block larger than
+        // DEFAULT_MAX_BLOCK passed a guard that looked only at `dry_l` and then indexed
+        // past the end. Asking the buffers their real length makes the next omission a
+        // refused block rather than a panic on the audio thread.
         if n > self.min_block_len() {
             return ProcessStatus::Error("block larger than the negotiated maximum");
         }
@@ -1366,7 +1351,7 @@ impl Plugin for ReverbLab {
         // Everything the spine touches is applied either once per pass through an
         // orthogonal matrix or outside the feedback loop entirely, so no position on it
         // can destabilise the network or shift its decay time. Measured across the whole
-        // sweep, T60 stays within 1.68-1.79 s of a 2.0 s request.
+        // sweep, T60 stays within 1.64-1.74 s of a 2.0 s request.
         let mut density_spine = DensitySpine::new(p.late_density.value());
         density_spine.set_max_lines(p.late_lines.value().count());
         density_spine.apply_to(&mut self.late);
@@ -1485,10 +1470,8 @@ impl Plugin for ReverbLab {
 
         // ---- delay input routing ----
         //
-        // At focus 0 the delay sees the dry signal as it is. At 1 the whole signal enters
-        // the left line and nothing enters the right, so cross-feed has something to
-        // bounce: that is what makes a ping-pong. The left level is held constant across
-        // the sweep, so turning it up does not change how loud the first repeat is.
+        // The left level is held constant across the sweep, so turning this up does not
+        // change how loud the first repeat is.
         {
             let focus = p.delay_input_focus.value();
             for k in 0..n {
