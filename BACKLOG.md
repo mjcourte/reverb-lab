@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 166 tests, zero warnings, a working editor, VST3 and CLAP
+Status: 55 plugin parameters, 170 tests, zero warnings, a working editor, VST3 and CLAP
 bundles building, verified across 44.1–192 kHz.
 
 ---
@@ -13,15 +13,6 @@ bundles building, verified across 44.1–192 kHz.
 
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
-
-**R44. Region "go to" controls.** Buttons or a dropdown near Density that jump
-to a region's centre, as the natural follow-on to the region row. ADR-0024 made every
-landmark reachable, so a button can now land on any of the nine.
-
-The work is the inverse mapping. `Region::apply_to` takes an `Fdn` and the editor sets
-parameters, so a button has to turn a centre back into control values: brightness above
-the loop's floor inverts the tone curve, and below it the post low-pass takes the
-difference, which is the same split `apply_to` already makes.
 
 **R50. Full scatter is worse than most of it, and worst with few lines.** Measured in R32:
 echo density peaks near scatter 0.7 and falls after. At 16 lines the reversal is slight,

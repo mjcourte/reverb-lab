@@ -100,7 +100,7 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// Only the third column carries the Notes block. Every multi-row selector is one row
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
-const COLUMN_ROWS: [f32; 3] = [20.0, 21.0, 15.0];
+const COLUMN_ROWS: [f32; 3] = [20.0, 22.0, 15.0];
 const COLUMN_HEADINGS: [f32; 3] = [1.0, 3.0, 5.0];
 const COLUMN_1: f32 = column_height(COLUMN_ROWS[0], COLUMN_HEADINGS[0], 0.0);
 const COLUMN_2: f32 = column_height(COLUMN_ROWS[1], COLUMN_HEADINGS[1], 0.0);
@@ -430,6 +430,7 @@ impl NiceEguiApp for ReverbLabApp {
                                             row(ui, "Tone", &p.late_tone, setter);
                                             row(ui, "Level", &p.late_level, setter);
                                             region_row(ui, p);
+                                            go_to_row(ui, p, setter);
                                         });
                                         section(ui, "Structure", |ui| {
                                             dropdown(ui, "Lines (Max)", &p.late_lines, setter);
@@ -529,6 +530,60 @@ fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
 ///
 /// The map below says the same thing and more, including how far outside every landmark
 /// you are. This row exists so that the answer is next to the controls that move it.
+/// Jump the late section to a landmark's centre.
+///
+/// Beside the region row rather than beside Density, for the reason the row is there: the
+/// position is a function of four controls, and this is the thing that writes it.
+///
+/// Sets the three axes a region names and nothing else, which is the restraint
+/// `Region::apply_to` already shows about decay. One of the three reaches outside this
+/// section — the post low-pass is in Tone (post) — so the hover text says so, since a
+/// control that silently moves another column's slider is worse than no control.
+fn go_to_row(ui: &mut egui::Ui, p: &ReverbLabParams, setter: &ParamSetter) {
+    let row = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = ROW_SPACING;
+        ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new("Go to"));
+        // Nothing selected, ever. Going to a landmark is an action, and the row above
+        // already says where you are — a box claiming the same thing could contradict it
+        // the moment a slider moved. Same argument as the preset dropdown's "Start from".
+        egui::ComboBox::from_id_salt("region-go-to")
+            .selected_text("")
+            .width(SLIDER_WIDTH)
+            .show_ui(ui, |ui| {
+                for region in reverb_core::regions::REGIONS {
+                    if ui
+                        .selectable_label(false, region.name)
+                        .on_hover_text(region.note)
+                        .clicked()
+                    {
+                        jump_to(region, p, setter);
+                    }
+                }
+            });
+    });
+    row.response.on_hover_text(
+        "Moves Density, Size and the post low-pass — which is in the Tone (post) column — \
+         to a landmark's centre. Tone moves only when the loop has to open to reach it, \
+         because below 7 kHz the post filter sets the top on its own and tone also \
+         carries the bass character. Decay, width and pre-delay are left alone.",
+    );
+}
+
+fn jump_to(region: &reverb_core::regions::Region, p: &ReverbLabParams, setter: &ParamSetter) {
+    let set = |param: &FloatParam, value: f32| {
+        setter.begin_set_parameter(param);
+        setter.set_parameter(param, value);
+        setter.end_set_parameter(param);
+    };
+    let controls = region.brightness_controls();
+    set(&p.late_density, region.centre.density);
+    set(&p.late_size, region.centre.size);
+    set(&p.post_lowpass, controls.post_lowpass_hz);
+    if let Some(tone) = controls.tone {
+        set(&p.late_tone, tone);
+    }
+}
+
 fn region_row(ui: &mut egui::Ui, p: &ReverbLabParams) {
     let at = late_coord(p);
     let row = ui.horizontal(|ui| {
@@ -538,8 +593,9 @@ fn region_row(ui: &mut egui::Ui, p: &ReverbLabParams) {
         ui.label(text.strong());
     });
     row.response.on_hover_text(
-        "Where Density, Size and Tone put you in the notated region space. Two names \
-         means you are inside both, which is a true statement about a sound. Outside \
+        "Where Density, Size, Tone and the post low-pass put you in the notated region \
+         space. Two names means you are inside both, which is a true statement about a \
+         sound. Outside \
          every landmark it reports the two nearest and how far along you are between \
          them. The map at the bottom shows the same position, and whether you are \
          outside the volume those two span.",
@@ -832,9 +888,16 @@ mod tests {
             if body.starts_with("section(") {
                 headings[slot] += 1.0;
             }
-            let is_row = ["row(", "toggle(", "choice(", "dropdown(", "region_row("]
-                .iter()
-                .any(|call| body.starts_with(call));
+            let is_row = [
+                "row(",
+                "toggle(",
+                "choice(",
+                "dropdown(",
+                "region_row(",
+                "go_to_row(",
+            ]
+            .iter()
+            .any(|call| body.starts_with(call));
             if is_row {
                 rows[slot] += 1.0;
             }

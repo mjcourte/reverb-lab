@@ -51,6 +51,17 @@ fn geometric(a: f32, b: f32, t: f32) -> f32 {
     a * (b / a).powf(t)
 }
 
+/// The tone amount whose loop damping is `hz`, clamped to the macro's reach.
+///
+/// The inverse of `geometric` on the damping leg, for going from a region's centre back
+/// to a control value (R44). Below [`DAMPING_WARM_HZ`] every tone gives the same answer,
+/// 0, because the loop stops there — a caller wanting a darker result than that has to
+/// use the post filter, which is what ADR-0024 is about.
+pub fn tone_for_damping_hz(hz: f32) -> f32 {
+    let (warm, even) = (DAMPING_WARM_HZ, DAMPING_EVEN_HZ);
+    ((hz / warm).ln() / (even / warm).ln()).clamp(0.0, 1.0)
+}
+
 /// The decay-colour macro. 0 is warm, 1 is even.
 #[derive(Clone, Copy, Debug)]
 pub struct Tone {
@@ -103,6 +114,23 @@ impl Tone {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_damping_leg_inverts() {
+        for step in 0..=20 {
+            let tone = step as f32 / 20.0;
+            let hz = Tone::new(tone).damping_hz();
+            let back = tone_for_damping_hz(hz);
+            assert!(
+                (back - tone).abs() < 1e-4,
+                "tone {tone} gives {hz} Hz, which reads back as {back}"
+            );
+        }
+        // Outside the macro's reach it saturates rather than extrapolating, since a
+        // region darker than the loop goes can only be met outside the loop.
+        assert_eq!(tone_for_damping_hz(2_500.0), 0.0);
+        assert_eq!(tone_for_damping_hz(40_000.0), 1.0);
+    }
 
     #[test]
     fn the_ends_are_what_they_claim() {

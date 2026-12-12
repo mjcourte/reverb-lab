@@ -46,3 +46,5 @@ batch 4
 
 batch 5
 - how to make a mono delay with a single line? like a most basic case of a mono slap? setting to 1 line and mono->mono still seems to have two delays stacking. the mono presets like BBD already do sound good so this is probably some UI confusion? and the slap preset has different L/R times, so in general making true mono patches, when selecting mono->mono chjannel mode might need to disable some controls visually and internally?
+- perhaps allow the throbbing damping? as experimental
+- post limiter

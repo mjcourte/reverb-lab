@@ -2080,4 +2080,21 @@ mod tests {
             out.join(", ")
         );
     }
+    /// A jump asks for a post low-pass the parameter can actually hold.
+    ///
+    /// The core test proves a jump lands dead centre, but it works in hertz and knows
+    /// nothing about the control's range. If a landmark's brightness fell outside it the
+    /// setter would clamp, the jump would quietly miss, and the region row would disagree
+    /// with the button that had just been pressed.
+    #[test]
+    fn every_region_jump_fits_the_post_lowpass_range() {
+        for region in reverb_core::regions::REGIONS {
+            let hz = region.brightness_controls().post_lowpass_hz;
+            assert!(
+                (POST_LP_MIN_HZ..=POST_LP_MAX_HZ).contains(&hz),
+                "{} wants a {hz:.0} Hz post low-pass, outside {POST_LP_MIN_HZ:.0}-{POST_LP_MAX_HZ:.0}",
+                region.name
+            );
+        }
+    }
 }

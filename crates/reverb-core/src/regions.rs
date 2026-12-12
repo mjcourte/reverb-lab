@@ -91,6 +91,26 @@ impl Extent {
     }
 }
 
+/// What a region's brightness asks of the two filters that set it.
+///
+/// Brightness is the lower of the two (ADR-0024), so the mapping back to controls has a
+/// degree of freedom: many pairs give the same answer. This picks the pair that disturbs
+/// least.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BrightnessControls {
+    /// Post low-pass cutoff. Always set: it is the only one of the two that can reach the
+    /// dark landmarks at all.
+    pub post_lowpass_hz: f32,
+    /// Tone amount, or `None` when the loop clears the target at every tone and so should
+    /// be left where the user put it.
+    ///
+    /// Tone is a macro over three things — damping, bass multiply, crossover — and a
+    /// region names none of them except the brightness. Moving it to pin a figure the post
+    /// filter can pin on its own would change the bass character for no stated reason,
+    /// which is the argument that keeps decay off the density spine.
+    pub tone: Option<f32>,
+}
+
 /// A named landmark in the parameter space.
 #[derive(Clone, Copy, Debug)]
 pub struct Region {
@@ -130,6 +150,21 @@ impl Region {
 
     pub fn contains(&self, at: Coord) -> bool {
         self.distance(at) <= 1.0
+    }
+
+    /// The filter settings that put the tail at this region's brightness.
+    ///
+    /// For going from a centre back to controls, which is what a "go to" button needs:
+    /// `apply_to` drives an `Fdn`, and an editor sets parameters.
+    pub fn brightness_controls(&self) -> BrightnessControls {
+        let hz = self.centre.brightness_hz;
+        BrightnessControls {
+            post_lowpass_hz: hz,
+            // Only above the floor does the loop need opening. Below it the loop is
+            // already brighter than the target whatever the tone, so the post filter is
+            // the lower of the two and sets the top on its own.
+            tone: (hz > crate::tone::DAMPING_WARM_HZ).then(|| crate::tone::tone_for_damping_hz(hz)),
+        }
     }
 
     /// Put a network at this region's centre, leaving its decay time untouched.
@@ -535,6 +570,59 @@ mod tests {
             );
             let same = REGIONS.iter().filter(|r| r.name == region.name).count();
             assert_eq!(same, 1, "{} appears twice", region.name);
+        }
+    }
+    /// Going to a region lands inside it, from any tone the user might have left.
+    ///
+    /// The point of the test is the `None` case. For a landmark darker than the loop's
+    /// floor the jump deliberately does not touch tone, on the grounds that the post
+    /// filter alone decides the top — so if that reasoning were wrong, a dark landmark
+    /// would land somewhere different depending on where the user happened to be, and
+    /// this sweeps the tones that would expose it.
+    #[test]
+    fn going_to_a_region_lands_in_it() {
+        for region in REGIONS {
+            let controls = region.brightness_controls();
+            for step in 0..=10 {
+                let left_at = step as f32 / 10.0;
+                let tone = controls.tone.unwrap_or(left_at);
+                let at = Coord::new(
+                    region.centre.density,
+                    region.centre.size,
+                    crate::Tone::new(tone).damping_hz(),
+                    controls.post_lowpass_hz,
+                );
+                let d = region.distance(at);
+                assert!(
+                    region.contains(at),
+                    "{} does not contain its own centre after a jump: distance {d:.3} \
+                     with tone {tone:.2} and post low-pass {:.0} Hz",
+                    region.name,
+                    controls.post_lowpass_hz
+                );
+                // Dead centre, not merely inside: the jump sets all three axes, so any
+                // distance at all would mean one of them was not met.
+                assert!(
+                    d < 1e-3,
+                    "{} is reached but not centred: distance {d:.4}",
+                    region.name
+                );
+            }
+        }
+    }
+
+    /// Tone is moved only when the loop has to open to meet the target.
+    #[test]
+    fn a_jump_leaves_tone_alone_unless_it_must_move_it() {
+        for region in REGIONS {
+            let hz = region.centre.brightness_hz;
+            let moved = region.brightness_controls().tone.is_some();
+            assert_eq!(
+                moved,
+                hz > crate::tone::DAMPING_WARM_HZ,
+                "{} at {hz:.0} Hz: tone moved {moved}",
+                region.name
+            );
         }
     }
 }
