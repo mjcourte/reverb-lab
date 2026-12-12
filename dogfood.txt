@@ -32,3 +32,6 @@ batch 3
 - Clear D1, D2, D4, I want to lean into the macros more than micromanaging in UI
 - Ticket D3 for investigation
 - Move R25 to Stretch. I'm not big on shimmer, but it can happen eventually, eg after spring
+
+
+batch 4

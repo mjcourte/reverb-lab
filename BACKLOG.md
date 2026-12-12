@@ -19,9 +19,6 @@ Blocking relationships are stated in the item.
 of an archive meant to outlive the code. "Dense feedback matrix" is the model. Retitle and
 fix the index.
 
-**R29. Presets as a dropdown.** A wrapped row of pills at eighteen presets, and growing.
-One row at any count, as `dropdown` already does for enums with three or more options.
-
 **R30. Density region label in the UI.** The region map knows which of the nine notated
 regions the current settings sit in; the density control does not say. A label costs
 nothing and makes the headline control self-describing.

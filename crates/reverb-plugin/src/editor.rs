@@ -48,8 +48,6 @@ const TOGGLE_WIDTH: f32 = 36.0;
 /// app read up close, not a plugin window across a desk on a second monitor. Secondary
 /// text keeps the full text colour and separates itself by size alone.
 const SECONDARY_SIZE: f32 = 11.5;
-/// Wide enough for "Circulating Delay", the longest preset name.
-const PRESET_BUTTON_WIDTH: f32 = 118.0;
 const ROW_HEIGHT: f32 = 20.0;
 const ROW_SPACING: f32 = 6.0;
 
@@ -88,8 +86,14 @@ const HEADING_HEIGHT: f32 = 26.0;
 /// the controls they describe. At SECONDARY_SIZE rather than egui's
 /// 9 pt small, which makes them taller as well as legible.
 const NOTES_HEIGHT: f32 = 88.0;
-/// The preset bar and its separator, plus the window's own margins.
-const CHROME_HEIGHT: f32 = 96.0;
+/// The preset row and its separator, plus the window's own margins. The title row is not
+/// counted here and never was; `SLACK` absorbs it.
+///
+/// The presets were a wrapped grid of fixed-width buttons, eighteen of them at
+/// `PRESET_BUTTON_WIDTH`, which ran to three rows inside this width — the 96 this held
+/// before. One dropdown is one row: 20 for the row, 10 for the separator and about 17 of
+/// margin, rounded up. Worth fifty pixels of window height.
+const CHROME_HEIGHT: f32 = 50.0;
 /// The region map, its separator and the notation line beneath it. Kept as a named
 /// constant rather than folded into SLACK so that changing the map does not quietly make
 /// the window the wrong size.
@@ -268,6 +272,8 @@ fn column(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 pub struct ReverbLabApp {
     params: Arc<ReverbLabParams>,
     presets: Vec<presets::Preset>,
+    /// Index of the preset last applied, for the dropdown's label only.
+    last_preset: Option<usize>,
     gui: Option<GuiContext>,
 }
 
@@ -294,6 +300,7 @@ impl NiceEguiApp for ReverbLabApp {
         let Self {
             params,
             presets,
+            last_preset,
             gui,
         } = self;
         let Some(gui) = gui.as_ref() else {
@@ -320,25 +327,31 @@ impl NiceEguiApp for ReverbLabApp {
 
                     // Starting points. The parameter space is continuous and mostly
                     // unnamed, so without these the only way in is to guess.
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = egui::Vec2::new(4.0, 3.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = ROW_SPACING;
                         let start = secondary(ui, "Start from");
                         ui.label(start);
-                        for preset in presets.iter() {
-                            // A fixed size, so seventeen buttons line up into a grid
-                            // instead of each taking its name's width and leaving the
-                            // last one stranded alone on a second row.
-                            if ui
-                                .add_sized(
-                                    [PRESET_BUTTON_WIDTH, ROW_HEIGHT],
-                                    egui::Button::new(preset.name),
-                                )
-                                .on_hover_text(preset.note)
-                                .clicked()
-                            {
-                                preset.apply(p, setter);
-                            }
-                        }
+                        // Names the preset last applied, which is not a claim that the
+                        // parameters still match it: every control stays live afterwards,
+                        // and a preset here is a starting point rather than a mode. Hence
+                        // "Start from". Empty until one is chosen, including after
+                        // reopening the editor, because the plugin's state holds
+                        // parameter values and not where they came from.
+                        egui::ComboBox::from_id_salt("preset")
+                            .selected_text(last_preset.map_or("", |i| presets[i].name))
+                            .width(SLIDER_WIDTH)
+                            .show_ui(ui, |ui| {
+                                for (i, preset) in presets.iter().enumerate() {
+                                    if ui
+                                        .selectable_label(*last_preset == Some(i), preset.name)
+                                        .on_hover_text(preset.note)
+                                        .clicked()
+                                    {
+                                        preset.apply(p, setter);
+                                        *last_preset = Some(i);
+                                    }
+                                }
+                            });
                     });
                     ui.separator();
 
@@ -688,6 +701,7 @@ pub fn create(params: Arc<ReverbLabParams>) -> Option<EguiEditor<ReverbLabApp>> 
         ReverbLabApp {
             params,
             presets: presets::all(),
+            last_preset: None,
             gui: None,
         },
     )
