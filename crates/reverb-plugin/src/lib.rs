@@ -28,6 +28,7 @@
 //!   CPU cost.
 
 mod editor;
+mod help;
 mod presets;
 
 use nice_plug::prelude::*;
@@ -1656,6 +1657,30 @@ mod tests {
         assert!(
             circ.late_density < 0.3,
             "a circulating delay must stay sparse"
+        );
+    }
+
+    #[test]
+    fn every_parameter_explains_itself() {
+        // The failure mode this exists for is a parameter added with no hover text. That
+        // cannot be caught at the call site, because a control helper that is given no
+        // text still compiles and still draws its row. Here it is a failing test that
+        // names the gap.
+        let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
+        let mut unexplained = Vec::new();
+        for (_, ptr, _) in params.param_map() {
+            // Safe: `params` outlives this loop, which is the whole of the requirement.
+            let name = unsafe { ptr.name() };
+            if crate::help::help(name).is_none() {
+                unexplained.push(name.to_string());
+            }
+        }
+        assert!(
+            unexplained.is_empty(),
+            "{} of {} parameters have no hover text: {}",
+            unexplained.len(),
+            params.param_map().len(),
+            unexplained.join(", ")
         );
     }
 

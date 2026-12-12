@@ -77,7 +77,9 @@ const WIDTH: u32 = (COLUMN_WIDTH * 3.0) as u32 + 80;
 /// Still the third column, counted by script rather than by eye. Re-counted after the two
 /// micropitch rows landed in Tone (post): columns 1, 2 and 3 hold 20, 13 and 15 rows over
 /// 1, 2 and 5 headings, which is 546, 390 and 520 pixels before the Notes block puts
-/// another 180 on the third.
+/// another 88 on the third. R14 took that block from 180 to 88 by moving two of its three
+/// paragraphs onto the controls they describe, which leaves the third column tallest by
+/// 62 pixels rather than by 154 — still the right one to model, but by less.
 ///
 /// This figure has now been wrong twice, both times because rows were added to a column
 /// without re-counting — tempo sync put the Modulation heading off the bottom, and
@@ -91,9 +93,10 @@ const TALLEST_COLUMN_ROWS: f32 = 15.0;
 /// Section headings in that column, each a label plus its separator.
 const HEADINGS: f32 = 5.0;
 const HEADING_HEIGHT: f32 = 26.0;
-/// The Notes block's three wrapped paragraphs, now at SECONDARY_SIZE rather than egui's
+/// The Notes block, which is one wrapped paragraph since R14 moved the other two onto
+/// the controls they describe. At SECONDARY_SIZE rather than egui's
 /// 9 pt small, which makes them taller as well as legible.
-const NOTES_HEIGHT: f32 = 180.0;
+const NOTES_HEIGHT: f32 = 88.0;
 /// The preset bar and its separator, plus the window's own margins.
 const CHROME_HEIGHT: f32 = 96.0;
 /// The region map, its separator and the notation line beneath it. Kept as a named
@@ -121,11 +124,12 @@ pub fn default_state() -> Arc<EguiEditorState> {
 /// The label is given a fixed size so that every slider in the editor starts at the same
 /// offset and gets its full width, whatever the label says.
 fn row<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
-    ui.horizontal(|ui| {
+    let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new(label));
         ui.add(widgets::ParamSlider::for_param(param, setter).with_width(SLIDER_WIDTH));
     });
+    explain(row.response, param.name());
 }
 
 /// A row of segmented buttons for an enum parameter.
@@ -144,7 +148,7 @@ fn choice<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, setter: &Para
 where
     T: Enum + PartialEq + Copy + 'static,
 {
-    ui.horizontal(|ui| {
+    let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new(label));
         ui.vertical(|ui| {
@@ -164,6 +168,7 @@ where
             });
         });
     });
+    explain(row.response, param.name());
 }
 
 /// A bool parameter as a switch.
@@ -177,7 +182,7 @@ where
 /// gesture plumbing is the same as everywhere else: begin, set, end, so the host records
 /// the change as automation.
 fn toggle(ui: &mut egui::Ui, label: &str, param: &BoolParam, setter: &ParamSetter) {
-    ui.horizontal(|ui| {
+    let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new(label));
         let on = param.value();
@@ -208,6 +213,7 @@ fn toggle(ui: &mut egui::Ui, label: &str, param: &BoolParam, setter: &ParamSette
         let state = secondary(ui, if on { "On" } else { "Off" });
         ui.label(state);
     });
+    explain(row.response, param.name());
 }
 
 /// An enum parameter as a drop-down.
@@ -222,7 +228,7 @@ fn dropdown<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, setter: &Pa
 where
     T: Enum + PartialEq + Copy + 'static,
 {
-    ui.horizontal(|ui| {
+    let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new(label));
         let current = param.value();
@@ -241,6 +247,7 @@ where
                 }
             });
     });
+    explain(row.response, param.name());
 }
 
 /// A titled group of rows.
@@ -432,21 +439,10 @@ impl NiceEguiApp for ReverbLabApp {
                                     };
                                     note(
                                         ui,
-                                        "Lines (Max) is a CPU ceiling, not a sound \
-                                         control: the density spine still makes the whole \
-                                         journey within it.",
-                                    );
-                                    note(
-                                        ui,
-                                        "Double-click or Ctrl+click a slider to reset \
-                                         it. Shift+drag for fine adjustment, or click \
+                                        "Hover any control to read what it does. \
+                                         Double-click or Ctrl+click a slider to reset \
+                                         it, Shift+drag for fine adjustment, or click \
                                          the value to type one.",
-                                    );
-                                    note(
-                                        ui,
-                                        "Input Focus pairs with Mix Topology. On a ring, \
-                                         turn it up for a circulating delay whose taps \
-                                         land at the cumulative line delays.",
                                     );
                                 });
                             });
@@ -697,4 +693,18 @@ pub fn create(params: Arc<ReverbLabParams>) -> Option<EguiEditor<ReverbLabApp>> 
             gui: None,
         },
     )
+}
+
+/// Attach a parameter's explanation to a whole control row (the R14 item).
+///
+/// On the row rather than on the label, so hovering the control explains it too — the
+/// label is the smaller target and not the one the hand is already heading for.
+///
+/// Silent when a parameter has no entry. The test that would otherwise belong here lives
+/// beside the table in `help`, where it can see every parameter the host knows about
+/// rather than only the ones some call site happened to reach.
+fn explain(response: egui::Response, name: &str) {
+    if let Some(text) = crate::help::help(name) {
+        response.on_hover_text(text);
+    }
 }

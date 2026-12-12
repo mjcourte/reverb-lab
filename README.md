@@ -602,6 +602,47 @@ whenever that distance is greater than one.
 The bounds come from the landmarks themselves rather than being chosen, so adding a region
 cannot put it off the edge of its own map.
 
+### Tooltips, and the one failure worth testing for
+
+Forty-eight controls and a Notes block carrying three paragraphs, two of which were
+explaining particular controls from across the window.
+
+**Where the words live decided the design.** The obvious shape is a fifth argument on each
+control helper, which puts the text next to the control. It also makes the only failure
+that matters invisible: a call site that passes no text still compiles and the row still
+draws, so a parameter added later quietly has no explanation. Keyed on the parameter's own
+`name()` instead, the set of explanations can be checked against the set of parameters the
+host actually sees:
+
+```
+48 of 48 parameters have no hover text: Channel Mode, Mix, Output, Micropitch, ...
+```
+
+That is the test on an empty table, and it is also how the table got written — the check
+named all 48 before any of the text existed, so there was no list to keep in step by hand.
+The editor helpers gained no argument; `help(name)` is consulted inside them.
+
+**Where it attaches.** To the whole row rather than the label, so hovering the slider
+explains it too. The label is the smaller target and not the one the hand is already
+moving toward.
+
+**What it does not say.** Ranges and units, which the slider already shows. Repeating them
+would only create a second place to be wrong. What is worth saying is the interaction a
+control has with another one, because that is what no amount of turning the knob reveals —
+that Micropitch does nothing while its Mix is at zero, that Delay Time L is ignored under
+sync, that an offset under sync is swing because it is a proportion of the beat rather than
+a fixed number of milliseconds.
+
+**Two notes moved and one stayed.** The Lines (Max) and Input Focus paragraphs belonged on
+their controls. The third is about slider gestures rather than any parameter, so it stayed
+and now also says that hovering works — a tooltip nobody knows about is not a tooltip. That
+took the Notes block from 180 pixels to 88, which leaves the third column the tallest by 62
+rather than 154.
+
+**Not verified by eye.** Nothing in this project renders a glyph, which is how the tofu bug
+got in. The test proves every parameter has text and that the text compiles into the
+binary; it does not prove a tooltip appears on hover. That still needs a look in the host.
+
 ### The macro trait that turned out to belong in the tests
 
 Density, tone and character look like one thing wearing three hats: a scalar in, several

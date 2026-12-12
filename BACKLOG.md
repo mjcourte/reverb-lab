@@ -85,10 +85,6 @@ well-optimised library would likely be faster and would certainly be less code. 
 measuring against P1's figures rather than assumed — the FDN is 1 % of a core today, so
 this is a tidiness argument more than a speed one until shown otherwise.
 
-**R14. Parameter tooltips in the editor.** Hover text, or a `?` toggle, explaining what
-each control does. The Notes block carries three of these today, which does not scale and
-is in the wrong place — the explanation belongs next to the control.
-
 ---
 
 ## Debt and known limitations
@@ -152,6 +148,18 @@ the tools it needed are waiting; the work itself is not started.
 ---
 
 ## Done
+
+**R14. Hover text on all 48 controls.** Keyed on each parameter's own `name()` rather
+than passed in at the call site, so `every_parameter_explains_itself` can walk
+`param_map()` and fail with the names it cannot find — a parameter added with no
+explanation is a failing test rather than a silent gap. That check also wrote the table:
+run against an empty one it listed all 48. Attached to the whole row, so hovering the
+control explains it and not just the label. Says what a control does and what it
+interacts with, never its range, which the slider already shows. The Lines (Max) and
+Input Focus notes moved onto their controls; the slider-gesture note stayed and now
+mentions that hovering works. Notes went 180 px to 88, leaving column three tallest by 62
+rather than 154. Not verified by eye: the test proves the text exists, not that a tooltip
+draws.
 
 **R15. No macro trait; a shared test harness instead.** The three macros have no
 polymorphic call site — different target types, different `apply_to` arity — so a trait

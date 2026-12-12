@@ -1,0 +1,211 @@
+//! Hover text for every parameter (the R14 item).
+//!
+//! # Why this is a table and not an argument
+//!
+//! The obvious shape is a fifth argument on each control helper in `editor.rs`. That puts
+//! the words next to the control, which sounds right, but it makes the one failure that
+//! matters — a parameter with no explanation at all — invisible: a call site that omits
+//! the text still compiles and the row still draws.
+//!
+//! Keyed on the parameter's own `name()` instead, the set of explanations can be checked
+//! against the set of parameters the host sees. `every_parameter_explains_itself` walks
+//! `param_map()` and fails with the names it could not find, so a new parameter arrives
+//! with a failing test rather than a silent gap. The editor helpers need no new argument.
+//!
+//! # What belongs here
+//!
+//! What the control does and what it interacts with — not its range, which the slider
+//! already shows, and not advice about taste. Where a control has a surprising
+//! interaction, that is the thing worth saying, because it is the thing no amount of
+//! turning the knob reveals.
+
+/// The hover text for a parameter, by its display name.
+///
+/// Deliberately not a range or a unit: the slider shows both, and repeating them here
+/// would only give two places to get them wrong.
+pub fn help(name: &str) -> Option<&'static str> {
+    Some(match name {
+        // ---- Output ----
+        "Channel Mode" => {
+            "Whether the input is summed before it enters and how many channels leave. \
+             Mono -> Stereo sums the input but still lets the network spread it, which \
+             is the usual choice on a mono source."
+        }
+        "Mix" => "Dry against wet for the whole plugin, after both the delay and the reverb.",
+        "Output" => "Level at the very end, after Mix.",
+
+        // ---- Post tone, outside every feedback loop ----
+        "Micropitch" => {
+            "How far the two detuned taps sit either side of the original, in cents. The \
+             pair are reciprocals rather than mirrors, so up and down are the same \
+             musical distance. Does nothing while Micropitch Mix is at zero."
+        }
+        "Micropitch Mix" => {
+            "How much of the detuned pair is heard. At zero the block is bypassed and \
+             Micropitch has no effect at all."
+        }
+        "Post High-pass" => {
+            "Filters the wet signal after everything, outside every feedback loop, so \
+             moving it cannot change how long the tail lasts."
+        }
+        "Post Low-pass" => {
+            "Filters the wet signal outside every feedback loop. The quickest cure for \
+             digital hiss in the tail, because it sits after the stage that makes it."
+        }
+
+        // ---- Delay ----
+        "Delay Range" => {
+            "Which band the delay time sliders cover, from flanging to two seconds. \
+             Changing it rescales the times rather than holding them, so a setting moves \
+             with the range."
+        }
+        "Delay Time L" => {
+            "Left delay time within the chosen Range. Ignored while Delay Sync is on, \
+             which takes its time from Delay Div L instead."
+        }
+        "Delay Time R" => {
+            "Right delay time within the chosen Range. Ignored while Delay Sync is on, \
+             and overridden by Delay Link L/R."
+        }
+        "Delay Offset L" => {
+            "Shifts the left time by a proportion of itself. A proportion rather than a \
+             fixed number of milliseconds, so under sync it stays a fraction of the beat \
+             instead of drifting against the tempo."
+        }
+        "Delay Offset R" => {
+            "Shifts the right time by a proportion of itself. Under sync this is swing: \
+             the right side lands off the grid by a fixed fraction of the beat."
+        }
+        "Delay Sync" => {
+            "Takes the delay times from the host tempo and the Div controls instead of \
+             the time sliders. Falls back to 120 bpm when the host reports no tempo, \
+             which it may do with the transport stopped."
+        }
+        "Delay Div L" => "Left note division while Delay Sync is on.",
+        "Delay Div R" => {
+            "Right note division while Delay Sync is on. Overridden by Delay Link L/R."
+        }
+        "Delay Link L/R" => {
+            "Makes the right side copy the left, whether the times are synced or free."
+        }
+        "Delay Feedback R" => {
+            "Feedback for the right line alone. Separate from the left so two sides with \
+             different times can still decay over the same span."
+        }
+        "Feedback Link R to L" => "Makes the right line's feedback follow the left's.",
+        "Delay Feedback" => {
+            "How much of each repeat returns to the input. The left line's value, and \
+             both lines' while Feedback Link is on."
+        }
+        "Delay Input" => {
+            "At zero the delay hears the dry signal as it is. At full, everything enters \
+             the left line and nothing enters the right, giving cross-feed something to \
+             bounce: that asymmetry is what makes a ping-pong. The left level holds \
+             across the sweep, so turning it up does not change how loud the first \
+             repeat is."
+        }
+        "Delay Cross-feed" => {
+            "How much each line feeds the other rather than itself. With Delay Input up, \
+             this is what makes the repeats alternate across the stereo field."
+        }
+        "Delay Character" => {
+            "How hard the delay is driven into its soft clipping, bit reduction and rate \
+             reduction. What those are is set by Character Flavour."
+        }
+        "Character Flavour" => {
+            "Which blocks Delay Character drives: Analog is drive and a dark bucket \
+             brigade, Tape adds wow, Digital is bit and rate reduction. Each flavour \
+             only touches the blocks its medium actually had."
+        }
+        "Character In Loop" => {
+            "Whether the character stage sits inside the feedback path, so each repeat is \
+             degraded again, or after it, so the degrading happens once. In the loop is \
+             what makes a tape delay fall apart as it repeats."
+        }
+        "Delay Damping" => {
+            "Low-pass inside the delay's feedback path, so every repeat is darker than \
+             the last. Scaled further by Character Flavour."
+        }
+        "Delay Level" => "How loud the delay is in the output, independent of the reverb.",
+        "Delay -> Reverb Send" => {
+            "How much of the delay's output is fed into the reverb, so the repeats are \
+             themselves reverberated. At zero the two run side by side."
+        }
+        "Mod Depth" => {
+            "How far the delay times wander. A little stops a clean repeat sounding \
+             static; a lot is chorus or vibrato."
+        }
+        "Mod Rate" => "How fast the delay times wander.",
+        "Mod Shape" => "The waveform the delay modulation follows.",
+        "Mod Stereo Phase" => {
+            "How far apart the two sides' modulation sits. At zero both wander together, \
+             which is vibrato; wide apart it opens into stereo movement."
+        }
+
+        // ---- Reverb ----
+        "Pre-delay" => {
+            "Silence between the dry sound and the start of the tail. Reads as distance \
+             from the wall rather than as a delay."
+        }
+        "Density" => {
+            "One control from a single clean delay to a diffuse cloud, moving line count, \
+             scattering, diffusion, stereo spread and modulation together. The ends are \
+             meant to be different things, not more or less of one thing."
+        }
+        "Lines (Max)" => {
+            "A CPU ceiling, not a sound control: Density still makes its whole journey \
+             within whatever ceiling is set here."
+        }
+        "Mix Topology" => {
+            "How the lines feed each other. Scatter sends every line to every other; \
+             Rings pass signal around closed groups, which is what Input Focus turns \
+             into a circulating delay."
+        }
+        "Input Focus" => {
+            "How much of the input's stereo position is carried into the network: at zero \
+             it is summed to mono, at full it is placed across the lines by their pan. \
+             Pairs with Mix Topology — on a ring, turn it up for a circulating delay \
+             whose taps land at the cumulative line delays."
+        }
+        "Decay (T60)" => {
+            "How long the tail takes to fall by 60 dB. Held roughly constant as Size \
+             changes, so the two can be set independently."
+        }
+        "Size" => {
+            "How far apart the delay lines are, which is the space's dimensions. Decay is \
+             compensated as this moves, so a bigger room does not also become a longer one."
+        }
+        "Tone" => {
+            "One control from dark to bright, moving the in-loop damping and the bass \
+             multiply together. Kept clear of the band where damping provokes throb."
+        }
+        "Reverb Mod Depth" => {
+            "How far the reverb's delay lines wander. The cure for a tail that is \
+             spectrally smooth but still heard as ringing."
+        }
+        "Reverb Mod Rate" => "How fast the reverb's delay lines wander.",
+        "Matrix Mod Depth" => {
+            "Rotates the mixing matrix itself rather than the delay lengths, so the lines \
+             exchange energy in a slowly changing pattern. The matrix stays orthogonal \
+             throughout, which is what keeps this safe at any depth."
+        }
+        "Matrix Mod Rate" => "How fast the mixing matrix rotates.",
+        "Ring Amount" => {
+            "How many groups the lines are divided into under the Rings topology. Reduced \
+             silently to a count that divides the line count evenly."
+        }
+        "Ring Separation" => {
+            "How far apart the rings' delay times sit, so the groups are heard as \
+             distinct spaces rather than one."
+        }
+        "Width" => "How far apart the two output channels are placed.",
+        "Freeze" => {
+            "Holds the tail indefinitely and stops new input entering it. Safe to leave \
+             on because the mixing matrix is orthogonal, so the held energy neither grows \
+             nor dies."
+        }
+        "Late Level" => "How loud the reverb is in the output, independent of the delay.",
+
+        _ => return None,
+    })
+}
