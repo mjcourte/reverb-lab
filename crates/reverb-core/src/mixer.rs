@@ -412,7 +412,7 @@ impl Mixer {
     /// ring permutation.
     ///
     /// Continuous and orthogonal at every setting, so decay never moves — the same
-    /// guarantee Scatter gives, on a different axis. See [`cycle_power`] for why the
+    /// guarantee Scatter gives, on a different axis. See `cycle_power` for why the
     /// full position inverts polarity once per lap when the ring length is even, and why
     /// that cannot be avoided.
     pub fn set_ring_amount(&mut self, amount: f32) {

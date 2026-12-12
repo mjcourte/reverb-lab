@@ -74,7 +74,7 @@ impl Coord {
     }
 }
 
-/// Half-widths of a region, in the same perceptual units as [`Coord::perceptual`].
+/// Half-widths of a region, in the same perceptual units as `Coord::perceptual`.
 #[derive(Clone, Copy, Debug)]
 pub struct Extent {
     /// In density units.

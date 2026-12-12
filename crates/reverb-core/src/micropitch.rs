@@ -12,7 +12,7 @@
 //!
 //! which is the whole difference between micropitch and pitch shifting. Nine cents is a
 //! ratio of 1.0052, so its splice is about **190 times rarer** than an octave's — a figure
-//! that depends only on the detune, not on [`WINDOW_MS`]. It also lands on a crossfade
+//! that depends only on the detune, not on `WINDOW_MS`. It also lands on a crossfade
 //! between two taps half a window apart, so when one tap splices the other is at unity in
 //! the middle of its own life. The artefact that dominates a pitch shifter is here a rare
 //! event hidden under a tap at full gain.
