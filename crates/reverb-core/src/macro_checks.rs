@@ -1,23 +1,10 @@
-//! Shared checks for the macro controls (the R15 item).
+//! Shared checks for the macro controls.
 //!
-//! # A trait was the obvious answer and is the wrong one
+//! No `Macro` trait: the three macros have no polymorphic call site, different target
+//! types, and `apply_to` arities that differ. What was duplicated was the testing.
 //!
-//! Density, tone and character look like the same thing: one scalar in, several internal
-//! settings out. But there is no polymorphic call site to serve. All three are invoked
-//! by name in `process`, their targets are different types, and `apply_to` does not even
-//! have the same arity — character needs a base damping to scale. A trait would add a
-//! layer and buy nothing at runtime.
-//!
-//! # What was actually duplicated was the testing
-//!
-//! Each macro had its own "every leg is monotonic" test: the same loop, written three
-//! times, with the direction of each leg spelled out by hand at every comparison and the
-//! tolerance handled slightly differently each time — the density one gave `lines()` no
-//! tolerance because it is an integer, and the others applied `1e-6` to everything.
-//!
-//! The cost of that is not the duplicated lines. It is that adding a leg to a macro means
-//! remembering to add an assertion for it, and nothing fails if you forget. Here the legs
-//! are a table, and a leg with no declared direction is a failure rather than a silence.
+//! Directions are declared rather than inferred from the endpoints. Inference would pass
+//! a leg that had reversed its meaning, by following it.
 
 use std::fmt::Debug;
 

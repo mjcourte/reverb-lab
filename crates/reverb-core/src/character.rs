@@ -1,37 +1,31 @@
-//! Character blocks: the nonlinear and lo-fi stages that separate analog, tape and
-//! digital delay from a clean one.
+//! Character blocks: the nonlinear and lo-fi stages that separate analog, tape and digital
+//! delay from a clean one. ADR-0007.
 //!
 //! # Placement is the whole design decision
 //!
-//! Every block here could be put after the delay instead of inside its feedback loop,
-//! and the placement matters more than the block. A saturator after the delay squashes
-//! every repeat identically. The same saturator *inside* the loop squashes repeat two
-//! through the shaper twice, repeat three three times, so distortion grows as the echo
-//! dies — which is what a tape machine does, and the reason a tape echo's last repeats
-//! are a dull thud rather than a quiet copy.
+//! Every block here could sit after the delay instead of inside its feedback loop, and the
+//! placement matters more than the block. After the delay, a saturator squashes every
+//! repeat identically; inside, repeat *k* passes the shaper *k* times, so distortion grows
+//! as the echo dies — which is what a tape machine does.
 //!
-//! The strongest version of that argument is quantisation. An output quantiser applied to
-//! a decaying tail adds a fixed-size error to a shrinking signal, so its noise is
-//! constant. Quantise *inside* the loop and each pass's error is written into the delay,
-//! read back, re-quantised and added to the next error: the noise accumulates across
-//! repeats while the signal decays, so the grain rises to meet the tail. That is the
-//! sound of an early digital rack, and it is not something an output quantiser can
-//! imitate. See `grain_in_the_loop_cannot_be_faked_outside_it` for the measurement.
+//! Quantisation is the strongest case and cannot be faked outside: an output quantiser
+//! adds a fixed error to a shrinking signal, so its noise is constant, while in the loop
+//! each pass's error is written to the delay, read back and re-quantised, so grain rises to
+//! meet the decaying tail. Measured by
+//! `grain_in_the_loop_cannot_be_faked_outside_it`.
 //!
 //! # Order within the block
 //!
-//! Drive, then sample-and-hold, then quantise — the order a real converter chain has.
-//! Decimating before quantising means the quantiser runs at the reduced rate, which is
-//! what makes a low bit depth and a low sample rate sound like one device rather than two
-//! effects. The other order gives a quantised signal that is then held, which smooths the
-//! very grain that was wanted.
+//! Drive, then sample-and-hold, then quantise — a real converter chain's order. Decimating
+//! first makes the quantiser run at the reduced rate, which is what makes low bit depth and
+//! low sample rate sound like one device; the other order holds an already-quantised
+//! signal and smooths away the grain that was wanted.
 //!
 //! # What is not here
 //!
-//! Tape hysteresis. A real treatment is a magnetic model with memory, and the usual
-//! shortcut — a frequency-dependent saturation — is a waveshaper wearing a costume, with
-//! no measurable claim attached that the drive block does not already make. Left out
-//! rather than faked.
+//! Tape hysteresis. A real treatment needs a magnetic model with memory, and the usual
+//! shortcut of frequency-dependent saturation is a waveshaper in costume with no
+//! measurable claim the drive block does not already make.
 
 use crate::filter::Biquad;
 

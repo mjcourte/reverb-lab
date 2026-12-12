@@ -1,50 +1,40 @@
-//! The density spine: one control that walks from a clean delay to a lush cloud.
+//! The density spine: one control from a clean delay to a lush cloud.
 //!
-//! Named for what it drives, because it is not the only spine here: [`crate::character`]
-//! has one for analog/tape/digital and [`crate::tone`] is a macro of the same shape. A
-//! bare "spine" used to mean this one by default, which stopped being true.
-//!
-//! # Why this exists
+//! Named for what it drives, because it is not the only spine: [`crate::character`] has
+//! one and [`crate::tone`] is a macro of the same shape.
 //!
 //! The network has six structural controls — line count, scatter, per-line diffusion,
-//! input diffusion, pan spread and modulation depth — plus per-line overrides. Exposing
-//! all of them is about 400 values, which is not a musical instrument. But they are not
-//! independent in any useful sense either: there is essentially *one* journey a user
-//! wants to take through them, from a single clean repeat to a diffuse wash, and the
-//! settings that sound good are a one-dimensional curve through that six-space.
-//!
-//! This module is that curve. `density` is the arc-length along it.
+//! input diffusion, pan spread and modulation depth — and they are not independent in any
+//! useful way. The settings that sound good form a one-dimensional curve through that
+//! space. This module is that curve; `density` is the arc length along it. ADR-0005.
 //!
 //! # The curves are staged, not parallel
 //!
-//! The reason this is a module and not six `lerp` calls is that the knees matter. Ramping
-//! everything together sounds wrong in the middle: you get a half-scattered, half-diffuse
-//! mush that is neither a delay nor a reverb. The staging below is deliberate:
+//! Ramping everything together gives a half-scattered mush in the middle that is neither
+//! a delay nor a reverb. The knees are the point of the module. Measured, not drawn from
+//! memory — regenerate with `--density-sweep`:
 //!
 //! ```text
-//!  density   0         0.25        0.5         0.75         1
-//!  lines     1 ----------- 6 ------- 10 -------- 14 ------- 16
-//!  scatter   0 --/ opens first, full by 0.7 /-- 1
-//!  line diff 0 -------/ from 0.2 /------------------------- 0.65
-//!  input dif 0 ---------------/ from 0.35 /---------------- 0.7
-//!  pan       0.3 ---------------------------------------- 1.0
-//!  mod depth 0 -------------------------/ from 0.55 /----- 1.8
+//!  density     0        0.15         0.54                      1
+//!  lines       1,2,4 ---- 8 ----------- 16 -------------------->
+//!  scatter     0 --/ from 0.06, full by 0.70 /----------------- 1.0
+//!  line diff   0 -------/ from 0.21 /------------------------- 0.65
+//!  input dif   0 -----------/ from 0.36 /--------------------- 0.70
+//!  pan       0.3 --/ from 0.10, full by 0.80 /----------------- 1.0
+//!  mod depth   0 --------------------/ from 0.55 /--- MAX_MOD_DEPTH_MS
 //! ```
 //!
-//! Scatter opens first because it is the actual delay-to-reverb axis: it converts a bank
-//! of independent taps into a network. Diffusion follows, because smearing a tap that is
-//! still isolated just makes one blurry echo. Input diffusion comes last of the three
-//! because it costs transient definition, which is the thing a user notices first and
-//! forgives least. Modulation arrives only once the tail is dense enough that the pitch
-//! movement reads as shimmer rather than wobble.
+//! Scatter opens first because it is the delay-to-reverb axis: it turns independent taps
+//! into a network. Diffusion follows, since smearing a still-isolated tap only makes one
+//! blurry echo. Input diffusion is last of the three because it costs transient
+//! definition, which is noticed first and forgiven least. Modulation arrives only once
+//! the tail is dense enough for pitch movement to read as shimmer rather than wobble.
 //!
-//! # What is deliberately *not* on the spine
+//! # What is deliberately not on the spine
 //!
-//! Decay time, size, damping, output level and the character blocks. Those are the
-//! *deviations* — the things a user adjusts away from the spine to make a sound theirs.
-//! Tone in particular is not a position on a density axis: a bright cloud and a dark
-//! cloud are equally dense, and the user owns that choice. Putting damping on the spine
-//! would mean turning one knob darkened the reverb for no stated reason.
+//! Decay, size, damping, level and the character blocks: those are the deviations a user
+//! makes to own the sound. Tone especially — a bright cloud and a dark cloud are equally
+//! dense, so putting damping here would darken the reverb for no stated reason.
 
 use crate::fdn::Fdn;
 use crate::mixer::MAX_LINES;

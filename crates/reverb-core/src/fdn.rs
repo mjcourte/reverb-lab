@@ -4,12 +4,20 @@
 //! # Structure
 //!
 //! ```text
-//!   in -> input diffusers -> b -> [ delay_i -> allpass x2 -> damp -> gain_i ] -> A -+
+//!   in -> input diffusers -> b -> [ delay_i -> allpass xD -> damp -> gain_i ] -> A -+
 //!                                      ^                        |                  |
 //!                                      +------------------------ A ----------------+
 //!                                                |
 //!                                   per-line pan -> L / R
 //! ```
+//!
+//! D is [`DIFFUSERS_PER_LINE`]; A is the mixing matrix.
+//!
+//! Sources: Stautner and Puckette, "Designing Multi-Channel Reverberators", Computer
+//! Music Journal, 1982, for the feedback-matrix formulation; Jot and Chaigne, "Digital
+//! Delay Networks for Designing Artificial Reverberators", AES, 1991, for per-line
+//! damping and the energy-decay argument; Dattorro, "Effect Design Part 1: Reverberator
+//! and Other Filters", JAES, 1997, for in-loop allpass diffusion.
 //!
 //! # Why the diffusers are inside the loop
 //!
@@ -186,20 +194,14 @@ pub struct Fdn {
 /// have adjacent delay lengths — never share a position.
 /// Pan position for line `i` of `n`, in [-1, 1], before `pan_spread` scales it.
 ///
-/// Balanced: the positions sum to zero, so the image is centred. The previous pattern,
-/// `sign * (0.3 + 0.7 * i / (n - 1))`, was not — it ramped the magnitude with the index
-/// while the *odd* indices carried the minus sign, so the left side always drew the
-/// larger magnitudes. Every line count came out left-biased, and badly at small ones:
-/// the sum was -0.70 at two lines, -0.47 at four, -0.37 at sixteen. It was audible as
-/// energy favouring the left channel, and at two lines it put one tap at +0.30 and the
-/// other at -1.00, which reads as a single hard-left position with a weak partner rather
-/// than as a stereo pair.
+/// Magnitudes come in pairs, each used once on either side, descending from the outside
+/// in, so the positions sum to zero and the image is centred. An earlier pattern ramped
+/// magnitude with the index while the odd indices carried the minus sign, which made every
+/// line count left-biased; `ringpan` measures the balance.
 ///
-/// Magnitudes now come in pairs, so each is used once on either side, and they descend
-/// from the outside in. Descending matters for rings: the lines are ordered by delay
-/// length, so the shortest and loudest delays get the widest positions, and consecutive
-/// lines always sit on opposite sides — which is what makes a circulating tap pattern
-/// walk the field instead of hovering near the middle.
+/// Descending matters for rings: lines are ordered by delay length, so the shortest and
+/// loudest get the widest positions and consecutive lines sit on opposite sides, which is
+/// what makes a circulating tap walk the field rather than hover near the middle.
 /// Pan positions that trace a ring, so energy walking it sweeps the field and returns.
 ///
 /// `cos(2*pi*k/m)` over the `m` members of a ring. At m = 2 it gives exactly +-1, which is

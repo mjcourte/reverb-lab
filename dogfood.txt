@@ -22,3 +22,4 @@ batch 3
 - UI primitives: knob (with clearspace, ticks, pointer, labels, etc)
 - UI: focus on the spine macro controls (character, density, tone) as more important than the others in their sections
 - topology: random cross feed?, scatter with lower/higher amount of cross feeds? perhaps worth clarifying what exactly scatter does, first
+- ADR doc titles should require no context "three matrices not one" ???? etc. "Dense feedback matrix" is good. "Geodesic scatter" could be expanded. etc. "Rings are a position" ???

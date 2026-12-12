@@ -1,23 +1,11 @@
-//! Hover text for every parameter (the R14 item).
+//! Hover text for every parameter.
 //!
-//! # Why this is a table and not an argument
+//! Keyed on the parameter's own `name()` rather than passed in at the call site, so
+//! `every_parameter_explains_itself` can walk `param_map()` and fail with the names it
+//! cannot find. Passing the text in would make a parameter with no explanation compile
+//! and draw normally.
 //!
-//! The obvious shape is a fifth argument on each control helper in `editor.rs`. That puts
-//! the words next to the control, which sounds right, but it makes the one failure that
-//! matters — a parameter with no explanation at all — invisible: a call site that omits
-//! the text still compiles and the row still draws.
-//!
-//! Keyed on the parameter's own `name()` instead, the set of explanations can be checked
-//! against the set of parameters the host sees. `every_parameter_explains_itself` walks
-//! `param_map()` and fails with the names it could not find, so a new parameter arrives
-//! with a failing test rather than a silent gap. The editor helpers need no new argument.
-//!
-//! # What belongs here
-//!
-//! What the control does and what it interacts with — not its range, which the slider
-//! already shows, and not advice about taste. Where a control has a surprising
-//! interaction, that is the thing worth saying, because it is the thing no amount of
-//! turning the knob reveals.
+//! Ranges and units belong to the slider, not here.
 
 /// The hover text for a parameter, by its display name.
 ///

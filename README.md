@@ -54,6 +54,15 @@ VST3/CLAP wrapper for testing in a DAW.
 * `util` — decay-time to feedback-gain, Jot's mode-density bound, prime helpers,
   Hadamard, dB conversion.
 
+## Decisions
+
+`docs/adr/` holds one record per architectural decision — what was chosen, what was
+rejected, and the evidence. It exists because `reverb-core`'s design rules cap what a
+comment may carry to what the code cannot say, and that only works if the trimmed
+reasoning has somewhere to go. Several records hold measurements whose code is gone and
+which therefore cannot be regenerated: the three rejected scatter constructions in
+ADR-0003 are the clearest case.
+
 ## Measuring
 
 ```

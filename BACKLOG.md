@@ -69,15 +69,6 @@ line's feedback path, with a `LowShelf` beside it for the bass multiply. Not a h
 shelf. Recorded here because it was asked and the answer is one line.
 
 
-**R12. Docstring cleanup.** The doc comments have accumulated long litigations of past
-code states — what a function used to claim, what measured wrong, what was retracted.
-That history is worth keeping, but its home is this file and the README, not the top of
-every function. The rule to apply: a doc comment says what the code does and why it is
-shaped that way; a past mistake earns a line only where it would otherwise be repeated.
-
----
-
-## Debt and known limitations
 
 **D1. Resolved.** The reverb modulation rate was a hardcoded 0.7 Hz; it and the depth are
 now exposed as parameters, and the depth cap was raised from 0.0375 ms to 0.5 ms after the
@@ -154,6 +145,25 @@ the tools it needed are waiting; the work itself is not started.
 ---
 
 ## Done
+
+**R12. Docstring cleanup, and an ADR archive to cut into.** The headline result was not
+volume — 118 prose lines, about 4 % — but five claims that had silently stopped being
+true: the FDN diagram said two diffusers after R16 made it four; the density staging
+diagram showed line counts R11 removed and a modulation depth 3.6x the constant; the
+micropitch splice table was computed with a 42.7 ms window against a 50 ms constant, so
+every figure was wrong by a sixth, and the header also held an unfinished sentence
+contradicting the line after it; the mixer header justified a dense matrix by a line count
+R11 had removed, claimed the matvec "vectorises perfectly" when R13 found it was not
+vectorising at all, and called the delay reads scattered when P1 found them linear.
+
+Every one read as authoritative. Stale tables are now replaced by the identity that
+generates them or a pointer to the bin that measures them, and diagrams name constants
+rather than values. Diagrams, equations and citations are explicitly exempt from trimming.
+
+`docs/adr/` is the other half: eleven records holding the reasoning the comments no longer
+carry, including rejected alternatives whose code is gone and whose figures cannot be
+regenerated. Comments point at ADR numbers. Remaining volume is mostly inline comments in
+`fdn.rs`, `stereo_delay.rs` and the plugin, which this pass did not reach.
 
 **R13. Const generics, not `glam`.** `glam` stops at `Mat4` and the mixer is up to 16x16,
 so it could only have been a block decomposition — more code, which was the argument

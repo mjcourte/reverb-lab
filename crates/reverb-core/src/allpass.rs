@@ -1,5 +1,7 @@
 //! Schroeder allpass, the diffusion workhorse.
 //!
+//! Schroeder, "Natural Sounding Artificial Reverberation", JAES, 1962.
+//!
 //! `H(z) = (z^-M - g) / (1 - g * z^-M)` has unit magnitude at every frequency, so it
 //! smears a transient in time without colouring it. Cascading several with coprime
 //! delays is how you turn a sparse set of echoes into the dense early section a listener

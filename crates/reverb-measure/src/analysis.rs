@@ -1,4 +1,6 @@
 //! Decay analysis: Schroeder backward integration, least-squares T60, octave bands.
+//!
+//! Schroeder, "New Method of Measuring Reverberation Time", JASA, 1965.
 
 use reverb_core::{util::lin_to_db, Biquad};
 

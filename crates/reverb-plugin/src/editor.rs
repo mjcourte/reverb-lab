@@ -1,40 +1,27 @@
 //! The plugin editor.
 //!
-//! Laid out by signal flow rather than by parameter id: the delay section, the late
-//! network, and the shared modulation, tone and output controls.
-//!
-//! ## Four primitives, chosen by what the parameter is
-//!
-//! `nice_plug_egui` ships only `ParamSlider`, and for a while everything here was one —
-//! which meant a bool looked exactly like a continuous control, and a five-option enum
-//! either wrapped into three rows of buttons or hid its options behind a drag. So:
+//! Laid out by signal flow rather than parameter id. `nice_plug_egui` ships only
+//! `ParamSlider`, so there are four primitives here, and which one a parameter gets is a
+//! rule nothing enforces:
 //!
 //! * `row` — a slider, for continuous parameters, where dragging is the point.
 //! * `toggle` — a switch, for bools. Two states should not look like a range.
-//! * `choice` — segmented buttons, for enums with exactly **two** options, where seeing
-//!   both at once beats opening a list.
-//! * `dropdown` — a combo box, for enums with three or more. One row at any count.
+//! * `choice` — segmented buttons, for enums with exactly **two** options.
+//! * `dropdown` — a combo box, for three or more. One row at any count, where segmented
+//!   buttons wrap and a wrapped selector once pushed a section off the bottom.
 //!
-//! All four do the host's begin/set/end gesture calls, so automation and host-side
-//! recording work for every control, painted or not.
+//! All four make the host's begin/set/end gesture calls, so automation records every
+//! control, painted or not.
 //!
-//! The two controls that deserve their position are Density and Decay. Density walks the
-//! structural spine from a single delay to a diffuse cloud, driving six internal settings
-//! at once; Decay is deliberately *not* one of them, so moving along the spine does not
-//! change how long the tail lasts. They are placed side by side to make that independence
-//! visible.
+//! Density and Decay sit side by side deliberately: Density drives six internal settings
+//! and Decay is pointedly not one of them, so the independence is visible.
 //!
 //! ## Sizing
 //!
-//! Every width here is derived from the content rather than picked by eye, because the
-//! first version was not and the Tone column's sliders were clipped: it had been given
-//! 0.8 of the column width while its rows still needed a full label plus a full slider.
-//! `set_min_width` on an inner column cannot widen the window, so the content was simply
-//! cut off instead of the window growing to suit.
-//!
-//! Two rules keep that from recurring. Labels are added with `add_sized` at a fixed
-//! `LABEL_WIDTH`, so a long one can never squeeze the slider beside it; and every column
-//! is the same `COLUMN_WIDTH`, computed from the row's parts rather than chosen.
+//! Labels are added with `add_sized` at a fixed `LABEL_WIDTH` and every column is the same
+//! computed `COLUMN_WIDTH`. Both rules exist because the first version picked widths by
+//! eye and clipped the Tone column's sliders: `set_min_width` on an inner column cannot
+//! widen the window, so content is cut off rather than the window growing to suit.
 
 use egui;
 use nice_plug::context::gui::GuiContext;

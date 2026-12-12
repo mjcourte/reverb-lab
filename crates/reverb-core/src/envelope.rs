@@ -1,23 +1,9 @@
-//! A peak envelope follower.
+//! A peak envelope follower, shared by the gate and bloom.
 //!
-//! Split out from the gate (the R18 item) because bloom (R26) wants the same thing, and
-//! two copies of a two-line recurrence is how they come to disagree about what "attack
-//! time" means.
-//!
-//! # What the times mean
-//!
-//! A one-pole follower approaches its target asymptotically, so it never arrives and
-//! "attack time" has to be defined rather than assumed. Here a time is the **time
-//! constant**: the interval over which the remaining distance falls by a factor of e, so
-//! about 63 % of the way. That makes the coefficient the textbook
-//! `1 - exp(-1 / (t · fs))` and keeps the arithmetic honest, but it is not the 10–90 %
-//! figure a hardware data sheet would print — that is about 2.2 time constants, and
-//! `the_time_constant_is_what_it_claims` measures both so the difference is written down
-//! rather than argued about.
-//!
-//! Rectified, not squared: this follows peaks, which is what a gate needs in order to
-//! open on a transient. An RMS follower would need a window and would lag the attack it
-//! is supposed to catch.
+//! A "time" here is the one-pole time constant, not the 10-90 % figure a data sheet
+//! quotes: that is about 2.2 times larger, which `envelope` and the `gate` bin both
+//! measure. Rectified rather than squared, so it follows peaks and a gate can open on a
+//! transient; an RMS window would lag the attack it exists to catch.
 
 /// The one-pole coefficient for a given time constant.
 ///

@@ -1,37 +1,14 @@
-//! A noise gate and downward expander (the R18 item).
+//! A noise gate and downward expander.
 //!
-//! # Why a gate needs five controls and not two
+//! Hysteresis, hold, attack and release all exist to stop a gate behaving like a switch,
+//! which chatters on anything hovering near the threshold. Removing any of them brings
+//! that back.
 //!
-//! Threshold and depth alone describe a switch, and a switch on a real signal chatters:
-//! anything hovering near the threshold opens and closes at the rate of its own envelope
-//! ripple. Everything else here exists to stop that, or to shape what happens once it has
-//! been stopped.
-//!
-//! * **Hysteresis** separates the level that opens the gate from the level that closes it,
-//!   so a signal sitting exactly at the threshold has to actually fall before the gate
-//!   reacts. Not a user control — on the desks this imitates it is a fixed internal
-//!   margin, and exposing it would only offer a way to switch the fix off.
-//! * **Hold** keeps the gate open for a minimum time once the signal has dropped, which
-//!   covers material that dips mid-note rather than at the end of one.
-//! * **Attack** and **Release** shape the gain itself. A gate with no attack time clicks,
-//!   because a step in gain is a step in the signal.
-//! * **Range** sets how far down "closed" is. Full attenuation is rarely what is wanted:
-//!   a tail cut to -20 dB reads as a gate, while a tail cut to silence reads as a fault.
-//!
-//! # Gate and expander are one control here
-//!
-//! The desks this follows have a mode switch between a hard gate and a 2:1 expander. A
-//! continuous ratio covers both and one fewer control: at 1:1 nothing happens at all, and
-//! by 20:1 the curve is steep enough that nothing can tell it from a gate. The mode switch
-//! is a special case of the knob, so it is not worth both.
-//!
-//! # Stereo is linked, and not optionally
-//!
-//! One detector reads both channels and one gain is applied to both. A gate with
-//! per-channel gains moves the stereo image every time it opens, because the two sides
-//! cross the threshold at different moments — audible as the image lurching toward
-//! whichever channel is louder. There is no setting for this because the unlinked version
-//! has no use.
+//! Three things are deliberately not controls. Hysteresis is a fixed margin, as on the
+//! desks this follows, because a setting for it is a way to switch the fix off. Stereo is
+//! linked — one detector, one gain — because per-channel gains move the image every time
+//! the gate opens. And ratio is continuous rather than a gate/expander mode switch, since
+//! by 20:1 the curve is already a hard gate.
 
 use crate::envelope::{coefficient, Envelope};
 use crate::util::{db_to_lin, lin_to_db};

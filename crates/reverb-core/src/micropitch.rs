@@ -1,44 +1,37 @@
-//! Micropitch: a few cents of detune, opposite on each side.
+//! Micropitch: a few cents of detune, opposite on each side. ADR-0008.
 //!
 //! # Why this is cheap when pitch shifting is not
 //!
-//! A delay-line pitch shifter works by reading at a different rate from the write, so the
-//! read pointer drifts towards or away from the write pointer and has to be spliced back
-//! periodically. The splice is the whole problem: it is a discontinuity, and the faster it
-//! comes round the more it costs in artefacts.
-//!
-//! How often it comes round is `window / |1 - ratio|`. That term is what makes micropitch
-//! a different proposition from pitch shifting:
+//! Reading a delay line at a rate different from the write makes the read pointer drift,
+//! so it has to be spliced back periodically, and the splice is a discontinuity. How
+//! often it comes round is
 //!
 //! ```text
-//!   detune      ratio       splices every
-//!   +9 cents    1.005205    8.2 s
-//!   +1 semitone 1.059463    0.72 s
-//!   +1 octave   2.0         43 ms
+//!   interval = window / |1 - ratio|
 //! ```
 //!
-//! At nine cents the splice is a hundred times rarer than at an octave, and it falls on a
-//! crossfade between two taps half a window apart, so by the time one tap reaches its
-//! splice the other is at full gain in the middle of its own life. The artefact that
-//! dominates a real pitch shifter is, here, a once-every-eight-seconds event hidden under
-//! a tap at unity.
+//! which is the whole difference between micropitch and pitch shifting. Nine cents is a
+//! ratio of 1.0052, so its splice is about **190 times rarer** than an octave's — a figure
+//! that depends only on the detune, not on [`WINDOW_MS`]. It also lands on a crossfade
+//! between two taps half a window apart, so when one tap splices the other is at unity in
+//! the middle of its own life. The artefact that dominates a pitch shifter is here a rare
+//! event hidden under a tap at full gain.
 //!
 //! # The crossfade is amplitude-complementary on purpose
 //!
-//! The two taps carry the *same* signal at delays that differ by half a window, so they
-//! are strongly correlated and their amplitudes add rather than their powers. `sin²` and
-//! `cos²` sum to exactly 1, so the pair is flat; an equal-power pair (`sin`, `cos`) would
-//! bulge by 3 dB in the middle of every crossfade, which at eight-second intervals is a
-//! slow swell rather than a wobble and all the more obvious for it.
+//! The taps carry the *same* signal at delays half a window apart, so they are strongly
+//! correlated and their amplitudes add rather than their powers: `sin² + cos² = 1` is
+//! flat, while an equal-power `sin`/`cos` pair would bulge 3 dB mid-crossfade. At
+//! multi-second intervals that reads as a slow swell, which is more obvious than a wobble,
+//! not less.
 //!
 //! # Opposite on each side
 //!
-//! Detuning one side up and the other down is what makes this a widener rather than a
-//! tuning error: the ear hears the two as one source that will not quite agree with
-//! itself, and the disagreement moves. Both sides share one phase, inverted, so they
-//! The two sides run their own phase, because the downward rate is the *reciprocal* of
-//! the upward one rather than its mirror, and forcing them to share would trade the
-//! accuracy below for a tidiness nobody can hear at eight-second intervals.
+//! Up on one side and down on the other is what makes this a widener rather than a tuning
+//! error. The two sides run **independent phases**, because the downward rate is the
+//! *reciprocal* of the upward one and not its mirror: `1/r` and `2-r` agree to first order
+//! and then diverge, and sharing one phase would trade accuracy below for a tidiness
+//! nobody can hear.
 
 use crate::delay::DelayLine;
 

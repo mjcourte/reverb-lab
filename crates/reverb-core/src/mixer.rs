@@ -1,54 +1,47 @@
 //! The feedback matrix `A`.
 //!
-//! This is the only part of the network where unconstrained control costs the
-//! losslessness guarantee, so it is generated from two parameters rather than exposed
-//! element-wise. See `GOALS.md`, "Three matrices, not one".
+//! The only part of the network where unconstrained control costs the losslessness
+//! guarantee, so it is generated from two parameters rather than exposed element-wise.
+//! See `GOALS.md`, "Three matrices, not one", and ADR-0001 through 0004 for the
+//! reasoning trimmed from this header.
 //!
 //! # Why a dense matrix
 //!
-//! A butterfly network is the cheap way to build a Hadamard mix, but it only covers
-//! power-of-two line counts, and the line count here is a user parameter that includes
-//! 6, 10, 12 and 14. Instead the matrix is built once, when a parameter changes, and
-//! applied as a dense matrix-vector product per sample.
-//!
-//! That costs `n^2` multiply-adds per sample against a butterfly's `n*log2(n)` adds —
-//! 256 against 64 for 16 lines. At 48 kHz that is 12 MFLOP/s, set against the sixteen
-//! scattered cache lines the delay reads touch on the same sample. The arithmetic is
-//! not the bottleneck here, and a dense matvec vectorises perfectly.
+//! A butterfly is the cheap way to build a Hadamard mix but covers only power-of-two
+//! counts, and `Mixer::new` takes any count up to [`MAX_LINES`] — 6, 10, 12 and 14 are
+//! tested. R11 narrowed what the *plugin* offers to powers of two, so a butterfly would
+//! now cover every count a user can select, but not the API. The deciding reason is
+//! anyway that scatter is continuous: a butterfly gives one fixed mix, not a path from
+//! the identity to a uniform one.
 //!
 //! # Why a matrix exponential
 //!
-//! Three simpler constructions were tried and rejected, which is worth recording:
+//! Three simpler constructions were tried and rejected. Their figures cannot be
+//! reproduced — the code is gone — so they are recorded here or lost:
 //!
-//! * **All pairs rotated by one shared angle.** Mixes badly. Applying pairs in
-//!   lexicographic order means line 0 takes part in `n-1` consecutive rotations before
-//!   line 1 is touched, so early lines dominate: measured at 8 lines, the strongest path
-//!   carried 57x the weakest.
-//! * **All pairs rotated by fixed pseudo-random angles.** Better, still not uniform — a
-//!   single sweep cannot reach a uniform orthogonal matrix however the angles are chosen,
-//!   because the last rotations applied dominate the result. Measured 21x at 4 lines,
-//!   with one entry at 0.94, i.e. nearly a permutation rather than a mix.
-//! * **Gram-Schmidt of `(1-s)I + sT`** toward a uniform target `T`. Fragile: if `T` has
-//!   an eigenvalue near -1 the interpolant is singular near `s = 0.5`, and a uniformly
-//!   distributed `T` generally does have one.
+//! * **All pairs rotated by one shared angle.** Lexicographic order puts line 0 through
+//!   `n-1` consecutive rotations before line 1 is touched, so early lines dominate. At 8
+//!   lines the strongest path carried 57x the weakest.
+//! * **All pairs rotated by fixed pseudo-random angles.** One sweep cannot reach a
+//!   uniform orthogonal matrix however the angles are chosen, because the last rotations
+//!   applied dominate. Measured 21x at 4 lines, one entry at 0.94 — nearly a permutation.
+//! * **Gram-Schmidt of `(1-s)I + sT`** toward a uniform `T`. Singular near `s = 0.5`
+//!   whenever `T` has an eigenvalue near -1, which a uniform `T` generally does.
 //!
-//! What works is geodesic interpolation. For a skew-symmetric `K`, `exp(sK)` is
-//! orthogonal for every `s`, equals the identity at `s = 0`, has determinant +1
-//! throughout, and never passes near a singularity. A Gram-Schmidt pass afterwards
-//! makes orthogonality exact to float precision regardless of series truncation.
+//! Geodesic interpolation works: for skew-symmetric `K`, `exp(sK)` is orthogonal for
+//! every `s`, is the identity at `s = 0`, keeps determinant +1, and passes no
+//! singularity. A Gram-Schmidt pass afterwards makes orthogonality exact regardless of
+//! series truncation.
 //!
-//! Determinant +1 throughout is why *this* ping-pong has to be a separate topology: the
-//! cyclic permutation used here is a single `n`-cycle, whose determinant is `(-1)^(n-1)`,
-//! and for even `n` that lies in the other component of `O(n)` where no continuous
-//! energy-preserving path can reach.
+//! Determinant +1 throughout is why ping-pong is a separate topology rather than a point
+//! on the scatter axis: the cyclic permutation is a single `n`-cycle with determinant
+//! `(-1)^(n-1)`, and for even `n` that is in the other component of `O(n)`, which no
+//! continuous energy-preserving path reaches.
 //!
-//! That is narrower than it first appears, and an earlier version of this comment
-//! overstated it. A shift-by-`k` permutation has `gcd(k, n)` disjoint cycles and
-//! determinant `(-1)^(n - gcd(k, n))`, so **half of them are continuously reachable**: on
-//! 16 lines, shifts by 2, 4, 6, 8, 10, 12 and 14 all have determinant +1. Negating a
-//! single row of the single-cycle ring also gives +1, making a ping-pong that differs only
-//! by one polarity inversion per lap a genuine point on a continuum rather than a mode.
-//! See `reverb-measure --bin topology` for the computed table.
+//! Narrower than it looks, though: a shift-by-`k` permutation has `gcd(k, n)` cycles and
+//! determinant `(-1)^(n - gcd(k, n))`, so half are reachable — on 16 lines, shifts by 2,
+//! 4, 6, 8, 10, 12 and 14. Negating one row of the single-cycle ring also gives +1. See
+//! the `topology` bin for the computed table.
 
 /// Maximum number of delay lines. Storage is always allocated for this many.
 pub const MAX_LINES: usize = 16;
@@ -131,12 +124,10 @@ impl Default for Mixer {
 /// fractional power exists. For odd `m` the plain cycle already has determinant +1 and
 /// its own eigenvalues avoid -1, so that one is used unchanged.
 ///
-/// So full ring amount inverts polarity once per lap when the ring length is even. That
-/// is a deliberate change of sound and it cannot be avoided while keeping continuity:
-/// you may have the plain even cycle or you may have a continuous control, not both. At
-/// sixteen lines it is one inversion per sixteen laps, by which point damping and
-/// diffusion have smeared the signal past recognising; at two lines it is plainly
-/// audible, and there it breaks up the period-two symmetry that makes short rings ring.
+/// So full ring amount inverts polarity once per lap at even ring lengths. Unavoidable
+/// while keeping continuity — the plain even cycle or a continuous control, not both —
+/// and audible at two lines, where it breaks the period-two symmetry that makes short
+/// rings ring.
 ///
 /// Derivation. With eigenvalues `exp(i*theta_k)` and eigenvectors `lambda_k^-p`, the
 /// projectors give `S^t[q][p] = (1/m) * sum_k cos(theta_k * (t + p - q))`, the imaginary
@@ -459,33 +450,13 @@ impl Mixer {
 
     /// `y = A x` over the active lines. `y[n..]` is left untouched.
     ///
-    /// # Why this is a match and not a loop (the R13 item)
+    /// Dispatched rather than one loop over `self.n`: a runtime inner bound stops LLVM
+    /// vectorising the inner product, and that bound was the cost, not the arithmetic.
+    /// Do not fold it back. `glam` cannot replace this either — it stops at `Mat4`.
+    /// `matvec` measures both.
     ///
-    /// The ticket asked whether `glam` would be faster than the hand-rolled loop. It
-    /// cannot even be tried: `glam` stops at `Mat4`, and this is up to 16x16, so it would
-    /// have to be a block decomposition — more code rather than less, which was the
-    /// argument for it.
-    ///
-    /// The cost was never the arithmetic anyway. The old loop ran `for j in 0..self.n`, a
-    /// runtime bound, which is what stopped LLVM unrolling and vectorising the inner
-    /// product. Fixing only the row bound changed nothing measurable (70.3 ns against
-    /// 70.4); fixing the column bound was worth almost half the time. Dispatching once a
-    /// sample to a const-generic body gives the compiler both bounds at every line count:
-    ///
-    /// ```text
-    ///   lines    before    after
-    ///       4      8.57     3.10 ns
-    ///       8     15.26     8.17 ns
-    ///      16     70.44    38.49 ns
-    /// ```
-    ///
-    /// At 16 lines that is about 37 ns a sample against an FDN measured at 252-341, so 11
-    /// to 15 % of the network for no new dependency. The `matvec` bin keeps the
-    /// comparison, including the variants that lost.
-    ///
-    /// Five instantiations cover every reachable count because R11 made line counts
-    /// powers of two. The fallback cannot be reached, and is a slow right answer rather
-    /// than a fast wrong one.
+    /// Five arms cover every count because R11 made line counts powers of two; the
+    /// fallback is unreachable, and slow rather than wrong.
     #[inline]
     pub fn apply(&self, x: &[f32; MAX_LINES], y: &mut [f32; MAX_LINES]) {
         match self.n {

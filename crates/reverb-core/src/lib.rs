@@ -8,6 +8,22 @@
 //!   for reference implementations, not for the fast path.
 //! * Denormals are the caller's responsibility at the boundary: install a
 //!   [`denormal::DenormalGuard`] for the duration of the audio callback.
+//! * Comments carry only what the code cannot. Nothing checks prose, so a stale comment
+//!   misleads where stale code merely fails to build, and every line of it is read far
+//!   more often than it is written. Say what is true and unobvious — a fact about the
+//!   world, a mistake that would otherwise recur, a reason the obvious alternative is
+//!   wrong — and leave the rest to the code and the test names.
+//!
+//!   Three things earn their space in a header and should not be trimmed: **diagrams**,
+//!   because a signal path is quicker to see than to read; **equations**, because they
+//!   are the compressed form of what the code spells out; and **citations**, because the
+//!   code cannot contain its own source. Write all three so they cannot rot — name the
+//!   constant rather than its value, and the identity rather than the number it produces.
+//!
+//!   Measured figures are the opposite case: they belong in `reverb-measure` and the
+//!   README, which regenerate them. A table pasted into a doc comment is a number with
+//!   nothing keeping it honest. Trimmed reasoning goes to `docs/adr/`, so a comment that
+//!   would have been a paragraph becomes a sentence and an ADR number. See ADR-0011.
 
 pub mod allpass;
 pub mod character;

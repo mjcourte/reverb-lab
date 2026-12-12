@@ -1,44 +1,33 @@
 //! One control for the decay's colour: how decay time varies with frequency.
 //!
-//! The three settings this replaces — loop damping, bass multiply and its crossover —
-//! were not independent in practice, and reading them individually told you little. They
-//! answer one question between them: does the tail darken and does the bottom hang over?
-//! So they become one axis, from warm at 0 to even at 1, the same way [`DensitySpine`] made one
-//! axis of the six that decide density.
+//! The three settings it replaces — loop damping, bass multiply and its crossover — are
+//! not independent in practice and answer one question between them: does the tail darken,
+//! and does the bottom hang over? One axis, warm at 0 to even at 1, as [`DensitySpine`]
+//! is one axis of the six that decide density. ADR-0006.
 //!
 //! [`DensitySpine`]: crate::DensitySpine
 //!
 //! # Why the dark end is not darker
 //!
-//! Loop damping stops at 7 kHz and never goes below it, which looks timid for a control
-//! whose job is darkness. It is deliberate. Damping inside the feedback loop shortens the
-//! HF decay, so what is still sounding after a second is narrowband — and a narrowband
-//! signal's envelope fluctuates far more than a broadband one, because a short window of
-//! it holds far fewer independent samples. Measured as envelope throb on a six-second
-//! tail:
+//! Loop damping stops at 7 kHz and never goes below, which looks timid for a darkness
+//! control and is deliberate. Damping inside the loop shortens the HF decay, so what is
+//! still sounding after a second is narrowband — and a narrowband envelope fluctuates far
+//! more than a broadband one, because a short window of it holds fewer independent
+//! samples. Heavy loop damping is therefore how a tail comes to throb, and the presets
+//! that reached for it are the ones that were reported as throbbing. The `throb` bin
+//! measures the relationship.
 //!
-//! ```text
-//!   damping    throb
-//!      2500    17.3 %
-//!      5000    13.5 %
-//!      9000    10.7 %
-//!     18000     7.4 %
-//! ```
-//!
-//! Heavy loop damping is how a tail comes to throb, and the presets that reached for it
-//! are exactly the ones that were reported as throbbing. Darkness taken *outside* the
-//! loop costs nothing: a post filter changes the timbre and leaves the decaying band as
-//! wide as it was. So this axis shapes the decay's colour and stays in the safe band,
-//! while plain brightness remains the post low-pass's job. Two different things, which is
-//! why they stay two controls.
+//! Darkness taken *outside* the loop costs nothing, since a post filter changes timbre and
+//! leaves the decaying band as wide as it was. So this axis shapes the decay's colour and
+//! stays in the safe band, while plain brightness stays the post low-pass's job. Two
+//! different things, which is why they stay two controls.
 //!
 //! # Where the curve comes from
 //!
-//! It is fitted through what the presets already asked for, so the landmarks keep their
-//! character — the same principle as the density spine passing through the regions.
-//! Cathedral wanted bass multiply 1.6 with a 300 Hz crossover, and that lands at tone
-//! 0.17 with a crossover of 267 Hz. Every leg is geometric, because all three quantities
-//! are ratios: a factor matters, an offset does not.
+//! Fitted through what the presets already asked for, so the landmarks keep their
+//! character — the same principle as the density spine passing through the regions. Every
+//! leg is geometric, because all three quantities are ratios: a factor matters, an offset
+//! does not.
 
 use crate::Fdn;
 
