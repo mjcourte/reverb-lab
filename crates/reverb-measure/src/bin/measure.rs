@@ -10,6 +10,14 @@ use reverb_measure::analysis::{decay, octave_band, schroeder_edc, OCTAVE_CENTERS
 use reverb_measure::ir::{capture_ir, write_wav};
 use std::time::Instant;
 
+/// Below this, a fitted T60 is describing a curve rather than a decay, so the figure is
+/// reported with a warning instead of silently.
+///
+/// Applies to the broadband row as well as the bands, which is the point: broadband is
+/// where the fit actually bends, and it was the one row the check used to skip. At
+/// 192 kHz it reads 0.9796 against 0.999 or better for most bands.
+const STRAIGHT_ENOUGH: f32 = 0.98;
+
 struct Args {
     sample_rate: f32,
     t60: f32,
@@ -157,19 +165,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ir.peak()
     );
 
-    // Broadband, then per octave band. The requested T60 applies at DC, so with damping
-    // engaged the high bands are expected to come in short; that gradient is the point.
+    // Per octave band, which is the quotable figure. The requested T60 applies at DC, so
+    // with damping engaged the high bands are expected to come in short; that gradient is
+    // the point. Broadband follows the table rather than heading it, because it is not
+    // comparable across sample rates: see `decay` and ADR-0023.
     let edc = schroeder_edc(&ir.left);
     println!("\n  band        T60      vs req    r^2");
-    match decay(&edc, args.sample_rate) {
-        Some(d) => println!(
-            "  broadband  {:6.3} s  {:+6.1} %  {:.4}",
-            d.t60,
-            100.0 * (d.t60 / args.t60 - 1.0),
-            d.r_squared
-        ),
-        None => println!("  broadband      --     (no usable decay range)"),
-    }
     for fc in OCTAVE_CENTERS {
         let banded = octave_band(&ir.left, fc, args.sample_rate);
         let band_edc = schroeder_edc(&banded);
@@ -180,7 +181,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 d.t60,
                 100.0 * (d.t60 / args.t60 - 1.0),
                 d.r_squared,
-                if d.r_squared < 0.98 {
+                if d.r_squared < STRAIGHT_ENOUGH {
                     "  <-- not a straight line"
                 } else {
                     ""
@@ -188,6 +189,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ),
             None => println!("  {fc:>5.0} Hz      --     (no usable decay range)"),
         }
+    }
+    match decay(&edc, args.sample_rate) {
+        Some(d) => {
+            println!(
+                "\n  broadband  {:6.3} s  {:+6.1} %  {:.4}{}",
+                d.t60,
+                100.0 * (d.t60 / args.t60 - 1.0),
+                d.r_squared,
+                if d.r_squared < STRAIGHT_ENOUGH {
+                    "  <-- not a straight line"
+                } else {
+                    ""
+                }
+            );
+            // No figure here on purpose: the drift is not a fixed fraction. Measured
+            // 44.1 kHz against 192 kHz it is 20.4 % at a 1 s request, 14.5 % at 2 s and
+            // 10.1 % at 3 s, so any single number printed under every request would be
+            // wrong under most of them.
+            println!(
+                "  Not comparable across sample rates: one exponential fitted to bands that\n  \
+                 decay at different rates. The same request reads 10-20 % shorter at\n  \
+                 192 kHz than at 44.1 kHz, by an amount that depends on the request.\n  \
+                 Quote the bands."
+            );
+        }
+        None => println!("\n  broadband      --     (no usable decay range)"),
     }
 
     // Denormal cost, measured rather than asserted: process silence into the decaying

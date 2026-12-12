@@ -14,11 +14,6 @@ bundles building, verified across 44.1–192 kHz.
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
-**R31. Stop quoting broadband T60** (was D6). Broadband T60 drifts 1.74 s at 44.1 kHz to
-1.52 s at 192 kHz, which is not a bug — the statistic integrates a wider spectrum at
-higher rates — but it means the number is misleading wherever it appears alone. Decide
-that the per-band table is the quotable figure and make the tools and README agree.
-
 **R32. What does scatter actually do?** Blocks R33. The control is the mixer's rotation
 along a geodesic from the identity to a well-mixed matrix (ADR-0003), and that sentence is
 true but says nothing about what a listener hears. Measure and document it in the terms
@@ -135,7 +130,8 @@ makes per-line editing the wrong default anyway.
 Cleared in this round: **D1** was resolved when the modulation rate and depth were
 exposed. **D2** (per-line pan clobbered by pan spread) is dropped — per-line pan is not
 becoming a plugin parameter, so the override flag it wanted has nothing to serve.
-**D3** became R34, **D4** became R38, and **D6** became R31.
+**D3** became R34 and **D4** became R38. **D6** is settled: the per-band table is the
+quotable figure and broadband is not a decay time, per ADR-0023.
 
 ---
 

@@ -88,6 +88,18 @@ pub fn decay_from_edc(edc_db: &[f32], sample_rate: f32, from_db: f32, to_db: f32
 }
 
 /// Fit with the standard T30 window.
+///
+/// On a **banded** curve this is a decay time. On a broadband one it is a straight-line
+/// fit to something that is not a straight line: the tail is a sum of bands that decay at
+/// different rates, so the broadband curve bends, and where the window lands on that bend
+/// depends on how much spectrum there is to integrate. That makes a broadband T60 a
+/// function of the sample rate: measured 44.1 kHz against 192 kHz it reads 20.4 % shorter at
+/// a 1 s request, 14.5 % at 2 s and 10.1 % at 3 s, while every octave band held within a
+/// few per cent of its own value throughout.
+///
+/// So a broadband figure is usable for comparing two settings at one sample rate, which is
+/// what `matrixmod` and `topology` do with it, and is not comparable to anything measured
+/// at another rate. Quote the bands. See ADR-0023.
 pub fn decay(edc_db: &[f32], sample_rate: f32) -> Option<Decay> {
     decay_from_edc(edc_db, sample_rate, -5.0, -35.0)
 }

@@ -35,3 +35,10 @@ batch 3
 
 
 batch 4
+- along with our dynamics controls, we should including ducking as the larger reverbs really take over
+- gate GR UI widget
+- UI: rename "Delay" to "Early Reflections (Delay)" and Late to "Late Reflections (Reverb)"
+- UI: pre gate AND/OR post gate (or neither)
+- UI: background and light/dark modes: light mode background: pearl white metallic like a boss dd-8 pedal. dark mode, sputtered black like a boss RE-2 pedal. in light mode using the current blue is good as it matches the dd-8 knob tips. in dark mode we could use the RE green.
+- UI: non-background elements need some padding from outer edges. The R from Reverb Lab is too close to edge, as are all left-most chars
+- UI: region centroid "go to" buttons, could be a dropdownb as well near the density etc.
