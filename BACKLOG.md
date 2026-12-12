@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 162 tests, zero warnings, a working editor, VST3 and CLAP
+Status: 55 plugin parameters, 164 tests, zero warnings, a working editor, VST3 and CLAP
 bundles building, verified across 44.1–192 kHz.
 
 ---
@@ -14,15 +14,42 @@ bundles building, verified across 44.1–192 kHz.
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
+**R41. Padding at the window edges.** The "R" of "Reverb Lab" sits against the frame, and
+so does every left-most character in every column. There is no outer margin: the editor
+sets internal spacing with `add_space` and never an inset on the window itself.
+
+**R42. Name the two halves for what they are.** "Delay" becomes "Early Reflections
+(Delay)" and "Late (reverb)" becomes "Late Reflections (Reverb)". Check the headings still
+fit `COLUMN_WIDTH`, which is derived from a row's parts and not from heading text.
+
+**R43. Two of the nine regions cannot be reached.** Blocks R44, and undermines the region
+row and map. Measured by sweeping density, size and tone over the ranges the editor
+offers: every region is reachable except **Hall**, whose closest approach is 1.009, and
+**Cathedral**, at 1.857. Containment needs 1.0 or less, so neither can ever be reported as
+the current position.
+
+The cause is a conflict between two decisions that were right separately. Region centres
+were fixed when damping was a raw parameter and run from 9.5 kHz down to 2.5 kHz;
+ADR-0006 then held in-loop damping at or above 7 kHz because that is what makes a tail
+throb. The tone macro spans 7–18 kHz, so Hall's centre at 4 kHz is 0.807 octaves outside a
+0.8-octave half-width — it misses by a hair, and Cathedral misses by a mile.
+
+There are still Hall and Cathedral *presets*, so the presets sit outside the regions they
+are named for. Options: move those centres into the band the macro can reach, widen their
+damping extents, or define the space in tone-macro units rather than raw hertz, which is
+the one that stops this recurring. Letting tone go below 7 kHz is not an option —
+ADR-0006 is why.
+
 **R32. What does scatter actually do?** Blocks R33. The control is the mixer's rotation
 along a geodesic from the identity to a well-mixed matrix (ADR-0003), and that sentence is
 true but says nothing about what a listener hears. Measure and document it in the terms
 the other continuum controls use, before offering variations on it.
 
-**R33. Cross-feed variants: random, and a variable number.** Needs R32 first. Random
-cross-feed, and scatter with fewer or more cross-feeds rather than a single uniform
-rotation. Deferred until scatter itself is characterised, because otherwise there is no
-baseline to compare a variation against.
+**R44. Region "go to" controls.** Needs R43. Buttons or a dropdown near Density that jump
+to a region's centre, as the natural follow-on to the region row. `Region::apply_to` takes
+an `Fdn` and the editor sets parameters, so this needs the centre mapped back to density,
+size and tone — and tone is a macro, so that is an inverse of its damping curve. R43 is
+first because jumping to a region you cannot occupy is worse than no button.
 
 **R23. Asynchronous per-line modulation rates.** The line LFO is a single oscillator with
 a per-line phase offset, so all sixteen lines sweep at the same rate and their motion is
@@ -45,6 +72,13 @@ gradient is limiting in practice, and offer a steeper shelf only if it is.
 six settings at once and several of them are not smoothed, so this is probably a missing
 smoother rather than a block-rate problem. Needs identifying per target rather than
 smoothing everything by reflex.
+
+**R48. A skeleton for visual assets, fonts, and a static render in the build output.**
+Blocks R49, and worth doing before the rest of the UI work rather than after. Nothing in
+this project renders a glyph, so every layout change so far has been verified by
+arithmetic and by eye in a host — and the tofu-box bug in ADR-0021 is what that costs. A
+render of the editor as a build artefact makes every UI ticket checkable without loading
+a plugin.
 
 **R35. A public-facing README, and retire GOALS.md.** Blocks R36 and R37. The README is an
 engineering log and reads like one. Split it: a front page saying what the plugin is and
@@ -70,10 +104,33 @@ the numbers to draw it from.
 **R37. README diagrams for the mix topology modes.** Needs R35. Scatter, ping-pong and
 rings as pictures rather than as a paragraph about determinants.
 
+**R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
+carries a value from the audio thread to the editor, so this needs that path as well as
+the widget — an atomic the gate writes and the editor reads, sized and named so the next
+meter reuses it rather than inventing a second one.
+
+**R46. Pre *and* post gate, or neither.** `GatePosition` is one enum of Off / Into Effects
+/ Wet Output, so the two positions are mutually exclusive and there is no reason they
+should be. The design question to settle first: do the two share one set of six settings,
+or does each get its own? Independent settings double the gate's parameter count from
+seven to thirteen, which is the parameter-count problem this project keeps choosing
+against — but one shared threshold across a dynamic feed and a tail chop is likely to suit
+neither.
+
+**R47. Ducking.** Dynamics again, and the case is the one dogfooding made: the larger
+reverbs take over, so the wet wants to step back while the dry is playing and return when
+it stops. The `Envelope` R18 built is the follower; what is new is the control set and
+where it reads its key from.
+
 **R38. Post mid/side width control** (was D4). Pan spread is the right imaging mechanism
 for the reverb, but there is no width control over the combined wet path including the
 delay. A post M/S trim is a global readout control, not per-line micromanagement, so it
 fits the macro direction rather than cutting against it.
+
+**R49. Light and dark finishes.** Needs R48. Light: a pearl-white metallic ground, keeping
+the current blue, which already suits it. Dark: a sputtered near-black ground with a green
+accent. Both are finishes rather than flat fills, so they want either a procedural
+gradient or an asset, which is why R48 comes first.
 
 **R20. Does channel mode break the ring handoff?** Open question: with one ring, does the
 stereo input start two lines at once rather than letting the circuit hand off from a
@@ -105,6 +162,11 @@ proposed and is still open.
 **R26. Bloom: an envelope follower on the input driving feedback or pre-delay.** A
 swelling attack rather than an immediate one. R18 built and shared the `Envelope` this
 needs, so the follower is done and the question is what it should drive.
+
+**R33. Cross-feed variants: random, and a variable number.** Needs R32 first. Random
+cross-feed, and scatter with fewer or more cross-feeds rather than a single uniform
+rotation. Deferred until scatter itself is characterised, because otherwise there is no
+baseline to compare a variation against.
 
 **R27. A Dattorro figure-eight architecture.** Not a third `Topology`: that enum selects
 the mixing matrix within an FDN, and the figure-eight is a different network shape — two

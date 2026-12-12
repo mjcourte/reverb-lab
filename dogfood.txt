@@ -42,3 +42,4 @@ batch 4
 - UI: background and light/dark modes: light mode background: pearl white metallic like a boss dd-8 pedal. dark mode, sputtered black like a boss RE-2 pedal. in light mode using the current blue is good as it matches the dd-8 knob tips. in dark mode we could use the RE green.
 - UI: non-background elements need some padding from outer edges. The R from Reverb Lab is too close to edge, as are all left-most chars
 - UI: region centroid "go to" buttons, could be a dropdownb as well near the density etc.
+- UI: skeleton for adding visual assets and selecting fonts and manual customization, with a static render as part of the build output for review
