@@ -1,0 +1,29 @@
+[package]
+name = "reverb-plugin"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-or-later"
+description = "VST3/CLAP wrapper around the reverb-lab FDN."
+homepage = "https://github.com/mattjc/reverb-lab"
+
+# Note on licensing: nice-plug itself is ISC, as nih-plug was, but its VST3 export path links
+# Steinberg's GPL-licensed VST3 interfaces, so a VST3 build of this plugin is
+# GPL-3.0. The CLAP build carries no such restriction.
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+reverb-core = { path = "../reverb-core" }
+nice-plug = "0.4"
+nice-plug-egui = "0.6"
+# The adapter no longer re-exports egui at its root, so the editor needs it directly.
+# The version has to match the adapter's or they are two different crates.
+#
+# `default_fonts` is NOT a default feature: egui 0.37 has `default = []`, and the font
+# data is opt-in. nice-plug-egui takes egui with `default-features = false`, so nothing
+# in the graph turns fonts on and every glyph renders as a tofu box - a working layout
+# with no text in it. Adding plain `egui = "0.37"` does not fix it, because enabling an
+# empty default set enables nothing.
+egui = { version = "0.37", features = ["default_fonts"] }

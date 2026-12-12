@@ -1,0 +1,893 @@
+//! The feedback matrix `A`.
+//!
+//! This is the only part of the network where unconstrained control costs the
+//! losslessness guarantee, so it is generated from two parameters rather than exposed
+//! element-wise. See `GOALS.md`, "Three matrices, not one".
+//!
+//! # Why a dense matrix
+//!
+//! A butterfly network is the cheap way to build a Hadamard mix, but it only covers
+//! power-of-two line counts, and the line count here is a user parameter that includes
+//! 6, 10, 12 and 14. Instead the matrix is built once, when a parameter changes, and
+//! applied as a dense matrix-vector product per sample.
+//!
+//! That costs `n^2` multiply-adds per sample against a butterfly's `n*log2(n)` adds —
+//! 256 against 64 for 16 lines. At 48 kHz that is 12 MFLOP/s, set against the sixteen
+//! scattered cache lines the delay reads touch on the same sample. The arithmetic is
+//! not the bottleneck here, and a dense matvec vectorises perfectly.
+//!
+//! # Why a matrix exponential
+//!
+//! Three simpler constructions were tried and rejected, which is worth recording:
+//!
+//! * **All pairs rotated by one shared angle.** Mixes badly. Applying pairs in
+//!   lexicographic order means line 0 takes part in `n-1` consecutive rotations before
+//!   line 1 is touched, so early lines dominate: measured at 8 lines, the strongest path
+//!   carried 57x the weakest.
+//! * **All pairs rotated by fixed pseudo-random angles.** Better, still not uniform — a
+//!   single sweep cannot reach a uniform orthogonal matrix however the angles are chosen,
+//!   because the last rotations applied dominate the result. Measured 21x at 4 lines,
+//!   with one entry at 0.94, i.e. nearly a permutation rather than a mix.
+//! * **Gram-Schmidt of `(1-s)I + sT`** toward a uniform target `T`. Fragile: if `T` has
+//!   an eigenvalue near -1 the interpolant is singular near `s = 0.5`, and a uniformly
+//!   distributed `T` generally does have one.
+//!
+//! What works is geodesic interpolation. For a skew-symmetric `K`, `exp(sK)` is
+//! orthogonal for every `s`, equals the identity at `s = 0`, has determinant +1
+//! throughout, and never passes near a singularity. A Gram-Schmidt pass afterwards
+//! makes orthogonality exact to float precision regardless of series truncation.
+//!
+//! Determinant +1 throughout is why *this* ping-pong has to be a separate topology: the
+//! cyclic permutation used here is a single `n`-cycle, whose determinant is `(-1)^(n-1)`,
+//! and for even `n` that lies in the other component of `O(n)` where no continuous
+//! energy-preserving path can reach.
+//!
+//! That is narrower than it first appears, and an earlier version of this comment
+//! overstated it. A shift-by-`k` permutation has `gcd(k, n)` disjoint cycles and
+//! determinant `(-1)^(n - gcd(k, n))`, so **half of them are continuously reachable**: on
+//! 16 lines, shifts by 2, 4, 6, 8, 10, 12 and 14 all have determinant +1. Negating a
+//! single row of the single-cycle ring also gives +1, making a ping-pong that differs only
+//! by one polarity inversion per lap a genuine point on a continuum rather than a mode.
+//! See `reverb-measure --bin topology` for the computed table.
+
+/// Maximum number of delay lines. Storage is always allocated for this many.
+pub const MAX_LINES: usize = 16;
+
+/// Mean rotation angle applied at `scatter = 1.0`.
+///
+///
+/// Tuned for mixing uniformity by `scatter_is_well_mixed_at_full`. A random skew
+/// generator with entries of size `c` has eigenvalues around `c*sqrt(n)`, so dividing by
+/// `sqrt(n)` keeps the rotation angles comparable as the line count changes.
+const TARGET_ANGLE: f32 = core::f32::consts::FRAC_PI_2;
+
+/// Seed for the generator entries. Changing it changes the character of the scatter
+/// matrix, so it is fixed deliberately rather than derived from anything.
+const GENERATOR_SEED: u32 = 0x5EED_1234;
+
+/// Taylor order used for the matrix exponential; ample once the argument is scaled
+/// below 0.5 in infinity norm.
+const EXP_ORDER: u32 = 10;
+
+type Matrix = [[f32; MAX_LINES]; MAX_LINES];
+
+/// How the lines feed each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Topology {
+    /// Continuous scatter: identity at 0, full all-to-all mixing at 1. Lossless at
+    /// every setting, so decay time is independent of the scatter amount.
+    #[default]
+    Scatter,
+    /// Cyclic permutation: energy walks line 0 -> 1 -> ... -> n-1 -> 0. With per-line
+    /// pan that is energy travelling across the stereo field. Orthogonal, but not
+    /// reachable continuously from the identity, hence its own topology.
+    PingPong,
+    /// `groups` independent rings. Energy walks each ring and **never crosses between
+    /// them**, so the network becomes that many separate reverbs sharing one input.
+    ///
+    /// `Rings { groups: 1 }` is exactly [`Topology::PingPong`]. The group count must
+    /// divide the line count for the rings to be equal, so a request that does not is
+    /// taken down to the nearest achievable one rather than refused.
+    ///
+    /// A shift-by-`k` permutation has `gcd(k, n)` disjoint cycles and determinant
+    /// `(-1)^(n - gcd(k, n))`, so unlike the single ring, **half of these are reachable
+    /// continuously from the identity**: on 16 lines, 2, 4 and 8 groups all have
+    /// determinant +1. See `reverb-measure --bin topology`.
+    Rings { groups: usize },
+}
+
+#[derive(Clone, Debug)]
+pub struct Mixer {
+    n: usize,
+    scatter: f32,
+    ring_amount: f32,
+    topology: Topology,
+    a: Matrix,
+    /// Skew-symmetric generator with unit-ish entries, fixed for the life of the mixer.
+    generator: Matrix,
+}
+
+impl Default for Mixer {
+    fn default() -> Self {
+        Self::new(4)
+    }
+}
+
+/// Largest divisor of `n` that is at most `requested`.
+///
+/// Rings have to be equal in length, so the group count must divide the line count.
+/// Rather than refuse an impossible combination, this takes the nearest achievable count
+/// downward, so sweeping the control never lands on nothing: 3 groups over 16 lines
+/// becomes 2, and 8 over 6 becomes 3.
+/// A fractional power of the ring permutation, as an `m` x `m` matrix.
+///
+/// This is what makes a ring a *position* rather than a mode. The plain cycle over an
+/// even line count has determinant -1, so it lies outside SO(m) and **no continuous path
+/// to it from the identity exists** — the obstruction is topological, not a matter of
+/// finding a cleverer interpolation. Negating one entry fixes it: the negacyclic shift,
+/// which sends the last line back to the first with inverted polarity, has determinant
+/// +1 for even `m`, and its eigenvalues are the `m`-th roots of -1. None of those is -1
+/// itself when `m` is even, so every eigenvalue sits in a conjugate pair and a real
+/// fractional power exists. For odd `m` the plain cycle already has determinant +1 and
+/// its own eigenvalues avoid -1, so that one is used unchanged.
+///
+/// So full ring amount inverts polarity once per lap when the ring length is even. That
+/// is a deliberate change of sound and it cannot be avoided while keeping continuity:
+/// you may have the plain even cycle or you may have a continuous control, not both. At
+/// sixteen lines it is one inversion per sixteen laps, by which point damping and
+/// diffusion have smeared the signal past recognising; at two lines it is plainly
+/// audible, and there it breaks up the period-two symmetry that makes short rings ring.
+///
+/// Derivation. With eigenvalues `exp(i*theta_k)` and eigenvectors `lambda_k^-p`, the
+/// projectors give `S^t[q][p] = (1/m) * sum_k cos(theta_k * (t + p - q))`, the imaginary
+/// parts cancelling because the eigenvalues are conjugate-paired. At `t = 1` that is
+/// exactly the permutation: the argument is 0 where `q = p + 1`, giving 1; it sums the
+/// `m`-th roots of -1 to 0 elsewhere; and it reaches `theta_k * m = pi * (2k + 1)` in the
+/// wrap-around corner, giving -1.
+fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
+    // A ring of one line is a line feeding itself. Negating that would invert polarity
+    // every pass, which is a different effect and not a ring.
+    if m <= 1 {
+        return vec![vec![1.0]];
+    }
+    let mut out = vec![vec![0.0f32; m]; m];
+    for q in 0..m {
+        for p in 0..m {
+            let mut acc = 0.0f64;
+            for k in 0..m {
+                let raw = if m % 2 == 0 {
+                    // Roots of -1: the signed ring, needed for even lengths.
+                    std::f64::consts::PI * (2 * k + 1) as f64 / m as f64
+                } else {
+                    // Roots of unity: the plain ring already works for odd lengths.
+                    2.0 * std::f64::consts::PI * k as f64 / m as f64
+                };
+                // The principal argument, and not a detail to be skipped. An angle and
+                // that angle plus 2*pi are the same eigenvalue, so they agree at t = 1
+                // and disagree at every t in between; taking them raw puts the path
+                // outside the orthogonal group. At two lines it produced an all-zero
+                // matrix half way along, which the orthogonality test caught.
+                let theta = if raw > std::f64::consts::PI {
+                    raw - 2.0 * std::f64::consts::PI
+                } else {
+                    raw
+                };
+                acc += (theta * (t as f64 + p as f64 - q as f64)).cos();
+            }
+            out[q][p] = (acc / m as f64) as f32;
+        }
+    }
+    out
+}
+
+fn effective_groups(n: usize, requested: usize) -> usize {
+    let requested = requested.clamp(1, n.max(1));
+    (1..=requested).rev().find(|g| n % g == 0).unwrap_or(1)
+}
+
+fn identity(n: usize) -> Matrix {
+    let mut m = [[0.0; MAX_LINES]; MAX_LINES];
+    for i in 0..n {
+        m[i][i] = 1.0;
+    }
+    m
+}
+
+fn matmul(a: &Matrix, b: &Matrix, n: usize) -> Matrix {
+    let mut c = [[0.0; MAX_LINES]; MAX_LINES];
+    for i in 0..n {
+        for k in 0..n {
+            let aik = a[i][k];
+            if aik == 0.0 {
+                continue;
+            }
+            for j in 0..n {
+                c[i][j] += aik * b[k][j];
+            }
+        }
+    }
+    c
+}
+
+/// `exp(m)` by scaling and squaring with a Taylor series.
+fn matrix_exp(m: &Matrix, n: usize) -> Matrix {
+    let mut norm = 0.0f32;
+    for i in 0..n {
+        let row: f32 = (0..n).map(|j| m[i][j].abs()).sum();
+        norm = norm.max(row);
+    }
+    let squarings = if norm > 0.5 { (norm / 0.5).log2().ceil() as u32 } else { 0 };
+    let scale = 1.0 / (1u32 << squarings) as f32;
+
+    let mut x = [[0.0; MAX_LINES]; MAX_LINES];
+    for i in 0..n {
+        for j in 0..n {
+            x[i][j] = m[i][j] * scale;
+        }
+    }
+
+    let mut result = identity(n);
+    let mut term = identity(n);
+    for order in 1..=EXP_ORDER {
+        // term <- term * x / order, so no factorial ever has to be represented.
+        term = matmul(&term, &x, n);
+        let inv = 1.0 / order as f32;
+        for i in 0..n {
+            for j in 0..n {
+                term[i][j] *= inv;
+                result[i][j] += term[i][j];
+            }
+        }
+    }
+    for _ in 0..squarings {
+        result = matmul(&result, &result, n);
+    }
+    result
+}
+
+/// Modified Gram-Schmidt on the rows, making the matrix exactly orthonormal.
+fn orthonormalize(a: &mut Matrix, n: usize) {
+    for i in 0..n {
+        for p in 0..i {
+            let dot: f32 = (0..n).map(|k| a[i][k] * a[p][k]).sum();
+            for k in 0..n {
+                a[i][k] -= dot * a[p][k];
+            }
+        }
+        let norm: f32 = (0..n).map(|k| a[i][k] * a[i][k]).sum::<f32>().sqrt();
+        if norm > 1e-20 {
+            let inv = 1.0 / norm;
+            for k in 0..n {
+                a[i][k] *= inv;
+            }
+        }
+    }
+}
+
+impl Mixer {
+    pub fn new(lines: usize) -> Self {
+        let mut generator = [[0.0f32; MAX_LINES]; MAX_LINES];
+        let mut seed = GENERATOR_SEED;
+        for i in 0..MAX_LINES {
+            for j in (i + 1)..MAX_LINES {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                // Unit magnitude with a pseudo-random sign: the magnitude has to be
+                // predictable, or a small line count ends up with its single pair
+                // rotated by whatever one draw happened to give.
+                let unit = if (seed >> 16) & 1 == 0 { 1.0 } else { -1.0 };
+                generator[i][j] = unit;
+                generator[j][i] = -unit;
+            }
+        }
+        let mut mixer = Self {
+            n: lines.clamp(1, MAX_LINES),
+            scatter: 1.0,
+            ring_amount: 1.0,
+            topology: Topology::Scatter,
+            a: [[0.0; MAX_LINES]; MAX_LINES],
+            generator,
+        };
+        mixer.rebuild();
+        mixer
+    }
+
+    pub fn lines(&self) -> usize {
+        self.n
+    }
+
+    pub fn scatter(&self) -> f32 {
+        self.scatter
+    }
+
+    pub fn topology(&self) -> Topology {
+        self.topology
+    }
+
+    /// Set the active line count. Rebuilds the matrix, so call this at block rate at
+    /// the fastest, never per sample.
+    pub fn set_lines(&mut self, lines: usize) {
+        let lines = lines.clamp(1, MAX_LINES);
+        if lines != self.n {
+            self.n = lines;
+            self.rebuild();
+        }
+    }
+
+    /// 0.0 leaves the lines independent (identity); 1.0 is full all-to-all mixing.
+    pub fn set_scatter(&mut self, scatter: f32) {
+        let scatter = scatter.clamp(0.0, 1.0);
+        if scatter != self.scatter {
+            self.scatter = scatter;
+            self.rebuild();
+        }
+    }
+
+    pub fn set_topology(&mut self, topology: Topology) {
+        if topology != self.topology {
+            self.topology = topology;
+            self.rebuild();
+        }
+    }
+
+    /// The matrix itself, for tests and diagnostics.
+    pub fn matrix(&self) -> &Matrix {
+        &self.a
+    }
+
+    /// How many independent rings the current topology actually gives.
+    ///
+    /// Scatter mixes everything, so it is one group by this measure.
+    pub fn groups(&self) -> usize {
+        match self.topology {
+            Topology::Scatter => 1,
+            Topology::PingPong => 1,
+            Topology::Rings { groups } => effective_groups(self.n, groups),
+        }
+    }
+
+    /// `groups` equal disjoint cycles over the active lines.
+    ///
+    /// Each ring is a cyclic permutation of its own lines and touches no others, so the
+    /// matrix is a permutation matrix and therefore orthogonal: the decay calibration
+    /// holds whatever the group count.
+    /// `groups` equal disjoint cycles over the active lines, interleaved.
+    ///
+    /// This is exactly the shift-by-`groups` permutation, which has `gcd(groups, n)`
+    /// cycles — and since the count is chosen to divide `n`, that is `groups` cycles of
+    /// `n / groups` lines each. One line of code, and it gives the right membership for
+    /// free: ring `j` holds lines `j`, `j + groups`, `j + 2*groups`, and so on.
+    ///
+    /// Interleaving matters rather than being merely tidy. Contiguous blocks would put
+    /// every short delay in one ring and every long delay in another, which makes the
+    /// rings *different* reverbs — measured, one side came out 1.7x the other's level.
+    /// Striding gives each ring the same spread of delay lengths, so the rings are
+    /// matched, which is what a dual-mono tail needs.
+    /// How far round the ring the mixing has travelled: 0 is the identity, 1 the full
+    /// ring permutation.
+    ///
+    /// Continuous and orthogonal at every setting, so decay never moves — the same
+    /// guarantee Scatter gives, on a different axis. See [`cycle_power`] for why the
+    /// full position inverts polarity once per lap when the ring length is even, and why
+    /// that cannot be avoided.
+    pub fn set_ring_amount(&mut self, amount: f32) {
+        self.ring_amount = amount.clamp(0.0, 1.0);
+        self.rebuild();
+    }
+
+    pub fn ring_amount(&self) -> f32 {
+        self.ring_amount
+    }
+
+    fn build_rings(&mut self, groups: usize) {
+        let n = self.n;
+        let g = effective_groups(n, groups);
+        let m = n / g;
+        let t = self.ring_amount;
+        self.a = [[0.0; MAX_LINES]; MAX_LINES];
+        for i in n..MAX_LINES {
+            self.a[i][i] = 1.0;
+        }
+
+        // Exact fast paths at the ends, so "off" and "full" are bit-exact rather than
+        // merely very close, and the common case costs no trigonometry.
+        if t == 0.0 {
+            for i in 0..n {
+                self.a[i][i] = 1.0;
+            }
+            return;
+        }
+        if t == 1.0 {
+            // Shift by `g`: the strided permutation, whose cycles are the rings. The
+            // wrap-around entry carries the sign that makes the even-length ring
+            // continuously reachable, matching what cycle_power approaches.
+            for i in 0..n {
+                let to = (i + g) % n;
+                // Wrapping means leaving the end of a ring and returning to its start.
+                let wrapped = m % 2 == 0 && m > 1 && to < g;
+                self.a[to][i] = if wrapped { -1.0 } else { 1.0 };
+            }
+            return;
+        }
+
+        // Ring j holds lines j, j + g, j + 2g, ..., so position p in that ring is line
+        // j + p*g. The fractional power acts inside each ring and never across them.
+        let power = cycle_power(m, t);
+        for j in 0..g {
+            for p in 0..m {
+                for q in 0..m {
+                    self.a[j + q * g][j + p * g] = power[q][p];
+                }
+            }
+        }
+    }
+
+    fn rebuild(&mut self) {
+        let n = self.n;
+        match self.topology {
+            Topology::PingPong => self.build_rings(1),
+            Topology::Rings { groups } => self.build_rings(groups),
+            Topology::Scatter => {
+                if self.scatter == 0.0 || n == 1 {
+                    self.a = identity(MAX_LINES);
+                    return;
+                }
+                // A skew matrix with unit entries has mean eigenvalue magnitude
+                // sqrt(n-1), so this puts the mean rotation at TARGET_ANGLE when
+                // scatter is 1, for every line count. Normalising by sqrt(n) instead
+                // over-rotates large counts, and the mixing then stops increasing
+                // monotonically with the control.
+                let spread = ((n - 1) as f32).sqrt().max(1.0);
+                let amount = self.scatter * TARGET_ANGLE / spread;
+                let mut k = [[0.0; MAX_LINES]; MAX_LINES];
+                for i in 0..n {
+                    for j in 0..n {
+                        k[i][j] = self.generator[i][j] * amount;
+                    }
+                }
+                self.a = matrix_exp(&k, n);
+                orthonormalize(&mut self.a, n);
+                for i in n..MAX_LINES {
+                    self.a[i][i] = 1.0;
+                }
+            }
+        }
+    }
+
+    /// `y = A x` over the active lines. `y[n..]` is left untouched.
+    #[inline]
+    pub fn apply(&self, x: &[f32; MAX_LINES], y: &mut [f32; MAX_LINES]) {
+        for i in 0..self.n {
+            let row = &self.a[i];
+            let mut acc = 0.0;
+            for j in 0..self.n {
+                acc += row[j] * x[j];
+            }
+            y[i] = acc;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LINE_COUNTS: [usize; 9] = [1, 2, 4, 6, 8, 10, 12, 14, 16];
+
+    /// Largest deviation of `A A^T` from the identity over the active lines.
+    fn orthogonality_error(m: &Mixer) -> f32 {
+        let n = m.lines();
+        let a = m.matrix();
+        let mut worst = 0.0f32;
+        for i in 0..n {
+            for j in 0..n {
+                let dot: f32 = (0..n).map(|k| a[i][k] * a[j][k]).sum();
+                let want = if i == j { 1.0 } else { 0.0 };
+                worst = worst.max((dot - want).abs());
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn every_line_count_and_scatter_is_orthogonal() {
+        for n in LINE_COUNTS {
+            for step in 0..=10 {
+                let mut m = Mixer::new(n);
+                m.set_scatter(step as f32 / 10.0);
+                let err = orthogonality_error(&m);
+                assert!(err < 1e-5, "n={n} scatter={step} error {err}");
+            }
+        }
+    }
+
+    #[test]
+    fn ping_pong_is_orthogonal_for_every_line_count() {
+        for n in LINE_COUNTS {
+            let mut m = Mixer::new(n);
+            m.set_topology(Topology::PingPong);
+            assert!(orthogonality_error(&m) < 1e-6, "n={n}");
+        }
+    }
+
+    #[test]
+    fn zero_scatter_is_the_identity() {
+        let mut m = Mixer::new(16);
+        m.set_scatter(0.0);
+        let a = m.matrix();
+        for i in 0..16 {
+            for j in 0..16 {
+                let want = if i == j { 1.0 } else { 0.0 };
+                assert!((a[i][j] - want).abs() < 1e-7, "a[{i}][{j}] = {}", a[i][j]);
+            }
+        }
+    }
+
+    /// A Haar-uniform orthogonal matrix has entries spread around `1/sqrt(n)`, so some
+    /// single-pass paths are near zero by chance and that is not a defect — demanding
+    /// equal magnitudes would be demanding a Hadamard, not a good mix. What matters is
+    /// that no line is isolated: most of each line's input should arrive from elsewhere.
+    #[test]
+    fn no_line_is_isolated_at_full_scatter() {
+        for n in [2, 4, 8, 16] {
+            let mut m = Mixer::new(n);
+            m.set_scatter(1.0);
+            let a = m.matrix();
+            let mut worst_diagonal = 0.0f32;
+            let mut least_foreign = 1.0f32;
+            for i in 0..n {
+                worst_diagonal = worst_diagonal.max(a[i][i].abs());
+                // Rows are unit length, so this is the share of line i's input that
+                // arrives from somewhere other than itself.
+                least_foreign = least_foreign.min(1.0 - a[i][i] * a[i][i]);
+            }
+            println!("n={n:2} max|diag|={worst_diagonal:.3} min foreign={least_foreign:.3}");
+            assert!(worst_diagonal < 0.8, "n={n}: line feeds mostly itself ({worst_diagonal})");
+            assert!(least_foreign > 0.4, "n={n}: line nearly isolated ({least_foreign})");
+        }
+    }
+
+    /// Energy injected into one line must reach every line quickly, which is what makes
+    /// the tail develop evenly.
+    ///
+    /// The metric integrates over several passes rather than sampling one, because for
+    /// two lines maximal mixing *is* a quarter-turn rotation: it alternates between the
+    /// lines instead of spreading within a single pass, and that is correct.
+    #[test]
+    fn energy_reaches_every_line_quickly() {
+        for n in [2, 4, 8, 16] {
+            let mut m = Mixer::new(n);
+            m.set_scatter(1.0);
+            let mut x = [0.0f32; MAX_LINES];
+            x[0] = 1.0;
+            let mut y = [0.0f32; MAX_LINES];
+            let mut received = [0.0f32; MAX_LINES];
+            const PASSES: usize = 4;
+            for _ in 0..PASSES {
+                m.apply(&x, &mut y);
+                for i in 0..n {
+                    received[i] += y[i] * y[i];
+                }
+                x = y;
+            }
+            let uniform_share = 1.0 / n as f32;
+            let least =
+                (0..n).map(|i| received[i]).fold(f32::INFINITY, f32::min) / PASSES as f32;
+            println!("n={n:2} over {PASSES} passes: least={least:.4} uniform={uniform_share:.4}");
+            assert!(
+                least > uniform_share * 0.05,
+                "n={n}: line stranded, {least} against uniform {uniform_share}"
+            );
+        }
+    }
+
+    /// Mixing must increase with the control. Strict monotonicity at every step is not
+    /// claimed: the generator's eigen-angles are spread around the mean, so individual
+    /// planes can pass a quarter turn and come back slightly. The ordering across the
+    /// range is what a user turning the knob actually experiences.
+    #[test]
+    fn scatter_opens_the_mix() {
+        let off_diagonal_energy = |scatter: f32| -> f32 {
+            let mut m = Mixer::new(8);
+            m.set_scatter(scatter);
+            let a = m.matrix();
+            (0..8)
+                .flat_map(|i| (0..8).map(move |j| (i, j)))
+                .filter(|(i, j)| i != j)
+                .map(|(i, j)| a[i][j] * a[i][j])
+                .sum()
+        };
+        let (none, half, full) =
+            (off_diagonal_energy(0.0), off_diagonal_energy(0.5), off_diagonal_energy(1.0));
+        println!("off-diagonal energy: 0.0 -> {none:.3}, 0.5 -> {half:.3}, 1.0 -> {full:.3}");
+        assert!(none < 1e-6, "scatter 0 should be the identity");
+        assert!(half > none, "half scatter did not open the mix");
+        assert!(full > half, "full scatter mixed less than half");
+    }
+
+    #[test]
+    fn ping_pong_walks_energy_around_the_ring() {
+        let mut m = Mixer::new(4);
+        m.set_topology(Topology::PingPong);
+        let mut x = [0.0f32; MAX_LINES];
+        x[0] = 1.0;
+        let mut y = [0.0f32; MAX_LINES];
+        // Four lines is an even ring, so closing the lap inverts polarity. That sign is
+        // not incidental: it is what puts the ring in SO(4) and so makes the continuous
+        // ring amount possible at all. See `cycle_power`.
+        for (expected, sign) in [(1usize, 1.0f32), (2, 1.0), (3, 1.0), (0, -1.0)] {
+            m.apply(&x, &mut y);
+            assert!(
+                (y[expected] - sign).abs() < 1e-6,
+                "expected {sign} at line {expected}, found {}",
+                y[expected]
+            );
+            x = y;
+        }
+    }
+
+    #[test]
+    fn apply_preserves_energy() {
+        for n in LINE_COUNTS {
+            let mut m = Mixer::new(n);
+            m.set_scatter(0.7);
+            let mut x = [0.0f32; MAX_LINES];
+            for (i, v) in x.iter_mut().enumerate().take(n) {
+                *v = ((i as f32 + 1.0) * 0.7).sin();
+            }
+            let before: f32 = x.iter().take(n).map(|v| v * v).sum();
+            let mut y = [0.0f32; MAX_LINES];
+            m.apply(&x, &mut y);
+            let after: f32 = y.iter().take(n).map(|v| v * v).sum();
+            assert!((after / before - 1.0).abs() < 1e-5, "n={n}: {before} -> {after}");
+        }
+    }
+
+    #[test]
+    fn energy_never_leaves_its_ring() {
+        // The whole point of the topology. Energy put into one ring must stay there for
+        // any number of passes, which is what makes the groups independent reverbs
+        // rather than a differently-shaped single one.
+        for (n, groups) in [(16, 2), (16, 4), (16, 8), (8, 2), (8, 4), (4, 2), (12, 3)] {
+            let mut m = Mixer::new(n);
+            m.set_topology(Topology::Rings { groups });
+            let g = m.groups();
+            assert_eq!(g, groups, "{n} lines wanted {groups} groups, got {g}");
+            // Inject into line 0, which belongs to ring 0: lines 0, g, 2g, ...
+            let mut state = [0.0f32; MAX_LINES];
+            state[0] = 1.0;
+            for pass in 0..(n * 3) {
+                let mut next = [0.0f32; MAX_LINES];
+                m.apply(&state, &mut next);
+                state = next;
+                for line in 0..n {
+                    // Ring 0 is lines 0, g, 2g, ...; every other line belongs
+                    // to a different ring and must stay silent.
+                    if line % g == 0 {
+                        continue;
+                    }
+                    assert!(
+                        state[line].abs() < 1e-6,
+                        "{n} lines / {groups} groups: pass {pass} leaked {} into line {line}, \
+                         which belongs to another ring",
+                        state[line]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_ring_count_is_orthogonal() {
+        // Permutation matrices are orthogonal, so the decay calibration holds at every
+        // group count. If this failed, changing the group count would change the decay.
+        for n in [1usize, 2, 4, 6, 8, 12, 16] {
+            for groups in 1..=n {
+                let mut m = Mixer::new(n);
+                m.set_topology(Topology::Rings { groups });
+                let err = orthogonality_error(&m);
+                assert!(
+                    err < 1e-5,
+                    "{n} lines / {groups} groups: orthogonality error {err}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_single_ring_is_exactly_ping_pong() {
+        // Rings { groups: 1 } is the old topology, and must be bit-identical to it or
+        // existing presets and sessions would change sound.
+        for n in [1usize, 2, 4, 8, 16] {
+            let mut one = Mixer::new(n);
+            one.set_topology(Topology::Rings { groups: 1 });
+            let mut pp = Mixer::new(n);
+            pp.set_topology(Topology::PingPong);
+            let (mut a, mut b) = ([0.0f32; MAX_LINES], [0.0f32; MAX_LINES]);
+            let mut input = [0.0f32; MAX_LINES];
+            for i in 0..n {
+                input[i] = (i as f32 + 1.0) * 0.37;
+            }
+            one.apply(&input, &mut a);
+            pp.apply(&input, &mut b);
+            for i in 0..n {
+                assert_eq!(a[i], b[i], "{n} lines, line {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_impossible_group_count_falls_back_to_a_divisor() {
+        // Rings must be equal, so the count has to divide the line count. Refusing would
+        // make the control lumpy to sweep; taking the nearest divisor downward does not.
+        for (n, asked, want) in [
+            (16, 3, 2),
+            (16, 5, 4),
+            (16, 7, 4),
+            (16, 9, 8),
+            (16, 100, 16),
+            (6, 4, 3),
+            (6, 5, 3),
+            (12, 7, 6),
+            (1, 4, 1),
+        ] {
+            let mut m = Mixer::new(n);
+            m.set_topology(Topology::Rings { groups: asked });
+            assert_eq!(m.groups(), want, "{n} lines, asked {asked}");
+        }
+    }
+
+    #[test]
+    fn every_ring_amount_is_orthogonal() {
+        // The decay guarantee. If this failed, sweeping the ring control would change
+        // the decay time, which is the one thing the mixer must never do.
+        for n in [2usize, 4, 6, 8, 12, 16] {
+            for groups in [1usize, 2, 4] {
+                if n % groups != 0 {
+                    continue;
+                }
+                for step in 0..=20 {
+                    let t = step as f32 / 20.0;
+                    let mut m = Mixer::new(n);
+                    m.set_topology(Topology::Rings { groups });
+                    m.set_ring_amount(t);
+                    let err = orthogonality_error(&m);
+                    assert!(
+                        err < 1e-4,
+                        "{n} lines / {groups} groups at amount {t}: orthogonality {err}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_ring_path_runs_from_identity_to_the_permutation() {
+        let mut m = Mixer::new(8);
+        m.set_topology(Topology::Rings { groups: 1 });
+
+        m.set_ring_amount(0.0);
+        for i in 0..8 {
+            for j in 0..8 {
+                let want = if i == j { 1.0 } else { 0.0 };
+                assert_eq!(m.matrix()[i][j], want, "amount 0 is not the identity");
+            }
+        }
+
+        m.set_ring_amount(1.0);
+        for i in 0..8 {
+            let to = (i + 1) % 8;
+            // Eight is even, so the wrap entry is negative: that sign is what puts the
+            // matrix in SO(8) and makes the whole path possible.
+            let want = if to == 0 { -1.0 } else { 1.0 };
+            assert_eq!(m.matrix()[to][i], want, "amount 1, line {i}");
+        }
+    }
+
+    #[test]
+    fn the_ring_path_is_continuous() {
+        // A position rather than a mode means no jumps anywhere along the sweep,
+        // including at the two ends where the exact fast paths take over.
+        for n in [2usize, 4, 8, 16] {
+            let mut prev: Option<Vec<f32>> = None;
+            for step in 0..=200 {
+                let t = step as f32 / 200.0;
+                let mut m = Mixer::new(n);
+                m.set_topology(Topology::Rings { groups: 1 });
+                m.set_ring_amount(t);
+                let flat: Vec<f32> = (0..n)
+                    .flat_map(|i| (0..n).map(move |j| (i, j)))
+                    .map(|(i, j)| m.matrix()[i][j])
+                    .collect();
+                if let Some(before) = &prev {
+                    let jump = flat
+                        .iter()
+                        .zip(before)
+                        .map(|(a, b)| (a - b).abs())
+                        .fold(0.0f32, f32::max);
+                    assert!(
+                        jump < 0.1,
+                        "{n} lines: the matrix jumped {jump} between amount {} and {t}",
+                        t - 0.005
+                    );
+                }
+                prev = Some(flat);
+            }
+        }
+    }
+
+    #[test]
+    fn fractional_ring_amounts_still_respect_the_groups() {
+        // Continuity must not quietly reconnect rings that are meant to be separate,
+        // or dual mono would leak as soon as the control left its end stop.
+        for (n, groups) in [(16usize, 2usize), (16, 4), (8, 2), (12, 3)] {
+            for step in 1..20 {
+                let t = step as f32 / 20.0;
+                let mut m = Mixer::new(n);
+                m.set_topology(Topology::Rings { groups });
+                m.set_ring_amount(t);
+                for i in 0..n {
+                    for j in 0..n {
+                        if i % groups != j % groups {
+                            assert!(
+                                m.matrix()[i][j].abs() < 1e-5,
+                                "{n}/{groups} at {t}: line {j} reaches line {i} across rings"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_ring_is_always_a_rotation_never_a_reflection() {
+        // The claim the continuous ring rests on, and the backlog stated it for "every
+        // n" having only ever tested even ones. The truth is a pair of cases: an n-cycle
+        // has determinant (-1)^(n-1), so it is already +1 for odd n and -1 for even n,
+        // and negating the wrap entry multiplies by -1. So the plain cycle serves odd
+        // lengths and the signed cycle even ones, and exactly one of the two is a
+        // rotation at any n. A reflection has no continuous path from the identity.
+        fn determinant(m: &Mixer, n: usize) -> f32 {
+            let mut a: Vec<Vec<f32>> = (0..n)
+                .map(|i| (0..n).map(|j| m.matrix()[i][j]).collect())
+                .collect();
+            let mut det = 1.0f32;
+            for col in 0..n {
+                let (mut pivot, mut best) = (col, a[col][col].abs());
+                for row in (col + 1)..n {
+                    if a[row][col].abs() > best {
+                        best = a[row][col].abs();
+                        pivot = row;
+                    }
+                }
+                if best < 1e-9 {
+                    return 0.0;
+                }
+                if pivot != col {
+                    a.swap(pivot, col);
+                    det = -det;
+                }
+                det *= a[col][col];
+                for row in (col + 1)..n {
+                    let f = a[row][col] / a[col][col];
+                    for k in col..n {
+                        a[row][k] -= f * a[col][k];
+                    }
+                }
+            }
+            det
+        }
+
+        // Odd lengths included this time, which is where the loose claim would have shown.
+        for n in [2usize, 3, 4, 5, 6, 7, 8, 9, 12, 15, 16] {
+            let mut m = Mixer::new(n);
+            m.set_topology(Topology::Rings { groups: 1 });
+            let det = determinant(&m, n);
+            assert!(
+                (det - 1.0).abs() < 1e-3,
+                "{n} lines: ring determinant {det}, so it is a reflection and no \
+                 continuous path to it exists"
+            );
+        }
+    }
+}

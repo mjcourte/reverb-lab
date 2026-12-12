@@ -1,0 +1,8 @@
+# Rocket Lake host: AVX-512 available. Drop this (or use `-C target-feature=+avx2`)
+# if you ever need portable binaries.
+[build]
+rustflags = ["-C", "target-cpu=native"]
+
+[alias]
+# `cargo xtask bundle reverb-plugin --release` produces out-of-the-box VST3/CLAP bundles.
+xtask = "run --package xtask --release --"

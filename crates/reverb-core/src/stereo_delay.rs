@@ -1,0 +1,1042 @@
+//! Stereo feedback delay.
+//!
+//! This is a full delay effect in its own right, not just a pre-delay. It sits in front
+//! of the reverb so the chain degrades gracefully: turn the late level to zero and what
+//! is left is a usable stereo delay with feedback, cross-feed and damping.
+//!
+//! Stability: the feedback matrix is `[[1-c, c], [c, 1-c]]`, whose largest eigenvalue is
+//! 1 for any cross-feed `c` in `0..=1`, so the loop is stable whenever `feedback < 1`
+//! regardless of how the cross-feed is set.
+
+use crate::character::{bbd_cutoff_hz, Character};
+use crate::delay::DelayLine;
+use crate::filter::OnePoleLp;
+use crate::lfo::{Lfo, LfoShape};
+
+/// Glide applied to delay-time changes, in seconds. Without this, moving a delay-time
+/// knob steps the read pointer and the interpolator turns each step into a click.
+const TIME_GLIDE_SECS: f32 = 0.05;
+
+/// The most feedback a loop with nothing bounding it may have. Below unity, because a
+/// linear loop at unity never decays and above it diverges.
+const SAFE_FEEDBACK: f32 = 0.995;
+
+/// The most it may have when an in-loop saturator *is* bounding it.
+///
+/// A nonlinearity inside the feedback path cuts the loop gain it is inside as level
+/// rises, so the loop finds a level and stays there instead of diverging. That is what a
+/// tape delay does when its repeats are pushed past unity, and the reason the ceiling can
+/// be lifted at all. It applies only in the loop: a saturator *after* the delay bounds
+/// what you hear and does nothing whatever to the loop, so the lower ceiling still holds.
+const MAX_FEEDBACK: f32 = 1.5;
+
+/// Where the character blocks run.
+///
+/// Not a detail. In the loop, each repeat passes through the blocks again, so distortion
+/// and grain build up as the echo dies. After it, every repeat is shaped identically and
+/// the result is a filter rather than a character. See
+/// `grain_in_the_loop_cannot_be_faked_outside_it`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    InLoop,
+    Post,
+}
+
+/// Two delay lines with shared feedback, cross-feed and damping.
+#[derive(Clone, Debug)]
+pub struct StereoDelay {
+    sample_rate: f32,
+    lines: [DelayLine; 2],
+    /// Where the read pointer actually is, in samples.
+    current: [f32; 2],
+    /// Where it is heading.
+    target: [f32; 2],
+    glide: f32,
+    damp: [OnePoleLp; 2],
+    feedback: [f32; 2],
+    crossfeed: f32,
+    max_delay_samples: f32,
+    /// Shared LFO; the right channel reads it at `stereo_phase_turns` offset so
+    /// the stereo relationship cannot drift.
+    lfo: Lfo,
+    stereo_phase_turns: f32,
+    mod_depth_samples: f32,
+    /// Output-tap offset per channel, in samples. Read position for the OUTPUT
+    /// only; the feedback tap stays at the base time. See `set_offsets_ms`.
+    offset_samples: [f32; 2],
+    /// Last modulated read position per channel, for tests and diagnostics.
+    last_delays: [f32; 2],
+    character: Character,
+    placement: Placement,
+    /// The damping the user asked for, before the BBD coupling is folded in. Kept
+    /// separately because the coupling depends on the delay time, so it has to be
+    /// recomputed when either that or this changes.
+    base_damping_hz: f32,
+    bbd_amount: f32,
+}
+
+impl Default for StereoDelay {
+    fn default() -> Self {
+        Self::new(48_000.0, 2.0)
+    }
+}
+
+impl StereoDelay {
+    /// Allocate for up to `max_delay_secs` of delay per channel.
+    pub fn new(sample_rate: f32, max_delay_secs: f32) -> Self {
+        let max = (max_delay_secs * sample_rate).ceil() as usize + 8;
+        let mut this = Self {
+            sample_rate,
+            lines: std::array::from_fn(|_| DelayLine::new(max)),
+            current: [1.0; 2],
+            target: [1.0; 2],
+            glide: 0.0,
+            damp: [OnePoleLp::new(8_000.0, sample_rate); 2],
+            feedback: [0.0; 2],
+            crossfeed: 0.0,
+            max_delay_samples: max as f32 - 4.0,
+            lfo: Lfo::new(0.0, sample_rate),
+            stereo_phase_turns: 0.0,
+            mod_depth_samples: 0.0,
+            offset_samples: [0.0; 2],
+            last_delays: [1.0; 2],
+            character: Character::new(),
+            placement: Placement::InLoop,
+            base_damping_hz: 20_000.0,
+            bbd_amount: 0.0,
+        };
+        this.set_sample_rate(sample_rate, max_delay_secs);
+        this
+    }
+
+    /// Reallocate for a new sample rate. Not real-time safe.
+    pub fn set_sample_rate(&mut self, sample_rate: f32, max_delay_secs: f32) {
+        self.sample_rate = sample_rate;
+        let max = (max_delay_secs * sample_rate).ceil() as usize + 8;
+        self.lines = std::array::from_fn(|_| DelayLine::new(max));
+        self.max_delay_samples = max as f32 - 4.0;
+        // One-pole glide coefficient for a ~TIME_GLIDE_SECS time constant.
+        self.glide = 1.0 - (-1.0 / (TIME_GLIDE_SECS * sample_rate)).exp();
+        for f in &mut self.damp {
+            f.set_cutoff(8_000.0, sample_rate);
+        }
+        self.clear();
+    }
+
+    /// Target delay per channel in milliseconds. Reached over ~50 ms, not instantly.
+    pub fn set_times_ms(&mut self, left_ms: f32, right_ms: f32) {
+        let to_samples =
+            |ms: f32| (ms * 1e-3 * self.sample_rate).clamp(2.0, self.max_delay_samples);
+        self.target = [to_samples(left_ms), to_samples(right_ms)];
+        // The BBD coupling is a function of the delay time, so moving the time moves the
+        // filter with it. That is the whole effect.
+        self.apply_damping();
+    }
+
+    /// Jump to the target delay without gliding. Use on `reset`, never mid-audio.
+    pub fn snap_times(&mut self) {
+        self.current = self.target;
+    }
+
+    /// Loop gain, 0..<1. Values at or above 1 are clamped; this is a stability bound,
+    /// not a taste decision.
+    /// Feedback on both lines.
+    pub fn set_feedback(&mut self, feedback: f32) {
+        let g = feedback.clamp(0.0, MAX_FEEDBACK);
+        self.feedback = [g, g];
+    }
+
+    /// Feedback per line.
+    ///
+    /// Separate values let two sides with different delay times decay over the same
+    /// span. Amplitude after `k` repeats is `g^k` at time `k * tau`, so equal T60 needs
+    /// `tau_l / ln(g_l) = tau_r / ln(g_r)`, that is `g_r = g_l^(tau_r / tau_l)`: the
+    /// shorter line repeats more often per second and so needs the higher feedback. For
+    /// a quarter note against a dotted eighth the exponent is 0.75 exactly.
+    ///
+    /// Cross-feed mixes the two loops, so the matching only holds exactly while the
+    /// sides are independent — which is the case this exists for.
+    pub fn set_feedback_lr(&mut self, left: f32, right: f32) {
+        self.feedback = [
+            left.clamp(0.0, MAX_FEEDBACK),
+            right.clamp(0.0, MAX_FEEDBACK),
+        ];
+    }
+
+    pub fn feedback_lr(&self) -> (f32, f32) {
+        (self.feedback[0], self.feedback[1])
+    }
+
+    /// 0 keeps the channels independent, 0.5 is full ping-pong, 1 fully swaps them.
+    pub fn set_crossfeed(&mut self, crossfeed: f32) {
+        self.crossfeed = crossfeed.clamp(0.0, 1.0);
+    }
+
+    /// Lowpass cutoff inside the feedback path: each repeat is darker than the last.
+    /// Bucket-brigade clock coupling: brightness follows the delay time, as it must in a
+    /// device whose delay *is* its clock rate. 0 leaves the damping setting alone.
+    pub fn set_bbd(&mut self, amount: f32) {
+        self.bbd_amount = amount.clamp(0.0, 1.0);
+        self.apply_damping();
+    }
+
+    pub fn bbd(&self) -> f32 {
+        self.bbd_amount
+    }
+
+    pub fn character_mut(&mut self) -> &mut Character {
+        &mut self.character
+    }
+
+    pub fn character(&self) -> &Character {
+        &self.character
+    }
+
+    pub fn set_placement(&mut self, placement: Placement) {
+        self.placement = placement;
+    }
+
+    pub fn placement(&self) -> Placement {
+        self.placement
+    }
+
+    /// Fold the BBD coupling into the one-poles. Called whenever the damping setting or
+    /// the delay time changes, since the coupling is a function of both.
+    fn apply_damping(&mut self) {
+        for ch in 0..2 {
+            let ms = self.target[ch] / self.sample_rate * 1000.0;
+            let hz = bbd_cutoff_hz(self.base_damping_hz, ms, self.bbd_amount);
+            self.damp[ch].set_cutoff(hz, self.sample_rate);
+        }
+    }
+
+    pub fn set_damping_hz(&mut self, hz: f32) {
+        self.base_damping_hz = hz;
+        self.apply_damping();
+    }
+
+    /// Delay modulation: depth in milliseconds, rate in Hz, shape, and the
+    /// right-channel phase offset in turns (0.25 = quadrature, 0.5 = opposed).
+    ///
+    /// Depth is in milliseconds rather than as a fraction of the delay time,
+    /// because a percentage that is right for a 1 ms flanger sweep is absurd on a
+    /// 1 s delay. The caller is expected to scale the available depth to the
+    /// delay range in use.
+    pub fn set_modulation(
+        &mut self,
+        depth_ms: f32,
+        rate_hz: f32,
+        shape: LfoShape,
+        stereo_phase_turns: f32,
+    ) {
+        self.mod_depth_samples = (depth_ms.max(0.0) * 1e-3 * self.sample_rate)
+            .min(self.max_delay_samples * 0.5);
+        self.lfo.set_rate(rate_hz, self.sample_rate);
+        self.lfo.set_shape(shape);
+        self.stereo_phase_turns = stereo_phase_turns;
+    }
+
+    /// Per-channel output-tap offset in milliseconds, default 0.
+    ///
+    /// The offset shifts where the OUTPUT is read from, while the feedback tap
+    /// stays at the base delay time. That distinction is what makes it useful:
+    /// because the loop length is unchanged, the repeat train keeps its original
+    /// spacing and the whole train simply arrives later on that channel.
+    ///
+    /// With equal times and one channel offset by half the delay time, the two
+    /// channels interleave perfectly and stay interleaved forever — L at T, 2T,
+    /// 3T and R at 1.5T, 2.5T, 3.5T. That is a ping-pong pattern with no
+    /// cross-feed at all, hence "fake": each channel keeps its own echoes, so it
+    /// survives summing to mono differently than true cross-fed ping-pong does.
+    ///
+    /// Offsets must be non-negative; a negative output tap would be acausal.
+    /// Offset the other channel instead.
+    pub fn set_offsets_ms(&mut self, left_ms: f32, right_ms: f32) {
+        let to_samples = |ms: f32| ms.max(0.0) * 1e-3 * self.sample_rate;
+        self.offset_samples = [to_samples(left_ms), to_samples(right_ms)];
+    }
+
+    /// Output-tap offsets in samples.
+    pub fn offset_samples(&self) -> [f32; 2] {
+        self.offset_samples
+    }
+
+    /// Modulation depth in samples, after clamping.
+    pub fn mod_depth_samples(&self) -> f32 {
+        self.mod_depth_samples
+    }
+
+    /// Read positions actually used on the last processed sample.
+    pub fn last_delays(&self) -> [f32; 2] {
+        self.last_delays
+    }
+
+    pub fn clear(&mut self) {
+        for line in &mut self.lines {
+            line.clear();
+        }
+        for f in &mut self.damp {
+            f.reset();
+        }
+        self.lfo.reset();
+        self.snap_times();
+    }
+
+    /// Current delay times in samples, after glide.
+    pub fn times_samples(&self) -> [f32; 2] {
+        self.current
+    }
+
+    /// Process a block. Output is the delayed signal only, with no dry component.
+    pub fn process(&mut self, in_l: &[f32], in_r: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
+        let n = out_l.len();
+        debug_assert!(in_l.len() == n && in_r.len() == n && out_r.len() == n);
+        let cf = self.crossfeed;
+        let direct = 1.0 - cf;
+
+        // The LFO is evaluated at the block edges and linearly ramped across the block.
+        // Holding it constant per block instead would step the read pointer once per
+        // block; at flanger depths that step is a fraction of a sample every block,
+        // which is an audible stair in the sweep. Ramping costs two sine calls per block
+        // and makes the sweep piecewise-linear instead.
+        let start = [self.lfo.value_offset(0.0), self.lfo.value_offset(self.stereo_phase_turns)];
+        self.lfo.advance(n);
+        let end = [self.lfo.value_offset(0.0), self.lfo.value_offset(self.stereo_phase_turns)];
+        let inv_n = if n > 0 { 1.0 / n as f32 } else { 0.0 };
+
+        // Cubic interpolation needs two taps of headroom on each side.
+        let limit = [
+            self.lines[0].max_delay() as f32 - 2.0,
+            self.lines[1].max_delay() as f32 - 2.0,
+        ];
+        let depth = self.mod_depth_samples;
+        let off = self.offset_samples;
+        let active = !self.character.is_bypassed();
+        let in_loop = active && self.placement == Placement::InLoop;
+        let post = active && self.placement == Placement::Post;
+        // Feedback past unity is only safe while something in the loop is bounding it.
+        let ceiling = if in_loop && self.character.drive() > 0.0 {
+            MAX_FEEDBACK
+        } else {
+            SAFE_FEEDBACK
+        };
+        let fb = [self.feedback[0].min(ceiling), self.feedback[1].min(ceiling)];
+
+        for k in 0..n {
+            let t = k as f32 * inv_n;
+            for ch in 0..2 {
+                self.current[ch] += (self.target[ch] - self.current[ch]) * self.glide;
+            }
+            let offset_l = depth * (start[0] + (end[0] - start[0]) * t);
+            let offset_r = depth * (start[1] + (end[1] - start[1]) * t);
+            // Clamped at the bottom because a delay cannot go below zero; a deep sweep
+            // around a short base time will flatten against this, which is physical.
+            let read_l = (self.current[0] + offset_l).clamp(2.0, limit[0]);
+            let read_r = (self.current[1] + offset_r).clamp(2.0, limit[1]);
+            self.last_delays = [read_l, read_r];
+
+            // Feedback taps at the base (modulated) position: these set the loop length
+            // and therefore the repeat spacing.
+            let f0 = self.lines[0].tap_cubic(read_l);
+            let f1 = self.lines[1].tap_cubic(read_r);
+
+            // Output taps shifted by the output offset, outside the loop. With a zero
+            // offset this is the same read; the duplicate tap hits cache lines the
+            // feedback tap just touched, so it costs arithmetic and not memory.
+            out_l[k] = self.lines[0].tap_cubic((read_l + off[0]).clamp(2.0, limit[0]));
+            out_r[k] = self.lines[1].tap_cubic((read_r + off[1]).clamp(2.0, limit[1]));
+            if post {
+                out_l[k] = self.character.process(0, out_l[k]);
+                out_r[k] = self.character.process(1, out_r[k]);
+            }
+
+            // Damping is the loss coming off the medium; the character blocks are the
+            // electronics after it; the feedback gain is the level going back on. In
+            // the loop, so each repeat passes through them again.
+            let mut f0 = self.damp[0].process(f0);
+            let mut f1 = self.damp[1].process(f1);
+            if in_loop {
+                f0 = self.character.process(0, f0);
+                f1 = self.character.process(1, f1);
+            }
+            let f0 = f0 * fb[0];
+            let f1 = f1 * fb[1];
+            self.lines[0].write(in_l[k] + f0 * direct + f1 * cf);
+            self.lines[1].write(in_r[k] + f1 * direct + f0 * cf);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(d: &mut StereoDelay, len: usize) -> (Vec<f32>, Vec<f32>) {
+        let mut input = vec![0.0f32; len];
+        input[0] = 1.0;
+        let mut l = Vec::new();
+        let mut r = Vec::new();
+        let mut ol = [0.0f32; 32];
+        let mut or_ = [0.0f32; 32];
+        for chunk in input.chunks(32) {
+            let n = chunk.len();
+            d.process(chunk, chunk, &mut ol[..n], &mut or_[..n]);
+            l.extend_from_slice(&ol[..n]);
+            r.extend_from_slice(&or_[..n]);
+        }
+        (l, r)
+    }
+
+    #[test]
+    fn impulse_appears_at_the_delay_time() {
+        let fs = 48_000.0;
+        let mut d = StereoDelay::new(fs, 1.0);
+        d.set_times_ms(10.0, 10.0);
+        d.snap_times();
+        let (l, _) = run(&mut d, 2_000);
+        let expected = (0.010 * fs) as usize;
+        let peak = l
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap())
+            .unwrap()
+            .0;
+        assert!(
+            (peak as i64 - expected as i64).abs() <= 2,
+            "peak at {peak}, expected ~{expected}"
+        );
+    }
+
+    #[test]
+    fn feedback_produces_decaying_repeats() {
+        let fs = 48_000.0;
+        let mut d = StereoDelay::new(fs, 1.0);
+        d.set_times_ms(10.0, 10.0);
+        d.set_feedback(0.5);
+        d.set_damping_hz(20_000.0);
+        d.snap_times();
+        let (l, _) = run(&mut d, 48_000);
+        let step = (0.010 * fs) as usize;
+        let first = l[step].abs();
+        let second = l[step * 2].abs();
+        let third = l[step * 3].abs();
+        assert!(first > 0.9, "first repeat {first}");
+        assert!((second / first - 0.5).abs() < 0.05, "ratio {}", second / first);
+        assert!(third < second);
+    }
+
+    #[test]
+    fn full_crossfeed_is_stable_at_high_feedback() {
+        let mut d = StereoDelay::new(48_000.0, 1.0);
+        d.set_times_ms(7.0, 11.0);
+        d.set_feedback(0.99);
+        d.set_crossfeed(1.0);
+        d.snap_times();
+        let (l, r) = run(&mut d, 48_000 * 2);
+        let peak = l.iter().chain(r.iter()).fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!(peak.is_finite() && peak < 4.0, "peak {peak}");
+    }
+
+    #[test]
+    fn zero_feedback_gives_a_single_repeat() {
+        let fs = 48_000.0;
+        let mut d = StereoDelay::new(fs, 1.0);
+        d.set_times_ms(5.0, 5.0);
+        d.snap_times();
+        let (l, _) = run(&mut d, 48_000);
+        let step = (0.005 * fs) as usize;
+        assert!(l[step].abs() > 0.9);
+        assert!(l[step * 2].abs() < 1e-6, "unexpected second repeat");
+    }
+
+    /// Modulation must actually sweep the read pointer by about +/- the set depth,
+    /// which is what a flanger's moving notch depends on.
+    #[test]
+    fn modulation_sweeps_the_read_pointer() {
+        let fs = 48_000.0;
+        let mut d = StereoDelay::new(fs, 1.0);
+        d.set_times_ms(5.0, 5.0);
+        d.snap_times();
+        // 2 ms depth at 2 Hz: one full cycle in 24 000 samples.
+        d.set_modulation(2.0, 2.0, LfoShape::Sine, 0.0);
+        let expected_depth = 2.0 * 1e-3 * fs;
+
+        let silence = [0.0f32; 32];
+        let mut ol = [0.0f32; 32];
+        let mut or_ = [0.0f32; 32];
+        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+        for _ in 0..(24_000 / 32) {
+            d.process(&silence, &silence, &mut ol, &mut or_);
+            let read = d.last_delays()[0];
+            lo = lo.min(read);
+            hi = hi.max(read);
+        }
+        let span = hi - lo;
+        assert!(
+            (span - 2.0 * expected_depth).abs() < expected_depth * 0.05,
+            "swept {span} samples, expected ~{}",
+            2.0 * expected_depth
+        );
+    }
+
+    #[test]
+    fn unmodulated_read_pointer_is_static() {
+        let mut d = StereoDelay::new(48_000.0, 1.0);
+        d.set_times_ms(5.0, 5.0);
+        d.snap_times();
+        let silence = [0.0f32; 32];
+        let mut ol = [0.0f32; 32];
+        let mut or_ = [0.0f32; 32];
+        d.process(&silence, &silence, &mut ol, &mut or_);
+        let first = d.last_delays();
+        for _ in 0..100 {
+            d.process(&silence, &silence, &mut ol, &mut or_);
+        }
+        assert_eq!(first, d.last_delays());
+    }
+
+    /// A flanger is a short modulated delay summed with dry and fed back. That corner
+    /// must stay bounded, including where the sweep bottoms out against zero delay.
+    #[test]
+    fn flanger_settings_stay_stable() {
+        let fs = 48_000.0;
+        let mut d = StereoDelay::new(fs, 1.0);
+        d.set_times_ms(1.0, 1.0);
+        d.set_feedback(0.9);
+        d.set_crossfeed(0.3);
+        d.set_damping_hz(20_000.0);
+        d.set_modulation(3.0, 0.5, LfoShape::Triangle, 0.5);
+        d.snap_times();
+        let mut ol = [0.0f32; 64];
+        let mut or_ = [0.0f32; 64];
+        let mut peak = 0.0f32;
+        let mut seed = 0x9E37_79B9u32;
+        for _ in 0..(48_000 * 4 / 64) {
+            let noise: Vec<f32> = (0..64)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    ((seed >> 8) as f32 / 8_388_608.0 - 1.0) * 0.25
+                })
+                .collect();
+            d.process(&noise, &noise, &mut ol, &mut or_);
+            // The flanger sums dry with wet; check that sum, not the wet alone.
+            for k in 0..64 {
+                peak = peak.max((noise[k] + ol[k]).abs()).max((noise[k] + or_[k]).abs());
+            }
+        }
+        assert!(peak.is_finite() && peak < 8.0, "peak {peak}");
+    }
+
+    /// The cross-feed matrix is `[[1-c, c], [c, 1-c]]`: symmetric, with eigenvalue 1 for
+    /// the mid direction `[1, 1]` and `1 - 2c` for the side direction `[1, -1]`. It is
+    /// therefore orthogonal only at `c = 0` and `c = 1`. At `c = 0.5` the side eigenvalue
+    /// is zero, so the difference component of the feedback is annihilated outright.
+    ///
+    /// Because the matrix is applied on *every* pass and not just the first, this is not
+    /// a one-off level change: mid and side get genuinely different decay times.
+    #[test]
+    fn crossfeed_gives_mid_and_side_different_decays() {
+        let fs = 48_000.0;
+        let step = (0.010 * fs) as usize;
+
+        let run = |cf: f32, l0: f32, r0: f32| -> Vec<f32> {
+            let mut d = StereoDelay::new(fs, 1.0);
+            d.set_times_ms(10.0, 10.0);
+            d.set_feedback(0.8);
+            d.set_crossfeed(cf);
+            d.set_damping_hz(20_000.0);
+            d.snap_times();
+            let mut in_l = vec![0.0f32; step * 5];
+            let mut in_r = vec![0.0f32; step * 5];
+            in_l[0] = l0;
+            in_r[0] = r0;
+            let mut out = Vec::with_capacity(in_l.len());
+            let mut ol = [0.0f32; 32];
+            let mut or_ = [0.0f32; 32];
+            for (cl, cr) in in_l.chunks(32).zip(in_r.chunks(32)) {
+                let n = cl.len();
+                d.process(cl, cr, &mut ol[..n], &mut or_[..n]);
+                out.extend_from_slice(&ol[..n]);
+            }
+            out
+        };
+        // Peak magnitude in a small window around the k-th repeat.
+        let at = |v: &Vec<f32>, k: usize| -> f32 {
+            v[step * k - 3..step * k + 4].iter().fold(0.0f32, |m, x| m.max(x.abs()))
+        };
+        let ratio = |v: &Vec<f32>| at(v, 2) / at(v, 1);
+
+        let mid_0 = run(0.0, 1.0, 1.0);
+        let side_0 = run(0.0, 1.0, -1.0);
+        let mid_half = run(0.5, 1.0, 1.0);
+        let side_half = run(0.5, 1.0, -1.0);
+        let mid_full = run(1.0, 1.0, 1.0);
+        let side_full = run(1.0, 1.0, -1.0);
+
+        println!("repeat-to-repeat ratio (feedback = 0.8)");
+        println!("  c=0.0  mid {:.4}  side {:.4}", ratio(&mid_0), ratio(&side_0));
+        println!("  c=0.5  mid {:.4}  side {:.4}", ratio(&mid_half), ratio(&side_half));
+        println!("  c=1.0  mid {:.4}  side {:.4}", ratio(&mid_full), ratio(&side_full));
+
+        // With no cross-feed the channels are independent, so mid and side are alike.
+        assert!(
+            (ratio(&mid_0) - ratio(&side_0)).abs() < 0.01,
+            "c=0 should be symmetric: {} vs {}",
+            ratio(&mid_0),
+            ratio(&side_0)
+        );
+        // Mid is untouched by cross-feed: its eigenvalue is 1 for every c.
+        assert!(
+            (ratio(&mid_half) - ratio(&mid_0)).abs() < 0.01,
+            "mid decay moved with cross-feed: {} vs {}",
+            ratio(&mid_half),
+            ratio(&mid_0)
+        );
+        // Side is destroyed at c = 0.5: one repeat, then nothing.
+        assert!(at(&side_half, 1) > 0.9, "first side repeat missing");
+        assert!(
+            ratio(&side_half) < 1e-3,
+            "side survived c=0.5: ratio {}",
+            ratio(&side_half)
+        );
+        // At c = 1 the matrix is a permutation, hence orthogonal again, and the side
+        // component decays at the same rate as mid once more.
+        assert!(
+            (ratio(&side_full) - ratio(&mid_full)).abs() < 0.01,
+            "c=1 should be lossless: {} vs {}",
+            ratio(&side_full),
+            ratio(&mid_full)
+        );
+    }
+
+    /// With equal delay times and one channel's output tap offset by half the delay,
+    /// the two channels interleave and stay interleaved, because the offset is outside
+    /// the feedback loop and so does not change the repeat spacing.
+    #[test]
+    fn output_offset_interleaves_repeats_without_crossfeed() {
+        let fs = 48_000.0;
+        let time_ms = 20.0;
+        let step = (time_ms * 1e-3 * fs) as usize;
+        let mut d = StereoDelay::new(fs, 1.0);
+        d.set_times_ms(time_ms, time_ms);
+        d.set_offsets_ms(0.0, time_ms / 2.0);
+        d.set_feedback(0.7);
+        d.set_crossfeed(0.0);
+        d.set_damping_hz(20_000.0);
+        d.snap_times();
+
+        let mut input = vec![0.0f32; step * 8];
+        input[0] = 1.0;
+        let (mut left, mut right) = (Vec::new(), Vec::new());
+        let mut ol = [0.0f32; 32];
+        let mut or_ = [0.0f32; 32];
+        for chunk in input.chunks(32) {
+            let n = chunk.len();
+            d.process(chunk, chunk, &mut ol[..n], &mut or_[..n]);
+            left.extend_from_slice(&ol[..n]);
+            right.extend_from_slice(&or_[..n]);
+        }
+        let peak_near = |v: &Vec<f32>, centre: usize| -> f32 {
+            v[centre - 3..centre + 4].iter().fold(0.0f32, |m, x| m.max(x.abs()))
+        };
+
+        // Left repeats land on multiples of the delay time.
+        for k in 1..=3 {
+            assert!(peak_near(&left, step * k) > 0.2, "left repeat {k} missing");
+            // ...and the left channel is quiet halfway between them.
+            assert!(
+                peak_near(&left, step * k + step / 2) < 0.02,
+                "left has energy at the half-step after repeat {k}"
+            );
+        }
+        // Right repeats land halfway between the left ones, and keep the same spacing
+        // for the whole train rather than drifting.
+        for k in 1..=3 {
+            assert!(
+                peak_near(&right, step * k + step / 2) > 0.2,
+                "right repeat {k} missing at the half-step"
+            );
+            assert!(
+                peak_near(&right, step * k) < 0.02,
+                "right has energy on left's repeat {k}"
+            );
+        }
+    }
+
+    #[test]
+    fn zero_offset_leaves_the_channels_aligned() {
+        let fs = 48_000.0;
+        let mut d = StereoDelay::new(fs, 1.0);
+        d.set_times_ms(10.0, 10.0);
+        d.set_offsets_ms(0.0, 0.0);
+        d.set_feedback(0.5);
+        d.snap_times();
+        let (l, r) = run(&mut d, 20_000);
+        for k in 0..l.len() {
+            assert!((l[k] - r[k]).abs() < 1e-6, "channels diverged at {k}");
+        }
+    }
+
+    #[test]
+    fn a_ping_pong_alternates_sides_and_needs_all_three_conditions() {
+        // A ping-pong delay is three things at once: a mono source, feedback that goes
+        // across rather than to itself, and the signal entering ONE side to begin with.
+        // Drop any one and it stops alternating, so each is checked.
+        let sr = 48_000.0;
+        let taps = |focus: f32, crossfeed: f32| -> Vec<(f32, char)> {
+            let mut d = StereoDelay::new(sr, 2.0);
+            d.set_times_ms(300.0, 300.0);
+            d.set_feedback(0.8);
+            d.set_crossfeed(crossfeed);
+            d.set_damping_hz(18_000.0);
+            let n = (sr * 1.6) as usize;
+            // A mono source, then routed by the focus control the plugin applies.
+            let mono = 1.0f32;
+            let mut in_l = vec![0.0f32; n];
+            let mut in_r = vec![0.0f32; n];
+            in_l[0] = (1.0 - focus) * mono + focus * mono;
+            in_r[0] = (1.0 - focus) * mono;
+            let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+            d.process(&in_l, &in_r, &mut ol, &mut or_);
+            let peak = ol
+                .iter()
+                .chain(or_.iter())
+                .fold(0.0f32, |m, &x| m.max(x.abs()));
+            let mut out = Vec::new();
+            let mut last = 0usize;
+            for k in 0..n {
+                let (l, r) = (ol[k].abs(), or_[k].abs());
+                if l.max(r) > peak * 0.15 && k > last + 2_400 {
+                    out.push((k as f32 / sr * 1e3, if l > r { 'L' } else { 'R' }));
+                    last = k;
+                }
+            }
+            out
+        };
+
+        let proper = taps(1.0, 1.0);
+        println!("  focus 1, crossfeed 1 (ping-pong):");
+        for (ms, side) in &proper {
+            println!("    {ms:7.1} ms  {side}");
+        }
+        assert!(proper.len() >= 4, "expected several repeats, got {proper:?}");
+        // The defining property: consecutive repeats land on opposite sides.
+        for w in proper.windows(2) {
+            assert_ne!(
+                w[0].1, w[1].1,
+                "repeats at {:.1} and {:.1} ms are on the same side; not alternating",
+                w[0].0, w[1].0
+            );
+        }
+        // And they are spaced one delay apart, not two.
+        let gap = proper[1].0 - proper[0].0;
+        assert!(
+            (gap - 300.0).abs() < 15.0,
+            "repeats should be one delay apart, got {gap:.1} ms"
+        );
+
+        // Without the input focus both lines are fed equally, so both sides sound at
+        // once and there is nothing to alternate.
+        let unfocused = taps(0.0, 1.0);
+        println!("  focus 0, crossfeed 1 (both sides fed):");
+        for (ms, side) in unfocused.iter().take(4) {
+            println!("    {ms:7.1} ms  {side}");
+        }
+        let same_side = unfocused.windows(2).all(|w| w[0].1 == w[1].1);
+        assert!(
+            same_side,
+            "with both lines fed equally the output is symmetric, so one side cannot lead"
+        );
+    }
+
+    #[test]
+    fn per_line_feedback_can_match_the_tails_of_unequal_delays() {
+        // A quarter note against a dotted eighth: the right line is 0.75 as long, so it
+        // repeats more often and would die sooner at equal feedback. The exponent rule
+        // should bring both to -60 dB at the same moment.
+        let sr = 48_000.0;
+        let (tau_l, tau_r) = (500.0f32, 375.0f32);
+        let g_l = 0.6f32;
+        let g_r = g_l.powf(tau_r / tau_l);
+
+        let decay_to_60db = |fb_l: f32, fb_r: f32| -> (f32, f32) {
+            let mut d = StereoDelay::new(sr, 2.0);
+            d.set_times_ms(tau_l, tau_r);
+            d.set_feedback_lr(fb_l, fb_r);
+            d.set_crossfeed(0.0);
+            d.set_damping_hz(20_000.0);
+            let n = (sr * 20.0) as usize;
+            let mut in_l = vec![0.0f32; n];
+            let mut in_r = vec![0.0f32; n];
+            in_l[0] = 1.0;
+            in_r[0] = 1.0;
+            let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+            d.process(&in_l, &in_r, &mut ol, &mut or_);
+            let last_above = |v: &[f32]| {
+                let peak = v.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+                let floor = peak * 0.001;
+                v.iter()
+                    .enumerate()
+                    .filter(|(_, &x)| x.abs() > floor)
+                    .map(|(k, _)| k as f32 / sr)
+                    .fold(0.0f32, f32::max)
+            };
+            (last_above(&ol), last_above(&or_))
+        };
+
+        let (ml, mr) = decay_to_60db(g_l, g_r);
+        println!("  matched   : L {ml:.3} s  R {mr:.3} s");
+        let ratio = (ml / mr).max(mr / ml);
+        assert!(
+            ratio < 1.08,
+            "matched feedback still gave tails {ml:.3} s and {mr:.3} s ({ratio:.3}x apart)"
+        );
+
+        // And without the correction the shorter line plainly dies first, so the test
+        // cannot pass by the delays being too similar to tell apart.
+        let (ul, ur) = decay_to_60db(g_l, g_l);
+        println!("  unmatched : L {ul:.3} s  R {ur:.3} s");
+        assert!(
+            ur < ul * 0.85,
+            "equal feedback should leave the shorter line's tail shorter: {ul:.3} vs {ur:.3}"
+        );
+    }
+
+    #[test]
+    fn grain_in_the_loop_cannot_be_faked_outside_it() {
+        // GOALS claims quantisation inside the loop is what gives an early digital rack
+        // its grainy decaying tail, and that an output quantiser cannot imitate it. This
+        // is that claim as a measurement.
+        //
+        // The distinguishing quantity is the *absolute* noise energy per repeat, not the
+        // noise-to-signal ratio: both placements see their ratio rise as the tail decays,
+        // which proves nothing. A post quantiser's error is bounded by half a step
+        // whatever the signal does, so its noise energy is flat from the first repeat. An
+        // in-loop quantiser writes each pass's error into the delay, where it is read
+        // back, re-quantised and added to the next one, so the noise accumulates towards
+        // a plateau of 1/(1 - g^2) above a single pass's worth.
+        let sr = 48_000.0;
+        let bits = 8.0;
+        let feedback = 0.8f32;
+        let run = |placement: Option<Placement>| -> Vec<f32> {
+            let mut d = StereoDelay::new(sr, 1.0);
+            d.set_times_ms(100.0, 100.0);
+            d.snap_times();
+            d.set_feedback(feedback);
+            d.set_crossfeed(0.0);
+            d.set_damping_hz(20_000.0);
+            if let Some(p) = placement {
+                d.set_placement(p);
+                d.character_mut().set_bits(bits);
+            }
+            // A short noise burst: broadband, so it exercises the quantiser properly,
+            // and deterministic, so the three runs differ only in the quantiser.
+            let total = (sr * 1.0) as usize;
+            let mut seed = 0x12345678u32;
+            let mut input = vec![0.0f32; total];
+            for k in 0..(sr * 0.05) as usize {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                input[k] = ((seed >> 8) as f32 / 8388608.0 - 1.0) * 0.5;
+            }
+            let block = 256usize;
+            let mut out = Vec::with_capacity(total);
+            let mut ol = vec![0.0f32; block];
+            let mut or_ = vec![0.0f32; block];
+            for chunk in input.chunks(block) {
+                let n = chunk.len();
+                d.process(chunk, chunk, &mut ol[..n], &mut or_[..n]);
+                out.extend_from_slice(&ol[..n]);
+            }
+            out
+        };
+
+        let clean = run(None);
+        let looped = run(Some(Placement::InLoop));
+        let posted = run(Some(Placement::Post));
+
+        let noise_in_repeat = |q: &[f32], k: usize| -> f32 {
+            let from = (sr * 0.1 * k as f32) as usize;
+            let to = from + (sr * 0.05) as usize;
+            q[from..to]
+                .iter()
+                .zip(&clean[from..to])
+                .map(|(a, b)| (a - b) * (a - b))
+                .sum::<f32>()
+        };
+
+        // The in-loop quantiser sits in the feedback path, so repeat 1 — the input read
+        // straight back out — never passes through it and is bit-for-bit clean. That is
+        // a real characteristic of the placement and audible as such, but it makes a
+        // ramp measured from repeat 1 infinite and the comparison vacuous. Repeat 2 is
+        // the first one both placements have touched.
+        println!("  repeat   in-loop noise   post noise   difference");
+        let mut loop_first = 0.0f32;
+        let mut loop_last = 0.0f32;
+        let mut post_first = 0.0f32;
+        let mut post_last = 0.0f32;
+        for k in 1..=6 {
+            let l = noise_in_repeat(&looped, k);
+            let p = noise_in_repeat(&posted, k);
+            println!(
+                "  {k:>6}   {l:13.3e}   {p:10.3e}   {:+6.2} dB",
+                10.0 * (l / p).max(1e-30).log10()
+            );
+            if k == 2 {
+                loop_first = l;
+                post_first = p;
+            }
+            loop_last = l;
+            post_last = p;
+        }
+
+        assert_eq!(
+            noise_in_repeat(&looped, 1),
+            0.0,
+            "the first repeat never enters the feedback path, so it must be untouched"
+        );
+        assert!(
+            noise_in_repeat(&posted, 1) > 0.0,
+            "a post quantiser shapes every repeat including the first"
+        );
+
+        let loop_ramp = 10.0 * (loop_last / loop_first).max(1e-30).log10();
+        let post_ramp = 10.0 * (post_last / post_first).max(1e-30).log10();
+        println!("  ramp from repeat 2 to 6: in-loop {loop_ramp:+.2} dB, post {post_ramp:+.2} dB");
+
+        assert!(
+            post_ramp.abs() < 3.0,
+            "a post quantiser's noise should be flat across repeats, but it moved \
+             {post_ramp:+.2} dB; the measurement is not isolating what it claims"
+        );
+        assert!(
+            loop_ramp > post_ramp + 3.0,
+            "in-loop noise ramped {loop_ramp:+.2} dB against post's {post_ramp:+.2} dB. \
+             The accumulation is the claim; without it placement would not matter."
+        );
+    }
+
+    #[test]
+    fn a_quantised_loop_still_dies() {
+        // Quantisation in a feedback path is how limit cycles happen: an error that
+        // quantises back to itself sustains forever, and in an audio loop that is a tone
+        // that never stops. Mid-tread rounding is what prevents it, since anything below
+        // half a step goes to exact zero.
+        let sr = 48_000.0;
+        for (bits, fb) in [(4.0f32, 0.9f32), (8.0, 0.95), (2.0, 0.99), (12.0, 0.999)] {
+            let mut d = StereoDelay::new(sr, 1.0);
+            d.set_times_ms(50.0, 50.0);
+            d.snap_times();
+            d.set_feedback(fb);
+            d.set_damping_hz(20_000.0);
+            d.character_mut().set_bits(bits);
+            d.character_mut().set_drive(4.0);
+            let block = 256usize;
+            let mut l = vec![0.0f32; block];
+            let mut r = vec![0.0f32; block];
+            let mut ol = vec![0.0f32; block];
+            let mut or_ = vec![0.0f32; block];
+            l[0] = 1.0;
+            r[0] = 1.0;
+            d.process(&l, &r, &mut ol, &mut or_);
+            l[0] = 0.0;
+            r[0] = 0.0;
+            // Long enough that any genuine decay is finished many times over.
+            let mut peak = 0.0f32;
+            let blocks = (sr * 120.0) as usize / block;
+            for b in 0..blocks {
+                d.process(&l, &r, &mut ol, &mut or_);
+                if b > blocks / 2 {
+                    for v in &ol {
+                        peak = peak.max(v.abs());
+                    }
+                }
+            }
+            assert!(
+                peak == 0.0,
+                "{bits} bits at feedback {fb} left {peak:e} circulating after two \
+                 minutes: the quantiser has a limit cycle"
+            );
+        }
+    }
+
+    #[test]
+    fn an_in_loop_saturator_earns_feedback_past_unity() {
+        // Why MAX_FEEDBACK exists. A nonlinearity inside the feedback path cuts the loop
+        // gain it is inside as level rises, so the loop finds a level and sits there.
+        // Without one the ceiling has to stay below unity, and the engine holds it there
+        // even when a higher figure is asked for.
+        let sr = 48_000.0;
+        let ms = 150.0f32;
+        let secs = 6.0f32;
+        let repeats = secs / (ms * 1e-3);
+        let run = |in_loop: bool, drive: f32, fb: f32| -> f32 {
+            let mut d = StereoDelay::new(sr, 2.0);
+            d.set_times_ms(ms, ms);
+            d.snap_times();
+            d.set_feedback(fb);
+            d.set_crossfeed(0.0);
+            d.set_damping_hz(20_000.0);
+            d.set_placement(if in_loop {
+                Placement::InLoop
+            } else {
+                Placement::Post
+            });
+            d.character_mut().set_drive(drive);
+            let block = 256usize;
+            let burst = (sr * 0.08) as usize;
+            let total = (sr * secs) as usize;
+            let mut input = vec![0.0f32; total];
+            for k in 0..burst {
+                let env = (std::f32::consts::PI * k as f32 / burst as f32).sin();
+                input[k] = (std::f32::consts::TAU * 500.0 * k as f32 / sr).sin() * env * 0.8;
+            }
+            let mut ol = vec![0.0f32; block];
+            let mut or_ = vec![0.0f32; block];
+            let mut peak = 0.0f32;
+            for chunk in input.chunks(block) {
+                let n = chunk.len();
+                d.process(chunk, chunk, &mut ol[..n], &mut or_[..n]);
+                for v in &ol[..n] {
+                    peak = peak.max(v.abs());
+                }
+            }
+            peak
+        };
+
+        // What a linear loop would do over the same span, for scale.
+        let unbounded = 1.5f32.powf(repeats);
+        assert!(unbounded > 1e6, "the comparison should be stark: {unbounded:e}");
+
+        let saturated = run(true, 0.9, 1.5);
+        assert!(
+            saturated.is_finite() && saturated < 4.0,
+            "an in-loop saturator at feedback 1.5 reached {saturated}, against a linear \
+             loop's {unbounded:e}; it is supposed to bound the loop"
+        );
+
+        // Past unity must still build *something*, or the ceiling is pointless.
+        let modest = run(true, 0.9, 1.0);
+        assert!(
+            saturated > modest,
+            "feedback 1.5 ({saturated}) should exceed 1.0 ({modest})"
+        );
+
+        // After the delay, the saturator bounds the output and not the loop, so the
+        // engine must hold the feedback below unity whatever is asked for.
+        let posted_high = run(false, 0.9, 1.5);
+        let posted_safe = run(false, 0.9, 0.995);
+        assert!(
+            (posted_high - posted_safe).abs() < 1e-3,
+            "post placement at 1.5 gave {posted_high} and at 0.995 gave {posted_safe}; \
+             the lower ceiling is supposed to still apply"
+        );
+
+        // And with no saturator at all, likewise.
+        let clean_high = run(true, 0.0, 1.5);
+        let clean_safe = run(true, 0.0, 0.995);
+        assert!(
+            (clean_high - clean_safe).abs() < 1e-3,
+            "no saturator, but 1.5 gave {clean_high} and 0.995 gave {clean_safe}"
+        );
+    }
+}

@@ -1,0 +1,21 @@
+- digital character still has some late white noise that stands out. expected artifact from bit reduction?
+- refactor/reorg: rename "spine" to "density", since we have other "spines" in the roadmap like character or tone.
+- refactor/reorg: simplify maths or codebase by restricting lines to pow2 values 1,2,4,8,16. Like wise we might remove the rings other than pingpong
+- docstring cleanup for overly long litigations of code state
+- refactor: can we use GLAM (or some other HPC package) instead of helpering matmul etc operations?
+- UI: mouseover hover tool tips (or toggleable by a ? button) that explain the parameters
+- from circulating preset -> increasing the N rings skews the pan to R, so the pan spread must not be compensated for rings?
+
+next batch
+- refactor/reorg: should we make a "macro" class that is the super of density, tone, and character?-> might have this with spine now already
+- we have const 2 allpasses per delay line. how expensive is it to increase? what do we gain, if anything?
+- what is our damping like? is it a high shelf / lowpass?
+- lofi digital delay noise at tail end is still present, and is able to be suppressed with the post-LPF no higher than 6 kHz. Its like a burst of ~8k during the "actual" delay sounds quiescence.
+- would it make sense to define a noise gate/expander module? This can provide "gated reverb" sound if after reverb, and possibly if allowed before the signal path before delay lines could allow for a dynamic feed (especially with an expander with atk,decay,hold,release,depth eg SSL 9k style).
+- density macro zippers a bit
+- is the channel mode breaking the circular delay by starting multiple lines at once even with one ring? like is it starting L, the nlater starting R instead of letting the ring handoff just from an initial L?
+- subheading in UI: "Density walks the spine from one delay to a diffuse cloud. Decay is independent of it." The second sentence should be removed. Replace the word "spine" with "continuum". And perhaps we should consider macroing delay send to late in the density macro? or does late already have a feed with delay send to late at 0? Otherwise density would do nothing to the sound if its in pure delay mode with send 0
+
+
+batch 3
+- presets: as a dropdown menu not wrapped row of pills
