@@ -77,6 +77,16 @@ const MAX_LF_SHELF: f32 = 16.0;
 /// smear rather than echo, and mutually coprime-ish so they do not reinforce.
 const DIFFUSER_FRACTION: [f32; DIFFUSERS_PER_LINE] = [1.0 / 3.0, 1.0 / 7.0, 1.0 / 13.0, 1.0 / 19.0];
 
+/// Input diffusion at which the input chain reaches its full length.
+///
+/// The ramp exists only to cross the bypass boundary: `Allpass::process` returns its
+/// input untouched at `g = 0`, so without one the input path steps from 0 ms to 30 ms as
+/// the control leaves zero. It stops well below [`MAX_DIFFUSION`] because the chain's job
+/// is to smear, and stretching the ramp across the whole range leaves it short wherever
+/// the amount is moderate: at `MAX_DIFFUSION` the landmark regions stopped being
+/// measurably distinct, Ambience reading the same early density as Hall.
+const INPUT_DIFFUSER_FULL_AT: f32 = 0.25;
+
 /// Input diffuser delays in milliseconds.
 const INPUT_DIFFUSER_MS: [f32; INPUT_DIFFUSERS] = [4.77, 3.59, 12.73, 9.31];
 
@@ -148,6 +158,9 @@ pub struct Fdn {
     n: usize,
     mixer: Mixer,
     input_diffusers: [Allpass; INPUT_DIFFUSERS],
+    /// Delay each input diffuser has at full diffusion, in samples. The primes chosen
+    /// in `prepare`, kept so the amount can scale them back down.
+    input_diffuser_full: [usize; INPUT_DIFFUSERS],
     /// Same coefficients as `input_diffusers`, for the side path.
     ///
     /// The side component used to be injected undiffused, on the reasoning that side
@@ -306,6 +319,7 @@ impl Default for Fdn {
             n: 8,
             mixer: Mixer::new(8),
             input_diffusers: std::array::from_fn(|_| Allpass::with_capacity(2, 1, 0.0)),
+            input_diffuser_full: [1; INPUT_DIFFUSERS],
             input_diffusers_side: std::array::from_fn(|_| Allpass::with_capacity(2, 1, 0.0)),
             dc: [DcBlocker::new(48_000.0); 2],
             lfo: Lfo::new(0.7, 48_000.0),
@@ -482,12 +496,40 @@ impl Fdn {
 
     pub fn set_input_diffusion(&mut self, g: f32) {
         self.input_diffusion = g.clamp(0.0, MAX_DIFFUSION);
+        self.update_input_diffusers();
+    }
+
+    /// Set both input chains' gain, and scale their delays by it.
+    ///
+    /// Not for latency: `Allpass::process` already returns the input untouched at `g = 0`,
+    /// so a bypassed chain costs nothing. This is for the step either side of that
+    /// bypass. The four delays sum to about 30 ms, and they used to be at full length for
+    /// any amount above zero, so the input path went from 0 ms to 30 ms the instant the
+    /// control left zero: measured at the first non-zero output, the onset jumped from
+    /// 22.98 ms to 37.73 ms between `g = 0` and `g = 0.001`. Scaling the delays makes it
+    /// 23.06 ms there and continuous from then on.
+    ///
+    /// The density macro sweeps this, which is what makes a 15 ms step in the onset worth
+    /// removing rather than a curiosity. It is the same argument `update_timing` makes for
+    /// the per-line chain, where the step would also land on the decay calibration.
+    ///
+    /// Normalised by [`MAX_DIFFUSION`] rather than by the largest amount the spine asks
+    /// for, so it matches `update_timing` exactly. The spine's top therefore reaches most
+    /// of the nominal delay rather than all of it, as it does for the per-line chain.
+    ///
+    /// Unlike the per-line chain this cannot change the decay: the input diffusers are
+    /// outside the feedback loop, so no gain calibration depends on their length.
+    fn update_input_diffusers(&mut self) {
         let g = self.input_diffusion;
-        for ap in &mut self.input_diffusers {
-            ap.set_gain(g);
-        }
-        for ap in &mut self.input_diffusers_side {
-            ap.set_gain(g);
+        let smear = (g / INPUT_DIFFUSER_FULL_AT).clamp(0.0, 1.0);
+        for i in 0..INPUT_DIFFUSERS {
+            let full = self.input_diffuser_full[i] as f32;
+            // Down to one sample, not zero: an allpass still needs a delay to be one.
+            let scaled = (1.0 + (full - 1.0) * smear) as usize;
+            self.input_diffusers[i].set_delay(scaled);
+            self.input_diffusers[i].set_gain(g);
+            self.input_diffusers_side[i].set_delay(scaled);
+            self.input_diffusers_side[i].set_gain(g);
         }
     }
 
@@ -896,18 +938,22 @@ impl Reverb for Fdn {
     fn prepare(&mut self, sample_rate: f32, _max_block: usize) {
         self.sample_rate = sample_rate;
         self.lines = (0..MAX_LINES).map(|_| Line::new(sample_rate)).collect();
-        let build_diffusers = |sample_rate: f32| {
-            std::array::from_fn(|i| {
-                let samples = (INPUT_DIFFUSER_MS[i] * 1e-3 * sample_rate).round() as usize;
-                Allpass::with_capacity(samples + 4, nearest_prime(samples), 0.0)
-            })
-        };
+        self.input_diffuser_full = std::array::from_fn(|i| {
+            let samples = (INPUT_DIFFUSER_MS[i] * 1e-3 * sample_rate).round() as usize;
+            nearest_prime(samples)
+        });
+        let full = self.input_diffuser_full;
+        let build_diffusers =
+            || std::array::from_fn(|i| Allpass::with_capacity(full[i] + 4, full[i], 0.0));
         // Identical coefficients in both chains: cancellation depends on it.
-        self.input_diffusers = build_diffusers(sample_rate);
-        self.input_diffusers_side = build_diffusers(sample_rate);
+        self.input_diffusers = build_diffusers();
+        self.input_diffusers_side = build_diffusers();
         self.lfo = Lfo::new(self.mod_rate, sample_rate);
         self.dc = [DcBlocker::new(sample_rate); 2];
         self.mixer.set_lines(self.n);
+        // The chains are freshly built at full length, so bring them to the current
+        // amount before any audio runs through them.
+        self.update_input_diffusers();
         self.redistribute();
         self.set_damping_hz(self.damping_hz);
         self.set_diffusion(self.diffusion);
@@ -1893,6 +1939,74 @@ mod tests {
                      the mix is supposed to be orthogonal at every setting"
                 );
             }
+        }
+    }
+
+    /// Helper: total delay through one input chain, in samples.
+    fn input_chain_samples(rev: &Fdn) -> usize {
+        rev.input_diffusers.iter().map(|ap| ap.delay()).sum()
+    }
+
+    #[test]
+    fn the_input_chain_length_is_continuous_from_zero() {
+        let mut rev = Fdn::new(48_000.0);
+        rev.prepare(48_000.0, 512);
+        let nominal: usize = rev.input_diffuser_full.iter().sum();
+
+        // The step this is about is at the bottom, not the top. `Allpass::process` returns
+        // its input untouched at g = 0, so a bypassed chain already costs nothing; what it
+        // used to do was jump to its full ~30 ms for any amount above zero. Measured at the
+        // first non-zero output, the onset went 22.98 ms to 37.73 ms between g = 0 and
+        // g = 0.001. The density macro sweeps this control, so that is a 15 ms step in the
+        // onset of everything behind it.
+        rev.set_input_diffusion(0.0);
+        assert_eq!(
+            input_chain_samples(&rev),
+            INPUT_DIFFUSERS,
+            "at zero the chain should be one sample per allpass, not its full length"
+        );
+
+        let mut previous = INPUT_DIFFUSERS;
+        for k in 1..=40 {
+            let g = k as f32 * MAX_DIFFUSION / 40.0;
+            rev.set_input_diffusion(g);
+            let total = input_chain_samples(&rev);
+            assert!(total >= previous, "the input chain shrank at g={g:.3}");
+            // A fortieth of the sweep must not move it by a tenth of its range, which is
+            // what a jump straight to full length would do.
+            assert!(
+                total - previous < nominal / 10,
+                "the input chain jumped {} samples at g={g:.3}",
+                total - previous
+            );
+            previous = total;
+        }
+        assert_eq!(
+            input_chain_samples(&rev),
+            nominal,
+            "at the top the chain should be at its full length"
+        );
+    }
+
+    #[test]
+    fn both_input_chains_stay_the_same_length() {
+        // Mid and side go through identical chains so that a hard-panned input still
+        // cancels exactly on the opposite side, and that needs equal delays, not just
+        // equal gains. Checked across the range: at the top both are at full length
+        // whether or not the side chain is scaled at all, so a side chain that is never
+        // scaled looks correct at that one point and differs everywhere else.
+        let mut rev = Fdn::new(48_000.0);
+        rev.prepare(48_000.0, 512);
+        for k in 0..=8 {
+            let g = k as f32 * MAX_DIFFUSION / 8.0;
+            rev.set_input_diffusion(g);
+            let mid: Vec<usize> = rev.input_diffusers.iter().map(|ap| ap.delay()).collect();
+            let side: Vec<usize> = rev
+                .input_diffusers_side
+                .iter()
+                .map(|ap| ap.delay())
+                .collect();
+            assert_eq!(mid, side, "the chains differ at g={g:.3}");
         }
     }
 }

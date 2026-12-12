@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 173 tests, zero warnings, a working editor, VST3 and CLAP
+Status: 55 plugin parameters, 175 tests, zero warnings, a working editor, VST3 and CLAP
 bundles building, verified across 44.1–192 kHz.
 
 ---
@@ -34,11 +34,26 @@ Whether 5.3 cents is acceptable is a judgement about audible character, which is
 is a ticket and not a commit: the figures say it is safe by the project's own stated
 threshold, and nobody has heard it.
 
-**R24. Input diffuser chain: count and delays.** Four allpasses, at the bottom of the
-4-to-8 range the literature suggests, and R16 showed the per-line chain gained a lot
-from going to four. The delays are also not mutually prime in samples — 228, 172, 611,
-446 at 48 kHz, three of them even. Specified in milliseconds, so primality cannot hold
-at every rate, but the shared factor of two is avoidable.
+**R24. Input diffuser count, and a collision guard for the delays.** Four
+allpasses, at the bottom of the 4-to-8 range the literature suggests, and R16 showed the
+per-line chain gained a lot from going to four. Whether 8 buys anything is unmeasured.
+`INPUT_DIFFUSERS` is a compile-time constant, so sweeping means rebuilding, as the
+`diffusers` bin already does for the per-line count. Going to 8 roughly doubles the
+chain's ~30 ms, which is an argument for putting the count on the density macro: most
+smearing where the density wants it, none at the clean end.
+
+This ticket used to claim the delays were "not mutually prime in samples — 228, 172, 611,
+446 at 48 kHz, three of them even". That is the raw millisecond conversion, not what runs:
+`prepare` wraps it in `nearest_prime`, so the delays in use at 48 kHz are 229, 173, 613
+and 449. Checked at 44.1, 48, 88.2, 96, 176.4 and 192 kHz — every rate comes out all-odd
+and distinct. There is no shared factor of two to remove.
+
+What is missing is the collision guard. `redistribute` has one for the line delays: take
+`nearest_prime(target)`, and while it collides with one already chosen, walk to
+`next_prime_above`. The input chain calls `nearest_prime` four times independently with no
+such check, so at an arbitrary rate two diffusers can land on the same prime. Lift the
+loop into a shared helper in `util` and give it a test that sweeps the standard rates and
+a wide range of arbitrary ones, asserting the delays are distinct and mutually coprime.
 
 **R34. A steeper bass shelf?** (was D3.) A first-order shelf at 400 Hz delivers 1.82x of a
 requested 2.0x at 125 Hz. Correct behaviour for the filter, but it means the control never
