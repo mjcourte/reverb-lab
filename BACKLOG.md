@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 170 tests, zero warnings, a working editor, VST3 and CLAP
+Status: 55 plugin parameters, 172 tests, zero warnings, a working editor, VST3 and CLAP
 bundles building, verified across 44.1–192 kHz.
 
 ---
@@ -14,17 +14,22 @@ bundles building, verified across 44.1–192 kHz.
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
-**R50. Full scatter is worse than most of it, and worst with few lines.** Measured in R32:
-echo density peaks near scatter 0.7 and falls after. At 16 lines the reversal is slight,
-but it grows as lines are removed, and at 4 lines late echo density peaks at 0.44 around
-scatter 0.35 and falls to 0.09 by 1.0 — full scatter barely beats none. Three generator
-seeds all peak between 0.3 and 0.4, so it is the geodesic and not the seed.
+**R52. The Plate and Hall preset notes quote mixing times that do not
+reproduce.** They say "Mixes in 72 ms" and "Mixes in 412 ms, 5.7x slower than Plate".
+The two are consistent with each other, 412/72 being 5.7, so they were measured together
+by some path — but not one that can be found now. The region centres for those landmarks
+measure 52 ms and 102 ms, and the preset settings reconstructed over `Fdn` plus the
+density spine give 48 ms and 118 ms.
 
-The density spine never asks for that corner, because it is at 16 lines by the time
-scatter is full. But the line count is a user parameter and the spine caps against it, so
-setting 4 lines at high density reaches it. Either the spine's scatter leg should stop
-short of 1.0, or it should depend on the line count. Deciding that needs a view on whether
-the ceiling belongs in the spine or in the mixer.
+Not caused by ADR-0026: Hall reads 118 ms under the old angle and the new one alike, and
+Plate moves 52 to 48. Checked for that reason and left alone, because a reconstruction
+over the late section is a different measurement, not a refutation — the plugin's own
+path adds early reflections, pre-delay, the post filters and a 0.3 mix.
+
+The fix is a way to measure a preset through the path the preset actually describes.
+`reverb-measure` depends on `reverb-core` only, so it cannot see `presets.rs` at all;
+either the presets move somewhere both crates can read them, or the figures come out of
+the notes.
 
 **R23. Asynchronous per-line modulation rates.** The line LFO is a single oscillator with
 a per-line phase offset, so all sixteen lines sweep at the same rate and their motion is

@@ -25,29 +25,36 @@
 //!
 //! ```text
 //!  scatter    0.00   0.20   0.30   0.50   0.70   1.00
-//!  NED late   0.16   0.44   0.75   0.95   0.97   0.94
-//!  mix time      -      -  528ms  398ms  378ms  388ms
+//!  NED late   0.18   0.30   0.63   0.90   0.95   0.97
+//!  mix time      -      -  528ms  468ms  398ms  412ms
 //! ```
 //!
 //! Below about 0.2 there is no mixing time to measure: the tail never becomes diffuse.
+//! From 0.7 up the mixing time is flat, to the resolution of the measurement.
 //!
 //! **Two things the geodesic picture does not tell you.**
 //!
-//! *The benefit saturates and then reverses.* Echo density peaks near 0.7, not at 1.0.
-//! At 16 lines the reversal is slight, but it grows as lines are removed, and at 4 lines
-//! full scatter is barely better than none — late NED peaks at 0.44 near scatter 0.35 and
-//! falls to 0.09 by 1.0. That is not the generator's seed: three seeds all peak between
-//! 0.3 and 0.4 and fall to roughly a quarter of the peak. The density spine never asks
-//! for that corner, since it is at 16 lines by the time scatter is full, but the line
-//! count is a user parameter and capping it at 4 reaches it. See R50.
+//! *Echo density still reverses when lines are scarce.* `BEST_ANGLE` puts the matrix's
+//! own mixing at its maximum at full scatter for every line count (ADR-0026), and at 16
+//! lines echo density follows it all the way up, as the table above shows. At 4 lines it
+//! does not: it peaks at 0.44 near 0.70 and falls to 0.31. The matrix is most mixed at
+//! the top and the tail is not, because echo density depends on the delay lengths as
+//! well as on the matrix, and those two objectives part company once the lines are few
+//! — which is why `BEST_ANGLE` is measured against the matrix, the thing it controls.
+//!
+//! The cost is much smaller than it was. Full scatter at 4 lines read 0.09 against a
+//! 0.44 peak before ADR-0026 and reads 0.31 now, with an identity at 0.06. And no
+//! setting makes four lines diffuse: the peak itself is 0.44. The spine never asks for
+//! this corner, being at 16 lines by the time scatter is full, but the line count is a
+//! user parameter and capping it at 4 reaches it.
 //!
 //! *Decay is not independent of scatter.* With the spine's diffusion, every band shortens
-//! as scatter rises, by 14 % to 20 %:
+//! as scatter rises, by 12 % to 21 %:
 //!
 //! ```text
 //!  scatter     125Hz  500Hz  1kHz   4kHz   8kHz
 //!  0.00         2.61   2.41   2.50   2.03   1.62
-//!  1.00         2.02   2.07   2.01   1.67   1.29
+//!  1.00         2.07   2.13   2.05   1.74   1.33
 //! ```
 //!
 //! Losslessness is a property of the matrix, and it does not carry the conclusion the
@@ -96,13 +103,24 @@
 /// Maximum number of delay lines. Storage is always allocated for this many.
 pub const MAX_LINES: usize = 16;
 
-/// Mean rotation angle applied at `scatter = 1.0`.
+/// Mean rotation angle applied at `scatter = 1.0`, indexed by line count.
 ///
+/// The angle that mixes best is not the same for every line count, so one constant
+/// cannot serve. This was `FRAC_PI_2` for all of them, and the comment beside it claimed
+/// a test had tuned it; no such test existed. A rotation of pi/2 in a plane is a signed
+/// permutation — it moves energy from one line to another instead of spreading it — so
+/// full scatter mixed *worse* than two thirds of it, badly at small counts. ADR-0026.
 ///
-/// Tuned for mixing uniformity by `scatter_is_well_mixed_at_full`. A random skew
-/// generator with entries of size `c` has eigenvalues around `c*sqrt(n)`, so dividing by
-/// `sqrt(n)` keeps the rotation angles comparable as the line count changes.
-const TARGET_ANGLE: f32 = core::f32::consts::FRAC_PI_2;
+/// Measured, not derived: each entry is the angle maximising mean effective fan-out,
+/// `1/sum(a^4)` per row, which is 1 for a permutation and `n` for all-to-all. Owned by
+/// `mixing_rises_to_a_maximum_at_full_scatter`, which re-derives the property rather than
+/// the figures. Index 0 is unused; one line cannot mix, so its angle is irrelevant.
+///
+/// These depend on [`GENERATOR_SEED`]: a different generator has a different optimum.
+const BEST_ANGLE: [f32; MAX_LINES + 1] = [
+    0.0, 0.0, 0.7854, 0.8553, 0.8938, 1.0218, 1.0344, 1.0344, 1.0595, 1.1027, 1.1223, 1.1530,
+    1.1757, 1.1773, 1.1922, 1.2032, 1.2150,
+];
 
 /// Seed for the generator entries. Changing it changes the character of the scatter
 /// matrix, so it is fixed deliberately rather than derived from anything.
@@ -478,12 +496,11 @@ impl Mixer {
                     return;
                 }
                 // A skew matrix with unit entries has mean eigenvalue magnitude
-                // sqrt(n-1), so this puts the mean rotation at TARGET_ANGLE when
-                // scatter is 1, for every line count. Normalising by sqrt(n) instead
-                // over-rotates large counts, and the mixing then stops increasing
-                // monotonically with the control.
+                // sqrt(n-1), so dividing by it makes `scatter` mean the same rotation
+                // angle whatever the line count. Normalising by sqrt(n) instead
+                // over-rotates, and the mixing then stops rising with the control.
                 let spread = ((n - 1) as f32).sqrt().max(1.0);
-                let amount = self.scatter * TARGET_ANGLE / spread;
+                let amount = self.scatter * BEST_ANGLE[n] / spread;
                 let mut k = [[0.0; MAX_LINES]; MAX_LINES];
                 for i in 0..n {
                     for j in 0..n {
@@ -975,6 +992,101 @@ mod tests {
                 "{n} lines: ring determinant {det}, so it is a reflection and no \
                  continuous path to it exists"
             );
+        }
+    }
+    /// Mean effective fan-out of the matrix: how many lines a line feeds.
+    ///
+    /// `1/sum(a^4)` on a unit-norm row, averaged. 1 means the row feeds a single line, so
+    /// the identity and any permutation both read 1; `n` means it feeds all of them
+    /// equally. The objective `BEST_ANGLE` was measured against.
+    fn fan_out(m: &Mixer, n: usize) -> f32 {
+        let a = m.matrix();
+        let mut total = 0.0;
+        for i in 0..n {
+            let (mut s2, mut s4) = (0.0f32, 0.0f32);
+            for j in 0..n {
+                let v = a[i][j] * a[i][j];
+                s2 += v;
+                s4 += v * v;
+            }
+            total += if s4 > 0.0 { s2 * s2 / s4 } else { 0.0 };
+        }
+        total / n as f32
+    }
+
+    /// Scatter mixes more the further you turn it, and most at the top.
+    ///
+    /// What `Topology::Scatter` claims — identity at 0, full mixing at 1 — and what was
+    /// false before ADR-0026: at pi/2 the rotation is a signed permutation, so the matrix
+    /// came back towards unmixed as the control approached 1. At four lines the peak sat
+    /// at 0.57 and full scatter gave 1.21 against 2.73 there.
+    ///
+    /// This owns `BEST_ANGLE` by testing the property, not the figures: no entry can be
+    /// raised without breaking the maximum, or lowered without breaking it too.
+    #[test]
+    fn mixing_rises_to_a_maximum_at_full_scatter() {
+        // From two: one line has nothing to mix with, so it reads 1.0 at every scatter
+        // and has no maximum to find.
+        for n in 2..=MAX_LINES {
+            let mut previous = 0.0;
+            let mut best = (0.0f32, 0.0f32);
+            for step in 0..=100 {
+                let scatter = step as f32 / 100.0;
+                let mut m = Mixer::new(n);
+                m.set_scatter(scatter);
+                let f = fan_out(&m, n);
+                // Tolerance because the generator is random: the climb is not perfectly
+                // smooth, and a strict comparison would fail on sampling noise rather
+                // than on a real reversal.
+                assert!(
+                    f >= previous - 2e-3,
+                    "{n} lines: mixing falls from {previous:.3} to {f:.3} \
+                     as scatter reaches {scatter:.2}"
+                );
+                previous = f;
+                if f > best.1 {
+                    best = (scatter, f);
+                }
+            }
+            // Nothing beats full, rather than the maximum landing exactly at 1.00: near
+            // the top the curve is flat enough that which sample wins is noise, and the
+            // claim being made is that turning it up never costs you mixing.
+            let mut full = Mixer::new(n);
+            full.set_scatter(1.0);
+            let at_full = fan_out(&full, n);
+            assert!(
+                at_full >= best.1 - 2e-3,
+                "{n} lines: scatter {:.2} mixes better than full, {:.3} against {at_full:.3}",
+                best.0,
+                best.1
+            );
+        }
+    }
+
+    /// Two lines mix as well as two lines can, which fixes the table's first entry.
+    ///
+    /// One plane, so the matrix is a plain rotation and the best it can do is 45 degrees:
+    /// both entries 1/sqrt(2), fan-out exactly 2. An analytic answer to check the measured
+    /// objective against, and `BEST_ANGLE[2]` is pi/4 because of it. At pi/2 this read
+    /// 1.000 — the rotation had become a swap.
+    #[test]
+    fn two_lines_mix_as_well_as_two_lines_can() {
+        let mut m = Mixer::new(2);
+        m.set_scatter(1.0);
+        assert!(
+            (fan_out(&m, 2) - 2.0).abs() < 1e-3,
+            "two lines at full scatter fan out {:.4}, not 2",
+            fan_out(&m, 2)
+        );
+        let a = m.matrix();
+        for i in 0..2 {
+            for j in 0..2 {
+                assert!(
+                    (a[i][j].abs() - core::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3,
+                    "entry [{i}][{j}] is {:.4}, not 1/sqrt(2)",
+                    a[i][j]
+                );
+            }
         }
     }
 }
