@@ -28,16 +28,29 @@ quotes a figure only where the code that produced it is gone, and says so.
 
 ## Index
 
+A title should say the decision without needing the project's vocabulary first.
+
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-three-matrices-not-one.md) | Three matrices, not one | Accepted |
-| [0002](0002-dense-feedback-matrix.md) | A dense feedback matrix built from two parameters | Accepted |
-| [0003](0003-geodesic-scatter.md) | Scatter interpolates geodesically, via a matrix exponential | Accepted |
-| [0004](0004-rings-are-a-position.md) | Rings are a position on a continuum, not a mode | Accepted |
-| [0005](0005-density-spine-staged.md) | One density spine, with staged knees | Accepted |
-| [0006](0006-tone-stays-in-the-safe-band.md) | Tone stays out of the throb-prone damping band | Accepted |
-| [0007](0007-character-inside-the-loop.md) | Character blocks sit inside the feedback loop | Accepted |
-| [0008](0008-micropitch-not-pitch-shifting.md) | Micropitch, not pitch shifting | Accepted |
-| [0009](0009-const-generics-not-a-matrix-library.md) | Const generics in the mixer, not a matrix library | Accepted |
-| [0010](0010-defer-simd-across-lines.md) | Defer SIMD across lines | Deferred |
+| [0001](0001-never-expose-the-feedback-matrix.md) | Expose the input and output vectors, never the feedback matrix | Accepted |
+| [0002](0002-generate-a-dense-feedback-matrix.md) | Generate a dense feedback matrix from two parameters | Accepted |
+| [0003](0003-interpolate-the-mixer-along-a-geodesic.md) | Interpolate the mixing matrix along a geodesic, using a matrix exponential | Accepted |
+| [0004](0004-negacyclic-shift-makes-rings-continuous.md) | Make ring routing a continuous control, using a negacyclic shift | Accepted |
+| [0005](0005-one-density-control-staged-not-parallel.md) | Drive six structural settings from one density control, staged not parallel | Accepted |
+| [0006](0006-keep-in-loop-damping-above-7-khz.md) | Keep in-loop damping above 7 kHz so the tail does not throb | Accepted |
+| [0007](0007-place-character-blocks-in-the-loop.md) | Place the character blocks inside the feedback loop | Accepted |
+| [0008](0008-detune-instead-of-pitch-shifting.md) | Offer a few cents of detune instead of a pitch shifter | Accepted |
+| [0009](0009-dispatch-the-matvec-to-const-generic-code.md) | Dispatch the mixer's matrix-vector product to const-generic code | Accepted |
+| [0010](0010-defer-simd-across-delay-lines.md) | Defer SIMD across delay lines until its cost is justified | Deferred |
 | [0011](0011-comments-carry-what-code-cannot.md) | Comments carry only what the code cannot | Accepted |
+| [0012](0012-measure-with-more-than-one-method.md) | Treat a single measurement method as a hypothesis, not a result | Accepted |
+| [0013](0013-four-diffusers-per-line.md) | Four allpasses per delay line, not two | Accepted |
+| [0014](0014-decimation-needs-reconstruction.md) | Decimation needs a reconstruction filter, not only anti-aliasing | Accepted |
+| [0015](0015-line-counts-are-powers-of-two.md) | Line counts are powers of two | Accepted |
+| [0016](0016-modulate-the-matrix-not-the-delays.md) | Modulate the mixing matrix for movement without pitch movement | Accepted |
+| [0017](0017-freeze-bypasses-the-losses.md) | Freeze bypasses the loop's losses and rounds the read positions | Accepted |
+| [0018](0018-let-tests-own-their-tables.md) | Let a test own the table it checks | Accepted |
+| [0019](0019-one-ratio-knob-for-gate-and-expander.md) | One ratio knob for gate and expander, in either of two positions | Accepted |
+| [0020](0020-a-ping-pong-needs-three-things.md) | A ping-pong needs three things at once | Accepted |
+| [0021](0021-depend-on-published-crates.md) | Depend on published crates, not a git branch | Accepted |
+| [0022](0022-character-is-a-flavour-and-an-amount.md) | Character is a flavour and an amount, not one axis | Accepted |

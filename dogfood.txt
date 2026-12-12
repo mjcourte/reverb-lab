@@ -23,3 +23,12 @@ batch 3
 - UI: focus on the spine macro controls (character, density, tone) as more important than the others in their sections
 - topology: random cross feed?, scatter with lower/higher amount of cross feeds? perhaps worth clarifying what exactly scatter does, first
 - ADR doc titles should require no context "three matrices not one" ???? etc. "Dense feedback matrix" is good. "Geodesic scatter" could be expanded. etc. "Rings are a position" ???
+- Lets make the read me "for public consumption", advertising the features, perhaps some block diagrams, and general user instructions. We can bury the technical details elsewhere.
+- density "region" label in UI
+- readme diagrams for our major continuum macros, whats happening under the hood for density, character, tone.
+- readme diagrams for mix topology modes
+- As per D4 -> add a post Mid-Side control, if not already done
+- Ticket D6 for investigation
+- Clear D1, D2, D4, I want to lean into the macros more than micromanaging in UI
+- Ticket D3 for investigation
+- Move R25 to Stretch. I'm not big on shimmer, but it can happen eventually, eg after spring

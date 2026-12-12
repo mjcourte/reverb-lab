@@ -1,4 +1,4 @@
-# ADR-0005: One density spine, with staged knees
+# ADR-0005: Drive six structural settings from one density control, staged not parallel
 
 **Status** Accepted · **Date** unknown, recorded 2026-12-12
 

@@ -1,4 +1,4 @@
-# ADR-0007: Character blocks sit inside the feedback loop
+# ADR-0007: Place the character blocks inside the feedback loop
 
 **Status** Accepted · **Date** unknown, recorded 2026-12-12
 

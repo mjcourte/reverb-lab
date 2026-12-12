@@ -1,4 +1,4 @@
-# ADR-0001: Three matrices, not one
+# ADR-0001: Expose the input and output vectors, never the feedback matrix
 
 **Status** Accepted · **Date** unknown, recorded 2026-12-12
 

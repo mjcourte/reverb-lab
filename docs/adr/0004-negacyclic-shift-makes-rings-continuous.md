@@ -1,4 +1,4 @@
-# ADR-0004: Rings are a position on a continuum, not a mode
+# ADR-0004: Make ring routing a continuous control, using a negacyclic shift
 
 **Status** Accepted · **Date** unknown, recorded 2026-12-12 · Follows ADR-0003
 

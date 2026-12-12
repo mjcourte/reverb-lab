@@ -1,4 +1,4 @@
-# ADR-0002: A dense feedback matrix built from two parameters
+# ADR-0002: Generate a dense feedback matrix from two parameters
 
 **Status** Accepted · **Date** unknown, recorded 2026-12-12 · See ADR-0009
 

@@ -1,4 +1,4 @@
-# ADR-0008: Micropitch, not pitch shifting
+# ADR-0008: Offer a few cents of detune instead of a pitch shifter
 
 **Status** Accepted · **Date** unknown, recorded 2026-12-12
 
@@ -22,7 +22,7 @@ interval = window / |1 - ratio|
 
 At nine cents the ratio is 1.0052, so the splice is about 190 times rarer than at an
 octave — a figure that depends only on the detune, not on the window. Micropitch is
-tractable for exactly that reason, and a shimmer (backlog R25) is not a bigger number on
+tractable for exactly that reason, and a shimmer (backlog S4) is not a bigger number on
 the same control: it is where the artefact this design hides becomes the entire problem.
 
 **An equal-power crossfade.** Wrong here. The two taps carry the *same* signal half a

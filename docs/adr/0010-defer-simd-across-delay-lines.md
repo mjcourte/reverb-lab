@@ -1,4 +1,4 @@
-# ADR-0010: Defer SIMD across lines
+# ADR-0010: Defer SIMD across delay lines until its cost is justified
 
 **Status** Deferred · **Date** 2026-12-12 · Reframes backlog P1
 

@@ -1,4 +1,4 @@
-# ADR-0006: Tone stays out of the throb-prone damping band
+# ADR-0006: Keep in-loop damping above 7 kHz so the tail does not throb
 
 **Status** Accepted · **Date** unknown, recorded 2026-12-12
 

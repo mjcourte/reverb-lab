@@ -1,4 +1,4 @@
-# ADR-0009: Const generics in the mixer, not a matrix library
+# ADR-0009: Dispatch the mixer's matrix-vector product to const-generic code
 
 **Status** Accepted · **Date** 2026-12-12 · Closes backlog R13
 

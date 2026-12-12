@@ -1,4 +1,4 @@
-# ADR-0003: Scatter interpolates geodesically, via a matrix exponential
+# ADR-0003: Interpolate the mixing matrix along a geodesic, using a matrix exponential
 
 **Status** Accepted · **Date** unknown, recorded 2026-12-12
 

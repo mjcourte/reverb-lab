@@ -1853,9 +1853,15 @@ cargo run --release -p reverb-measure --bin topology
 
 ## Where this is going
 
-**[BACKLOG.md](BACKLOG.md)** is the list of outstanding work: what is ready to build, what
-is known debt, what tooling is missing, and the three stretch goals in order of
-likelihood.
+**[BACKLOG.md](BACKLOG.md)** is the list of outstanding work, ordered so nothing comes
+before what blocks it and otherwise smallest scope first. It holds only what is not built
+yet: completed work is left to the code, `git log` and the decision records.
 
-[GOALS.md](GOALS.md) holds the reasoning — the delay/reverb continuum analysis, the design
-stance, the measured results, and why each decision went the way it did.
+**[docs/adr/](docs/adr/README.md)** holds why each decision went the way it did — one
+record per decision, with the alternatives that were rejected and the evidence that ruled
+them out. Several carry measurements whose code is gone and which therefore cannot be
+regenerated.
+
+[GOALS.md](GOALS.md) is the original design document. Most of it has been superseded by
+the records above and it is slated for retirement under R35; the continuum analysis and
+the modulation source-bank design still live only there.
