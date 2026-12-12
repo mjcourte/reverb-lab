@@ -14,6 +14,56 @@
 //! anyway that scatter is continuous: a butterfly gives one fixed mix, not a path from
 //! the identity to a uniform one.
 //!
+//! # What scatter does
+//!
+//! Measured, in the terms the other continuum controls use: normalised echo density over
+//! the three windows, mixing time, and decay per octave band. 16 lines, 48 kHz, size 1.0,
+//! damping 9 kHz, a 2.0 s request, modulation off.
+//!
+//! **It is the delay-to-reverb axis, and that is its whole job.** With the diffusers off,
+//! scatter alone carries the tail from a row of taps to noise:
+//!
+//! ```text
+//!  scatter    0.00   0.20   0.30   0.50   0.70   1.00
+//!  NED late   0.16   0.44   0.75   0.95   0.97   0.94
+//!  mix time      -      -  528ms  398ms  378ms  388ms
+//! ```
+//!
+//! Below about 0.2 there is no mixing time to measure: the tail never becomes diffuse.
+//!
+//! **Two things the geodesic picture does not tell you.**
+//!
+//! *The benefit saturates and then reverses.* Echo density peaks near 0.7, not at 1.0.
+//! At 16 lines the reversal is slight, but it grows as lines are removed, and at 4 lines
+//! full scatter is barely better than none — late NED peaks at 0.44 near scatter 0.35 and
+//! falls to 0.09 by 1.0. That is not the generator's seed: three seeds all peak between
+//! 0.3 and 0.4 and fall to roughly a quarter of the peak. The density spine never asks
+//! for that corner, since it is at 16 lines by the time scatter is full, but the line
+//! count is a user parameter and capping it at 4 reaches it. See R50.
+//!
+//! *Decay is not independent of scatter.* With the spine's diffusion, every band shortens
+//! as scatter rises, by 14 % to 20 %:
+//!
+//! ```text
+//!  scatter     125Hz  500Hz  1kHz   4kHz   8kHz
+//!  0.00         2.61   2.41   2.50   2.03   1.62
+//!  1.00         2.02   2.07   2.01   1.67   1.29
+//! ```
+//!
+//! Losslessness is a property of the matrix, and it does not carry the conclusion the
+//! `Topology::Scatter` doc used to draw from it. The per-line gains are calibrated per
+//! unit time from each loop's own length, diffusers included, so a single isolated line
+//! decays at the requested time; what changes with mixing is which lines the energy
+//! actually occupies. Why that lands 20 % long at the identity is not established here.
+//!
+//! Both figures survived the two checks that would have made them artefacts: the fall is
+//! present in every octave band and not only broadband, so it is not the bend ADR-0023
+//! warns about, and the fits are good throughout, r-squared 0.993 to 0.999, so it is not
+//! a sparse tail defeating the fit at the unmixed end.
+//!
+//! Regenerate any of this with `--density-sweep` for the spine's own path, or by sweeping
+//! `set_scatter` directly with the rest of the structure held still.
+//!
 //! # Why a matrix exponential
 //!
 //! Three simpler constructions were tried and rejected. Their figures cannot be
@@ -67,8 +117,9 @@ type Matrix = [[f32; MAX_LINES]; MAX_LINES];
 /// How the lines feed each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Topology {
-    /// Continuous scatter: identity at 0, full all-to-all mixing at 1. Lossless at
-    /// every setting, so decay time is independent of the scatter amount.
+    /// Continuous scatter: identity at 0, full all-to-all mixing at 1. Lossless at every
+    /// setting, which is not the same as neutral — see the module docs, "What scatter
+    /// does". Decay shortens as scatter rises.
     #[default]
     Scatter,
     /// Cyclic permutation: energy walks line 0 -> 1 -> ... -> n-1 -> 0. With per-line

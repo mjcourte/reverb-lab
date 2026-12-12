@@ -14,11 +14,6 @@ bundles building, verified across 44.1–192 kHz.
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
-**R32. What does scatter actually do?** Blocks R33. The control is the mixer's rotation
-along a geodesic from the identity to a well-mixed matrix (ADR-0003), and that sentence is
-true but says nothing about what a listener hears. Measure and document it in the terms
-the other continuum controls use, before offering variations on it.
-
 **R44. Region "go to" controls.** Buttons or a dropdown near Density that jump
 to a region's centre, as the natural follow-on to the region row. ADR-0024 made every
 landmark reachable, so a button can now land on any of the nine.
@@ -27,6 +22,18 @@ The work is the inverse mapping. `Region::apply_to` takes an `Fdn` and the edito
 parameters, so a button has to turn a centre back into control values: brightness above
 the loop's floor inverts the tone curve, and below it the post low-pass takes the
 difference, which is the same split `apply_to` already makes.
+
+**R50. Full scatter is worse than most of it, and worst with few lines.** Measured in R32:
+echo density peaks near scatter 0.7 and falls after. At 16 lines the reversal is slight,
+but it grows as lines are removed, and at 4 lines late echo density peaks at 0.44 around
+scatter 0.35 and falls to 0.09 by 1.0 — full scatter barely beats none. Three generator
+seeds all peak between 0.3 and 0.4, so it is the geodesic and not the seed.
+
+The density spine never asks for that corner, because it is at 16 lines by the time
+scatter is full. But the line count is a user parameter and the spine caps against it, so
+setting 4 lines at high density reaches it. Either the spine's scatter leg should stop
+short of 1.0, or it should depend on the line count. Deciding that needs a view on whether
+the ceiling belongs in the spine or in the mixer.
 
 **R23. Asynchronous per-line modulation rates.** The line LFO is a single oscillator with
 a per-line phase offset, so all sixteen lines sweep at the same rate and their motion is
@@ -145,10 +152,24 @@ proposed and is still open.
 swelling attack rather than an immediate one. R18 built and shared the `Envelope` this
 needs, so the follower is done and the question is what it should drive.
 
-**R33. Cross-feed variants: random, and a variable number.** Needs R32 first. Random
-cross-feed, and scatter with fewer or more cross-feeds rather than a single uniform
-rotation. Deferred until scatter itself is characterised, because otherwise there is no
-baseline to compare a variation against.
+**R51. Decay runs long when the network is not mixed.** Measured in R32: with the spine's
+diffusion, every octave band shortens by 14 % to 20 % as scatter goes from 0 to 1. At full
+scatter the measured decay is close to the request — 2.07 s at 500 Hz for a 2.0 s ask —
+and at the identity it reads 2.41 s, around 20 % long.
+
+Not a measurement artefact: the fall is in every band and not only broadband, so it is not
+the bend ADR-0023 warns about, and r-squared stays between 0.993 and 0.999, so it is not a
+sparse tail defeating the fit. The per-line gains are calibrated per unit time from each
+loop's own length with the diffusers included, so an isolated line should decay at the
+requested time, and why the identity lands 20 % long is not yet explained. Worth finding
+out before deciding whether to compensate: "Decay" not delivering the requested time at
+low density is the user-visible half of it.
+
+**R33. Cross-feed variants: random, and a variable number.** Random cross-feed, and
+scatter with fewer or more cross-feeds rather than a single uniform rotation. R32
+measured the baseline, so a variation now has something to beat — and a specific target,
+since the uniform rotation turns out to peak near 0.7 rather than at 1.0 and to fall away
+badly at low line counts (R50).
 
 **R27. A Dattorro figure-eight architecture.** Not a third `Topology`: that enum selects
 the mixing matrix within an FDN, and the figure-eight is a different network shape — two
