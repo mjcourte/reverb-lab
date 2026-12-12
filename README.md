@@ -602,6 +602,84 @@ whenever that distance is greater than one.
 The bounds come from the landmarks themselves rather than being chosen, so adding a region
 cannot put it off the edge of its own map.
 
+### The matrix library that could not be used, and the fix that was free
+
+R13 asked whether `glam` would beat the hand-rolled matrix work. It cannot be tried:
+`glam` stops at `Mat4` and this is up to 16x16, so it would have to become a block
+decomposition — more code rather than less, which was the argument for it.
+
+The cost was never the arithmetic. `apply` ran `for j in 0..self.n`, a runtime bound, and
+that is what stopped LLVM unrolling and vectorising the inner product. Three variants
+separate the cause from the symptom:
+
+```
+  lines    dynamic    fixed 16x16    fixed rows only    chunked    dispatched
+      4       8.57          35.95              29.97      44.46          3.10
+      8      15.26          36.78              29.00      43.53          8.17
+     16      70.44          36.55              70.29      43.43         38.49
+```
+
+**Fixing the row bound alone changed nothing** — 70.29 against 70.44. Fixing the column
+bound as well nearly halved it. So the inner product was the whole problem, and the fix is
+to let the compiler see its length.
+
+Fixing both at 16 wins at 16 lines and loses badly below, because it does 256 multiply-adds
+where four lines need 16. Dispatching once a sample to a const-generic body gives both
+bounds at every count and wins everywhere: 2.8x at four lines, 1.9x at eight, 1.8x at
+sixteen. Five instantiations cover everything reachable, because R11 made line counts
+powers of two.
+
+No dependency, and a library would have needed the same insight to do any better.
+
+### P1, measured rather than assumed: the matrix was 11 %, not a third
+
+Rolled in here because it is the same investigation. P1 proposed a block transpose, and
+that pattern cannot apply: it vectorises across *time*, and an FDN is a feedback network —
+sample k+1 does not exist until sample k has been mixed and written back. The parallelism
+an FDN has is across *lines*.
+
+```
+  lines    network    matvec    matvec %    per line    per line/n
+      1      45.9 ns    1.9 ns       4.2 %    43.9 ns      43.93 ns
+      4      75.6 ns    2.8 ns       3.7 %    72.8 ns      18.19 ns
+     16     315.9 ns   35.9 ns      11.4 %   280.0 ns      17.50 ns
+```
+
+Fitting those: about **29 ns fixed** (the input diffuser chain, which no line count
+divides), **16 ns a line**, and the matvec on top. Per-line work is roughly 80 % of the
+network and the matrix 11 % — so the part R13 fixed was never the expensive part, and the
+ticket's own guess that this was "a tidiness argument more than a speed one" was nearer
+than my guess that the matvec was a third of the cost.
+
+**The memory hypothesis was wrong, and the measurement said so.** The obvious next claim is
+that 16 delay lines plus 64 allpasses overflow cache and the loop is waiting on memory, in
+which case vectorising arithmetic would be pointless. `size` scales every delay without
+changing a single operation, so it tests exactly that:
+
+```
+  size    16 lines    vs smallest
+  0.25     298.0 ns          0.97x
+  1.00     318.1 ns          1.03x
+  2.00     326.6 ns          1.06x
+```
+
+Eight times the memory for about a tenth more time. Not memory-bound — and the reason is
+that every read and write head advances one sample per sample, which makes these sixteen
+*linear* streams, the one pattern hardware prefetchers are built for. Footprint is almost
+irrelevant; the access order is what matters.
+
+So what remains is **dependency-chain latency**: a delay read, a damping pole, a shelf and
+four allpasses in series, each waiting on the one before. That is the case SIMD across
+lines is genuinely good at, because the chains are serial within a line and independent
+between lines, so four lanes carry four chains and the latency is paid once instead of four
+times.
+
+This makes P1 **better** motivated than before, not worse — but it is still a large
+structural change for 1.5 % of a core becoming perhaps 1 %. It needs the per-line state
+turned inside out, one array per filter over lines rather than one filter per line, and the
+delay buffers interleaved so a lane's samples are contiguous. Left open with that written
+down, rather than attempted.
+
 ### A gate with five controls, and why two would not do
 
 A gate with threshold and depth is a switch, and a switch on real material chatters:
@@ -1551,6 +1629,7 @@ cargo run --release -p reverb-measure --bin ringpan
 cargo run --release -p reverb-measure --bin lofi
 cargo run --release -p reverb-measure --bin diffusers
 cargo run --release -p reverb-measure --bin gate
+cargo run --release -p reverb-measure --bin matvec
 ```
 
 ### Presets

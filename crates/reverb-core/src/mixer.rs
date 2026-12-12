@@ -458,12 +458,62 @@ impl Mixer {
     }
 
     /// `y = A x` over the active lines. `y[n..]` is left untouched.
+    ///
+    /// # Why this is a match and not a loop (the R13 item)
+    ///
+    /// The ticket asked whether `glam` would be faster than the hand-rolled loop. It
+    /// cannot even be tried: `glam` stops at `Mat4`, and this is up to 16x16, so it would
+    /// have to be a block decomposition — more code rather than less, which was the
+    /// argument for it.
+    ///
+    /// The cost was never the arithmetic anyway. The old loop ran `for j in 0..self.n`, a
+    /// runtime bound, which is what stopped LLVM unrolling and vectorising the inner
+    /// product. Fixing only the row bound changed nothing measurable (70.3 ns against
+    /// 70.4); fixing the column bound was worth almost half the time. Dispatching once a
+    /// sample to a const-generic body gives the compiler both bounds at every line count:
+    ///
+    /// ```text
+    ///   lines    before    after
+    ///       4      8.57     3.10 ns
+    ///       8     15.26     8.17 ns
+    ///      16     70.44    38.49 ns
+    /// ```
+    ///
+    /// At 16 lines that is about 37 ns a sample against an FDN measured at 252-341, so 11
+    /// to 15 % of the network for no new dependency. The `matvec` bin keeps the
+    /// comparison, including the variants that lost.
+    ///
+    /// Five instantiations cover every reachable count because R11 made line counts
+    /// powers of two. The fallback cannot be reached, and is a slow right answer rather
+    /// than a fast wrong one.
     #[inline]
     pub fn apply(&self, x: &[f32; MAX_LINES], y: &mut [f32; MAX_LINES]) {
-        for i in 0..self.n {
-            let row = &self.a[i];
+        match self.n {
+            16 => Self::apply_n::<16>(&self.a, x, y),
+            8 => Self::apply_n::<8>(&self.a, x, y),
+            4 => Self::apply_n::<4>(&self.a, x, y),
+            2 => Self::apply_n::<2>(&self.a, x, y),
+            1 => Self::apply_n::<1>(&self.a, x, y),
+            n => {
+                for i in 0..n {
+                    let row = &self.a[i];
+                    let mut acc = 0.0;
+                    for j in 0..n {
+                        acc += row[j] * x[j];
+                    }
+                    y[i] = acc;
+                }
+            }
+        }
+    }
+
+    /// `y = A x` with both bounds known at compile time.
+    #[inline(always)]
+    fn apply_n<const N: usize>(a: &Matrix, x: &[f32; MAX_LINES], y: &mut [f32; MAX_LINES]) {
+        for i in 0..N {
+            let row = &a[i];
             let mut acc = 0.0;
-            for j in 0..self.n {
+            for j in 0..N {
                 acc += row[j] * x[j];
             }
             y[i] = acc;

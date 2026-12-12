@@ -21,3 +21,4 @@ batch 3
 - presets: as a dropdown menu not wrapped row of pills
 - UI primitives: knob (with clearspace, ticks, pointer, labels, etc)
 - UI: focus on the spine macro controls (character, density, tone) as more important than the others in their sections
+- topology: random cross feed?, scatter with lower/higher amount of cross feeds? perhaps worth clarifying what exactly scatter does, first

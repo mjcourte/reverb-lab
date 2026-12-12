@@ -75,11 +75,6 @@ That history is worth keeping, but its home is this file and the README, not the
 every function. The rule to apply: a doc comment says what the code does and why it is
 shaped that way; a past mistake earns a line only where it would otherwise be repeated.
 
-**R13. Vector maths via `glam` or similar.** The mixer's matrix work is hand-rolled. A
-well-optimised library would likely be faster and would certainly be less code. Worth
-measuring against P1's figures rather than assumed — the FDN is 1 % of a core today, so
-this is a tidiness argument more than a speed one until shown otherwise.
-
 ---
 
 ## Debt and known limitations
@@ -120,9 +115,25 @@ a result.
 
 ## Performance
 
-**P1. Block-processed SIMD FDN.** Currently a scalar sample loop. 16 lines cost about
-231 ns/sample, roughly 1 % of a core, so this is not urgent — but the block-transpose
-pattern is the known route if it ever is.
+**P1. SIMD across lines, not a block transpose.** Measured under R13 rather than guessed.
+At 16 lines with four diffusers the network costs about 316 ns a sample, which fits as 29 ns
+fixed for the input diffuser chain, 16 ns a line, and 36 ns of matrix. Per-line work is
+roughly 80 % of it.
+
+The block transpose the ticket used to propose cannot apply: it vectorises across time, and
+an FDN is a feedback network, so sample k+1 does not exist until sample k has been mixed and
+written back. The parallelism is across lines.
+
+Not memory-bound, which was worth checking because it would have ruled the whole thing out:
+eight times the delay memory costs about a tenth more time, because every read and write head
+advances one sample per sample and sixteen linear streams are what prefetchers are for. What
+is left is dependency-chain latency — delay read, damping pole, shelf, four allpasses in
+series — and four lanes carrying four independent lines is the case SIMD is good at.
+
+Needs the per-line state turned inside out, one array per filter over lines rather than one
+filter per line, and the delay buffers interleaved so a lane is contiguous. `wide` is the
+crate for it: portable `f32x4`/`f32x8` on stable, `no_std` by default. A large change for
+1.5 % of a core becoming perhaps 1 %, so still not urgent — but now for a known reason.
 
 ---
 
@@ -143,6 +154,16 @@ the tools it needed are waiting; the work itself is not started.
 ---
 
 ## Done
+
+**R13. Const generics, not `glam`.** `glam` stops at `Mat4` and the mixer is up to 16x16,
+so it could only have been a block decomposition — more code, which was the argument
+against. The cost was the runtime loop bound, not the arithmetic: fixing the row bound
+alone changed nothing (70.29 against 70.44 ns), fixing the column bound nearly halved it.
+Dispatching once a sample to a const-generic body wins at every line count — 2.8x at four,
+1.9x at eight, 1.8x at sixteen — with five instantiations covering everything R11's
+powers-of-two line counts allow. No dependency. The `matvec` bin keeps the losers too.
+
+Also resized P1 from a guess to a measurement: see its entry.
 
 **R18. Gate and downward expander, with an envelope follower R26 can share.** Threshold,
 range, ratio, attack, hold and release, in either of two positions: across the wet output
