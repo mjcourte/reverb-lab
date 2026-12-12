@@ -83,7 +83,9 @@ the README itself.
 The README's "The editor" section is stale in ways R42 noticed while renaming two
 headings there and left alone: it says "All 31" parameters where there are 55, "Every
 control is a `ParamSlider`" where there are now four row primitives, and it still lists
-Late as carrying damping, bass multiply and crossover, which the tone macro replaced.
+Late as carrying damping, bass multiply and crossover, which the tone macro replaced. The
+"Plugin" section also claimed there was no custom editor, flatly contradicting "The
+editor" two screens later; that one is fixed, since ADR-0025 rewrote the section anyway.
 
 **R36. README diagrams for the three continuum macros.** Needs R35. One diagram each for
 density, character and tone, showing what moves underneath as the control sweeps. The

@@ -56,3 +56,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0022](0022-character-is-a-flavour-and-an-amount.md) | Character is a flavour and an amount, not one axis | Accepted |
 | [0023](0023-quote-decay-per-band.md) | Quote decay per octave band, never broadband | Accepted |
 | [0024](0024-the-brightness-axis-is-what-you-hear.md) | The region space's third axis is effective brightness, not in-loop damping | Accepted |
+| [0025](0025-name-the-instruction-set-in-the-artifact.md) | Build for an explicit instruction set, and name it in the artifact | Accepted |

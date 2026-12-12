@@ -1,8 +1,18 @@
-# Rocket Lake host: AVX-512 available. Drop this (or use `-C target-feature=+avx2`)
-# if you ever need portable binaries.
+# AVX2 and FMA, which is what x86-64-v3 means. Anything built here can be handed to
+# someone else.
+#
+# This was `target-cpu=native`, and the comment beside it said to drop that if portable
+# binaries were ever needed. They were needed the first time a bundle left this machine:
+# native on an AVX-512 host emits AVX-512, and a Comet Lake CPU without it died on
+# `vcvtusi2ss` inside half a minute of loading the plugin. The old default was 69 of
+# those instructions and 3397 uses of a zmm register. ADR-0025.
+#
+# For an AVX-512 build, and for both at once under names that say which is which:
+#     cargo xtask bundle-variants
 [build]
-rustflags = ["-C", "target-cpu=native"]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [alias]
 # `cargo xtask bundle reverb-plugin --release` produces out-of-the-box VST3/CLAP bundles.
+# `cargo xtask bundle-variants` produces one per instruction set.
 xtask = "run --package xtask --release --"

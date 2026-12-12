@@ -6,3 +6,4 @@ publish = false
 
 [dependencies]
 nice-plug-xtask = "0.1"
+anyhow = "1"

@@ -127,8 +127,31 @@ cargo xtask bundle reverb-plugin --release
 ```
 
 Produces `target/bundled/reverb-plugin.vst3` (a bundle directory) and
-`reverb-plugin.clap`. There is no custom editor — every parameter is exposed through the
-plain plugin API, so REAPER renders its own generic panel.
+`reverb-plugin.clap`, built for `x86-64-v3` — AVX2 and FMA — which is the default in
+`.cargo/config.toml` so that anything built here can be handed to someone else.
+
+### Builds for other machines
+
+```
+cargo xtask bundle-variants
+```
+
+Produces one bundle per instruction set, named for what it needs:
+`reverb-lab-avx2` at `x86-64-v3` and `reverb-lab-avx512` at `x86-64-v4`.
+
+**Install one, not both.** They share a VST3 class id and a CLAP id deliberately, so a
+project saved with either opens with the other — which also means a host shown both lists
+one plugin twice.
+
+The flags are explicit levels rather than `target-cpu=native`. Native ties a binary to
+whoever built it, and a bundle built here on an AVX-512 host crashed a Comet Lake machine
+with an illegal instruction in half a minute: `vcvtusi2ss`, EVEX-encoded, one of 69 in a
+binary that also used a `zmm` register 3397 times. ADR-0025. To audit any build:
+
+```
+objdump -d target/bundled/reverb-lab-avx2.vst3/Contents/x86_64-win/reverb-lab-avx2.vst3 \
+  | grep -c zmm
+```
 
 To install, copy the bundle to either of:
 
