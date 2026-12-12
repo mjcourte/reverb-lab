@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 164 tests, zero warnings, a working editor, VST3 and CLAP
+Status: 55 plugin parameters, 165 tests, zero warnings, a working editor, VST3 and CLAP
 bundles building, verified across 44.1–192 kHz.
 
 ---
@@ -13,10 +13,6 @@ bundles building, verified across 44.1–192 kHz.
 
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
-
-**R42. Name the two halves for what they are.** "Delay" becomes "Early Reflections
-(Delay)" and "Late (reverb)" becomes "Late Reflections (Reverb)". Check the headings still
-fit `COLUMN_WIDTH`, which is derived from a row's parts and not from heading text.
 
 **R43. Two of the nine regions cannot be reached.** Blocks R44, and undermines the region
 row and map. Measured by sweeping density, size and tone over the ranges the editor
@@ -91,6 +87,11 @@ and its three regimes, the "small source bank, not per-line oscillators" modulat
 deliberately left. Those want homes — an ADR or the README's technical half — before the
 file goes. Three places point at it and need repointing: `mixer.rs`, `stereo_delay.rs` and
 the README itself.
+
+The README's "The editor" section is stale in ways R42 noticed while renaming two
+headings there and left alone: it says "All 31" parameters where there are 55, "Every
+control is a `ParamSlider`" where there are now four row primitives, and it still lists
+Late as carrying damping, bass multiply and crossover, which the tone macro replaced.
 
 **R36. README diagrams for the three continuum macros.** Needs R35. One diagram each for
 density, character and tone, showing what moves underneath as the control sweeps. The

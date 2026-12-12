@@ -384,7 +384,7 @@ impl NiceEguiApp for ReverbLabApp {
                             egui::ScrollArea::both().show(ui, |ui| {
                                 ui.horizontal_top(|ui| {
                                     column(ui, |ui| {
-                                        section(ui, "Delay", |ui| {
+                                        section(ui, "Early Reflections (Delay)", |ui| {
                                             dropdown(ui, "Range", &p.range, setter);
                                             row(ui, "Time L", &p.delay_time_l, setter);
                                             row(ui, "Time R", &p.delay_time_r, setter);
@@ -420,7 +420,7 @@ impl NiceEguiApp for ReverbLabApp {
                                     ui.separator();
 
                                     column(ui, |ui| {
-                                        section(ui, "Late (reverb)", |ui| {
+                                        section(ui, "Late Reflections (Reverb)", |ui| {
                                             toggle(ui, "Freeze", &p.late_freeze, setter);
                                             row(ui, "Density", &p.late_density, setter);
                                             row(ui, "Decay (T60)", &p.late_decay, setter);
@@ -521,7 +521,7 @@ fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
 /// Names the region the late settings land in, as the last row of the section that sets
 /// them.
 ///
-/// At the end of "Late (reverb)" rather than beside Density, because the position is a
+/// At the end of "Late Reflections (Reverb)" rather than beside Density, because the
 /// function of three controls — density, size and the tone macro's damping — and all
 /// three are in that section. Beside Density it would read as though density decided it.
 ///
@@ -796,7 +796,7 @@ fn explain(response: egui::Response, name: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{COLUMN_HEADINGS, COLUMN_ROWS};
+    use super::{COLUMN_HEADINGS, COLUMN_ROWS, COLUMN_WIDTH};
 
     /// Counts the rows and headings each column actually lays out, by reading this file.
     ///
@@ -882,5 +882,63 @@ mod tests {
             super::HEIGHT as f32 >= tallest,
             "the window is shorter than its tallest column"
         );
+    }
+
+    /// The section titles, read from this file so the list cannot drift from the layout.
+    fn headings_in_source() -> Vec<String> {
+        include_str!("editor.rs")
+            .lines()
+            .map(str::trim_start)
+            .filter(|body| !body.starts_with("///"))
+            .filter_map(|body| body.strip_prefix("section(ui, "))
+            .filter_map(|rest| rest.split('"').nth(1).map(str::to_owned))
+            .collect()
+    }
+
+    /// Every section heading fits its column on one line.
+    ///
+    /// `ui.label` wraps rather than clips, so a heading a pixel too wide becomes two
+    /// lines, the column grows, and `HEADING_HEIGHT` is quietly wrong — the same silent
+    /// height error `COLUMN_ROWS` guards, arriving by a route that counting rows cannot
+    /// see. R42 took two headings to 25 characters, which is what made this worth
+    /// measuring rather than estimating.
+    ///
+    /// Measured with egui's own font stack, so it is the width that will actually be laid
+    /// out. `strong()` sets a colour and not a font, so Body is the right style.
+    #[test]
+    fn every_section_heading_fits_on_one_line() {
+        let found = headings_in_source();
+        let modelled: f32 = COLUMN_HEADINGS.iter().sum();
+        // Ties this to the counted invariant: were rustfmt to wrap a `section(` call, the
+        // title would move to its own line and the scan above would miss it. Without this
+        // the test would then pass by measuring nothing.
+        assert_eq!(
+            found.len() as f32,
+            modelled,
+            "scanned {} section titles but {modelled} headings are modelled, so the scan \
+             is missing some: check whether a `section(` call has been wrapped",
+            found.len()
+        );
+
+        let ctx = egui::Context::default();
+        // Fonts are not built until a pass has run: there is no pixels_per_point before.
+        //
+        // The pass output has to be taken apart rather than dropped. It carries texture
+        // deltas a real backend would upload, and dropping them unapplied panics.
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let font = egui::TextStyle::Body.resolve(&ctx.global_style());
+        for title in found {
+            let width = ctx.fonts_mut(|f| {
+                f.layout_no_wrap(title.clone(), font.clone(), egui::Color32::WHITE)
+                    .size()
+                    .x
+            });
+            assert!(
+                width <= COLUMN_WIDTH,
+                "heading {title:?} lays out {width:.1} px wide against a {COLUMN_WIDTH} px \
+                 column, so it will wrap onto a second line"
+            );
+        }
     }
 }

@@ -140,9 +140,10 @@ VST → Edit path list, which avoids a copy on every rebuild.
 The plugin ships a GUI built with `nice_plug_egui`, so REAPER shows a real editor
 rather than its generic parameter list. Three columns, laid out by signal flow:
 
-* **Delay** — range, times, offsets, link, feedback, cross-feed, damping, level,
+* **Early Reflections (Delay)** — range, times, offsets, link, feedback, cross-feed,
+  damping, level,
   send to late; with the shared **Modulation** section beneath it.
-* **Late (reverb)** — density, decay, size, pre-delay, damping, bass multiply and
+* **Late Reflections (Reverb)** — density, decay, size, pre-delay, damping, bass multiply and
   crossover, level; with **Structure** (line count, topology, input focus) beneath.
 * **Tone (post)** and **Output**.
 
