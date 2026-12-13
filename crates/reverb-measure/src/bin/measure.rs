@@ -120,7 +120,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tail = if args.tail_secs > 0.0 {
         args.tail_secs
     } else {
-        (args.t60 * 2.0).max(2.0)
+        // Bass multiply is the one setting that makes a band outlast the request, so the
+        // capture has to follow it. Left out, a Schroeder fit over a truncated tail reads
+        // low: at multiplier 4 the 125 Hz band read 6.02 s on a 4 s capture against 6.43 s
+        // on a long one, and 6.89 against 7.76 with the crossover up, understating the
+        // control by up to a ninth of its effect. R34 was nearly answered on those figures.
+        (args.t60 * 2.0 * args.bass_multiply.max(1.0)).max(2.0)
     };
 
     let mut rev = Fdn::new(args.sample_rate);

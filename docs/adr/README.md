@@ -71,3 +71,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0037](0037-ducking-keys-on-the-input-and-has-no-attack-control.md) | Ducking keys on the input and has no attack control | Accepted |
 | [0038](0038-swell-is-the-same-detector-as-ducking-with-a-second-destination.md) | Swell is the same detector as ducking, with a second destination | Accepted |
 | [0039](0039-a-tap-is-heard-and-never-recirculated.md) | A tap is heard and never recirculated | Accepted |
+| [0040](0040-the-bass-shelf-stays-first-order.md) | The bass shelf stays first order | Accepted |

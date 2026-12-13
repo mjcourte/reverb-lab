@@ -2198,3 +2198,37 @@ measures 39.1 %" was never to adjust the ramp; it was to measure the axis. Havin
 that, the number could not be reproduced at these settings and should not be quoted
 against them, because the sweep fixes size, decay and damping to isolate density and the
 original did not.
+
+## The capture was shorter than the thing it was measuring
+
+R34 asked whether the first-order bass shelf's gradient is limiting in practice — the
+ticket's evidence was that a 400 Hz shelf delivers 1.82x of a requested 2.0x at 125 Hz.
+Answering it meant measuring the achieved multiplier across the range, and the first pass
+very nearly got a wrong answer for a reason that had nothing to do with filters.
+
+`measure`'s default capture was `t60 * 2`, at least 2 s. Bass multiply is the one setting
+in the whole design that makes a band *outlast* its request, so at multiplier 4 a 2 s
+request produces a 125 Hz band of over 6 s and the tool was fitting it inside 4 s. A
+Schroeder fit over a truncated tail reads low, and quietly: the r^2 was 0.9979, which is
+the comforting kind of wrong. At multiplier 4 the band read 6.02 s on the default capture
+against 6.43 s on a long one, and 6.89 s against 7.76 s with the crossover raised — an
+eleventh of the effect, missing, in the direction that made the control look worse at
+exactly the settings the ticket was complaining about. The default now scales with the
+multiplier.
+
+The answer, once measured honestly, was no on four grounds, and ADR-0040 carries them. The
+one worth repeating here is that the ticket's diagnosis had the geometry backwards. "The
+control never quite does what it says well below the crossover" names the wrong region:
+well below the crossover is where a shelf delivers all of its gain. At a 400 Hz crossover,
+125 Hz is 1.7 octaves down, which is inside a first-order transition rather than past it,
+because that transition spans several octaves. The shortfall was the near field of the
+knee, and raising the crossover recovers 1.96 of a requested 2.0.
+
+There is also a counter-lesson here worth recording, because this log has been building a
+habit in one direction. Band T60 is *not* a lottery: nudged over five mode layouts it read
+3.637, 3.635, 3.633, 3.630 and 3.632 s, a half-spread of about a tenth of a per cent.
+ADR-0012 and ADR-0027 earned their caution on mixing time, peakiness and echo density,
+and it would be just as careless to average everything by reflex as it was to average
+nothing.
+The question is always whether the scatter rivals the effect, and here it does not come
+close.

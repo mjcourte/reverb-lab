@@ -471,11 +471,6 @@ landmarks — and R79 says two landmarks do not currently separate. Re-checking 
 against a set with a known collision in it cannot distinguish the change's effect from the
 collision, so **R66 waits on R79**, which is an ordering this ticket did not have before.
 
-**R34. A steeper bass shelf?** (was D3.) A first-order shelf at 400 Hz delivers 1.82x of a
-requested 2.0x at 125 Hz. Correct behaviour for the filter, but it means the control never
-quite does what it says well below the crossover. Investigation: decide whether the
-gradient is limiting in practice, and offer a steeper shelf only if it is.
-
 **R19. The density macro zippers.** Audible stepping when the control moves. It drives
 six settings at once and several of them are not smoothed, so this is probably a missing
 smoother rather than a block-rate problem. Needs identifying per target rather than
@@ -689,8 +684,8 @@ drawing.
 Cleared in this round: **D1** was resolved when the modulation rate and depth were
 exposed. **D2** (per-line pan clobbered by pan spread) is dropped — per-line pan is not
 becoming a plugin parameter, so the override flag it wanted has nothing to serve.
-**D3** became R34 and **D4** became R38. **D6** is settled: the per-band table is the
-quotable figure and broadband is not a decay time, per ADR-0023.
+**D3** became R34, answered by ADR-0040, and **D4** became R38. **D6** is settled: the
+per-band table is the quotable figure and broadband is not a decay time, per ADR-0023.
 
 ---
 
