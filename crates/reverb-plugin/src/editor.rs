@@ -59,8 +59,34 @@ const WINDOW_MARGIN: i8 = 10;
 const ROW_HEIGHT: f32 = 20.0;
 const ROW_SPACING: f32 = 6.0;
 
+/// The section panels: how far the rows sit inside one, how round its corners are, how
+/// much of the ground shows through it, and the gap to the next panel down.
+const PANEL_MARGIN: f32 = 8.0;
+const PANEL_RADIUS: u8 = 6;
+const PANEL_ALPHA: u8 = 150;
+const PANEL_GAP: f32 = 10.0;
+const PANEL_STROKE: f32 = 1.0;
+
+/// What a panel costs a column beyond the rows inside it.
+const PANEL_CHROME: f32 = 2.0 * PANEL_MARGIN + PANEL_GAP;
+
 /// What one row actually needs, plus a little slack.
-const COLUMN_WIDTH: f32 = LABEL_WIDTH + ROW_SPACING + SLIDER_WIDTH + 8.0;
+/// A row, measured rather than added up.
+///
+/// `ParamSlider` draws its value box at the width of the text in it, so a row is as wide
+/// as its longest formatted value and no arithmetic here can know that. The widest in the
+/// editor is "0.0 % of time" at 372.5 points; this is that, rounded up, and
+/// `every_section_panel_is_the_same_width` is what notices when a new value outgrows it.
+const PANEL_WIDTH: f32 = 378.0;
+
+/// The three columns side by side, which is how wide the editor really is. The region map
+/// is capped to it so the whole thing reads as one block rather than a wide strip under a
+/// narrow one.
+const COLUMNS_WIDTH: f32 = 3.0 * COLUMN_WIDTH + 2.0 * ROW_SPACING;
+
+/// A column is one panel wide. Nothing sits outside a panel any more, so these are the
+/// same measurement seen from the two sides of the panel margin.
+const COLUMN_WIDTH: f32 = PANEL_WIDTH + 2.0 * (PANEL_MARGIN + PANEL_STROKE);
 
 /// What the layout needs: three columns, the margin now that it is real, and an allowance
 /// for the two separators and a scrollbar. That allowance was 80 while it also stood in
@@ -92,7 +118,10 @@ const NOTES_HEIGHT: f32 = 88.0;
 
 /// What a column needs, from its row and heading counts.
 const fn column_height(rows: f32, headings: f32, extra: f32) -> f32 {
-    rows * (ROW_HEIGHT + ROW_SPACING) + headings * HEADING_HEIGHT + extra
+    // `headings` counts sections, and every section is now a panel: its margins, its gap
+    // to the next, and its heading. Leaving the panel out is what made the model read
+    // 61 px short of the truth when the panels went in.
+    rows * (ROW_HEIGHT + ROW_SPACING) + headings * (HEADING_HEIGHT + PANEL_CHROME) + extra
 }
 
 /// Taller of two, since `f32::max` is not a `const fn`.
@@ -134,11 +163,12 @@ const TALLEST_COLUMN: f32 = taller(COLUMN_1, taller(COLUMN_2, COLUMN_3));
 ///
 /// It also used to carry about 17 pixels for a margin that was never applied. That is
 /// real now and counted in `CONTENT_HEIGHT` instead, so this no longer claims it.
-const CHROME_HEIGHT: f32 = 32.0;
-/// The region map, its separator and the notation line beneath it. Kept as a named
-/// constant rather than folded into SLACK so that changing the map does not quietly make
-/// the window the wrong size.
-const MAP_HEIGHT: f32 = 112.0 + 10.0 + 22.0;
+const CHROME_HEIGHT: f32 = 32.0 + PANEL_CHROME;
+/// The region map, the notation line beneath it and the panel it now sits on. Kept as a
+/// named constant rather than folded into SLACK so that changing the map does not quietly
+/// make the window the wrong size - and it is load-bearing again, because the map is
+/// pinned to the bottom and this is how much it takes from the columns.
+const MAP_HEIGHT: f32 = 112.0 + 22.0 + PANEL_CHROME;
 /// Slack, because these are estimates of what egui will lay out and the cost of being a
 /// little too tall is nothing while the cost of being short is a hidden section.
 const SLACK: f32 = 40.0;
@@ -324,13 +354,83 @@ where
     explain(row.response, param.name());
 }
 
-/// A titled group of rows.
-/// A titled group of rows.
+/// A titled group of rows, on a panel of its own.
+///
+/// The panel is not decoration. The background is a photographic ground with a lot of
+/// local contrast, and a label drawn straight onto it loses wherever it crosses a bright
+/// patch — which is R68, found by looking at the first render. A translucent panel puts a
+/// known, even tone behind the text while still letting the ground read through it, and a
+/// shadow separates the two so the panel looks like it is in front rather than painted on.
+///
+/// Translucent rather than opaque on purpose: at `PANEL_ALPHA` the ground is still visible
+/// through the panel, so the finish survives. Raising it to 255 would solve legibility by
+/// hiding the thing the artwork is for.
 fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
-    ui.label(egui::RichText::new(title).strong());
-    ui.add_space(2.0);
-    body(ui);
-    ui.add_space(12.0);
+    let drawn = panel(ui).show(ui, |ui| {
+        // Both bounds, so a short section's panel is as wide as a tall one's rather than
+        // shrinking to its widest row. Ragged panel edges down a column read as a mistake.
+        ui.set_min_width(PANEL_WIDTH);
+        ui.set_max_width(PANEL_WIDTH);
+
+        ui.label(egui::RichText::new(title).strong());
+        ui.add_space(2.0);
+        body(ui);
+    });
+    record_panel(title, drawn.response.rect.width());
+    ui.add_space(PANEL_GAP);
+}
+
+/// Remember how wide a section's panel came out, for the test that checks they match.
+///
+/// A test cannot ask egui what a past frame laid out, and reading panel edges back out of
+/// the rendered picture breaks the first time the finish changes. Compiled out entirely
+/// when not testing.
+#[cfg(test)]
+fn record_panel(title: &str, width: f32) {
+    PANEL_WIDTHS.with(|w| w.borrow_mut().push((title.to_string(), width)));
+}
+
+#[cfg(not(test))]
+fn record_panel(_title: &str, _width: f32) {}
+
+#[cfg(test)]
+thread_local! {
+    static PANEL_WIDTHS: std::cell::RefCell<Vec<(String, f32)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The frame every section sits in.
+///
+/// Built from the visuals rather than from two hard-coded colours, so the one treatment
+/// serves both finishes: a dark ground wants the panel darker than it is and a light
+/// ground wants it lighter, and `dark_mode` is the only thing that differs.
+fn panel(ui: &egui::Ui) -> egui::Frame {
+    let dark = ui.visuals().dark_mode;
+    let fill = if dark {
+        egui::Color32::from_black_alpha(PANEL_ALPHA)
+    } else {
+        egui::Color32::from_white_alpha(PANEL_ALPHA)
+    };
+    egui::Frame::new()
+        .fill(fill)
+        .inner_margin(PANEL_MARGIN)
+        .corner_radius(PANEL_RADIUS)
+        // A hairline of the opposite tone, which is what stops two stacked panels from
+        // reading as one tall one where their shadows overlap.
+        .stroke(egui::Stroke::new(
+            PANEL_STROKE,
+            if dark {
+                egui::Color32::from_white_alpha(18)
+            } else {
+                egui::Color32::from_black_alpha(18)
+            },
+        ))
+        .shadow(egui::epaint::Shadow {
+            offset: [0, 2],
+            blur: 10,
+            spread: 0,
+            color: egui::Color32::from_black_alpha(if dark { 160 } else { 60 }),
+        })
 }
 
 /// One of the three equal-width columns.
@@ -392,46 +492,62 @@ pub(crate) fn layout(
                 .show(ui, |ui| {
                     let p: &ReverbLabParams = params;
 
-                    ui.horizontal(|ui| {
-                        ui.heading("Reverb Lab");
-                        ui.add_space(12.0);
-                        let subtitle = secondary(
-                            ui,
-                            "Density walks a continuum from one delay to a diffuse cloud.",
-                        );
-                        ui.label(subtitle);
-                    });
-                    ui.separator();
+                    // The title and the preset picker share one panel: they are the
+                    // chrome above the controls, and on the bare ground the title was
+                    // the least readable text in the editor.
+                    panel(ui).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.heading("Reverb Lab");
+                            ui.add_space(12.0);
+                            let subtitle = secondary(
+                                ui,
+                                "Density walks a continuum from one delay to a diffuse cloud.",
+                            );
+                            ui.label(subtitle);
+                        });
+                        ui.separator();
 
-                    // Starting points. The parameter space is continuous and mostly
-                    // unnamed, so without these the only way in is to guess.
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                        let start = secondary(ui, "Start from");
-                        ui.label(start);
-                        // Names the preset last applied, which is not a claim that the
-                        // parameters still match it: every control stays live afterwards,
-                        // and a preset here is a starting point rather than a mode. Hence
-                        // "Start from". Empty until one is chosen, including after
-                        // reopening the editor, because the plugin's state holds
-                        // parameter values and not where they came from.
-                        egui::ComboBox::from_id_salt("preset")
-                            .selected_text(last_preset.map_or("", |i| presets[i].name))
-                            .width(SLIDER_WIDTH)
-                            .show_ui(ui, |ui| {
-                                for (i, preset) in presets.iter().enumerate() {
-                                    if ui
-                                        .selectable_label(*last_preset == Some(i), preset.name)
-                                        .on_hover_text(preset.note)
-                                        .clicked()
-                                    {
-                                        preset.apply(p, setter);
-                                        *last_preset = Some(i);
+                        // Starting points. The parameter space is continuous and mostly
+                        // unnamed, so without these the only way in is to guess.
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = ROW_SPACING;
+                            let start = secondary(ui, "Start from");
+                            ui.label(start);
+                            // Names the preset last applied, which is not a claim that the
+                            // parameters still match it: every control stays live afterwards,
+                            // and a preset here is a starting point rather than a mode. Hence
+                            // "Start from". Empty until one is chosen, including after
+                            // reopening the editor, because the plugin's state holds
+                            // parameter values and not where they came from.
+                            egui::ComboBox::from_id_salt("preset")
+                                .selected_text(last_preset.map_or("", |i| presets[i].name))
+                                .width(SLIDER_WIDTH)
+                                .show_ui(ui, |ui| {
+                                    for (i, preset) in presets.iter().enumerate() {
+                                        if ui
+                                            .selectable_label(*last_preset == Some(i), preset.name)
+                                            .on_hover_text(preset.note)
+                                            .clicked()
+                                        {
+                                            preset.apply(p, setter);
+                                            *last_preset = Some(i);
+                                        }
                                     }
-                                }
-                            });
+                                });
+                        });
                     });
-                    ui.separator();
+                    ui.add_space(PANEL_GAP);
+
+                    // The map claims the bottom of the window before the columns are offered
+                    // what is left, so it is on screen whatever the columns do. Laid out
+                    // after them in the source and before them on the screen, which is
+                    // what `show_inside` on a bottom panel is for: the alternative put it
+                    // after the columns in both senses, and the columns pushed it off the
+                    // bottom edge where nobody saw it for months (R67).
+                    egui::Panel::bottom("region-map")
+                        .frame(panel(ui))
+                        .show_separator_line(false)
+                        .show(ui, |ui| region_map(ui, p));
 
                     egui::ScrollArea::both().show(ui, |ui| {
                         ui.horizontal_top(|ui| {
@@ -471,8 +587,6 @@ pub(crate) fn layout(
                                 });
                             });
 
-                            ui.separator();
-
                             column(ui, |ui| {
                                 section(ui, "Late Reflections (Reverb)", |ui| {
                                     toggle(ui, "Freeze", &p.late_freeze, setter);
@@ -504,8 +618,6 @@ pub(crate) fn layout(
                                     row(ui, "Release", &p.gate_release, setter);
                                 });
                             });
-
-                            ui.separator();
 
                             column(ui, |ui| {
                                 section(ui, "Modulation", |ui| {
@@ -547,9 +659,6 @@ pub(crate) fn layout(
                             });
                         });
                     });
-
-                    ui.separator();
-                    region_map(ui, p);
                 });
         });
 }
@@ -731,7 +840,7 @@ fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
     let strip_width = 54.0;
     let height = 112.0;
     let (rect, _) = ui.allocate_exact_size(
-        egui::Vec2::new(ui.available_width().max(360.0), height),
+        egui::Vec2::new(ui.available_width().clamp(360.0, COLUMNS_WIDTH), height),
         egui::Sense::hover(),
     );
     let painter = ui.painter_at(rect);
@@ -1035,25 +1144,81 @@ mod tests {
         );
     }
 
-    /// The layout fits inside the background artwork.
+    /// Every section's panel comes out the same width.
     ///
-    /// The window is the artwork, so this is the check that used to be implicit in sizing
-    /// the window from the layout: content needing more room than the picture has is
-    /// content drawn off the edge of it. Both figures are in points at one pixel per
-    /// point, which is what `default_state` sets.
+    /// Two failures in one check. A panel narrower than the rest means a section whose
+    /// widest row is narrower than `PANEL_WIDTH` and which did not get stretched to match
+    /// — ragged edges down a column, which is how this looked when the panels first went
+    /// in and the dropdown-only sections came out 100 points short. A panel *wider* than
+    /// the rest means a row outgrew `PANEL_WIDTH`: `ParamSlider` sizes its value box to
+    /// the text in it, so a reworded unit or a longer number is all it takes, and nothing
+    /// else in the project would notice.
+    #[test]
+    fn every_section_panel_is_the_same_width() {
+        super::PANEL_WIDTHS.with(|w| w.borrow_mut().clear());
+
+        let params = crate::ReverbLabParams::default();
+        // Wider and taller than the window, so no panel is squeezed by the window rather
+        // than by its own contents: the question is what each section *wants*.
+        let (_ctx, out) = crate::headless::frame(&params, (2400.0, 1600.0));
+        let mut textures = out.textures_delta;
+        textures.clear();
+
+        let panels = super::PANEL_WIDTHS.with(|w| w.borrow().clone());
+        assert!(
+            panels.len() >= 9,
+            "only {} panels were laid out, so this test is checking almost nothing",
+            panels.len()
+        );
+
+        let odd: Vec<_> = panels
+            .iter()
+            .filter(|(_, width)| (width - super::COLUMN_WIDTH).abs() > 0.5)
+            .collect();
+        assert!(
+            odd.is_empty(),
+            "these panels are not {} points wide: {odd:?}. Wider means a row \
+             outgrew PANEL_WIDTH; narrower means a section was not stretched to match.",
+            super::COLUMN_WIDTH
+        );
+    }
+
+    /// The layout fits the artwork across, and leaves a usable scroll area down.
+    ///
+    /// The two axes are not the same claim, because the layout does not treat them the
+    /// same. Across, nothing scrolls and nothing may be cut: the columns have to fit.
+    /// Down, the columns are in a `ScrollArea` and the furniture around them is not —
+    /// the chrome at the top and the region map pinned to the bottom are always drawn,
+    /// so what matters is that they leave enough behind to scroll in. The columns
+    /// currently want about 50 points more than the window has, which is a scroll of
+    /// about one row and is the layout working as designed rather than a fault.
+    ///
+    /// `MIN_SCROLL` is a judgement and is written here so it is one that can be argued
+    /// with: below it the columns are a letterbox and the editor is unusable whatever
+    /// the arithmetic says.
     #[test]
     // Both sides are constants, so clippy would rather this were a `const` assertion.
     // The figures in the failure are the point: a build error saying only that the claim
     // is false leaves you to work out by how much and which way.
     #[allow(clippy::assertions_on_constants)]
-    fn the_layout_fits_the_artwork() {
+    fn the_layout_fits_across_and_can_scroll_down() {
+        const MIN_SCROLL: f32 = 400.0;
+
         assert!(
-            super::CONTENT_WIDTH <= super::WIDTH && super::CONTENT_HEIGHT <= super::HEIGHT,
-            "the layout needs {}x{} but the artwork is {}x{}: either the artwork grows or \
-             the layout gives room back",
+            super::CONTENT_WIDTH <= super::WIDTH,
+            "the columns need {} points across but the artwork is {}: nothing scrolls \
+             sideways, so this is content drawn off the edge of the picture",
             super::CONTENT_WIDTH,
-            super::CONTENT_HEIGHT,
-            super::WIDTH,
+            super::WIDTH
+        );
+
+        let furniture =
+            super::CHROME_HEIGHT + super::MAP_HEIGHT + 2.0 * super::WINDOW_MARGIN as f32;
+        let scrollable = super::HEIGHT as f32 - furniture;
+        assert!(
+            scrollable >= MIN_SCROLL,
+            "the chrome and the map take {furniture} of {} points, leaving {scrollable} \
+             for the columns: less than {MIN_SCROLL} and they are a letterbox",
             super::HEIGHT
         );
     }

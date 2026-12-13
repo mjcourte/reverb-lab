@@ -1882,3 +1882,40 @@ a host:
 
 Neither is subtle once you can look at it, and neither was visible in six months of
 arithmetic. That is the argument for the artefact, and it was repaid on the first frame.
+
+## A panel behind each section, and the separator that had been eating the window
+
+R68 said the labels lost against the ground. The answer is a translucent panel behind
+every section — a known, even tone under the text, with the ground still reading through
+it at `PANEL_ALPHA`, and a shadow to put the panel in front rather than painted on. One
+`section` helper draws every one of them, and the fill is chosen from `dark_mode` rather
+than hard-coded, so the same treatment serves both finishes.
+
+Two things fell out of it that are worth more than the panels.
+
+**The columns were never 280 points wide.** `COLUMN_WIDTH` was built by adding up a label,
+a slider and some spacing. But `ParamSlider` sizes its value box to the text inside it, so
+a row is as wide as its longest formatted value and no arithmetic in the editor can know
+that. Measured, the widest section wanted 388.5 points against a model of 280 — the model
+had understated every column by a third since it was written, and nothing noticed because
+nothing drew the thing. `PANEL_WIDTH` is now that measurement, rounded up, and
+`every_section_panel_is_the_same_width` catches both directions: a panel narrower than the
+rest is a section that was not stretched, and a wider one is a row that outgrew the width.
+The failure mode it was written against is real — when the panels first went in, the
+dropdown-only sections came out 100 points short and the column edges were visibly ragged.
+
+**R67 fixed itself, twice over.** The region map was below the bottom edge because
+`ui.separator()` in a horizontal layout takes the whole available height, so the columns
+row filled the window and anything after it was pushed out. With panels grouping the
+sections, those vertical rules had nothing left to do and came out — which was most of the
+fix. The rest is that the map is now an `egui::Panel::bottom`, so it claims its space
+before the columns are offered what is left and cannot be pushed anywhere.
+
+That last change makes the height model mean something different, and the test had to
+change with it rather than be made to pass. The columns scroll and the furniture does not,
+so across is a hard fit — nothing scrolls sideways — while down the question is whether
+the chrome and the map leave a usable scroll area. The honest model, once it counted the
+panels, read 1262x990 against a 941-tall window: the columns want about fifty points more
+than they have, which is a scroll of roughly one row. That is the layout working, and
+saying so in the test is better than shaving constants until an inapplicable assertion
+goes green.

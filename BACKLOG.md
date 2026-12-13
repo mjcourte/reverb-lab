@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 59 plugin parameters, 185 tests, zero warnings including clippy across
+Status: 59 plugin parameters, 186 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -27,28 +27,49 @@ one that owns most of its work, with the other half called out where it sits.
 
 Everything whose deliverable is something the user looks at. One blocking pair lives
 entirely inside this epic — R39 before R40 — which is the ordering rule still doing its
-job; R48 before R49 was the other, and closing R48 is what turned up R67 and R68 for R49
-to answer. The one dependency that reaches in from outside is R21: both R57 and R40 grow
-when those feed controls land, so neither is finished until it has.
+job; R48 before R49 was the other, and closing R48 turned up two faults that are now
+fixed: the region map was being drawn off the bottom of the window, and the labels lost
+against the ground. Finding those is what the render was built for. The one dependency
+that reaches in from outside is R21, and it now reaches further — R57, R40 and R69 all
+grow when those feed controls land, so none is finished until they have.
 
 Every item here can now be checked with `cargo xtask render`, which writes a picture of
 the editor to `target/render/editor.png` without a host (R48).
 
-**R67. The region map is drawn below the window and nobody can see it.** Found by the
-first render R48 produced, which is the point of having one. The three columns sit in a
-horizontal layout, and the `ui.separator()` calls between them take the whole available
-height, so the columns row fills the window and the separator and map that follow it are
-placed past the bottom edge. `MAP_HEIGHT` has been budgeting 144 px for it the whole
-time. Rendering at 1672x1400 shows the map arriving at the bottom of *that* window too,
-so it is the layout and not the size. The fix is to stop the separators growing — which
-changes how tall the column rules are drawn, so it is worth settling alongside R49 rather
-than before it. Re-run `cargo xtask render` to check.
+**R69. Four module columns, in signal order, with the feeds that make the order real.**
+The layout is organised by what a control *is* — every slider in one column, every
+modulation source in another — and the sketch reorganises it by what the signal passes
+through: a header strip, then INPUT (with OUTPUT beneath it: mix, volume, gate), TREM
+(plus bloom), DELAY (plus micropitch), and REVERB (with the 2D macro space in it). Four
+columns of 1672, which the window now is.
 
-**R68. The artwork is louder than the labels in front of it.** The dark ground is a
-high-contrast sputter, and in the render the left column's labels are hard to read
-against it where they cross a bright patch. R49 owns the answer — a quieter ground under
-the control area, a backing behind the text, or a different weight — and this is the
-observation it should start from, with `target/render/editor.png` as the evidence.
+This is two tickets that only make sense together, which is why it is one. The columns
+are a rearrangement of controls that already exist, and R21's controllable feeds are what
+make the arrangement truthful: a column reading left to right says "input, then trem,
+then delay, then reverb" and the feeds are what let it actually be that, or a dry feed
+straight from input, or both at once. Reading the layout as a signal path while the
+routing is fixed would be a diagram that lies.
+
+Three things are not yet settled and should be before this starts:
+
+* **TREM does not exist.** There is no tremolo in the chain; `character.rs` has flavours
+  and the modulation section has depths and rates, but nothing amplitude-modulates. A new
+  module is `reverb-core` work and belongs to that epic — this ticket should not quietly
+  grow one. Decide whether TREM is a new block or a renaming of what `character.rs`
+  already does, and read ADR-0029 before answering, because "one structure where one
+  structure will do" applies.
+* **Where the current sections go.** Nine sections map onto four columns unevenly:
+  Structure and Gate are not obviously INPUT, TREM, DELAY or REVERB, and the sketch puts
+  gate under OUTPUT. Modulation is a source for several modules at once, which is the
+  reason it is its own column today. A section that does not fit the signal order is the
+  thing to resolve first, not last.
+* **The 2D macro space.** S6 and R55 are nearby — this is probably the Region map grown
+  up, since it is already a 2D space with named landmarks in it, but the sketch places it
+  inside REVERB rather than across the bottom.
+
+Blocked on R21. The shadow panels are the piece of this that is already built: every
+section is a panel, `PANEL_WIDTH` sizes them, and four columns at the present width need
+1576 of 1672, so the width is there without redesigning the rows.
 
 **R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
 carries a value from the audio thread to the editor, so this needs that path as well as
@@ -249,7 +270,8 @@ not change what they do: check each one before and after.
 **R21. Controllable feeds, so parallel and series are positions rather than a mode.** Was
 "should density cross-balance the two levels and the send?", which is struck: making the
 headline knob a mix control was always the risky half of it, and this is the version that
-gets the same reach without putting loudness on a macro.
+gets the same reach without putting loudness on a macro. R69 now depends on this: a layout
+read left to right as a signal path is only honest if the path is the one the feeds make.
 
 Three feeds decide what each half hears. Two of them are currently hardcoded to unity:
 
