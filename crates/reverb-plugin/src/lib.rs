@@ -436,6 +436,7 @@ pub struct ReverbLab {
     wet_r: Vec<f32>,
     micropitch: reverb_core::Micropitch,
     gate: reverb_core::Gate,
+    limiter: reverb_core::limiter::Limiter,
     /// So the gate can be reset when it moves, rather than resuming with a stale
     /// envelope and whatever was left of its hold.
     gate_was: GatePosition,
@@ -461,6 +462,8 @@ pub struct ReverbLabParams {
     pub mix: FloatParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
+    #[id = "outceil"]
+    pub output_ceiling: FloatParam,
 
     // ---- Post tone, outside every feedback loop ----
     #[id = "mpcents"]
@@ -625,6 +628,7 @@ impl Default for ReverbLab {
             wet_r: vec![0.0; DEFAULT_MAX_BLOCK],
             micropitch: reverb_core::Micropitch::new(44_100.0),
             gate: reverb_core::Gate::new(44_100.0),
+            limiter: reverb_core::limiter::Limiter::new(44_100.0),
             gate_was: GatePosition::Off,
             delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
@@ -742,6 +746,20 @@ impl ReverbLabParams {
             .with_unit(" dB")
             .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
             .with_string_to_value(formatters::s2v_f32_gain_to_db()),
+
+            // Not smoothed: it is a threshold rather than a gain, and the limiter's own
+            // release is what stops a change in it being heard as a step.
+            output_ceiling: FloatParam::new(
+                "Ceiling",
+                -0.3,
+                FloatRange::Linear {
+                    min: -24.0,
+                    max: reverb_core::limiter::MAX_CEILING_DB,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
 
             // ---- Delay ----
             // Post tone, outside every feedback loop. These are NOT substitutes for
@@ -1371,6 +1389,7 @@ impl Plugin for ReverbLab {
         self.delay.set_sample_rate(sr, MAX_DELAY_SECS);
         self.micropitch.prepare(sr);
         self.gate.prepare(sr);
+        self.limiter.prepare(sr);
         self.predelay = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
         self.predelay_r = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
 
@@ -1381,6 +1400,7 @@ impl Plugin for ReverbLab {
     fn reset(&mut self) {
         self.late.reset();
         self.gate.reset();
+        self.limiter.reset();
         self.delay.clear();
         self.predelay.clear();
         self.predelay_r.clear();
@@ -1561,6 +1581,7 @@ impl Plugin for ReverbLab {
             self.gate.reset();
             self.gate_was = gate_at;
         }
+        self.limiter.set_ceiling_db(p.output_ceiling.value());
         self.gate.set_threshold_db(p.gate_threshold.value());
         self.gate.set_range_db(p.gate_range.value());
         self.gate.set_ratio(p.gate_ratio.value());
@@ -1755,6 +1776,11 @@ impl Plugin for ReverbLab {
                 left = m;
                 right = m;
             }
+
+            // Last of all, after the mix, the output gain and the mono collapse: it
+            // bounds what actually leaves the plugin, and anything placed after a
+            // limiter is a way to exceed its ceiling.
+            let (left, right) = self.limiter.process_sample(left, right);
 
             channels[0][k] = left;
             channels[1][k] = right;
@@ -2120,7 +2146,7 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 61,
+            exposed, 62,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );

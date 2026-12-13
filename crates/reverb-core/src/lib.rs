@@ -35,6 +35,7 @@ pub mod fdn;
 pub mod filter;
 pub mod gate;
 pub mod lfo;
+pub mod limiter;
 #[cfg(test)]
 pub mod macro_checks;
 pub mod micropitch;

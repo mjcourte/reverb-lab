@@ -1092,6 +1092,7 @@ pub(crate) fn layout(
                                 ui.spacing_mut().item_spacing.x = ROW_SPACING;
                                 knob(ui, "Mix", &p.mix, setter);
                                 knob(ui, "Out Gain", &p.output_gain, setter);
+                                knob(ui, "Ceiling", &p.output_ceiling, setter);
                             });
                         });
                     });

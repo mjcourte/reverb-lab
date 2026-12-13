@@ -67,3 +67,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0033](0033-three-input-feeds-and-why-there-is-no-fourth.md) | Three feeds decide the routing, and the fourth one is refused | Accepted |
 | [0034](0034-the-knob-is-written-here-and-the-wheel-turns-it-without-a-click.md) | The knob is written here, and the wheel turns it without a click | Accepted |
 | [0035](0035-every-continuous-control-is-a-knob.md) | Every continuous control is a knob, and the panel shows only what is live | Accepted |
+| [0036](0036-the-output-limiter-guarantees-a-ceiling-rather-than-sounding-good.md) | The output limiter guarantees a ceiling rather than sounding good | Accepted |

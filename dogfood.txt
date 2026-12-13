@@ -111,3 +111,7 @@ batch 7
   what is missing is per-line time and gain setters), SPX90 Symphonic into R73 as a
   measurement question about the density axis, Dimension D into S7 with ADR-0029 as the
   reason it stays a stretch goal.
+
+
+  batch 8
+  - stretch goal: multi out s.t. can send eg. micropitch to out 1/2, reverb to out 3/4 for DAW separation of wet returns

@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 61 plugin parameters, 190 tests, zero warnings including clippy across
+Status: 62 plugin parameters, 194 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -147,14 +147,22 @@ which is what makes this the epic to pull from when the other two are stuck on a
 question. R62 is the odd one: a third time source is a module-shaped change whose trigger
 is an editor control, so its work splits across this epic and the one above.
 
-**R59. A post brickwall limiter.** Nothing bounds the output today: Output Gain is a plain
-multiply, feedback up with Character driving a saturator can push the wet well past unity,
-and Freeze bypasses the loop's losses on purpose. A limiter at the very end of the chain,
-after the mix, is the cheap insurance. Design question to settle first, and it is the usual
-one here: a brickwall that engages only above a threshold is a safety device, while one
-that is always in circuit is a sound, and those want different defaults. The `Envelope`
-from R18 is the follower; what is new is the gain-computer shape and a lookahead buffer, if
-it gets one.
+**R59. Lookahead for the output limiter, and the latency it would cost.** The limiter is
+built and bounds the output exactly (ADR-0036); what it does not have is lookahead, so
+its attack is instant and a sustained overload is distorted rather than ducked. That is
+the right trade for insurance and the wrong one for anything that wants to be driven into
+the limiter as a sound.
+
+The open question is not how to write a lookahead buffer, it is what the latency costs.
+This plugin reports none today, so adding a buffer means telling the host about a delay
+that every setting pays for including the ones that never limit, or making the buffer
+conditional and so making reported latency change while the host is running, which hosts
+handle badly. A third option is to leave it: the ceiling is the only promise made, and it
+is already kept.
+
+Settle that before building anything. If lookahead goes in, the measurement is distortion
+against drive at a fixed ceiling, which needs a bin that does not exist yet — the existing
+tools measure decay and density, not harmonic content.
 
 **R46. Pre *and* post gate, or neither.** `GatePosition` is one enum of Off / Into Effects
 / Wet Output, so the two positions are mutually exclusive and there is no reason they

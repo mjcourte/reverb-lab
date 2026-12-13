@@ -21,6 +21,14 @@ pub fn help(name: &str) -> Option<&'static str> {
         }
         "Mix" => "Dry against wet for the whole plugin, after both the delay and the reverb.",
         "Output" => "Level at the very end, after Mix.",
+        "Ceiling" => {
+            "A brickwall the output cannot pass, after everything including Output. It is \
+             insurance rather than a sound: nothing else here bounds the level, and \
+             feedback with Character, or Freeze, can push the wet well past unity. There \
+             is no bypass because 0 dB is one — at that setting the only thing it catches \
+             is a sample that would have clipped. The attack is instant and there is no \
+             lookahead, so a sustained overload distorts rather than ducking smoothly."
+        }
 
         // ---- Post tone, outside every feedback loop ----
         "Micropitch" => {
