@@ -27,9 +27,18 @@
 //! * **Delay Level at 0, Send at 0** — plain reverb; the delay is bypassed in all but
 //!   CPU cost.
 
+mod assets;
 mod editor;
+pub mod headless;
 mod help;
 mod presets;
+pub(crate) mod raster;
+
+/// The size the editor opens at, which is the size of its background artwork.
+///
+/// Public because `cargo xtask render` draws at this size by default, and a build tool
+/// guessing the editor size is a build tool that goes stale.
+pub const DEFAULT_EDITOR_SIZE: (u32, u32) = (assets::SIZE.0, assets::SIZE.1);
 
 use nice_plug::prelude::*;
 use reverb_core::{

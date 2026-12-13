@@ -18,6 +18,7 @@ Bundling the plugin:
 ```powershell
 cargo xtask bundle reverb-plugin --release   # target/bundled/reverb_plugin.{vst3,clap}
 cargo xtask bundle-variants                  # one bundle per instruction set
+cargo xtask render [1672x941]                # target/render/editor.png, no host needed
 ```
 
 Measuring (the `reverb-measure` crate is a tool, not a library consumer — every claim about
@@ -50,7 +51,10 @@ Three crates plus an xtask, with a deliberate dependency shape:
 - **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, so it can
   measure components but *not* the assembled plugin chain. That gap is known and is why some
   preset-level claims are forbidden by test rather than checked (R53 in `BACKLOG.md`).
-- **`xtask`** — bundler; also builds per-microarchitecture variants.
+- **`xtask`** — bundler; also builds per-microarchitecture variants, and renders the
+  editor to a PNG without a host (`cargo xtask render`, R48). The frame itself is drawn
+  by `reverb-plugin`'s `headless` and `raster` modules, which is also what lets a test
+  check that every character the editor draws has a glyph.
 
 ### The central design claim
 

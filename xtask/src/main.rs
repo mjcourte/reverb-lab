@@ -2,6 +2,7 @@
 //!
 //!     cargo xtask bundle reverb-plugin --release   one bundle, with the default flags
 //!     cargo xtask bundle-variants                  one bundle per instruction set
+//!     cargo xtask render [WIDTHxHEIGHT]            target/render/editor.png
 //!
 //! Produces `target/bundled/<name>.vst3` (a proper VST3 bundle directory) and
 //! `target/bundled/<name>.clap` alongside it.
@@ -23,10 +24,48 @@ const VARIANTS: [(&str, &str); 2] = [
 const PACKAGE: &str = "reverb-plugin";
 
 fn main() -> nice_plug_xtask::Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("bundle-variants") {
-        return bundle_variants();
+    match std::env::args().nth(1).as_deref() {
+        Some("bundle-variants") => return bundle_variants(),
+        Some("render") => return render(),
+        _ => {}
     }
     nice_plug_xtask::main()
+}
+
+/// Write a picture of the editor to `target/render/editor.png`.
+///
+/// The point is that a layout change becomes something you can look at without building
+/// a bundle, installing it, and opening a host — which is what every UI change until now
+/// has cost, and why the tofu-box bug in ADR-0021 survived as long as it did. R48.
+fn parse_size(arg: &str) -> nice_plug_xtask::Result<(u32, u32)> {
+    let (w, h) = arg
+        .split_once(['x', 'X'])
+        .ok_or_else(|| anyhow::anyhow!("expected WIDTHxHEIGHT, got {arg}"))?;
+    Ok((w.trim().parse()?, h.trim().parse()?))
+}
+
+fn render() -> nice_plug_xtask::Result<()> {
+    let params = reverb_plugin::ReverbLabParams::default();
+    // An optional size, because the editor is resizable and the interesting question is
+    // usually what it does at some size other than the one it opens at.
+    let size = match std::env::args().nth(2) {
+        Some(arg) => parse_size(&arg)?,
+        None => reverb_plugin::DEFAULT_EDITOR_SIZE,
+    };
+    let (width, height, png) = reverb_plugin::headless::render_png(&params, size)
+        .map_err(|e| anyhow::anyhow!("rendering the editor failed: {e}"))?;
+
+    let out = Path::new("target/render");
+    std::fs::create_dir_all(out)?;
+    let path = out.join("editor.png");
+    std::fs::write(&path, &png)?;
+
+    println!(
+        "{} - {width}x{height}, {} KiB",
+        path.display(),
+        png.len() / 1024
+    );
+    Ok(())
 }
 
 fn bundle_variants() -> nice_plug_xtask::Result<()> {

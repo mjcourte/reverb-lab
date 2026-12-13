@@ -1836,3 +1836,49 @@ macro — high in the middle, bypassed at the clean end, where no benefit is dem
 the top either — and that is a design question about whether a varying count is a count or
 a second smear ramp, plus a round of re-checking the landmarks that live at mid density.
 R66.
+
+## The first picture of the editor, and the two things it showed
+
+Until now nothing in this project could draw a glyph. Layout was checked by arithmetic —
+`COLUMN_ROWS` against a count of the rows in the source — and by eye in a DAW. ADR-0021
+is the record of what that costs: `default_fonts` is not a default feature of egui, so
+every label in the editor rendered as a tofu box, a correct layout with no text in it,
+and it was found by dogfooding because no test could see it.
+
+The gap was never in the layout. It was in two things around it: `NiceEguiApp::ui` is
+handed a `baseview::Frame`, which wraps a live window, and every control needs a
+`ParamSetter`, which comes from a host-built `GuiContext`. The frame was never used by
+the layout at all, so lifting the body into a free function removed the first; `GuiContext`
+turned out to be constructible from any `GuiContextInner`, so a stub that counts gestures
+rather than forwarding them removed the second. What runs headlessly is the shipping
+layout, down to the widget — only the host is stubbed.
+
+Two things worth recording about making it work. The frame has to run **twice**: egui is
+a two-pass layout for anything that sizes itself from its contents, and the first pass
+returns a window still settling. But the font atlas arrives as a texture delta on the
+*first* pass only, so discarding that pass loses it — and epaint announces this by
+panicking on a dropped unapplied delta, which is a better failure than a silently
+textureless picture. The two deltas are merged instead.
+
+And the obvious cheap signal for the tofu bug does not work. Vertex counts cannot see it:
+with the fonts removed the frame has *more* vertices, not fewer, because a tofu box is a
+rectangle and a glyph is a sparse quad. Measured on this tree, 10356 vertices without the
+fonts against 9792 with them, both with a 2048x32 atlas present. Only glyph coverage
+distinguishes the two, so that is what the test asks — and with `default_fonts` taken off
+the dependency it names 84 characters with no glyph, which is the ADR-0021 failure caught
+by a test for the first time.
+
+Then the first render was looked at, and it had two faults in it that nobody had seen in
+a host:
+
+* **The region map is below the window.** The three columns sit in a horizontal layout,
+  and `ui.separator()` in a horizontal layout takes the whole available height — so the
+  columns row fills the window and the separator and map placed after it land past the
+  bottom edge. `MAP_HEIGHT` has been budgeting 144 px for a widget nobody could see.
+  Rendering at 1672x1400 puts the map at the bottom of that window too, which is how we
+  know it is the layout and not the size. R67.
+* **The artwork is louder than the labels.** The dark ground is a high-contrast sputter
+  and the left column's labels lose against its bright patches. R68.
+
+Neither is subtle once you can look at it, and neither was visible in six months of
+arithmetic. That is the argument for the artefact, and it was repaid on the first frame.

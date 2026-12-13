@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 59 plugin parameters, 180 tests, zero warnings including clippy across
+Status: 59 plugin parameters, 185 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -25,27 +25,42 @@ one that owns most of its work, with the other half called out where it sits.
 
 ### Epic: the editor
 
-Everything whose deliverable is something the user looks at. Two blocking pairs live
-entirely inside this epic — R48 before R49, R39 before R40 — which is the ordering rule
-still doing its job. The one dependency that reaches in from outside is R21: both R57 and
-R40 grow when those feed controls land, so neither is finished until it has.
+Everything whose deliverable is something the user looks at. One blocking pair lives
+entirely inside this epic — R39 before R40 — which is the ordering rule still doing its
+job; R48 before R49 was the other, and closing R48 is what turned up R67 and R68 for R49
+to answer. The one dependency that reaches in from outside is R21: both R57 and R40 grow
+when those feed controls land, so neither is finished until it has.
 
-**R48. A skeleton for visual assets, fonts, and a static render in the build output.**
-Blocks R49, and worth doing before the rest of the UI work rather than after. Nothing in
-this project renders a glyph, so every layout change so far has been verified by
-arithmetic and by eye in a host — and the tofu-box bug in ADR-0021 is what that costs. A
-render of the editor as a build artefact makes every UI ticket checkable without loading
-a plugin.
+Every item here can now be checked with `cargo xtask render`, which writes a picture of
+the editor to `target/render/editor.png` without a host (R48).
+
+**R67. The region map is drawn below the window and nobody can see it.** Found by the
+first render R48 produced, which is the point of having one. The three columns sit in a
+horizontal layout, and the `ui.separator()` calls between them take the whole available
+height, so the columns row fills the window and the separator and map that follow it are
+placed past the bottom edge. `MAP_HEIGHT` has been budgeting 144 px for it the whole
+time. Rendering at 1672x1400 shows the map arriving at the bottom of *that* window too,
+so it is the layout and not the size. The fix is to stop the separators growing — which
+changes how tall the column rules are drawn, so it is worth settling alongside R49 rather
+than before it. Re-run `cargo xtask render` to check.
+
+**R68. The artwork is louder than the labels in front of it.** The dark ground is a
+high-contrast sputter, and in the render the left column's labels are hard to read
+against it where they cross a bright patch. R49 owns the answer — a quieter ground under
+the control area, a backing behind the text, or a different weight — and this is the
+observation it should start from, with `target/render/editor.png` as the evidence.
 
 **R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
 carries a value from the audio thread to the editor, so this needs that path as well as
 the widget — an atomic the gate writes and the editor reads, sized and named so the next
 meter reuses it rather than inventing a second one.
 
-**R49. Light and dark finishes.** Needs R48. Light: a pearl-white metallic ground, keeping
-the current blue, which already suits it. Dark: a sputtered near-black ground with a green
-accent. Both are finishes rather than flat fills, so they want either a procedural
-gradient or an asset, which is why R48 comes first.
+**R49. Light and dark finishes.** The grounds are in: `crates/reverb-plugin/res` holds
+both at 1672x941, the editor opens at that size and picks between them from egui's
+light/dark flag. What is left is everything in front of them — the current blue was
+chosen against a flat fill, the dark ground wants its green accent, and R68 says the
+labels lose against the sputter. R67 belongs with this: the fix changes how the column
+rules are drawn, which is a decision about the finish.
 
 **R57. Make controls that cannot apply look like it.** Several controls are silently
 inert depending on another: Time L and Time R do nothing while Delay Sync is on, the

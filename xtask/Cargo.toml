@@ -7,3 +7,6 @@ publish = false
 [dependencies]
 nice-plug-xtask = "0.1"
 anyhow = "1"
+# For `cargo xtask render`, which draws the editor without a host. The frame is produced
+# inside the plugin crate, where egui is; this one only writes the file.
+reverb-plugin = { path = "../crates/reverb-plugin" }
