@@ -11,6 +11,14 @@
 //! before it. Each literal below starts from [`Preset::base`] and overrides what it
 //! needs, so the source stays short while the result stays complete.
 //!
+//! **Four parameters are deliberately exempt: the two mutes and the two solos.** They are
+//! monitoring rather than sound, and the workflow they exist for is auditioning one half
+//! while moving through presets — which a preset that cleared them would break on every
+//! click. The risk the rule guards against is a preset that sounds wrong for an invisible
+//! reason, and these four are not invisible: the editor lights them, and leaving a preset
+//! silent is a state the user can see they caused. If that ever stops being true, the
+//! exemption is the thing to revisit.
+//!
 //! The reverb presets sit on the coordinates of the measured landmarks in
 //! `reverb_core::regions`, so "Hall" here and Hall there are the same place. The decay
 //! times come from each region's `suggested_t60`, which the region metric deliberately

@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 175 tests, zero warnings including clippy across
+Status: 59 plugin parameters, 178 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -150,15 +150,6 @@ nothing at one ring, and Crossfeed is forced off in Dual Mono. Today they all lo
 and respond to the mouse. Decolour and disable them instead, or hide them — pick one and
 apply it everywhere, because two conventions for "not now" is worse than either. The
 editor's four row primitives would each need a disabled state, which is where the work is.
-
-**R58. Mute and Solo for the early and late halves.** Asked for as a navigation aid rather
-than a feature: the fastest way to hear what a control is doing to the tail is to silence
-the delay, and the fastest way to tune the delay is to silence the tail. Both are reachable
-today by dragging a level to zero and remembering where it was, which is exactly what a
-solo button exists to avoid. Cheap in the DSP — a bool each, applied where the two levels
-already are — and the question is only whether they are parameters a host can automate
-(they should be, by the rule in `lib.rs` about every control being a `Param`) and what
-solo means when both are soloed.
 
 **R62. Tap tempo, as a third time source.** Dogfooding asks for host sync, tap tempo and
 free time to be mutually exclusive modes, and notes "we also have `tap_lerp`, so we could

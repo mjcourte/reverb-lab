@@ -102,7 +102,7 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// Only the third column carries the Notes block. Every multi-row selector is one row
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
-const COLUMN_ROWS: [f32; 3] = [20.0, 22.0, 15.0];
+const COLUMN_ROWS: [f32; 3] = [21.0, 23.0, 15.0];
 const COLUMN_HEADINGS: [f32; 3] = [1.0, 3.0, 5.0];
 const COLUMN_1: f32 = column_height(COLUMN_ROWS[0], COLUMN_HEADINGS[0], 0.0);
 const COLUMN_2: f32 = column_height(COLUMN_ROWS[1], COLUMN_HEADINGS[1], 0.0);
@@ -229,6 +229,47 @@ fn toggle(ui: &mut egui::Ui, label: &str, param: &BoolParam, setter: &ParamSette
         ui.label(state);
     });
     explain(row.response, param.name());
+}
+
+/// A mute and a solo for one half, as two lit buttons on one row.
+///
+/// A fifth primitive rather than two `toggle` rows, for two reasons. Two rows would make
+/// monitoring the tallest thing in the section, which is backwards — these are momentary
+/// controls you reach for and undo. And a switch is the wrong affordance: on a desk, mute
+/// and solo are buttons that light, and lighting is how you see at a glance that a half
+/// is silent for a reason rather than because a level is down.
+///
+/// Both buttons make the full begin/set/end gesture calls, as every other primitive does,
+/// so a host records them as automation.
+fn monitor_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    mute: &BoolParam,
+    solo: &BoolParam,
+    setter: &ParamSetter,
+) {
+    let row = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = ROW_SPACING;
+        ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new(label));
+        // Half the slider each, less the spacing between them, so the pair occupies
+        // exactly the width one slider would and the column stays rectangular.
+        let width = (SLIDER_WIDTH - ROW_SPACING) * 0.5;
+        for (param, text) in [(mute, "Mute"), (solo, "Solo")] {
+            let on = param.value();
+            let button = egui::Button::selectable(on, text);
+            let response = ui.add_sized([width, ROW_HEIGHT], button);
+            if response.clicked() {
+                setter.begin_set_parameter(param);
+                setter.set_parameter(param, !on);
+                setter.end_set_parameter(param);
+            }
+            explain(response, param.name());
+        }
+    });
+    row.response.on_hover_text(
+        "Mute silences this half; Solo silences the other one. Both soloed is the same as \
+         neither, and a muted half stays silent even when soloed.",
+    );
 }
 
 /// An enum parameter as a drop-down.
@@ -415,6 +456,13 @@ impl NiceEguiApp for ReverbLabApp {
                                                 setter,
                                             );
                                             row(ui, "Level", &p.delay_level, setter);
+                                            monitor_row(
+                                                ui,
+                                                "Monitor",
+                                                &p.delay_mute,
+                                                &p.delay_solo,
+                                                setter,
+                                            );
                                             row(ui, "Send to Late", &p.delay_send, setter);
                                         });
                                     });
@@ -431,6 +479,13 @@ impl NiceEguiApp for ReverbLabApp {
                                             row(ui, "Pre-delay", &p.late_predelay, setter);
                                             row(ui, "Tone", &p.late_tone, setter);
                                             row(ui, "Level", &p.late_level, setter);
+                                            monitor_row(
+                                                ui,
+                                                "Monitor",
+                                                &p.late_mute,
+                                                &p.late_solo,
+                                                setter,
+                                            );
                                             region_row(ui, p);
                                             go_to_row(ui, p, setter);
                                         });
@@ -897,6 +952,7 @@ mod tests {
                 "dropdown(",
                 "region_row(",
                 "go_to_row(",
+                "monitor_row(",
             ]
             .iter()
             .any(|call| body.starts_with(call));

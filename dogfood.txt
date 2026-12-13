@@ -62,3 +62,11 @@ batch 5
 - consider iced instead of egui for a more complicated but powerful UI, eg https://github.com/fengalin/jstation-controller/blob/main/src/ui/widget.rs#L239
 - mode: host tempo sync, tap tempo, time. we already have two of these. I see we also have tap_lerp, so we could have an instance scoped tap tempo mode. these need to be mutually exclusive modes!
 - rust: address the warnings for let (int var) iterators: consider using an iterator and enumerate(): `(q, <item>)`, `out.iter_mut().enumerate().take(m)`
+
+batch 6
+- conceptually thinking of the modular flow of the UI:
+    - input gate/dynamics/bloom
+    - tremolo modulation
+    - delay module
+    - reverb module
+    - output gate/dynamics/ducker

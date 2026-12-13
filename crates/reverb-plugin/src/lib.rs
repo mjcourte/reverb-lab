@@ -418,6 +418,12 @@ pub struct ReverbLab {
     /// So the gate can be reset when it moves, rather than resuming with a stale
     /// envelope and whatever was left of its hold.
     gate_was: GatePosition,
+    /// Mute and solo as a smoothed gain rather than a branch. A `BoolParam` carries no
+    /// smoother, and switching a level between 0 and 1 in one sample is a click on
+    /// anything already sounding — which a tail always is, since that is when the button
+    /// gets used. Same ramp as the levels, so a mute and a level drag sound alike.
+    delay_gate: Smoother<f32>,
+    late_gate: Smoother<f32>,
 }
 
 #[derive(Params)]
@@ -484,6 +490,10 @@ pub struct ReverbLabParams {
     pub delay_damping: FloatParam,
     #[id = "dlevel"]
     pub delay_level: FloatParam,
+    #[id = "dmute"]
+    pub delay_mute: BoolParam,
+    #[id = "dsolo"]
+    pub delay_solo: BoolParam,
     #[id = "dsend"]
     pub delay_send: FloatParam,
 
@@ -532,6 +542,10 @@ pub struct ReverbLabParams {
     pub late_freeze: BoolParam,
     #[id = "llevel"]
     pub late_level: FloatParam,
+    #[id = "lmute"]
+    pub late_mute: BoolParam,
+    #[id = "lsolo"]
+    pub late_solo: BoolParam,
 
     // ---- Gate / expander ----
     #[id = "gatepos"]
@@ -580,6 +594,8 @@ impl Default for ReverbLab {
             micropitch: reverb_core::Micropitch::new(44_100.0),
             gate: reverb_core::Gate::new(44_100.0),
             gate_was: GatePosition::Off,
+            delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
+            late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
         }
     }
 }
@@ -603,6 +619,34 @@ const POST_LP_MAX_HZ: f32 = 20_000.0;
 
 /// Butterworth: maximally flat passband, -3 dB at the corner.
 const BUTTERWORTH_Q: f32 = core::f32::consts::FRAC_1_SQRT_2;
+
+/// Which halves a mute/solo pair leaves audible, as `(early, late)`.
+///
+/// A free function because the rule is the whole feature and deserves to be testable
+/// without a buffer: there are sixteen combinations and the interesting ones are where
+/// the two controls disagree.
+///
+/// Solo is solo-in-place — it silences the *other* half rather than routing anywhere —
+/// and the rules are the ones a mixing desk has:
+///
+/// * A solo anywhere makes every un-soloed half silent.
+/// * Both soloed is therefore the same as neither soloed, which is what stops the pair
+///   becoming a mode you can get stuck in.
+/// * **Mute wins over solo on the same half**, as it does in Pro Tools and Reaper. The
+///   alternative, solo overriding a mute, makes a soloed-and-muted half audible, so the
+///   mute button would appear to do nothing while lit.
+fn audible_halves(
+    early_mute: bool,
+    early_solo: bool,
+    late_mute: bool,
+    late_solo: bool,
+) -> (bool, bool) {
+    let any_solo = early_solo || late_solo;
+    (
+        !early_mute && (!any_solo || early_solo),
+        !late_mute && (!any_solo || late_solo),
+    )
+}
 
 impl Default for ReverbLabParams {
     fn default() -> Self {
@@ -825,6 +869,12 @@ impl ReverbLabParams {
             .with_value_to_string(formatters::v2s_f32_percentage(1))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
+            // Monitoring, not sound: both default off and neither is written by a
+            // preset. See `audible_halves` for what a solo does, and `presets` for why
+            // the preset exception is deliberate.
+            delay_mute: BoolParam::new("Mute Delay", false),
+            delay_solo: BoolParam::new("Solo Delay", false),
+
             delay_send: FloatParam::new(
                 "Delay -> Reverb Send",
                 0.0,
@@ -1044,6 +1094,9 @@ impl ReverbLabParams {
             .with_value_to_string(formatters::v2s_f32_percentage(1))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
+            late_mute: BoolParam::new("Mute Reverb", false),
+            late_solo: BoolParam::new("Solo Reverb", false),
+
             gate_position: EnumParam::new("Gate", GatePosition::Off),
 
             gate_threshold: FloatParam::new(
@@ -1119,6 +1172,17 @@ impl ReverbLabParams {
     }
 }
 impl ReverbLab {
+    /// `audible_halves` read from the live parameters.
+    fn audible_halves_now(&self) -> (bool, bool) {
+        let p = &self.params;
+        audible_halves(
+            p.delay_mute.value(),
+            p.delay_solo.value(),
+            p.late_mute.value(),
+            p.late_solo.value(),
+        )
+    }
+
     /// Give every per-block buffer room for a whole block.
     ///
     /// Its own method so the invariant can be tested: `activate` needs a host context,
@@ -1235,6 +1299,11 @@ impl Plugin for ReverbLab {
         self.delay.clear();
         self.predelay.clear();
         self.predelay_r.clear();
+        // Jump to wherever the buttons currently say rather than ramping from the last
+        // session's value: there is nothing sounding to click.
+        let (early, late) = self.audible_halves_now();
+        self.delay_gate.reset(if early { 1.0 } else { 0.0 });
+        self.late_gate.reset(if late { 1.0 } else { 0.0 });
     }
 
     fn process(
@@ -1262,6 +1331,17 @@ impl Plugin for ReverbLab {
         // Publish the range so the time parameters' formatters can print milliseconds.
         let range = p.range.value();
         self.range_state.store(range.to_u32(), Ordering::Relaxed);
+
+        // Mute and solo, retargeted per block and ramped per sample. Both act on what
+        // reaches the output and neither touches the send, which is taken from the delay
+        // ahead of its level and so is pre-fader already: muting the delay to listen to
+        // the tail must not also stop feeding the tail.
+        let (early_audible, late_audible) = self.audible_halves_now();
+        let sr = self.sample_rate;
+        self.delay_gate
+            .set_target(sr, if early_audible { 1.0 } else { 0.0 });
+        self.late_gate
+            .set_target(sr, if late_audible { 1.0 } else { 0.0 });
 
         // Tempo sync. The host reports tempo in quarter notes per minute, and may report
         // none at all when the transport is stopped, so there is a fallback.
@@ -1526,8 +1606,8 @@ impl Plugin for ReverbLab {
         #[allow(clippy::needless_range_loop)]
         for k in 0..n {
             let mix = p.mix.smoothed.next();
-            let delay_level = p.delay_level.smoothed.next();
-            let late_level = p.late_level.smoothed.next();
+            let delay_level = p.delay_level.smoothed.next() * self.delay_gate.next();
+            let late_level = p.late_level.smoothed.next() * self.late_gate.next();
             let gain = p.output_gain.smoothed.next();
 
             let mut wet_left = self.del_l[k] * delay_level + self.wet_l[k] * late_level;
@@ -1925,9 +2005,94 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 55,
+            exposed, 59,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
+        );
+    }
+
+    /// All sixteen combinations, written out rather than generated, because the table
+    /// *is* the specification and a generator would only restate `audible_halves` in
+    /// other words and then agree with itself.
+    #[test]
+    fn mute_and_solo_follow_the_desk_rules() {
+        //  em     es     lm     ls        early  late
+        let cases = [
+            (false, false, false, false, true, true),
+            // A mute silences its own half and nothing else.
+            (true, false, false, false, false, true),
+            (false, false, true, false, true, false),
+            (true, false, true, false, false, false),
+            // A solo silences the other half.
+            (false, true, false, false, true, false),
+            (false, false, false, true, false, true),
+            // Both soloed is the same as neither soloed. Without this the pair is a
+            // mode you can get stuck in: two solos and nothing audible.
+            (false, true, false, true, true, true),
+            // Mute wins over solo on the same half, so a lit mute always means silence.
+            (true, true, false, false, false, false),
+            (false, false, true, true, false, false),
+            (true, true, true, true, false, false),
+            // Mute on one half, solo on the other: the solo already silences the muted
+            // half, so the mute is redundant rather than contradictory.
+            (true, false, false, true, false, true),
+            (false, true, true, false, true, false),
+            // Three or four buttons at once. Nothing new happens: each half still asks
+            // only its own mute and whether a solo anywhere excludes it. Worth writing
+            // out because the muted-and-soloed half is where an implementation that let
+            // solo override mute would disagree.
+            (true, true, false, true, false, true),
+            (false, true, true, true, true, false),
+            (true, false, true, true, false, false),
+            (true, true, true, false, false, false),
+        ];
+        for (em, es, lm, ls, early, late) in cases {
+            assert_eq!(
+                audible_halves(em, es, lm, ls),
+                (early, late),
+                "mute/solo early {em}/{es}, late {lm}/{ls}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_fresh_instance_has_both_halves_audible() {
+        // The failure this exists for is a default of `true` on a mute, which would ship
+        // a plugin that is silent on load and looks broken rather than muted.
+        let params = ReverbLabParams::default();
+        assert_eq!(
+            audible_halves(
+                params.delay_mute.value(),
+                params.delay_solo.value(),
+                params.late_mute.value(),
+                params.late_solo.value(),
+            ),
+            (true, true)
+        );
+    }
+
+    /// The gate has to ramp, not switch. A `BoolParam` carries no smoother, so the
+    /// obvious implementation multiplies the level by 0 or 1 and clicks on a sounding
+    /// tail — which is exactly when a mute gets pressed. This asserts the ramp exists
+    /// and lasts about as long as the levels' own.
+    #[test]
+    fn a_mute_ramps_rather_than_steps() {
+        let sr = 48_000.0;
+        let gate: Smoother<f32> = Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS));
+        gate.reset(1.0);
+        gate.set_target(sr, 0.0);
+        assert!(
+            gate.next() < 1.0 && gate.next() > 0.0,
+            "the gate reached its target within two samples, so it is a step"
+        );
+        let expected = (GAIN_SMOOTH_MS * 1e-3 * sr) as usize;
+        let mut steps = 2;
+        while gate.next() > 0.0 && steps < expected * 4 {
+            steps += 1;
+        }
+        assert!(
+            steps >= expected / 2 && steps <= expected * 2,
+            "the ramp took {steps} samples, not the {expected} that {GAIN_SMOOTH_MS} ms asks for"
         );
     }
 
