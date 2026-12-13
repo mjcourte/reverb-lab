@@ -2,8 +2,7 @@
 //!
 //! The only part of the network where unconstrained control costs the losslessness
 //! guarantee, so it is generated from two parameters rather than exposed element-wise.
-//! See `GOALS.md`, "Three matrices, not one", and ADR-0001 through 0004 for the
-//! reasoning trimmed from this header.
+//! See ADR-0001 through 0004 for the reasoning trimmed from this header.
 //!
 //! # Why a dense matrix
 //!

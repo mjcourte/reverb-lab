@@ -835,7 +835,7 @@ mod tests {
 
     #[test]
     fn grain_in_the_loop_cannot_be_faked_outside_it() {
-        // GOALS claims quantisation inside the loop is what gives an early digital rack
+        // ADR-0007 claims quantisation inside the loop is what gives an early digital rack
         // its grainy decaying tail, and that an output quantiser cannot imitate it. This
         // is that claim as a measurement.
         //

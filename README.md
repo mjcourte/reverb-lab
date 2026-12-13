@@ -99,7 +99,7 @@ shimmer rather than wobble.
 
 `density`'s own module docs carry the measured knee positions, and `--density-sweep`
 regenerates them; they are deliberately not repeated here, so there is one copy to keep
-true. [ADR-0005](docs/adr/0005-the-density-spine.md) is why a macro at all.
+true. [ADR-0005](docs/adr/0005-one-density-control-staged-not-parallel.md) is why a macro at all.
 
 **Decay is not on it.** Density and Decay sit side by side in the editor to make that
 visible: you can walk the whole continuum without changing how long the tail lasts.
@@ -109,7 +109,7 @@ visible: you can walk the whole continuum without changing how long the tail las
 One amount, three flavours, and the flavour decides what the amount means. Every block
 sits *inside* the delay's feedback loop, which is the actual design decision — repeat *k*
 passes the shaper *k* times, so degradation grows as the echo dies, the way a tape machine
-does. [ADR-0007](docs/adr/0007-character-inside-the-loop.md).
+does. [ADR-0007](docs/adr/0007-place-character-blocks-in-the-loop.md).
 
 ```text
   amount          0                                                  1
@@ -159,7 +159,7 @@ makes the tail *throb*, because damping inside the loop shortens the high-freque
 and what is left is narrowband. A short window of a narrowband tail holds fewer
 independent samples, so its envelope fluctuates audibly — measured at 17.9 % against 8.0 %
 with the loop left open, and modulation cannot restore bandwidth that damping removed.
-[ADR-0006](docs/adr/0006-loop-damping-has-a-floor.md).
+[ADR-0006](docs/adr/0006-keep-in-loop-damping-above-7-khz.md).
 
 So **darkness is the post low-pass's job, not this one.** That is also why the region map
 reads *effective* brightness, the lower of in-loop damping and the post filter: Hall and
@@ -240,7 +240,8 @@ cargo run --release -p reverb-measure -- --density-sweep --t60 2.0
 ```
 
 That prints echo density, mixing time and T60 at eleven points along the axis. The
-measured table and the three bugs it caught are in [GOALS.md](GOALS.md).
+measured table and the three bugs it caught are in the
+[engineering log](docs/engineering-log.md).
 
 Explore the mixing-matrix topologies, including which ring routings are continuously
 reachable and which can only be modes:
@@ -262,13 +263,13 @@ described as between them.
 **Decay is deliberately not part of a region.** A plate at 1 s and a plate at 4 s are both
 plates, so `Coord` has no decay axis and moving to a landmark never overwrites a decay you
 have set. Every region is measured at the same decay, and all nine are still distinct:
-Plate mixes in 72 ms and Hall in 412 ms, a factor of 5.7, which is the measured reason that
+Plate mixes in 52 ms and Hall in 102 ms, a factor of 2.0, which is the measured reason that
 choosing between them from a decay knob never worked.
 
-Three stretch goals are written up there too: a micropitch doubler (most likely to
-be built — small detunes splice 96x less often than a full harmonizer, so the hard
-part of pitch shifting mostly goes away), a real editor, and reaching a spring
-reverb sound (least likely, and the section explains why).
+Two of the three things that were once stretch goals are built: the micropitch doubler —
+small detunes splice 96x less often than a full harmonizer, which is why it was the one
+worth attempting — and the editor. What remains a stretch is a spring, and
+[BACKLOG.md](BACKLOG.md) says why it is the least likely thing here to be reached.
 
 Scatter, the two diffusion amounts, pan spread and modulation depth are no longer
 exposed individually, because the density spine drives them. They are the obvious
@@ -312,3 +313,10 @@ on the delay-to-cloud journey. See it for yourself with:
 cargo run --release -p reverb-measure --bin topology
 ```
 
+## Licensing
+
+`reverb-core`, `reverb-measure` and `xtask` are MIT OR Apache-2.0. The plugin crate is
+**GPL-3.0-or-later**, and not by choice: `nice-plug` is ISC, as `nih-plug` was, but its
+VST3 export path links Steinberg's GPL-licensed VST3 interfaces, so anything built through
+it inherits that. The CLAP build links none of it and carries no such restriction, which is
+why it is the one to reach for if the licence matters to you.

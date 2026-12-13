@@ -72,37 +72,6 @@ arithmetic and by eye in a host — and the tofu-box bug in ADR-0021 is what tha
 render of the editor as a build artefact makes every UI ticket checkable without loading
 a plugin.
 
-**R35. A public-facing README, and retire GOALS.md.** Blocks R36 and R37. The README is an
-engineering log and reads like one. Split it: a front page saying what the plugin is and
-how to play it, with the measurements, retractions and derivations moved behind it. The
-technical material stays — it is the project's method — but it stops being the first thing
-a reader meets.
-
-`GOALS.md` should come out of this pass obsolete. It is 1406 lines, and most of its
-decisions now have an ADR: "Three matrices, not one" is ADR-0001, the spine and the
-parameter-count problem are ADR-0005, the warning about character inside the loop is
-ADR-0007, spring is S1. What still lives only there is the delay-reverb continuum analysis
-and its three regimes, the "small source bank, not per-line oscillators" modulation design
-(which R23 should read before it starts), and the section on where the continuum is
-deliberately left. Those want homes — an ADR or the README's technical half — before the
-file goes. Three places point at it and need repointing: `mixer.rs`, `stereo_delay.rs` and
-the README itself.
-
-The README's "The editor" section is stale in ways R42 noticed while renaming two
-headings there and left alone: it says "All 31" parameters where there are 55, "Every
-control is a `ParamSlider`" where there are now four row primitives, and it still lists
-Late as carrying damping, bass multiply and crossover, which the tone macro replaced. The
-"Plugin" section also claimed there was no custom editor, flatly contradicting "The
-editor" two screens later; that one is fixed, since ADR-0025 rewrote the section anyway.
-
-**R36. README diagrams for the three continuum macros.** Needs R35. One diagram each for
-density, character and tone, showing what moves underneath as the control sweeps. The
-density staging diagram in `density.rs` is the model, and `--density-sweep` already prints
-the numbers to draw it from.
-
-**R37. README diagrams for the mix topology modes.** Needs R35. Scatter, ping-pong and
-rings as pictures rather than as a paragraph about determinants.
-
 **R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
 carries a value from the audio thread to the editor, so this needs that path as well as
 the widget — an atomic the gate writes and the editor reads, sized and named so the next
@@ -219,6 +188,27 @@ shelf.
 of anything still needs a canvas rather than a column of rows, and the macro direction
 makes per-line editing the wrong default anyway.
 
+**D7. A modulation source bank, if reverb modulation is ever more than one depth.** The
+design that came out of the retired design document, kept because R23 proved the obvious
+alternative worthless and this is what to reach for instead. Sixteen independent LFOs is
+the wrong shape: what decorrelation needs is independent *phase*, not independent *rate*,
+which is why `Lfo::value_offset` exists and why one oscillator read at sixteen phases is
+what ships. ADR-0027 has the measurement that settles it. What a richer design would be is
+two or three master sources — drift below 0.5 Hz, wow 0.5–6 Hz, flutter 6–30 Hz — with a
+per-line phase offset generated from a spread control and a small source-by-target depth
+matrix, where the targets are time, pan and filter cutoff. That is three rates, about nine
+depths and one spread against sixteen oscillators, and it gives control over the
+*character* of the movement rather than sixteen knobs that all do one thing. Modulating
+pan is the best of the three and is free of stability risk because pan is in `c`
+(ADR-0001); keep it sub-audio or the amplitude modulation generates sidebands.
+
+**D8. A full matrix editor, if one is ever wanted.** Drawing an arbitrary `A` can be made
+safe without giving up losslessness: take the polar decomposition `A = UP` and keep `U`,
+which is the nearest orthogonal matrix to what was drawn in Frobenius norm. The user's
+intent survives in that sense and the loop is stable whatever they draw. It belongs behind
+a real editor and never on host sliders, which is ADR-0001's line and not a softening of
+it.
+
 Cleared in this round: **D1** was resolved when the modulation rate and depth were
 exposed. **D2** (per-line pan clobbered by pan spread) is dropped — per-line pan is not
 becoming a plugin parameter, so the override flag it wanted has nothing to serve.
@@ -253,15 +243,40 @@ crate for it: portable `f32x4`/`f32x8` on stable, `no_std` by default. A large c
 
 ## Stretch goals
 
-Detailed in [GOALS.md](GOALS.md). S2 (editor) and S3 (micropitch) have both been cleared:
-micropitch is built, and the editor is no longer a goal with an end — it is continuous
-improvement from here, so its remaining work lives in the ordinary list above rather than
-as a stretch item.
+S2 (editor) and S3 (micropitch) have both been cleared: micropitch is built, and the
+editor is no longer a goal with an end — it is continuous improvement from here, so its
+remaining work lives in the ordinary list above rather than as a stretch item.
 
-**S1. Spring reverb.** Least likely, and its section explains why: every delay line here
-has constant group delay, and a spring is defined by dispersion. Reachable only as a far
-corner — one line, ~50–100 graded allpasses. M1 and M2 are now built and validated, so
-the tools it needed are waiting; the work itself is not started.
+**S1. Spring reverb.** Least likely of anything here, and the reason is the useful part.
+A helical spring carries **dispersive** waves: group velocity depends strongly on
+frequency, with a transition around 3–4 kHz, so an impulse arrives as a chirp — the
+familiar boing — rather than as an impulse. Real tanks add several propagation modes with
+their own dispersion curves coupled at the transducers, two or three springs of
+deliberately different lengths, nonlinear clank at high drive, and **low** mode density,
+which is why they sound wiry and metallic: the opposite of what the density macro drives
+toward. Every delay line in this design has *constant* group delay — a delay plus a
+damping filter delays all frequencies equally — so dispersion is a different operator and
+no coefficient choice reaches it. The parameter that matters most for a spring has no
+coordinate in this space at all, which is the clearest case of design stance 1 admitting
+where it stops. Digital springs disappoint for the same reason: most approximate the chirp
+with a short allpass cascade, getting its direction right and its steepness wrong, and
+miss the multi-mode interference entirely.
+
+It is still not a separate algorithm, because the building block is the per-line allpass
+already here — the difference is quantity and grading. A reverb line is one delay plus one
+to four allpasses at a shared coefficient; a spring is roughly *one* line with 50–100
+allpasses whose coefficients follow a profile shaped to a target dispersion curve. So the
+path is: make the cascade length a runtime value rather than `DIFFUSERS_PER_LINE`, give
+the cascade a coefficient and delay profile over its index (the part needing real design
+work, with the published dispersive-delay-line models as the reference), and validate
+against the chirp — the pass/fail criterion is the instantaneous-frequency ridge having
+the right slope and transition. M1 (group delay) and M2 (the ridge) are both built and
+validated, so the tools are waiting; the work itself is not started. Clank stays a
+separate structural toggle, like tape hysteresis (ADR-0029).
+
+The honest risk: this may want so many sections per line that it is its own engine sharing
+a primitive rather than a corner of the same space. That is an acceptable outcome, but it
+should be discovered by measurement rather than assumed in either direction.
 
 **S4. Shimmer: an octave shifter in the feedback path** (was R25). Moved here from the
 ready list: wanted eventually, but not a priority, and a natural follow-on from S1 rather

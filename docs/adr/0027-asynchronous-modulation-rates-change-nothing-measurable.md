@@ -10,7 +10,7 @@ The line modulation is one oscillator read at sixteen phase offsets, so every li
 at the same rate. Several slow oscillators at slightly different rates is the standard
 answer to that, and it is a few lines of code.
 
-`GOALS.md` argued against it on principle: what decorrelation needs is independent
+The design document argued against it on principle: what decorrelation needs is independent
 *phase*, not independent *rate*, and independent rates matter only when the goal is
 genuinely incoherent wobble, as on tape. That was reasoning, not evidence, and the
 `ringing` tool measures exactly what the change should improve — so it was testable.
@@ -41,7 +41,8 @@ measurement's own scatter:
 The apparent six-point win at the first point shrank to 1.6 against a scatter of 3.4. The
 33.2 % was a high draw and the 27.0 % a low one, from the same distribution.
 
-So `GOALS.md` was right, and now has measurement behind it rather than an argument.
+So the design document was right, and now has measurement behind it rather than an
+argument.
 
 ## Consequences
 

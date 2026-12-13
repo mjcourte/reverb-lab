@@ -57,9 +57,11 @@ Three crates plus an xtask, with a deliberate dependency shape:
 Delay and reverb are **one structure**, not two effects: an FDN whose mixing matrix is the
 identity is a bank of independent delay lines; the same FDN with the matrix opened up is a
 reverb. So "delay", "multi-tap/plex" and "reverb" are positions on one axis, and `Density` is the
-control that walks it. ADR-0028. Read `README.md` and `GOALS.md` before proposing anything that
-adds a second signal path or a mode switch — "one structure where one structure will do" is a
-stated stance, and duplicated paths are a last resort.
+control that walks it. Read ADR-0028, ADR-0029 ("what is allowed to be a mode") and the
+engineering log's design stance before proposing anything that adds a second signal path or
+a mode switch — "one structure where one structure will do" is a stated rule, duplicated
+paths are a last resort, and a mode needs a structural obstruction rather than convenience
+to justify it.
 
 ### Core modules worth knowing
 
@@ -114,11 +116,12 @@ an ADR, and the comment becomes a sentence plus an ADR number.
 - `docs/adr/` — one numbered file per decision, written once and amended only by a later record
   that supersedes it. Format and index are in `docs/adr/README.md`; add new records to that index.
   Titles must state the decision without needing the project's vocabulary first.
-- `docs/engineering-log.md` — the project's *method*: how things were measured, and what had to be
-  retracted when the measurement disagreed with the design. Retractions are the valuable entries.
-- `GOALS.md` — design stance and still-open questions.
-- `BACKLOG.md` — everything not built yet, as `R##` tickets. An item is "Ready" only if its design
-  question is settled and the measurement to validate it already exists.
+- `docs/engineering-log.md` — the project's *method*: the three-point design stance, how things
+  were measured, and what had to be retracted when the measurement disagreed with the design.
+  Retractions are the valuable entries.
+- `BACKLOG.md` — everything not built yet, as `R##` tickets, plus `D##` design notes and `S##`
+  stretch goals. An item is "Ready" only if its design question is settled and the measurement to
+  validate it already exists.
 - `dogfood.txt` — raw batched play-testing notes, triaged into `BACKLOG.md` tickets.
 
 **Tests own the tables they check** (ADR-0018) and live in `#[cfg(test)] mod tests` in the module

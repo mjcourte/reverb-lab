@@ -61,3 +61,5 @@ A title should say the decision without needing the project's vocabulary first.
 | [0027](0027-asynchronous-modulation-rates-change-nothing-measurable.md) | Asynchronous per-line modulation rates change nothing measurable | Accepted |
 | [0028](0028-the-continuum-is-one-matrix-parameter.md) | Delay and reverb are one structure, separated by density | Accepted |
 | [0029](0029-what-is-allowed-to-be-a-mode.md) | What is allowed to be a mode | Accepted |
+| [0030](0030-the-control-surface-has-three-tiers.md) | The control surface has three tiers, and promotion is a trim | Accepted |
+| [0031](0031-sixteen-lines-is-the-ceiling.md) | Sixteen lines is the ceiling, and density comes from diffusion | Accepted |

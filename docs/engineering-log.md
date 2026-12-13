@@ -10,6 +10,21 @@ turned out to be an artefact, a mechanism that was wrong, a test that passed for
 reason. They are written in the order the work happened, so a section may be corrected by
 a later one.
 
+## Design stance
+
+Three rules, from the design document this log absorbed when that document was retired.
+Everything below is an application of one of them.
+
+1. **Parameter space over preset lists.** Named sounds — hall, plate, tape — are *regions*
+   in a continuous space, not separate algorithms. Where a named sound genuinely needs a
+   different operator rather than different coefficients, say so explicitly instead of
+   pretending a knob covers it. A spring is the clearest case of that, and it is why a
+   spring is still a stretch goal rather than a setting.
+2. **Measure, don't assert.** Every claim about decay, density or cost gets a number from
+   `reverb-measure`. "Sounds about right" is not a decay time.
+3. **One structure where one structure will do.** Delay, multi-tap and reverb are the same
+   machine at different settings (ADR-0028). Duplicated signal paths are a last resort.
+
 ## Measuring
 
 ```
@@ -24,7 +39,7 @@ of bands decaying at different rates, so its curve bends and a single fitted exp
 depends on how much spectrum there is to integrate — which makes it a function of the
 sample rate. It stays printed below the table, with that caveat, because it is still valid
 for comparing two settings at one rate. See
-[ADR-0023](docs/adr/0023-quote-decay-per-band.md).
+[ADR-0023](adr/0023-quote-decay-per-band.md).
 
 Reference output (48 kHz, 16 lines, scatter 1.0, line diffusion 0.6, T60 3.0 s,
 damping 6 kHz):
@@ -125,7 +140,7 @@ produce identical output sample for sample.
 really is two independent lines. The late network still shares one mixing matrix across
 all its lines, so its two sides are *not* fully independent. A genuinely dual-mono tail
 needs two disjoint sub-networks, which is the Rings topology (R2) in
-[BACKLOG.md](BACKLOG.md).
+[BACKLOG.md](../BACKLOG.md).
 
 ### Tempo sync
 
@@ -1101,10 +1116,10 @@ Drive, bit reduction and sample-rate reduction, plus a bucket-brigade clock coup
 Every one of them could sit after the delay instead of inside its feedback loop, and the
 placement turns out to matter more than the block.
 
-The strongest case is quantisation, which is what GOALS argued from the start: an output
-quantiser adds a fixed-size error to a shrinking signal, so its noise is constant, while
-quantising *inside* the loop writes each pass's error into the delay where it is read
-back, re-quantised and added to the next one. Measured, at 8 bits and 0.8 feedback:
+The strongest case is quantisation, which the design document argued from the start: an
+output quantiser adds a fixed-size error to a shrinking signal, so its noise is constant,
+while quantising *inside* the loop writes each pass's error into the delay where it is
+read back, re-quantised and added to the next one. Measured, at 8 bits and 0.8 feedback:
 
 ```
   repeat   in-loop noise   post noise
@@ -1542,3 +1557,157 @@ cargo run --release -p reverb-measure --bin gate
 cargo run --release -p reverb-measure --bin matvec
 ```
 
+
+### The density spine, as measured
+
+Moved here when the design document was retired: this sweep is what tuned the staging, and
+the three defects it exposed are the argument for building the echo-density estimator
+*before* drawing the curve rather than after. Regenerated on the way in, because the
+document's copy had gone stale — its line counts were the pre-R11 even numbers and its
+mixing times were up to three times the current ones. Regenerate with
+`cargo run --release -p reverb-measure -- --density-sweep --t60 2.0`. NED is normalised
+echo density, where 1.0 is statistically indistinguishable from noise.
+
+```
+  dens  lines  scat  ldiff  idiff   pan     30-100ms 100-300ms  300-800ms   mix    T60
+  0.00      1  0.00  0.000  0.000  0.30      0.004     0.021      0.032      -   1.70
+  0.10      4  0.13  0.000  0.000  0.30      0.020     0.059      0.086      -   1.67
+  0.20      8  0.31  0.000  0.000  0.40      0.030     0.170      0.339      -   1.72
+  0.30      8  0.47  0.100  0.000  0.50      0.097     0.433      0.882    352ms   1.74
+  0.40      8  0.61  0.187  0.054  0.60      0.141     0.559      0.954    388ms   1.72
+  0.50      8  0.75  0.269  0.162  0.70      0.273     0.619      0.984    368ms   1.69
+  0.60     16  0.87  0.348  0.269  0.80      0.491     0.826      0.993    222ms   1.74
+  0.70     16  1.00  0.426  0.377  0.90      0.720     0.925      0.991    258ms   1.72
+  0.80     16  1.00  0.502  0.485  1.00      0.818     0.957      0.999    272ms   1.71
+  0.90     16  1.00  0.576  0.592  1.00      0.947     0.986      0.997     58ms   1.72
+  1.00     16  1.00  0.650  0.700  1.00      0.949     0.993      1.010     58ms   1.77
+```
+
+Three things it checks. Mid-tail density rises monotonically, 0.021 to 0.993, with no
+reversal, because a macro that goes backwards anywhere is worse than no macro. T60 stays
+within 1.67–1.77 s of a 2.0 s request across the whole travel, which is the decay
+independence the design rests on. And mixing time falls from never-reached to 58 ms, the
+perceptual version of the same story. The early window staying low until about density 0.5
+is deliberate — sparse early reflections are what make the bottom of the range read as
+discrete taps rather than as a short reverb.
+
+**Three bugs, none of which the ear or the tests caught.**
+
+*Echo density is scale-invariant.* It compares a window's samples against that same
+window's standard deviation, so a window holding nothing but the DC blocker's −66 dB
+settling tail still reports a density — the shape of the artefact, not its size. A single
+delay line measured 0.955, "fully diffuse", at 300 ms. Fixed with a validity floor
+referenced to the impulse response peak, and by averaging over a range rather than
+sampling one window.
+
+*Settings were silently discarded by `prepare`.* `capture_ir` calls `prepare`, which
+reconstructs the input diffusers, and `Fdn` had no field to restore input diffusion from —
+so it snapped back to its construction value of 0.7 every time. Every `idiff` reading in
+the first sweep was wrong: the column said 0.000 while the real value was 0.7, which made
+the clean end of the spine measure as diffuse. It would have hit the plugin too, on any
+host that calls `initialize` after restoring parameters. A test now asserts every setting
+survives a second `prepare`.
+
+*An allpass with `g = 0` is a pure delay, not a no-op.* Zero diffusion still charged every
+line its full diffuser delay, so the clean end of the spine arrived about 110 ms late.
+Diffuser delays now scale with the amount and a zero-gain allpass is bypassed outright.
+R24 later found the step that fix left either side of the bypass in the *input* chain, so
+this lesson needed learning twice.
+
+### A name has to be earned
+
+Also from the retired design document. Defining the regions by measurement is what makes
+the naming falsifiable: if two landmarks produce the same echo density and mixing time
+they are one region with two names, and saying otherwise misleads. `--regions` measures
+every landmark **at the same decay**, so the comparison isolates what a region actually
+decides.
+
+```
+  region      dens  size  brgt   sugg     NED early   mid   late     hf    mix     T60
+  Slapback   0.00  0.50   8000    0.2      0.019  0.033  0.045  0.619      -   1.77
+  Plex       0.22  1.00   6000    0.9      0.068  0.277  0.671  0.688   572ms   1.87
+  Bloom      0.40  1.20   7000    1.2      0.215  0.580  0.955  0.681   402ms   1.85
+  Ambience   0.55  0.60   9000    0.3      0.598  0.952  1.011  0.692   138ms   1.82
+  Room       0.68  0.80   6000    0.8      0.802  0.955  0.991  0.652   242ms   1.81
+  Chamber    0.80  1.10   5000    1.5      0.854  0.977  1.022  0.676    72ms   1.83
+  Plate      0.97  0.70   9500    2.2      0.984  0.991  0.987  0.714    52ms   1.81
+  Hall       0.85  1.60   4000    2.6      0.731  0.973  0.985  0.657   102ms   1.86
+  Cathedral  0.95  2.00   2500    6.0      0.721  1.018  0.980  0.579    98ms   1.95
+
+    none: all 9 regions are measurably distinct
+```
+
+Also regenerated rather than copied, and here the difference matters more than it did for
+the sweep: the retired document had Plate at 72 ms and Hall at 412 ms, and those are the
+same two figures R52 went looking for and could not reproduce. The current tool reads 52
+and 102 ms. The third axis is also no longer in-loop damping but effective brightness, per
+ADR-0024, which is why the column says `brgt` and an `hf` share sits beside it.
+
+Mixing time replaces decay as the second discriminator and is the right one: it measures
+how fast a space becomes diffuse, which is structural, and unlike decay it is not a user
+setting. A `-` means there was nothing valid to measure, not a measured zero — only
+Slapback, which never mixes at all.
+
+**The Plate and Hall rows are still the useful result, with a smaller number on it.** Plate
+mixes in 52 ms and Hall in 102 ms, a factor of 2.0, at *identical* decay — the difference is
+density, size and brightness, not decay. That is the measured reason choosing between
+"plate" and "hall" from a decay knob never worked. Plate sits at high density, bright, and
+*small*; Hall at large size and dark. The factor is half what the old table claimed, and
+the conclusion does not depend on its size.
+
+**Two names the tests deleted.** *Cloud* was defined at density 1.0, size 1.8, damping
+3500 Hz and a 12 s decay and looked like a landmark. Strip the decay, which is not part of
+a region's identity, and its centre falls inside Cathedral at a distance of 0.78. A cloud
+is Cathedral held for a long time: a landmark plus a deviation, which is how this design is
+meant to express it. Note what happened — the principle that decay is independent did not
+merely tidy the API, it deleted a region. *Ambience* survived, but only as a structure:
+moderately dense, small, bright. Its characteristic shortness is a decay choice, which is
+why its 0.3 s sits in the `sugg` column rather than in its coordinate.
+
+**Bloom, which the coverage test found.** The table began with a test asserting no gap
+wider than 0.30 along the density axis. It failed: nothing lay between Plex at 0.22 and
+Ambience at 0.55, a third of the macro's travel with no name. That stretch is exactly the
+"plex or multi-delay region between delay and reverb" that prompted the project, one step
+further along. Measured, it has a signature of its own — early 0.215 against Ambience's
+0.598 one step up, late 0.955, and 402 ms to mix where Ambience takes 138 ms. The wash
+arrives *after* the first echoes have been heard as events. That is a bloom, so it is
+called Bloom, and the name describes a measurement rather than a mood.
+
+### Sample rates, and why a coefficient is not a setting
+
+The host owns the sample rate and every coefficient is derived from it, so 44.1 through
+192 kHz should behave the same. Verified rather than assumed:
+
+```
+  44100 Hz  total 1342.8 ms  250Hz 2.025 s   1kHz 1.963 s   broadband 1.743 s
+  48000 Hz  total 1342.4 ms  250Hz 2.114 s   1kHz 1.947 s   broadband 1.730 s
+  88200 Hz  total 1342.7 ms  250Hz 2.043 s   1kHz 1.935 s   broadband 1.638 s
+  96000 Hz  total 1342.9 ms  250Hz 2.053 s   1kHz 1.919 s   broadband 1.668 s
+ 176400 Hz  total 1342.4 ms  250Hz 2.101 s   1kHz 1.969 s   broadband 1.551 s
+ 192000 Hz  total 1342.5 ms  250Hz 2.037 s   1kHz 1.953 s   broadband 1.524 s
+```
+
+Total network delay holds at 1342.4–1342.9 ms, a spread of 0.04 %, and the calibrated bands
+land on a 2.0 s request at every rate. Delay lengths are chosen in milliseconds and then
+snapped to primes, so the sample counts differ by rate while the times do not; a test
+asserts each line's length in milliseconds agrees within 1 % across all six rates.
+
+Broadband T60 does drift, 1.74 s at 44.1 kHz to 1.52 s at 192 kHz, and that is not a
+calibration error: the figure integrates the whole spectrum, and at 192 kHz there is
+content up to 96 kHz which the 6 kHz damping filter attenuates hard. More bandwidth means
+more fast-decaying high-frequency energy inside the same statistic — the same reason
+ADR-0023 says to quote the bands.
+
+**Two silent bugs this audit found.** Reverb modulation depth was specified in *samples*:
+`set_modulation` took `depth_samples` and the spine's maximum was 1.8, so the reverb
+modulated half as deep at 96 kHz as at 48 kHz and a quarter as deep at 192 kHz. The
+audible consequence is a tail that is less smooth on a session opened at a higher rate,
+with nothing in the UI to explain it; the delay side had always used milliseconds
+correctly. And the DC blocker had a hardcoded `r = 0.9995`, which is not a frequency — it
+put the corner at 3.82 Hz at 48 kHz but 0.95 Hz at 192 kHz. Musically minor, since both are
+below hearing, but the same class of mistake.
+
+The general lesson, worth stating because it caught two things here: **a coefficient is not
+a setting.** Anything stored as a filter coefficient, a sample count or a delay in samples
+is implicitly tied to one sample rate. Store the frequency or the time and derive the
+coefficient in `prepare`.
