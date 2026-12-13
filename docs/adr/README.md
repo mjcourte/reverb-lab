@@ -59,3 +59,5 @@ A title should say the decision without needing the project's vocabulary first.
 | [0025](0025-name-the-instruction-set-in-the-artifact.md) | Build for an explicit instruction set, and name it in the artifact | Accepted |
 | [0026](0026-the-angle-that-mixes-best-depends-on-the-line-count.md) | The rotation angle that mixes best depends on the line count | Accepted |
 | [0027](0027-asynchronous-modulation-rates-change-nothing-measurable.md) | Asynchronous per-line modulation rates change nothing measurable | Accepted |
+| [0028](0028-the-continuum-is-one-matrix-parameter.md) | Delay and reverb are one structure, separated by density | Accepted |
+| [0029](0029-what-is-allowed-to-be-a-mode.md) | What is allowed to be a mode | Accepted |

@@ -50,3 +50,15 @@ batch 5
 - post limiter brickwall
 - allow oscillations with safety toggle for max feedback<1.
 - stretch goal: tremolo into reverb, so like raw input modulation + character for a single delay line with full mix? (or stereo)
+- perhaps density can cross balance between early level, early->late send and late level (extending thoughts on R21)
+- it seems to me that we havent necessarily created the "continuum delay->reverb" plugin as expected, 
+    - we've created a delay + reverb plugin, where the delay does special case delay stuff, and the reverb turned way down in density sounds like some kind of a delay. I think it would be killer if the density, or soem other control, could bridge the gap here. Don't get me wrong delay -> reverb is a classic combination but is well trodden already. I do already like the delay sounds we have for the most part. 
+    - I think the most important controls so far are the LEVEL of each module (early and late) and the early-late send, but they are visually equal. They really tell you whats actually happening
+    - does anything from the early column affect the late column (eg character etc) and should these be moved to some visually distinct control cluster that indicates globalness
+    - UI navigation improvement: Mute and Solo for each of the Early and Late. Along with Level of each, and Send, these should be pretty high up, followed by macros, then standard controls perhaps?
+    - as well micropitch is like a whole other thing in post, how is it related to delay? because we have MP mix + delay level
+- UI: the ring controls and input focus are confusing (eg perhaps remove rings other than 1 mentioned again)
+- hide inactive controls? or decolour and make non interactive eg when tempo sync prevent time etc.
+- consider iced instead of egui for a more complicated but powerful UI, eg https://github.com/fengalin/jstation-controller/blob/main/src/ui/widget.rs#L239
+- mode: host tempo sync, tap tempo, time. we already have two of these. I see we also have tap_lerp, so we could have an instance scoped tap tempo mode. these need to be mutually exclusive modes!
+- rust: address the warnings for let (int var) iterators: consider using an iterator and enumerate(): `(q, <item>)`, `out.iter_mut().enumerate().take(m)`
