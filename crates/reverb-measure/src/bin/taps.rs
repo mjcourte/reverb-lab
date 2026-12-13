@@ -32,9 +32,13 @@ struct Echo {
 /// the impulse goes in; without that every tap is measured against a base time that is
 /// still moving and the whole pattern reads early.
 fn echoes(base_ms: f32, taps: &[Tap], spread: f32, secs: f32) -> Vec<Echo> {
+    echoes_fb(base_ms, taps, spread, secs, 0.0)
+}
+
+fn echoes_fb(base_ms: f32, taps: &[Tap], spread: f32, secs: f32, fb: f32) -> Vec<Echo> {
     let mut d = StereoDelay::new(SR, 4.0);
     d.set_times_ms(base_ms, base_ms);
-    d.set_feedback(0.0);
+    d.set_feedback(fb);
     d.set_crossfeed(0.0);
     d.set_taps(taps);
     d.set_tap_spread(spread);
@@ -106,6 +110,31 @@ fn side(balance: f32) -> &'static str {
     }
 }
 
+/// The same, with the loop running.
+///
+/// This is the part of R72 that the zero-feedback capture cannot speak to. The PCM70
+/// sums its first two taps into the feedback bus; this engine recirculates the base tap
+/// only, because a tap is by definition not recirculated (ADR-0039). Both land their
+/// arrivals on multiples of the base time, so the difference is not where the echoes are
+/// but how loud each one is and which way it is panned.
+fn report_fb(title: &str, base_ms: f32, taps: &[Tap], spread: f32, secs: f32, fb: f32) {
+    println!("\n{title}");
+    println!("  base {base_ms} ms, spread {spread:.2}, feedback {fb:.2}");
+    for (k, e) in echoes_fb(base_ms, taps, spread, secs, fb)
+        .iter()
+        .enumerate()
+        .take(10)
+    {
+        println!(
+            "  arrival {k}: {:8.1} ms  {:7.2} dB  {:>6} (balance {:+.2})",
+            e.ms,
+            e.db,
+            side(e.balance),
+            e.balance
+        );
+    }
+}
+
 fn report(title: &str, base_ms: f32, taps: &[Tap], spread: f32, secs: f32) {
     println!("\n{title}");
     println!("  base {base_ms} ms, spread {spread:.2}");
@@ -171,7 +200,21 @@ fn main() {
             pan: 0.0,
         },
     ];
-    report("PCM70 Circular Delays (R72)", base, &pcm70, 1.0, 1.5);
+    report(
+        "PCM70 Circular Delays (R72), feedback 0",
+        base,
+        &pcm70,
+        1.0,
+        1.5,
+    );
+    report_fb(
+        "PCM70 Circular Delays (R72), feedback 0.5",
+        base,
+        &pcm70,
+        1.0,
+        2.5,
+        0.5,
+    );
     println!(
         "\n  asked for: {base} right -3 dB, {} left 0 dB, {} centre 0 dB",
         base * 2.0,

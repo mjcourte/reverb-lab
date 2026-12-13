@@ -2081,3 +2081,41 @@ The general form, which has now happened twice here: R67 and this are the same t
 seen a year apart, and the useful step in both was getting the thing in front of someone
 rather than reasoning about it. The map could not be evaluated while it was off-screen,
 and once it was on screen the evaluation took one session.
+
+## A capture that could not see the thing it was capturing
+
+R74 built taps and `--bin taps` measured them, and the PCM70's Circular Delays layout came
+out exactly where it was asked for: 292.0 ms right at -3.00 dB, 584.0 left at -0.00,
+875.9 centre at -0.00. On the strength of that, R72 was written up as substantially
+answered and the commit message said so.
+
+It was captured at zero feedback. That was a deliberate choice and a defensible one — with
+the loop running, the repeats land on top of the taps and no single peak is attributable
+to one or the other, so zero feedback is how you measure where taps are. The mistake was
+not the capture. It was concluding something about the preset from a measurement that had
+the preset's defining feature switched off.
+
+Running the same layout at feedback 0.5 and printing the balance of each arrival:
+
+    292.0 ms  +1.00   584.0 ms  -0.48   875.9 ms  -0.15
+    1167.9 ms -0.15   1459.9 ms -0.15   1751.9 ms -0.15
+
+The image stops moving after the third arrival and never moves again. "Circular" is the
+name of the preset and the thing it is famous for, and this engine does it twice and then
+stops.
+
+The cause is a direct consequence of ADR-0039 and is not a bug in it. A tap is defined as
+heard and never recirculated, so the delay feeds back its base tap alone; what goes round
+the loop is a fixed mixture that decays. The PCM70 sums its first two taps *into the
+feedback bus*, so the recirculating signal is re-panned on every pass. Both machines put
+their arrivals on the same grid — multiples of the base time — which is exactly why the
+zero-feedback capture looked like a match: the times were right, and the times were never
+the hard part.
+
+Two things to take from it. The first is that a measurement with a feature disabled cannot
+support a claim about a preset whose identity depends on that feature, however exact its
+numbers are; the numbers being exact is what made this convincing. The second is more
+useful: a second recirculating tap is not more of what R74 built, it is a two-tap feedback
+bus on one line, which is R75's multi-delay stability question in its smallest possible
+case. The cheapest route to R75's answer may therefore be this preset rather than the
+network.

@@ -200,40 +200,41 @@ R55 and sits ahead of it. Two items straddle: R22's ring-control confusion is an
 problem wearing an algorithmic hat, and R72 needs per-line setters that D5 has so far
 kept out of the editor on purpose.
 
-**R72. Reach the PCM70's Circular Delays, and find out what is actually missing.** The
-preset is a three-tap stereo delay: 292 ms panned right and damped 3 dB, 584 ms panned
-left and undamped, 888 ms centre — roughly 1:2:3 — with diffusion smearing each repeat
-and about ten of them before it dies. The part worth the ticket is the routing: the third
-tap feeds the output but *not* the feedback bus.
+**R72. The PCM70's Circular Delays stop being circular after two repeats.** The preset is
+a three-tap stereo delay — 292 ms panned right and damped 3 dB, 584 ms panned left, 888 ms
+centre — and the part worth the ticket is the routing: the first two taps feed back into
+the loop and the third does not.
 
-Reading `Fdn::process` before writing this turned up that the structure is already there.
-A line's output tap and its feedback are separate terms — `sum_l += v * pan_gain_l` is
-taken before `self.feed[i] = ... * line.gain` — so `line.gain` governs recirculation
-alone, and a line with zero gain still contributes to the output. A tap that is heard
-once and never comes round again needs no new path and no mode; it is a per-line gain of
-zero, which is exactly the shape ADR-0029 asks for.
+R74's engine reaches the *layout* exactly. `--bin taps` puts the three arrivals at 292.0,
+584.0 and 875.9 ms, at -3.00, -0.00 and -0.00 dB, panned right, left and centre. That was
+captured at zero feedback, and at zero feedback it is a complete answer.
 
-What is missing is reach, not structure. `set_line_pan` exists; there is no setter for a
-line's time or its gain, both being derived from size and T60 today. So this needs:
+With the loop running it is not. Measured at feedback 0.5, the stereo balance of
+successive arrivals reads +1.00, -0.48, -0.15, -0.15, -0.15, -0.15 — it pins after the
+third arrival and never moves again. The repeats stop bouncing, which is the one property
+the preset is named for. The cause is structural and follows directly from ADR-0039: a tap
+is by definition not recirculated, so this engine feeds back the base tap alone, and the
+recirculated signal is a fixed mixture that simply decays. The PCM70 sums its first two
+taps into the feedback bus, so what goes round is itself re-panned on every pass.
 
-* per-line time and per-line gain on `Fdn`, as core-only setters in the D5 sense;
-* a way for the plugin to use them, which is the open question — ADR-0030's tiers make
-  per-line values nobody's to write, and D5 says per-line editing is the wrong default;
-* a measurement, since none of the existing bins capture a per-tap layout.
+Both land their arrivals on the same grid — multiples of the base time — so the difference
+is not where the echoes are but how each one is weighted and panned. That is why the
+zero-feedback capture looked like success and is also why it was not.
 
-R74's engine answers most of this. `set_taps` reaches 292 ms right at -3 dB, 584 ms left
-and 875.9 ms centre, measured by `--bin taps`, and every tap there is heard without
-recirculating, which was the property that looked like it needed a new signal path. Two
-things are left: the real preset's third tap is at 888 ms, which is 3.041 base times
-rather than 3, so the layout is not the even train it looks like; and this is the delay's
-taps, not the network's, so per-line time and gain inside the FDN are still missing.
+So what this ticket needs is a *second* recirculating tap, which is a different thing from
+the taps R74 built and cannot be had by adding more of them. Options, none costed:
 
-What remains of this ticket is the measurement, which is what makes it ready: Plex is "a
-discrete multi-tap cluster, countable echoes, not yet a wash" at density 0.22, which is
-the same description from the other direction. Capture Plex against the three-tap layout
-first. If the only differences are the one-shot tap and the alternating pan, the build is
-smaller than the list above; if the continuum cannot get near it, that result says which
-of the three bullets is actually load-bearing, and the middle one stops being a guess.
+* A second feedback tap on the delay, at its own multiple of the base time. Small, and it
+  is no longer a delay with one loop length — two taps into the feedback bus is a 2-tap
+  MDFN on one line, which is R75's stability question arriving by the back door on the
+  simplest possible case. That may make it the cheapest place to answer R75.
+* Per-line time and gain on `Fdn`, which was this ticket's original plan. Still missing,
+  still blocked on who may write per-line values (ADR-0030's tiers, D5).
+
+The Plex comparison is still worth doing and is now a smaller question than it was: Plex
+is "a discrete multi-tap cluster, countable echoes, not yet a wash" at density 0.22, and
+the thing to find out is whether the network's own recirculation keeps the image moving
+where the delay's does not.
 
 **R73. Is a multi-voice chorus already a position on the density axis?** The SPX90's
 Symphonic is a multi-voice chorus with two controls, rate and depth, and it is explicitly
