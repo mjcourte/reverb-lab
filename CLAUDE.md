@@ -31,8 +31,8 @@ cargo run --release -p reverb-measure -- --regions                  # all nine l
 cargo run --release -p reverb-measure --bin topology                # mixing-matrix topologies
 ```
 
-`src/bin/` holds thirteen more single-purpose bins (`throb`, `ringing`, `matvec`, `character`,
-`diffusers`, `cents`, `lofi`, `gate`, `groupdelay`, `matrixmod`, `ridge`, `ringpan`). Always run
+`src/bin/` holds fourteen more single-purpose bins (`throb`, `ringing`, `matvec`, `character`,
+`diffusers`, `cents`, `lofi`, `gate`, `groupdelay`, `matrixmod`, `ridge`, `ringpan`, `taps`). Always run
 these `--release`; debug-build DSP measurement is unusably slow. Output goes to `out/`, which is
 gitignored.
 

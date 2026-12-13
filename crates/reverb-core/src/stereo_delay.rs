@@ -12,6 +12,7 @@ use crate::character::{bbd_cutoff_hz, Character};
 use crate::delay::DelayLine;
 use crate::filter::OnePoleLp;
 use crate::lfo::{Lfo, LfoShape};
+use crate::multitap::{pan_gains, Tap, MAX_TAPS};
 
 /// Glide applied to delay-time changes, in seconds. Without this, moving a delay-time
 /// knob steps the read pointer and the interpolator turns each step into a click.
@@ -64,6 +65,10 @@ pub struct StereoDelay {
     /// Output-tap offset per channel, in samples. Read position for the OUTPUT
     /// only; the feedback tap stays at the base time. See `set_offsets_ms`.
     offset_samples: [f32; 2],
+    /// Extra output pickups, all of them outside the loop. See `multitap`.
+    taps: [Tap; MAX_TAPS],
+    tap_count: usize,
+    tap_spread: f32,
     /// Last modulated read position per channel, for tests and diagnostics.
     last_delays: [f32; 2],
     character: Character,
@@ -99,6 +104,9 @@ impl StereoDelay {
             stereo_phase_turns: 0.0,
             mod_depth_samples: 0.0,
             offset_samples: [0.0; 2],
+            taps: [Tap::default(); MAX_TAPS],
+            tap_count: 1,
+            tap_spread: 0.0,
             last_delays: [1.0; 2],
             character: Character::new(),
             placement: Placement::InLoop,
@@ -256,6 +264,32 @@ impl StereoDelay {
         self.offset_samples = [to_samples(left_ms), to_samples(right_ms)];
     }
 
+    /// Replace the tap pattern. A count of one restores the single output tap.
+    ///
+    /// Taps beyond `count` are kept but not read, so a pattern can be set once and the
+    /// count swept without rebuilding it.
+    pub fn set_taps(&mut self, taps: &[Tap]) {
+        self.tap_count = taps.len().clamp(1, MAX_TAPS);
+        for (slot, tap) in self.taps.iter_mut().zip(taps.iter()) {
+            *slot = *tap;
+        }
+    }
+
+    /// How much of the stereo image is made by the taps rather than by the two channels.
+    ///
+    /// At zero each channel's taps stay on that channel's side, which is the delay as it
+    /// has always been. At one each tap sits where its own `pan` says, the same place
+    /// for both channels — so a mono source gets a panned train, which it cannot get
+    /// from a law that mirrors the two sides, because the mirror sums back to the
+    /// centre. That is the whole reason this is a crossfade and not a pan control.
+    pub fn set_tap_spread(&mut self, spread: f32) {
+        self.tap_spread = spread.clamp(0.0, 1.0);
+    }
+
+    pub fn tap_count(&self) -> usize {
+        self.tap_count
+    }
+
     /// Output-tap offsets in samples.
     pub fn offset_samples(&self) -> [f32; 2] {
         self.offset_samples
@@ -346,15 +380,34 @@ impl StereoDelay {
             let f0 = self.lines[0].tap_cubic(read_l);
             let f1 = self.lines[1].tap_cubic(read_r);
 
-            // Output taps shifted by the output offset, outside the loop. With a zero
-            // offset this is the same read; the duplicate tap hits cache lines the
-            // feedback tap just touched, so it costs arithmetic and not memory.
-            out_l[k] = self.lines[0].tap_cubic((read_l + off[0]).clamp(2.0, limit[0]));
-            out_r[k] = self.lines[1].tap_cubic((read_r + off[1]).clamp(2.0, limit[1]));
-            if post {
-                out_l[k] = self.character.process(0, out_l[k]);
-                out_r[k] = self.character.process(1, out_r[k]);
+            // Output taps, all outside the loop. Tap zero sits at the output offset and
+            // is the tap this delay always had; the rest are further reads on the same
+            // line, spaced in multiples of the base time. They hit cache lines the
+            // feedback tap just touched, so they cost arithmetic and not memory.
+            let reads = [read_l, read_r];
+            let (mut sum_l, mut sum_r) = (0.0f32, 0.0f32);
+            for ch in 0..2 {
+                // Where this channel's taps sit when Spread is zero.
+                let own = if ch == 0 { -1.0 } else { 1.0 };
+                for tap in &self.taps[..self.tap_count] {
+                    let pos = reads[ch] + off[ch] + tap.spacing * self.current[ch];
+                    let v = self.lines[ch].tap_cubic(pos.clamp(2.0, limit[ch])) * tap.gain;
+                    // At full Spread both channels put tap k in the same place, which is
+                    // what lets a mono source hear a panned train: a law that mirrored
+                    // the two sides would sum back to the centre. The left channel is
+                    // therefore the one whose train stays put, and the right channel's
+                    // crosses over it.
+                    let (gl, gr) = pan_gains(own + (tap.pan - own) * self.tap_spread);
+                    sum_l += v * gl;
+                    sum_r += v * gr;
+                }
             }
+            if post {
+                sum_l = self.character.process(0, sum_l);
+                sum_r = self.character.process(1, sum_r);
+            }
+            out_l[k] = sum_l;
+            out_r[k] = sum_r;
 
             // Damping is the loss coming off the medium; the character blocks are the
             // electronics after it; the feedback gain is the level going back on. In
@@ -376,6 +429,7 @@ impl StereoDelay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::multitap::TapSpine;
 
     fn run(d: &mut StereoDelay, len: usize) -> (Vec<f32>, Vec<f32>) {
         let mut input = vec![0.0f32; len];
@@ -1071,6 +1125,145 @@ mod tests {
         assert!(
             (clean_high - clean_safe).abs() < 1e-3,
             "no saturator, but 1.5 gave {clean_high} and 0.995 gave {clean_safe}"
+        );
+    }
+    /// Taps are outside the loop, and this is the test that says so.
+    ///
+    /// Four taps stacked at the same position must be exactly four times one tap, sample
+    /// for sample, right through a long feedback tail. If any of them fed back, the two
+    /// would diverge on the second repeat and keep diverging; four times the energy
+    /// going round a loop at 0.7 is a different decay, not a louder one.
+    #[test]
+    fn stacked_taps_are_louder_and_change_nothing_in_the_loop() {
+        let sr = 48_000.0;
+        let make = |count: usize| {
+            let mut d = StereoDelay::new(sr, 1.0);
+            d.set_times_ms(50.0, 50.0);
+            d.set_feedback(0.7);
+            d.set_crossfeed(0.0);
+            d.set_taps(&vec![Tap::default(); count]);
+            d
+        };
+        let mut one = make(1);
+        let mut four = make(4);
+
+        let n = (sr * 0.6) as usize;
+        let mut input = vec![0.0f32; n];
+        input[0] = 1.0;
+        let silence = vec![0.0f32; n];
+        let (mut a_l, mut a_r) = (vec![0.0; n], vec![0.0; n]);
+        let (mut b_l, mut b_r) = (vec![0.0; n], vec![0.0; n]);
+        one.process(&input, &silence, &mut a_l, &mut a_r);
+        four.process(&input, &silence, &mut b_l, &mut b_r);
+
+        let mut worst = 0.0f32;
+        for k in 0..n {
+            worst = worst.max((b_l[k] - 4.0 * a_l[k]).abs());
+        }
+        assert!(
+            worst < 1e-5,
+            "four stacked taps differed from four times one by {worst}"
+        );
+    }
+
+    /// The train lands where the spacing says, in multiples of the base time.
+    ///
+    /// Feedback is zero so the only thing in the output is the taps themselves; with
+    /// feedback the repeats would land on top of them and the peaks would not be
+    /// attributable.
+    #[test]
+    fn taps_land_at_multiples_of_the_base_time() {
+        let sr = 48_000.0;
+        let base_ms = 40.0;
+        let spacing = 0.5;
+        let mut d = StereoDelay::new(sr, 1.0);
+        d.set_times_ms(base_ms, base_ms);
+        d.set_feedback(0.0);
+        d.set_crossfeed(0.0);
+        d.set_taps(&TapSpine::new(4, spacing, 0.0).taps());
+
+        // Let the time glide settle before measuring, or the first tap is still on its
+        // way to the base time and every position below is read against the wrong base.
+        let warm = (sr * 0.4) as usize;
+        let quiet = vec![0.0f32; warm];
+        let (mut wl, mut wr) = (vec![0.0; warm], vec![0.0; warm]);
+        d.process(&quiet, &quiet, &mut wl, &mut wr);
+
+        let n = (sr * 0.5) as usize;
+        let mut input = vec![0.0f32; n];
+        input[0] = 1.0;
+        let silence = vec![0.0f32; n];
+        let (mut out_l, mut out_r) = (vec![0.0; n], vec![0.0; n]);
+        d.process(&input, &silence, &mut out_l, &mut out_r);
+
+        let peak_at = |around: f32| {
+            let centre = (around * 1e-3 * sr) as usize;
+            let span = (2e-3 * sr) as usize;
+            let lo = centre.saturating_sub(span);
+            let hi = (centre + span).min(n - 1);
+            let mut best = (lo, 0.0f32);
+            for (i, v) in out_l.iter().enumerate().take(hi).skip(lo) {
+                if v.abs() > best.1 {
+                    best = (i, v.abs());
+                }
+            }
+            best
+        };
+
+        for k in 0..4 {
+            let expected = base_ms * (1.0 + k as f32 * spacing);
+            let (_, level) = peak_at(expected);
+            assert!(
+                level > 0.5,
+                "no tap found near {expected} ms, the strongest was {level}"
+            );
+        }
+        // And nothing between them: 1.25 base times is halfway between taps 0 and 1.
+        let (_, between) = peak_at(base_ms * 1.25);
+        assert!(
+            between < 0.1,
+            "something sits between the taps at {between}"
+        );
+    }
+
+    /// Spread crossfades the image from the channels to the taps.
+    ///
+    /// With a left-only input and no cross-feed, a spread of zero must leave the right
+    /// output silent — that is the delay as it always was. Turning spread up has to put
+    /// the odd taps on the right, because their pan says so, and that is the only way a
+    /// mono source can be given a moving train.
+    #[test]
+    fn spread_moves_the_odd_taps_across_and_zero_leaves_the_channels_alone() {
+        let sr = 48_000.0;
+        let run = |spread: f32| {
+            let mut d = StereoDelay::new(sr, 1.0);
+            d.set_times_ms(40.0, 40.0);
+            d.set_feedback(0.0);
+            d.set_crossfeed(0.0);
+            d.set_taps(&TapSpine::new(2, 1.0, 0.0).taps());
+            d.set_tap_spread(spread);
+
+            let n = (sr * 0.3) as usize;
+            let mut input = vec![0.0f32; n];
+            input[0] = 1.0;
+            let silence = vec![0.0f32; n];
+            let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+            d.process(&input, &silence, &mut l, &mut r);
+            let energy = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>();
+            (energy(&l), energy(&r))
+        };
+
+        let (left_only, right_at_zero) = run(0.0);
+        assert!(left_only > 0.1, "the left output was empty");
+        assert!(
+            right_at_zero < 1e-9,
+            "a spread of zero leaked {right_at_zero} into the right channel"
+        );
+
+        let (_, right_at_full) = run(1.0);
+        assert!(
+            right_at_full > 0.1,
+            "a full spread left only {right_at_full} on the right"
         );
     }
 }

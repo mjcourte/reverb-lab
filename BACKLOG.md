@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 66 plugin parameters, 207 tests, zero warnings including clippy across
+Status: 66 plugin parameters, 216 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -221,7 +221,14 @@ line's time or its gain, both being derived from size and T60 today. So this nee
   per-line values nobody's to write, and D5 says per-line editing is the wrong default;
 * a measurement, since none of the existing bins capture a per-tap layout.
 
-This ticket is the measurement, not the build, which is what makes it ready: Plex is "a
+R74's engine answers most of this. `set_taps` reaches 292 ms right at -3 dB, 584 ms left
+and 875.9 ms centre, measured by `--bin taps`, and every tap there is heard without
+recirculating, which was the property that looked like it needed a new signal path. Two
+things are left: the real preset's third tap is at 888 ms, which is 3.041 base times
+rather than 3, so the layout is not the even train it looks like; and this is the delay's
+taps, not the network's, so per-line time and gain inside the FDN are still missing.
+
+What remains of this ticket is the measurement, which is what makes it ready: Plex is "a
 discrete multi-tap cluster, countable echoes, not yet a wash" at density 0.22, which is
 the same description from the other direction. Capture Plex against the three-tap layout
 first. If the only differences are the one-shot tap and the alternating pan, the build is
@@ -250,20 +257,24 @@ Dogfooding also asks for a "tristereo chorus", which is the same question with a
 layout attached: if the continuum reaches a chorus at all, three detuned voices spread
 across the field is a pan assignment over lines that already have `set_line_pan`.
 
-**R74. Multi-tap in the delay, up to four a side.** The delay reads one tap per channel
-today, and `set_offsets_ms` already moves the output tap away from the feedback tap — so
-the idea that the heard position and the recirculated position are different things is
-built, just only once. Four taps a side, linkable, is that mechanism repeated.
+**R74. Put the tap pattern on the panel.** The engine is built (ADR-0039): `multitap`
+holds `Tap` and `TapSpine`, `StereoDelay::set_taps` takes a slice of up to `MAX_TAPS`,
+`set_tap_spread` crossfades the image from the channels to the taps, and
+`reverb-measure --bin taps` shows the layouts landing where they are asked for. Nothing
+of it is reachable from the plugin, deliberately: the engine API goes in first and the
+controls wait until the engine features are done.
 
-The design question is which taps feed back. If every tap does, the delay is an FDN with
-a 2x4 matrix and belongs in R75's conversation rather than here; if only the base tap
-does, the extra taps are pickups on a line that already exists, which is cheap, cannot
-destabilise anything and is what `set_offsets_ms` already does. Settle that before
-building: the second reading is almost certainly the right one, and it is also the one
-R72 needs for the PCM70 layout, where the third tap is heard but never recirculates.
+What is left is the four parameters and where they go — Taps, Spacing, Decay and Spread,
+which is the spine plus the crossfade. The room exists now that R70 removed the map: the
+delay column stands at 506 points against 690, so a captioned group of four knobs at 121
+fits with room over.
 
-Ready once that is written down, since no new measurement is needed — a tap that does
-not feed back changes the impulse response and nothing else.
+The open part is not layout but reach. A spine of evenly spaced taps does not produce the
+layouts worth having — the PCM70 wants a centre tap and a trim on the first, and its third
+tap is at 3.041 base times rather than 3 — so four knobs reach a bouncing even train and
+nothing irregular. Either that is accepted and the irregular layouts arrive as presets
+through `set_taps`, or the panel needs a per-tap editor, which is the sixteen-of-anything
+problem D5 already refused once. Decide that before drawing anything.
 
 **R75. Multi-tap inside the FDN, and whether a tap matrix is worth its stability
 analysis.** Dogfooding sets the question out properly. The cheap version is a multi-tap

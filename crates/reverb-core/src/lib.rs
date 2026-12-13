@@ -41,6 +41,7 @@ pub mod limiter;
 pub mod macro_checks;
 pub mod micropitch;
 pub mod mixer;
+pub mod multitap;
 pub mod regions;
 pub mod stereo_delay;
 pub mod tone;
