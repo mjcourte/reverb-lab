@@ -35,7 +35,8 @@ has it. The ordering rule earned its keep twice.
 What is left in this epic points one way, and it is no longer the columns. The editor is
 knobs throughout (ADR-0035), the layout fits the window with a test that says so, and the
 output chain sits in a band across the top. R69 is now blocked on a module that does not
-exist rather than on a layout decision; R40's macro tier and R70's map wait behind it.
+exist rather than on a layout decision; R40's macro tier and R70's row of pills wait behind
+it — the map itself is gone, which is the half of R70 that has landed.
 R57 and R71 are the pair worth pulling next, because both are about the same handful of
 controls that go inert and neither needs anything built first.
 
@@ -452,8 +453,9 @@ several times the scatter. Doubling the total length as well reads 0.527 +/- 0.0
 of the gain is the staging rather than the smear. At density 0.30 the figures are identical
 to three decimals, because the spine has the chain bypassed there, and at density 1.00 they
 are noise-dominated (+/- 0.112) and not monotonic, so no benefit is demonstrable at the top.
-Cost is +6 % ns/sample at 16 lines, agreed by two interleaved pairs; between-run drift on
-this machine is larger than that, which is why it was measured paired.
+Cost was read as +6 % ns/sample at 16 lines from two interleaved pairs, with the note that
+between-run drift is larger than that. The later three-runs-a-point measurement below finds
+no cost at all, so treat the +6 % as the drift it was warning about.
 
 So the shape is the one R24 guessed: the count wants to be on the density macro, high in
 the middle and nowhere near the clean end. Not ready, for two reasons. The chain is a
@@ -777,12 +779,13 @@ worth making. R40 owes it, and R40 now waits on R69.
 survey that chose egui is in S2's history: of the three adapters, egui is immediate-mode
 with trivial custom painting, vizia is the most polished route, and iced is declarative
 with more verbose canvas work. This project's UI problem is not laying out rows neatly —
-it is drawing things that are not sliders at all: the region map with a position marker,
-sixteen lines as a time-against-pan scatter, a live EDC curve, the feedback matrix as a
-heatmap. Those are custom painting over live state, which is where a declarative toolkit
-costs the most and immediate mode costs the least. Staying on egui, and the answer would
-only change if the editor turned out to need real widget composition rather than real
-drawing.
+it is drawing things that are not sliders at all: sixteen lines as a time-against-pan
+scatter, a live EDC curve, the feedback matrix as a heatmap. The region map used to head
+that list and R70 removed it, which weakens the example without touching the argument —
+the remaining three are still custom painting over live state, which is where a
+declarative toolkit costs the most and immediate mode costs the least. Staying on egui, and
+the answer would only change if the editor turned out to need real widget composition rather
+than real drawing.
 
 Cleared in this round: **D1** was resolved when the modulation rate and depth were
 exposed. **D2** (per-line pan clobbered by pan spread) is dropped — per-line pan is not
@@ -821,10 +824,17 @@ of an engine.
 
 ## Performance
 
-**P1. SIMD across lines, not a block transpose.** Measured under R13 rather than guessed.
-At 16 lines with four diffusers the network costs about 316 ns a sample, which fits as 29 ns
-fixed for the input diffuser chain, 16 ns a line, and 36 ns of matrix. Per-line work is
-roughly 80 % of it.
+**P1. SIMD across lines, not a block transpose.** Measured rather than guessed, and
+re-measured after ADR-0041 made the diffuser reads interpolate, which moved every figure
+R13 originally took. Three runs a point, on a benchmark whose own scatter is about +/-5 %:
+
+    1 line    59 ns a sample      8 lines   251 ns a sample
+    4 lines  148 ns a sample     16 lines   534 ns a sample
+
+That is roughly 20 ns fixed for the input diffuser chain and 32-35 ns a line, against 29 ns
+and 16 ns before. The per-line figure more than doubled, which is where four allpasses each
+doing a four-tap interpolated read went. It makes the case for this ticket stronger rather
+than weaker: per-line work is now about 96 % of the total where it was 80 %.
 
 The block transpose the ticket used to propose cannot apply: it vectorises across time, and
 an FDN is a feedback network, so sample k+1 does not exist until sample k has been mixed and
