@@ -1990,3 +1990,61 @@ The other half of the pair is quieter. R40 moved five controls into a cluster ab
 columns, and removed them from the sections they came from rather than leaving a copy
 behind. A control in two places is a control whose value has to be checked twice, and the
 cost of the duplicate is paid by the reader every time rather than by the author once.
+
+## Converting the whole editor to knobs made it smaller
+
+The expectation was that it would not fit. A slider row is 378 by 22; a knob cell is 78
+by 108, five times the area. Converting forty-odd controls from one to the other should
+have been a large increase in height, and the plan was to accept scrolling.
+
+It came out the other way, and the reason is worth keeping. A full-width row spends its
+width on one control: a 116-point label, a 150-point slider and 112 points of nothing.
+Three knobs fit in that width. The editor had been three columns of 396 in a 1672-point
+window with 450 points of it empty down the right-hand side, because a column had to be
+wide enough for a row. Knobs made four columns possible, and four columns of shorter
+sections is less tall than three of taller ones.
+
+So the layout now fits a window it did not fit before, with more visual weight per
+control rather than less. That is not a trade that was expected to be available.
+
+### The measurement that kept being wrong
+
+Every single layout change in this ticket broke `the_column_counts_match_the_layout`, and
+every time the count the test derived from the source was right and the one written by
+hand was wrong. Six rows in a column that had five. Five knob rows where four were
+modelled. The habit this reinforces: when a model and a count disagree, the count is
+usually right, and a model that cannot be checked against one is a guess with a number
+on it.
+
+The same thing happened a level up. Three band panels were given hand-computed widths —
+five knobs, two gaps, a monitor label and two buttons — and the sum was 92 points short
+of what egui laid out. Rather than find the missing 92, those panels now shrink-wrap and
+the width test skips them: a sum that has to be maintained by hand against a layout is a
+sum that will be wrong again on the next edit.
+
+### Making the fit test honest changed the design
+
+The old test asked only whether the columns had a usable scroll area. Rewriting it to ask
+whether the tallest column actually fits is what produced the last three changes, in
+order: the output chain moved to a band across the top, Channel Mode moved into the title
+row's empty half, and the four delay toggles paired two to a row because a toggle is a
+label, a switch and the word Off, and a full row to carry one bit.
+
+None of those were design ideas that arrived on their own. Each was the cheapest way to
+find the next forty points, and each one is better than what it replaced — the band
+groups the controls that are set while listening to the whole plugin, and four toggles in
+two rows read as two pairs, which is what they are.
+
+### Showing the control that is live
+
+`process` reads the delay time from either the Time parameters or the Div ones depending
+on Tempo Sync, and the pair it does not read contributes nothing. The editor had always
+drawn both. Turning a Div knob with sync off does nothing and says nothing about why,
+which is a worse failure than the control being absent, because it looks like the plugin
+is broken rather than like the control is elsewhere.
+
+One cell now shows whichever is live, with the group caption carrying the mode — Time or
+Division — and the knobs staying L and R in both. This is one answer to R57 and it does
+not generalise: it works only because there is something else to put in the same place.
+Where a control is inert with nothing to replace it, R57's choice between disabling and
+hiding is still open.

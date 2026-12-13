@@ -1,7 +1,7 @@
 //! Bundler for the plugin crates.
 //!
 //!     cargo xtask bundle reverb-plugin --release   one bundle, with the default flags
-//!     cargo xtask bundle-variants                  one bundle per instruction set
+//!     cargo xtask bundle-variants [avx2]           every instruction set, or just one
 //!     cargo xtask render [WIDTHxHEIGHT]            target/render/editor.png
 //!
 //! Produces `target/bundled/<name>.vst3` (a proper VST3 bundle directory) and
@@ -25,7 +25,10 @@ const PACKAGE: &str = "reverb-plugin";
 
 fn main() -> nice_plug_xtask::Result<()> {
     match std::env::args().nth(1).as_deref() {
-        Some("bundle-variants") => return bundle_variants(),
+        Some("bundle-variants") => {
+            let only = std::env::args().nth(2);
+            return bundle_variants(only.as_deref());
+        }
         Some("render") => return render(),
         _ => {}
     }
@@ -68,11 +71,35 @@ fn render() -> nice_plug_xtask::Result<()> {
     Ok(())
 }
 
-fn bundle_variants() -> nice_plug_xtask::Result<()> {
+/// Build the per-microarchitecture bundles, or just the one named.
+///
+/// The filter matches a substring of either the bundle name or the target-cpu level, so
+/// `avx2` and `v3` both pick the same variant. It exists because a host scans a folder
+/// and offers everything in it: two variants of one plugin in the path are two entries
+/// that look alike, differ only in which machines they run on, and share a class id — so
+/// a project saved with either opens with the other, and picking the wrong one is a
+/// crash rather than a message (ADR-0025).
+fn bundle_variants(filter: Option<&str>) -> nice_plug_xtask::Result<()> {
     let out = Path::new("target/bundled");
     std::fs::create_dir_all(out)?;
 
-    for (name, cpu) in VARIANTS {
+    let wanted: Vec<_> = VARIANTS
+        .iter()
+        .filter(|(name, cpu)| match filter {
+            Some(f) => name.contains(f) || cpu.contains(f),
+            None => true,
+        })
+        .collect();
+    if wanted.is_empty() {
+        let names: Vec<_> = VARIANTS.iter().map(|(n, c)| format!("{n} ({c})")).collect();
+        anyhow::bail!(
+            "no variant matches {:?}; this project builds: {}",
+            filter.unwrap_or_default(),
+            names.join(", ")
+        );
+    }
+
+    for &&(name, cpu) in &wanted {
         // A target directory per level. Sharing one would make every variant a full
         // rebuild, because changing RUSTFLAGS invalidates the whole cache.
         let target_dir = PathBuf::from("target/variants").join(cpu);

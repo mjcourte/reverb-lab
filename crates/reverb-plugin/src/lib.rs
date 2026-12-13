@@ -1230,7 +1230,7 @@ impl ReverbLabParams {
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
-            .with_unit(" ms"),
+            .with_value_to_string(Arc::new(format_ms)),
 
             gate_hold: FloatParam::new(
                 "Gate Hold",
@@ -1241,7 +1241,7 @@ impl ReverbLabParams {
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
-            .with_unit(" ms"),
+            .with_value_to_string(Arc::new(format_ms)),
 
             gate_release: FloatParam::new(
                 "Gate Release",
@@ -1252,7 +1252,7 @@ impl ReverbLabParams {
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
-            .with_unit(" ms"),
+            .with_value_to_string(Arc::new(format_ms)),
         }
     }
 }

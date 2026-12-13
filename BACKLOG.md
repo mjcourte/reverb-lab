@@ -32,62 +32,36 @@ and the labels losing against the ground. R39 before R40 showed a bug that only 
 rasterised output could reveal, which is the first of those here — the engineering log
 has it. The ordering rule earned its keep twice.
 
-What is left in this epic now points one way: R69 rearranges the columns, and R40 and
-R70 are both waiting on it rather than on a primitive.
+What is left in this epic points one way, and it is no longer the columns. The editor is
+knobs throughout (ADR-0035), the layout fits the window with a test that says so, and the
+output chain sits in a band across the top. R69 is now blocked on a module that does not
+exist rather than on a layout decision; R40's macro tier and R70's map wait behind it.
+R57 and R71 are the pair worth pulling next, because both are about the same handful of
+controls that go inert and neither needs anything built first.
 
 Every item here can now be checked with `cargo xtask render`, which writes a picture of
 the editor to `target/render/editor.png` without a host (R48).
 
-**R69. Four module columns, in signal order, with the feeds that make the order real.**
-The layout is organised by what a control *is* — every slider in one column, every
-modulation source in another — and the sketch reorganises it by what the signal passes
-through: a header strip, then INPUT (with OUTPUT beneath it: mix, volume, gate), TREM
-(plus bloom), DELAY (plus micropitch), and REVERB (with the 2D macro space in it). Four
-columns of 1672, which the window now is.
+**R69. Signal order, and the module that is not built yet.** Four columns now exist and
+the window holds them, which was half of this. What they are not is *in signal order*:
+they read Early Reflections, Late Reflections, Structure and Gate, Modulation — organised
+by what a control is, which is what this ticket set out to replace. The sketch reorganises
+by what the signal passes through: INPUT, TREM, DELAY, REVERB, with the output chain in a
+strip across the top.
 
-Dogfooding arrived at the same arrangement independently, and fills in what the modules
-hold at each end: input gate, dynamics and bloom going in; output gate, dynamics and
-ducking coming out. That pairs the existing Gate with R47's ducking and R26's bloom, and
-it answers half of "where does Gate go" below — there is one at each end, which the
-`Position` control already allows for.
+The strip is built — Signal path, Tone (post) and Output sit above the columns, with
+Channel Mode in the title row (ADR-0035) — and R21's feeds are what make a left-to-right
+reading truthful rather than a diagram that lies. What is missing is TREM, which does not
+exist: it is S5, a stretch goal, and a four-column signal order with a column for a
+module that is not built is three columns and a gap.
 
-This is two tickets that only make sense together, which is why it is one. The columns
-are a rearrangement of controls that already exist, and R21's feeds - now built - are
-what make the arrangement truthful: a column reading left to right says "input, then trem,
-then delay, then reverb" and the feeds are what let it actually be that, or a dry feed
-straight from input, or both at once. Reading the layout as a signal path while the
-routing is fixed would be a diagram that lies.
+So this splits. The arrangement is ready to do as soon as there is something to put in
+the second column; until then, reordering the existing four buys a label change and
+loses the grouping that makes Structure and Gate sit together. Do S5 first, or decide
+the second column is something else.
 
-Three things are not yet settled and should be before this starts:
-
-* **TREM does not exist, and the ticket for it is a stretch goal.** S5 is the tremolo,
-  parked as "eventually". A column named for a module that is not on the ready list is
-  the sequencing problem to settle before anything starts: either S5 is promoted and R69
-  waits for it, or the column goes in with what already modulates and TREM arrives later.
-  There is no tremolo in the chain today; `character.rs` has flavours
-  and the modulation section has depths and rates, but nothing amplitude-modulates. A new
-  module is `reverb-core` work and belongs to that epic — this ticket should not quietly
-  grow one. Decide whether TREM is a new block or a renaming of what `character.rs`
-  already does, and read ADR-0029 before answering, because "one structure where one
-  structure will do" applies.
-* **Where the current sections go.** Nine sections map onto four columns unevenly:
-  Structure and Gate are not obviously INPUT, TREM, DELAY or REVERB, and the sketch puts
-  gate under OUTPUT. Modulation is a source for several modules at once, which is the
-  reason it is its own column today. A section that does not fit the signal order is the
-  thing to resolve first, not last.
-* **The 2D macro space, and which two axes it shows.** `Coord` has three — density, size
-  and brightness — and the region map draws size against brightness. Dogfooding asks for
-  a picker on density against size, which is the same space seen from a different side
-  rather than a new thing, so the question is whether the map gains a choice of
-  projection, is replaced by the density/size pair, or whether both are drawn. Whichever
-  it is, the landmarks come from `REGIONS` and `--regions` already checks they stay
-  distinct. The sketch puts it inside REVERB rather than across the bottom, where it is
-  now pinned; density is not a reverb-only control, so that placement is part of the
-  question. S6 and R55 are nearby.
-
-Unblocked: R21 landed. The shadow panels are the other piece already built - every
-section is a panel, `PANEL_WIDTH` sizes them, and four columns at the present width need
-1576 of 1672, so the width is there without redesigning the rows.
+Still open from the sketch and unchanged: whether the 2D macro space belongs inside the
+reverb column, and which two of `Coord`'s three axes a picker there would show (R70).
 
 **R70. The landmark map needs work now that it can be seen.** R67 put it back on screen
 and dogfooding in REAPER is the first look anyone has had at it. Three faults, all of
@@ -117,27 +91,48 @@ chosen against a flat fill, the dark ground wants its green accent, and R68 says
 labels lose against the sputter. R67 belongs with this: the fix changes how the column
 rules are drawn, which is a decision about the finish.
 
-**R57. Make controls that cannot apply look like it.** Several controls are silently
-inert depending on another: Time L and Time R do nothing while Delay Sync is on, the
-right-hand side's controls do nothing in the mono modes (R56), Ring Separation does
-nothing at one ring, and Crossfeed is forced off in Dual Mono. R21 added two more: with
-Input -> Delay at zero the whole early column is inert, and Delay -> Reverb along with it.
-Today they all look live and respond to the mouse. Decolour and disable them instead, or
-hide them — pick one and apply it everywhere, because two conventions for "not now" is
-worse than either. The editor's five row primitives would each need a disabled state,
-which is where the work is.
+**R57. Make controls that cannot apply look like it.** The convention is now decided for
+one case and open for the rest. Where an inert control has a live counterpart to show in
+the same place, the cell shows the live one: Time L/R and Div L/R now share a cell under
+a caption that reads Time or Division, so Delay Sync changes what is on screen rather
+than leaving two dead knobs on it (ADR-0035).
+
+That answer does not generalise, because it needs something to swap to. These have
+nothing: the right-hand side's controls do nothing in the mono modes (R56), Ring
+Separation does nothing at one ring, Crossfeed is forced off in Dual Mono, and with
+Input -> Delay at zero the whole early column is inert along with Delay -> Reverb. Today
+they look live and respond to the mouse. Decolour and disable them, or hide them — pick
+one and apply it to all four, because two conventions for "not now" is worse than either.
+
+The work is a disabled state for `knob`, `toggle`, `toggle_pair`, `choice` and
+`dropdown`. The knob is the interesting one: its end labels and its value readout both
+stay meaningful while disabled, so greying the dial alone may be enough.
+
+**R71. Feedback and ratio, rather than feedback and a dead knob.** Feedback Link makes
+`fb_r` equal `fb_l` exactly, which leaves Feedback R inert — one of R57's cases, but with
+a better answer available than hiding it. Linked, the pair could read Feedback and Ratio,
+where the ratio scales the right side against the left and 1.0 is what Link does today.
+
+Two things to settle before building it. It needs a new parameter, so the toggle stops
+meaning "linked" and starts meaning "relative", which is a rename and a different control
+rather than the same one behaving differently. And `SAFE_FEEDBACK` caps feedback for a
+reason: a ratio above 1.0 can push the right side past the cap, so the clamp has to be on
+the product and the knob's end labels have to tell the truth about where it stops.
+
+Worth doing with R57 rather than before it, since both are about the same four controls.
 
 **R40. The macro tier, once the columns stop moving.** The first half of this has landed:
 the five controls that say what the plugin is doing — the two feeds, the two levels and
 the send — are knobs in a Signal path cluster above the columns, with the two monitor
 pairs beside them, and they were taken *out* of their sections rather than copied, so no
-control sits in two places. The knob primitive is R39 and ADR-0034.
+control sits in two places. The knob primitive is ADR-0034, and ADR-0035 took the rest
+of the editor with it.
 
 What remains is the tier below that: Density, Character and Tone are the controls the
 design is built around and each still looks exactly like the parameters it subsumes.
 Giving them weight means deciding where they sit, and R69 is about to rearrange every
 column they sit in — doing it first is work R69 would throw away. So this waits on R69
-rather than on R39.
+rather than on the primitive.
 
 D11 belongs here too: there is a *post* cluster (Mix, Output, Channel Mode, the two post
 filters, micropitch, the gate position) that is genuinely global and currently scattered
