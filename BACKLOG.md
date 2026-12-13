@@ -12,8 +12,138 @@ Status: 59 plugin parameters, 180 tests, zero warnings including clippy across
 
 ## Ready to build
 
-Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
-Blocking relationships are stated in the item.
+Two axes, deliberately kept apart. The **section** says how settled an item is: ready here,
+answered in Design notes, deferred in Stretch goals. The **epic** says what kind of work it
+is, and splits this list three ways — the editor, new modules, algorithmic enhancements and
+checks. Within each epic the old rule still holds: nothing comes before what blocks it, and
+otherwise smallest scope first, with blocking relationships stated in the item.
+
+Three classes cover nearly everything, and the two exceptions are worth naming rather than
+forcing. Performance has its own section because a speed-up is not an enhancement to what
+the thing does. And a handful of items genuinely straddle two epics; each is filed under the
+one that owns most of its work, with the other half called out where it sits.
+
+### Epic: the editor
+
+Everything whose deliverable is something the user looks at. Two blocking pairs live
+entirely inside this epic — R48 before R49, R39 before R40 — which is the ordering rule
+still doing its job. The one dependency that reaches in from outside is R21: both R57 and
+R40 grow when those feed controls land, so neither is finished until it has.
+
+**R48. A skeleton for visual assets, fonts, and a static render in the build output.**
+Blocks R49, and worth doing before the rest of the UI work rather than after. Nothing in
+this project renders a glyph, so every layout change so far has been verified by
+arithmetic and by eye in a host — and the tofu-box bug in ADR-0021 is what that costs. A
+render of the editor as a build artefact makes every UI ticket checkable without loading
+a plugin.
+
+**R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
+carries a value from the audio thread to the editor, so this needs that path as well as
+the widget — an atomic the gate writes and the editor reads, sized and named so the next
+meter reuses it rather than inventing a second one.
+
+**R49. Light and dark finishes.** Needs R48. Light: a pearl-white metallic ground, keeping
+the current blue, which already suits it. Dark: a sputtered near-black ground with a green
+accent. Both are finishes rather than flat fills, so they want either a procedural
+gradient or an asset, which is why R48 comes first.
+
+**R57. Make controls that cannot apply look like it.** Several controls are silently
+inert depending on another: Time L and Time R do nothing while Delay Sync is on, the
+right-hand side's controls do nothing in the mono modes (R56), Ring Separation does
+nothing at one ring, and Crossfeed is forced off in Dual Mono. R21 adds two more: with
+Input -> Delay at zero the whole early column is inert, and Delay -> Reverb along with it.
+Today they all look live and respond to the mouse. Decolour and disable them instead, or
+hide them — pick one and apply it everywhere, because two conventions for "not now" is
+worse than either. The editor's five row primitives would each need a disabled state,
+which is where the work is.
+
+**R39. A knob primitive.** Blocks R40. Clearspace, ticks, a pointer and labels, as a
+sixth primitive beside `row`, `toggle`, `choice`, `dropdown` and `monitor_row`. All five
+of those are full-width rows, which is why every control currently has the same visual
+weight whatever its importance.
+
+**R40. Visual priority, and what actually deserves it.** Needs R39. Density, Character and
+Tone are the controls the design is built around, and each sits in its section looking
+exactly like the parameters it subsumes.
+
+Dogfooding puts something **above** them, which is worth taking seriously because it comes
+from using the thing: Delay Level, Late Level and Send are what tell you what is actually
+happening, and all three currently look like every other row. The ranking it asks for is
+levels and send first, then the three macros, then the ordinary parameters. R21 makes the
+cluster five: the two input feeds join it, and they are the controls that say whether the
+halves are in series or parallel, which is the first thing a reader of the panel wants.
+That is a different layout from "make the macros big", and the levels are the cheaper
+half — they need weight and placement rather than a new primitive, so they do not have to
+wait for R39.
+
+### Epic: new modules
+
+A block that does not exist yet, whether it sits in the chain (a limiter, a width control,
+a second gate), reads the input to drive something else (ducking, bloom), or is a network
+beside `Fdn` rather than inside it (the figure-eight). Nothing here blocks anything else,
+which is what makes this the epic to pull from when the other two are stuck on a design
+question. R62 is the odd one: a third time source is a module-shaped change whose trigger
+is an editor control, so its work splits across this epic and the one above.
+
+**R59. A post brickwall limiter.** Nothing bounds the output today: Output Gain is a plain
+multiply, feedback up with Character driving a saturator can push the wet well past unity,
+and Freeze bypasses the loop's losses on purpose. A limiter at the very end of the chain,
+after the mix, is the cheap insurance. Design question to settle first, and it is the usual
+one here: a brickwall that engages only above a threshold is a safety device, while one
+that is always in circuit is a sound, and those want different defaults. The `Envelope`
+from R18 is the follower; what is new is the gain-computer shape and a lookahead buffer, if
+it gets one.
+
+**R46. Pre *and* post gate, or neither.** `GatePosition` is one enum of Off / Into Effects
+/ Wet Output, so the two positions are mutually exclusive and there is no reason they
+should be. The design question to settle first: do the two share one set of six settings,
+or does each get its own? Independent settings double the gate's parameter count from
+seven to thirteen, which is the parameter-count problem this project keeps choosing
+against — but one shared threshold across a dynamic feed and a tail chop is likely to suit
+neither.
+
+**R47. Ducking.** Dynamics again, and the case is the one dogfooding made: the larger
+reverbs take over, so the wet wants to step back while the dry is playing and return when
+it stops. The `Envelope` R18 built is the follower; what is new is the control set and
+where it reads its key from.
+
+**R38. Post mid/side width control** (was D4). Pan spread is the right imaging mechanism
+for the reverb, but there is no width control over the combined wet path including the
+delay. A post M/S trim is a global readout control, not per-line micromanagement, so it
+fits the macro direction rather than cutting against it.
+
+**R62. Tap tempo, as a third time source.** Dogfooding asks for host sync, tap tempo and
+free time to be mutually exclusive modes, and notes "we also have `tap_lerp`, so we could
+have an instance scoped tap tempo mode". `tap_lerp` is not related: it is `DelayLine`'s
+linearly-interpolated read, one of three fractional taps beside `tap` and `tap_cubic`, and
+the name means tapping the line rather than tapping a tempo. There is no tap tempo here.
+
+The exclusivity half is already true: `delay_sync` is a bool, and when it is on the time
+comes from the host's tempo and division and the time knobs are ignored — R57 is what makes
+that visible. Adding tap tempo turns that bool into a three-way choice (Free / Sync / Tap)
+and needs somewhere to put the taps, which for a plugin means either a parameter the host
+can automate as a trigger or an editor button, plus a tapped-interval store that survives
+`reset`. The division controls then apply to a tapped tempo as readily as to the host's,
+which is the part that makes it worth having.
+
+**R26. Bloom: an envelope follower on the input driving feedback or pre-delay.** A
+swelling attack rather than an immediate one. R18 built and shared the `Envelope` this
+needs, so the follower is done and the question is what it should drive.
+
+**R27. A Dattorro figure-eight architecture.** Not a third `Topology`: that enum selects
+the mixing matrix within an FDN, and the figure-eight is a different network shape — two
+cross-coupled allpass loops with specific pickup taps rather than an N×N matrix over N
+delay lines. It belongs beside `Fdn` as a sibling, sharing the blocks but not the
+structure. The largest item on this list and the one most likely to pay for itself,
+since it is the topology behind most plate and hall algorithms worth copying.
+### Epic: algorithmic enhancements and checks
+
+The DSP itself, plus the tools that judge it — they belong together because a claim about
+decay or density is worth exactly as much as the measurement behind it, and several items
+here are nothing but a measurement that needs averaging. R53 blocks the measuring half of
+R55 and sits ahead of it. Two items straddle: R22's ring-control confusion is an editor
+problem wearing an algorithmic hat, and R21 is signal routing rather than a new algorithm,
+kept here because what it changes is the shape of the chain.
 
 **R64. `--regions` reports distinctness from a single capture.** The tool prints "all 9
 regions are measurably distinct", and that line is one draw of a lottery. Across four
@@ -77,15 +207,6 @@ is unusable. Small change: the floor is a constant in `tone`, so this is a toggl
 lowers it plus a label that says what it costs. Keep it out of the macro's range, so the
 default journey is unchanged.
 
-**R59. A post brickwall limiter.** Nothing bounds the output today: Output Gain is a plain
-multiply, feedback up with Character driving a saturator can push the wet well past unity,
-and Freeze bypasses the loop's losses on purpose. A limiter at the very end of the chain,
-after the mix, is the cheap insurance. Design question to settle first, and it is the usual
-one here: a brickwall that engages only above a threshold is a safety device, while one
-that is always in circuit is a sound, and those want different defaults. The `Envelope`
-from R18 is the follower; what is new is the gain-computer shape and a lookahead buffer, if
-it gets one.
-
 **R60. Let feedback reach unity behind a safety toggle.** `SAFE_FEEDBACK` caps the delay's
 feedback at 0.995 because a linear loop at unity never decays and above it diverges.
 Dogfooding wants the runaway available deliberately — self-oscillation is an instrument,
@@ -93,41 +214,6 @@ and the character saturator already bounds it in practice when it is in the loop
 toggle is only honest if it is paired with something that limits: either R59's limiter or a
 requirement that Character's drive is engaged. Decide which, because "allow oscillation"
 with nothing downstream is a way to send a DAW's master bus to full scale.
-
-**R48. A skeleton for visual assets, fonts, and a static render in the build output.**
-Blocks R49, and worth doing before the rest of the UI work rather than after. Nothing in
-this project renders a glyph, so every layout change so far has been verified by
-arithmetic and by eye in a host — and the tofu-box bug in ADR-0021 is what that costs. A
-render of the editor as a build artefact makes every UI ticket checkable without loading
-a plugin.
-
-**R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
-carries a value from the audio thread to the editor, so this needs that path as well as
-the widget — an atomic the gate writes and the editor reads, sized and named so the next
-meter reuses it rather than inventing a second one.
-
-**R46. Pre *and* post gate, or neither.** `GatePosition` is one enum of Off / Into Effects
-/ Wet Output, so the two positions are mutually exclusive and there is no reason they
-should be. The design question to settle first: do the two share one set of six settings,
-or does each get its own? Independent settings double the gate's parameter count from
-seven to thirteen, which is the parameter-count problem this project keeps choosing
-against — but one shared threshold across a dynamic feed and a tail chop is likely to suit
-neither.
-
-**R47. Ducking.** Dynamics again, and the case is the one dogfooding made: the larger
-reverbs take over, so the wet wants to step back while the dry is playing and return when
-it stops. The `Envelope` R18 built is the follower; what is new is the control set and
-where it reads its key from.
-
-**R38. Post mid/side width control** (was D4). Pan spread is the right imaging mechanism
-for the reverb, but there is no width control over the combined wet path including the
-delay. A post M/S trim is a global readout control, not per-line micromanagement, so it
-fits the macro direction rather than cutting against it.
-
-**R49. Light and dark finishes.** Needs R48. Light: a pearl-white metallic ground, keeping
-the current blue, which already suits it. Dark: a sputtered near-black ground with a green
-accent. Both are finishes rather than flat fills, so they want either a procedural
-gradient or an asset, which is why R48 comes first.
 
 **R56. Mono → Mono still sums two different delay times.** Reported as "setting 1 line and
 mono → mono still seems to have two delays stacking", and it is real rather than confusion.
@@ -144,30 +230,6 @@ delay — force `delay_link` on, or force the right side's time and offset to th
 and then make the controls it overrides inactive rather than silently ignored, which is
 R57. Note that the mono presets were reported as sounding good, so whatever is chosen must
 not change what they do: check each one before and after.
-
-**R57. Make controls that cannot apply look like it.** Several controls are silently
-inert depending on another: Time L and Time R do nothing while Delay Sync is on, the
-right-hand side's controls do nothing in the mono modes (R56), Ring Separation does
-nothing at one ring, and Crossfeed is forced off in Dual Mono. R21 adds two more: with
-Input -> Delay at zero the whole early column is inert, and Delay -> Reverb along with it.
-Today they all look live and respond to the mouse. Decolour and disable them instead, or
-hide them — pick one and apply it everywhere, because two conventions for "not now" is
-worse than either. The editor's five row primitives would each need a disabled state,
-which is where the work is.
-
-**R62. Tap tempo, as a third time source.** Dogfooding asks for host sync, tap tempo and
-free time to be mutually exclusive modes, and notes "we also have `tap_lerp`, so we could
-have an instance scoped tap tempo mode". `tap_lerp` is not related: it is `DelayLine`'s
-linearly-interpolated read, one of three fractional taps beside `tap` and `tap_cubic`, and
-the name means tapping the line rather than tapping a tempo. There is no tap tempo here.
-
-The exclusivity half is already true: `delay_sync` is a bool, and when it is on the time
-comes from the host's tempo and division and the time knobs are ignored — R57 is what makes
-that visible. Adding tap tempo turns that bool into a three-way choice (Free / Sync / Tap)
-and needs somewhere to put the taps, which for a plugin means either a parameter the host
-can automate as a trigger or an editor button, plus a tapped-interval store that survives
-`reset`. The division controls then apply to a tapped tempo as readily as to the host's,
-which is the part that makes it worth having.
 
 **R21. Controllable feeds, so parallel and series are positions rather than a mode.** Was
 "should density cross-balance the two levels and the send?", which is struck: making the
@@ -224,25 +286,6 @@ single entry point? Ruled out as the cause of the pan skew — left-only input m
 identically to both channels — but that only settles the balance, not whether the
 circulation feels right.
 
-**R39. A knob primitive.** Blocks R40. Clearspace, ticks, a pointer and labels, as a
-sixth primitive beside `row`, `toggle`, `choice`, `dropdown` and `monitor_row`. All five
-of those are full-width rows, which is why every control currently has the same visual
-weight whatever its importance.
-
-**R40. Visual priority, and what actually deserves it.** Needs R39. Density, Character and
-Tone are the controls the design is built around, and each sits in its section looking
-exactly like the parameters it subsumes.
-
-Dogfooding puts something **above** them, which is worth taking seriously because it comes
-from using the thing: Delay Level, Late Level and Send are what tell you what is actually
-happening, and all three currently look like every other row. The ranking it asks for is
-levels and send first, then the three macros, then the ordinary parameters. R21 makes the
-cluster five: the two input feeds join it, and they are the controls that say whether the
-halves are in series or parallel, which is the first thing a reader of the panel wants.
-That is a different layout from "make the macros big", and the levels are the cheaper
-half — they need weight and placement rather than a new primitive, so they do not have to
-wait for R39.
-
 **R22. Rings of two skew under input focus, and the ring controls confuse.** Four rings
 over eight lines gives two members each, and a ring of two has two positions, opposite
 each other. One holds line 0, input focus sends everything there, and the image leans that
@@ -257,10 +300,6 @@ controls whose interaction nobody can predict from their names — and the rings
 says they are a *spatial* control, not a density one, so three of the four are buying
 imaging that one ring plus Ring Separation already gives. Dropping the group count would
 settle this ticket by deleting its subject. Decide that before chasing the skew.
-
-**R26. Bloom: an envelope follower on the input driving feedback or pre-delay.** A
-swelling attack rather than an immediate one. R18 built and shared the `Envelope` this
-needs, so the follower is done and the question is what it should drive.
 
 **R51. Decay runs long when the network is not mixed.** Measured in R32: with the spine's
 diffusion, every octave band shortens by 14 % to 20 % as scatter goes from 0 to 1. At full
@@ -336,18 +375,19 @@ Three directions, none costed yet, and the choice is a design decision rather th
 R53 blocks measuring any of it: nothing can currently capture the assembled chain, so
 "does density bridge the gap" cannot be answered with a number today, only by ear.
 
-**R27. A Dattorro figure-eight architecture.** Not a third `Topology`: that enum selects
-the mixing matrix within an FDN, and the figure-eight is a different network shape — two
-cross-coupled allpass loops with specific pickup taps rather than an N×N matrix over N
-delay lines. It belongs beside `Fdn` as a sibling, sharing the blocks but not the
-structure. The largest item on this list and the one most likely to pay for itself,
-since it is the topology behind most plate and hall algorithms worth copying.
 
 ---
 
 ## Design notes
 
-Answered questions and accepted limitations, kept because they were asked.
+Answered questions and accepted limitations, kept because they were asked. The numbered
+ones carry an epic like anything else, and it is mostly one epic: D5, D8, D9 and D10 are all
+editor questions, D7 is a module that would only exist if reverb modulation ever grows past
+a single depth. Being here rather than above means the question is settled, not that the
+work is done. D5 is settled as *no* — the macro direction makes per-line editing the wrong
+default — so the reason is here to stop the idea coming back unexamined. D8 is settled as
+*not yet*, with the polar-decomposition trick worked out so whoever wants it does not have
+to re-derive it.
 
 **Damping is a one-pole low-pass** (`OnePoleLp`), applied once per pass through each
 line's feedback path, with a `LowShelf` beside it for the bass multiply. Not a high
@@ -449,6 +489,11 @@ crate for it: portable `f32x4`/`f32x8` on stable, `no_std` by default. A large c
 S2 (editor) and S3 (micropitch) have both been cleared: micropitch is built, and the
 editor is no longer a goal with an end — it is continuous improvement from here, so its
 remaining work lives in the ordinary list above rather than as a stretch item.
+
+By epic: S6 is algorithmic and is the one that would change what the plugin *is*; S1, S4
+and S5 are all new modules. Nothing here is an editor item, which is the shape you would
+expect — a stretch goal is a thing the plugin cannot do, and the editor can already be
+improved a row at a time.
 
 **S6. One structure after all: give the FDN the delay's own controls.** The original
 vision, and the one ADR-0028 describes: the FDN at density 0 is a bank of independent

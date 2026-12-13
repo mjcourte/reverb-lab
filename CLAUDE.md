@@ -120,8 +120,11 @@ an ADR, and the comment becomes a sentence plus an ADR number.
   were measured, and what had to be retracted when the measurement disagreed with the design.
   Retractions are the valuable entries.
 - `BACKLOG.md` — everything not built yet, as `R##` tickets, plus `D##` design notes and `S##`
-  stretch goals. An item is "Ready" only if its design question is settled and the measurement to
-  validate it already exists.
+  stretch goals. Two axes: the section says how settled an item is (an item is "Ready" only if
+  its design question is settled and the measurement to validate it already exists), and the
+  epic says what kind of work it is — the editor, new modules, or algorithmic enhancements and
+  checks. Performance sits outside the epics. File a straddler under the epic owning most of
+  its work and say where the rest lives.
 - `dogfood.txt` — raw batched play-testing notes, triaged into `BACKLOG.md` tickets.
 
 **Tests own the tables they check** (ADR-0018) and live in `#[cfg(test)] mod tests` in the module
