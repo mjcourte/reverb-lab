@@ -206,9 +206,9 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
 const COLUMN_ROWS: [f32; 4] = [4.0, 3.0, 3.0, 1.0];
-const COLUMN_KNOB_ROWS: [f32; 4] = [1.0, 2.0, 2.0, 0.0];
+const COLUMN_KNOB_ROWS: [f32; 4] = [1.0, 3.0, 2.0, 0.0];
 const COLUMN_GROUP_ROWS: [f32; 4] = [2.0, 0.0, 1.0, 2.0];
-const COLUMN_HEADINGS: [f32; 4] = [1.0, 1.0, 2.0, 2.0];
+const COLUMN_HEADINGS: [f32; 4] = [1.0, 2.0, 2.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
 #[cfg(test)]
 const BAND_HEADINGS: f32 = 3.0;
@@ -1188,6 +1188,18 @@ pub(crate) fn layout(
                                     });
                                     region_row(ui, p);
                                     go_to_row(ui, p, setter);
+                                });
+
+                                // Its own section rather than a group under Output: it
+                                // acts on the whole wet, delay included, and it is a
+                                // dynamics process keyed on the input rather than a
+                                // level.
+                                section(ui, "Ducking", Some(PANEL_WIDTH), |ui| {
+                                    knobs(ui, |ui| {
+                                        knob(ui, "Amount", &p.duck_amount, setter);
+                                        knob(ui, "Threshold", &p.duck_threshold, setter);
+                                        knob(ui, "Release", &p.duck_release, setter);
+                                    });
                                 });
                             });
 

@@ -115,3 +115,4 @@ batch 7
 
   batch 8
   - stretch goal: multi out s.t. can send eg. micropitch to out 1/2, reverb to out 3/4 for DAW separation of wet returns
+  - tristereo chorus

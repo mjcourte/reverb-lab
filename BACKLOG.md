@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 62 plugin parameters, 194 tests, zero warnings including clippy across
+Status: 65 plugin parameters, 202 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -171,11 +171,6 @@ or does each get its own? Independent settings double the gate's parameter count
 seven to thirteen, which is the parameter-count problem this project keeps choosing
 against — but one shared threshold across a dynamic feed and a tail chop is likely to suit
 neither.
-
-**R47. Ducking.** Dynamics again, and the case is the one dogfooding made: the larger
-reverbs take over, so the wet wants to step back while the dry is playing and return when
-it stops. The `Envelope` R18 built is the follower; what is new is the control set and
-where it reads its key from.
 
 **R38. Post mid/side width control** (was D4). Pan spread is the right imaging mechanism
 for the reverb, but there is no width control over the combined wet path including the

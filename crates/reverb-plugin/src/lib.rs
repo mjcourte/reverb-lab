@@ -437,6 +437,7 @@ pub struct ReverbLab {
     micropitch: reverb_core::Micropitch,
     gate: reverb_core::Gate,
     limiter: reverb_core::limiter::Limiter,
+    ducker: reverb_core::ducker::Ducker,
     /// So the gate can be reset when it moves, rather than resuming with a stale
     /// envelope and whatever was left of its hold.
     gate_was: GatePosition,
@@ -597,6 +598,13 @@ pub struct ReverbLabParams {
     pub gate_hold: FloatParam,
     #[id = "gaterel"]
     pub gate_release: FloatParam,
+
+    #[id = "duckamt"]
+    pub duck_amount: FloatParam,
+    #[id = "duckthr"]
+    pub duck_threshold: FloatParam,
+    #[id = "duckrel"]
+    pub duck_release: FloatParam,
 }
 
 impl Default for ReverbLab {
@@ -629,6 +637,7 @@ impl Default for ReverbLab {
             micropitch: reverb_core::Micropitch::new(44_100.0),
             gate: reverb_core::Gate::new(44_100.0),
             limiter: reverb_core::limiter::Limiter::new(44_100.0),
+            ducker: reverb_core::ducker::Ducker::new(44_100.0),
             gate_was: GatePosition::Off,
             delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
@@ -1271,6 +1280,41 @@ impl ReverbLabParams {
                 },
             )
             .with_value_to_string(Arc::new(format_ms)),
+
+            duck_amount: FloatParam::new(
+                "Duck",
+                reverb_core::ducker::BYPASS_AMOUNT_DB,
+                FloatRange::Linear {
+                    min: reverb_core::ducker::BYPASS_AMOUNT_DB,
+                    max: 24.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
+
+            duck_threshold: FloatParam::new(
+                "Duck Thresh",
+                -30.0,
+                FloatRange::Linear {
+                    min: -60.0,
+                    max: 0.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
+
+            duck_release: FloatParam::new(
+                "Duck Release",
+                200.0,
+                FloatRange::Skewed {
+                    min: reverb_core::ducker::MIN_RELEASE_MS,
+                    max: 2_000.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_value_to_string(Arc::new(format_ms)),
         }
     }
 }
@@ -1390,6 +1434,7 @@ impl Plugin for ReverbLab {
         self.micropitch.prepare(sr);
         self.gate.prepare(sr);
         self.limiter.prepare(sr);
+        self.ducker.prepare(sr);
         self.predelay = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
         self.predelay_r = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
 
@@ -1401,6 +1446,7 @@ impl Plugin for ReverbLab {
         self.late.reset();
         self.gate.reset();
         self.limiter.reset();
+        self.ducker.reset();
         self.delay.clear();
         self.predelay.clear();
         self.predelay_r.clear();
@@ -1582,6 +1628,9 @@ impl Plugin for ReverbLab {
             self.gate_was = gate_at;
         }
         self.limiter.set_ceiling_db(p.output_ceiling.value());
+        self.ducker.set_amount_db(p.duck_amount.value());
+        self.ducker.set_threshold_db(p.duck_threshold.value());
+        self.ducker.set_release_ms(p.duck_release.value(), sr);
         self.gate.set_threshold_db(p.gate_threshold.value());
         self.gate.set_range_db(p.gate_range.value());
         self.gate.set_ratio(p.gate_ratio.value());
@@ -1764,6 +1813,15 @@ impl Plugin for ReverbLab {
                 wet_left = self.post_lp[0].process(wet_left);
                 wet_right = self.post_lp[1].process(wet_right);
             }
+
+            // Last thing on the wet, so what steps back is the whole of it — delay,
+            // reverb and post tone together — and keyed on the input, as the wet gate
+            // is, for the reason `ducker`'s header gives.
+            let ducked =
+                self.ducker
+                    .process_sample(wet_left, wet_right, self.dry_l[k], self.dry_r[k]);
+            wet_left = ducked.0;
+            wet_right = ducked.1;
 
             let mut left = (self.dry_l[k] * (1.0 - mix) + wet_left * mix) * gain;
             let mut right = (self.dry_r[k] * (1.0 - mix) + wet_right * mix) * gain;
@@ -2146,7 +2204,7 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 62,
+            exposed, 65,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );
