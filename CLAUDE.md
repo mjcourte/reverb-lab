@@ -50,7 +50,7 @@ Three crates plus an xtask, with a deliberate dependency shape:
   header carries the signal-flow diagram.
 - **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, so it can
   measure components but *not* the assembled plugin chain. That gap is known and is why some
-  preset-level claims are forbidden by test rather than checked (R53 in `BACKLOG.md`).
+  preset-level claims are forbidden by test rather than checked (R53).
 - **`xtask`** — bundler; also builds per-microarchitecture variants, and renders the
   editor to a PNG without a host (`cargo xtask render`, R48). The frame itself is drawn
   by `reverb-plugin`'s `headless` and `raster` modules, which is also what lets a test
@@ -123,13 +123,19 @@ an ADR, and the comment becomes a sentence plus an ADR number.
 - `docs/engineering-log.md` — the project's *method*: the three-point design stance, how things
   were measured, and what had to be retracted when the measurement disagreed with the design.
   Retractions are the valuable entries.
-- `BACKLOG.md` — everything not built yet, as `R##` tickets, plus `D##` design notes and `S##`
-  stretch goals. Two axes: the section says how settled an item is (an item is "Ready" only if
-  its design question is settled and the measurement to validate it already exists), and the
-  epic says what kind of work it is — the editor, new modules, or algorithmic enhancements and
-  checks. Performance sits outside the epics. File a straddler under the epic owning most of
-  its work and say where the rest lives.
-- `dogfood.txt` — raw batched play-testing notes, triaged into `BACKLOG.md` tickets.
+- **GitHub issues** — everything not built yet. `BACKLOG.md` is now only a signpost to them
+  and to the conventions below; do not file work in it. Tickets keep their `R##`, `D##`,
+  `S##` and `P##` identifiers as the issue's **title prefix**, because the code, the ADRs,
+  the log and the commit messages all cite them; the issue *number* is not the identifier and
+  the two do not line up. Find one with `gh issue list --search "R22 in:title" --state all`.
+  Two axes, both labels. The **state** says how settled an item is: `ready` (design question
+  settled and the validating measurement already exists), `stretch` (wanted, not next), or
+  `design-note` (asked and answered, closed as not planned). The **epic** says what kind of
+  work it is — `epic: editor`, `epic: modules`, `epic: algorithmic` — each with a tracking
+  issue carrying its own reasoning, plus `epic: performance`, which sits outside the epics
+  because a speed-up is not an enhancement to what the thing does. Label a straddler with the
+  epic owning most of its work and say in the issue where the rest lives.
+- `dogfood.txt` — raw batched play-testing notes, triaged into issues.
 
 **Tests own the tables they check** (ADR-0018) and live in `#[cfg(test)] mod tests` in the module
 they test; there are no `tests/` directories. Test names are sentences

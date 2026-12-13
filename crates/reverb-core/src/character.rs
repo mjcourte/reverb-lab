@@ -47,7 +47,8 @@ pub struct Character {
     /// 1.0 needs no sample rate here.
     ///
     /// It has to be this steep because the decimator feeds back: a one-pole left 4-6 dB
-    /// of alias suppression and the remainder recirculated. See BACKLOG for the figures.
+    /// of alias suppression and the remainder recirculated. The `lofi` measurement bin has
+    /// the figures.
     aa: [[Biquad; 2]; 2],
     /// The matching **reconstruction** filter, after the hold.
     ///

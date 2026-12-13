@@ -310,7 +310,8 @@ it.
 Two of the three things that were once stretch goals are built: the micropitch doubler —
 small detunes splice 96x less often than a full harmonizer, which is why it was the one
 worth attempting — and the editor. What remains a stretch is a spring, and
-[BACKLOG.md](BACKLOG.md) says why it is the least likely thing here to be reached.
+[issue #11](https://github.com/mjcourte/reverb-lab/issues/11) says why it is the least
+likely thing here to be reached.
 
 Scatter, the two diffusion amounts, pan spread and modulation depth are no longer
 exposed individually, because the density spine drives them. They are the obvious

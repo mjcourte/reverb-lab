@@ -139,8 +139,9 @@ produce identical output sample for sample.
 **Dual Mono is honest but incomplete.** It forces the delay's cross-feed off, so the delay
 really is two independent lines. The late network still shares one mixing matrix across
 all its lines, so its two sides are *not* fully independent. A genuinely dual-mono tail
-needs two disjoint sub-networks, which is the Rings topology (R2) in
-[BACKLOG.md](../BACKLOG.md).
+needs two disjoint sub-networks, which is the Rings topology. That topology was built,
+and the tail it gives is genuinely dual mono — though only after the input vector was
+fixed to feed one line per ring, which took until R22 and is its own entry below.
 
 ### Tempo sync
 
