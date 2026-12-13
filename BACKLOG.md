@@ -454,6 +454,23 @@ moves early density where Ambience, Room and Chamber live, so adopting it means 
 the landmarks and a round of play-testing, not just a constant. The four extra millisecond
 values used for the measurement were picked to be distinct and non-harmonic, not tuned.
 
+It is not a count: it is a second smear ramp, and the chain is already built for one.
+`update_input_diffusers` scales every stage's gain *and* its delay from one scalar, down
+to a single sample at the bottom, precisely so the control has no step in it — and
+`Allpass::process` returns its input untouched at `g = 0`, so a stage at zero is already a
+bypassed stage. A discrete count would therefore be adding a step to a mechanism built to
+remove one, which is what ADR-0029 is about: a count here is a mode wanting a structural
+obstruction it does not have. Eight stages always present, with stages five to eight
+taking a gain lagged behind the first four's, is continuous, costs what the eight-stage
+build already measured, and needs no new spine entry — the lag is a property of the chain,
+derived inside `update_input_diffusers` from the single `g` the spine already sends.
+
+That settles the first blocker. The second one stands and has got firmer: adopting this
+moves early density where Ambience, Room and Chamber live, so it means re-checking the
+landmarks — and R79 says two landmarks do not currently separate. Re-checking a change
+against a set with a known collision in it cannot distinguish the change's effect from the
+collision, so **R66 waits on R79**, which is an ordering this ticket did not have before.
+
 **R34. A steeper bass shelf?** (was D3.) A first-order shelf at 400 Hz delivers 1.82x of a
 requested 2.0x at 125 Hz. Correct behaviour for the filter, but it means the control never
 quite does what it says well below the crossover. Investigation: decide whether the
