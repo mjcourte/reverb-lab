@@ -2381,3 +2381,80 @@ The general lesson is about where a deletion decision gets checked. "Drop the co
 reasonable call on the evidence the ticket carried, and the evidence was wrong in a direction
 nobody had reason to suspect. Measuring the cost of a removal before making it found a bug
 that had been mis-filed as a limitation for as long as the ticket existed.
+
+## The matrix was blamed for something the allpasses were doing
+
+R51 had a clean observation and the wrong suspect, and the suspect was in the title: "decay
+runs long when the network is not mixed". R32 had measured a 2 s request reading 2.41 s at
+the identity and 2.07 s at full scatter, in every octave band, with r-squared of 0.993 to
+0.999. That was careful work — it had already ruled out ADR-0023's broadband bend by
+checking the bands, and a sparse tail defeating the fit by checking the straightness — and
+it still pointed at the wrong part of the design, because scatter was the axis being swept
+and so scatter was what appeared to matter.
+
+The first measurement that mattered took one line and no matrix at all. At the shipped
+maximum coefficient of 0.65, a single isolated line reads 2.62 s at 500 Hz for a 2 s
+request, +31 %. There is nothing for the matrix to be doing. The ticket's own reasoning had
+said "an isolated line should decay at the requested time" and treated that as established;
+it was the one claim nobody had put a number on.
+
+Sweeping the grid then inverts the story. At coefficient zero, scatter from 0 to 1 moves
+nothing anywhere — every band within a few per cent, no trend. At 0.3, nothing. The scatter
+dependence only appears once the coefficient is deep, and it appears because **mixing makes
+the measurement better, not worse**: coupling the lines lets energy leave a line where a
+mode is slow for one where it is fast, which narrows a spread of decay rates the allpasses
+have opened. Read from outside, a control that narrows the error looks like the control that
+causes it.
+
+That spread is the whole mechanism, and the loop's poles say so exactly. The
+characteristic polynomial of a line — delay, allpass chain, gain — is monic with constant
+term `-gf`, so the product of its root magnitudes is `gf` whatever the coefficient is and
+however many allpasses there are. The geometric mean pole radius is therefore exactly
+`gf^(1/loop)`, which is exactly what `feedback_gain` solves for. Root-found, the mean does
+not move at the seventh decimal between coefficient 0 and 0.8, while the slowest mode goes
+from 2.000 s to 8.179 s and the fastest from 2.000 s to 1.323 s. The calibration is right.
+It is right about the mean, and a Schroeder fit was never measuring the mean.
+
+The fit-window sweep is the cheapest way to see that, and in hindsight it should have been
+the first reading taken rather than the fourth. Fitting the same 500 Hz band over
+successive 10 dB windows, coefficient 0 gives 2.042, 2.038, 2.043, 2.047 and 2.044 s — one
+rate, read five times. Coefficient 0.65 gives 2.14, 2.38, 2.67, 2.91 and 3.07 s, climbing
+toward the slowest pole's own 4.87 s and never arriving. A single r-squared of 0.998 over
+one window says the curve is locally straight; it says nothing at all about whether the
+thing has one decay rate, and that is the kind of reassurance this log keeps having to
+learn not to take. ADR-0012's rule was "one method is a hypothesis". This is the same rule
+wearing different clothes: one *window* is a hypothesis too.
+
+Then the user-visible half, which was the reason the ticket was ready in the first place,
+turned out not to exist. Measured along the shipped spine rather than along a hand-swept
+scatter, every band lands within +6.4 % and -3.5 % of the request at every density, with no
+trend. The 20 % needed deep diffusion with an unmixed matrix, and the spine cannot make that
+pair: scatter finishes its ramp at density 0.70, diffusion does not reach its maximum until
+1.0, so by the time the coefficient is deep the matrix is fully open. ADR-0005 staged those
+two ramps in that order for reasons about how density should *sound*, and
+`scatter_leads_diffusion_all_the_way_along` has asserted the ordering ever since. It has
+been quietly holding a second thing up the whole time. That is worth writing down mainly as
+a warning: a guard whose justification is in one ADR is now load-bearing for a decision in
+another, and anyone relaxing it on the first set of reasons would reopen a fault in a
+control they were not thinking about.
+
+Two claims in the repository were wrong and have been corrected. `DensitySpine::apply_to`
+said nothing it touches can "change its decay time"; the README said sweeping the matrix
+"cannot change the decay". Both are true of the mean rate and false of the measured time,
+and the gap between those two is the whole of R51. The `fdn` module header had the same
+word doing the same quiet work — "a stable allpass of order M has *mean* group delay M" —
+which was correct and was carrying more weight than its sentence admitted.
+
+No compensation was added, and a test now makes adding one noisy. Pulling the gain down
+until the fit reads 2.0 s would centre the late decay on the request by making the early
+decay too fast; the modes span 1.41 to 4.87 s about a 2.0 s mean, and a scalar cannot
+correct a spread. Calibrating against a T30 fit instead would make "Decay" mean "what a -5
+to -35 dB least-squares reports", and the window sweep shows there is no window-independent
+number there to calibrate against. ADR-0042 carries all of it.
+
+The retraction worth keeping is about measurement geometry rather than DSP. R32 swept one
+control and attributed the effect to it, at a setting of a second control that the shipped
+macro never produces together with the first. Both halves of that are ordinary mistakes:
+holding a parameter at a value the product cannot reach, and reading a correlation along
+the only axis you moved. The isolated-line reading cost one run and would have redirected
+the whole ticket.

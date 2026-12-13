@@ -195,7 +195,19 @@ impl DensitySpine {
     ///
     /// Everything this touches is either applied once per pass through an orthogonal
     /// matrix or applied outside the loop entirely, so no value here can destabilise the
-    /// network or change its decay time. That is what makes a single macro control safe.
+    /// network. That is what makes a single macro control safe.
+    ///
+    /// It used to say "or change its decay time" as well, and that was wrong.
+    /// [`line_diffusion`](Self::line_diffusion) puts allpasses *inside* the loop, and
+    /// while the calibration keeps the mean of the loop's decay rates on the requested
+    /// value, the coefficient opens a spread around it that a Schroeder fit reads as a
+    /// longer decay. The spine is nonetheless safe on this axis, and for a structural
+    /// reason rather than a lucky one: scatter leads diffusion the whole way along, which
+    /// `scatter_leads_diffusion_all_the_way_along` asserts, and mixing narrows the spread,
+    /// so the one combination that measures badly — deep diffusion with an unmixed matrix
+    /// — is not reachable from this control. Measured along the spine every band lands
+    /// within a few per cent of the request at every density. R51, ADR-0042, and
+    /// `decayspread` has the tables.
     pub fn apply_to(&self, fdn: &mut Fdn) {
         fdn.set_lines(self.lines());
         fdn.set_scatter(self.scatter());

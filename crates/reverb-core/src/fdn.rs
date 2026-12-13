@@ -34,6 +34,15 @@
 //! must therefore be computed from `time + sum(diffuser delays)`, not from `time`.
 //! Without the correction, diffused lines decay noticeably faster than requested — and
 //! `reverb-measure` reports exactly that as a measured-vs-requested T60 error.
+//!
+//! **The word "mean" there is load-bearing, and it is the whole of R51.** With the
+//! correction a diffused line's poles have exactly the calibrated geometric mean radius,
+//! at every coefficient — but they no longer share it. The allpasses open a spread of
+//! decay rates around the mean, widening with the coefficient and not with the loop's
+//! length, and a Schroeder fit follows the slow end of that spread rather than its
+//! middle. So a correctly calibrated line still measures long, the error is not a bug in
+//! this arithmetic, and compensating here would trade a right mean for a right fit.
+//! ADR-0042; `decayspread` is the measurement.
 
 use crate::allpass::Allpass;
 use crate::delay::DelayLine;
@@ -2171,6 +2180,45 @@ mod tests {
             "the per-pass gain held still across {held} of {steps} steps, so something \
              between diffusion and the gain is still rounding"
         );
+    }
+
+    #[test]
+    fn the_decay_gain_carries_no_diffusion_compensation() {
+        // R51 is the standing temptation this guards against. A line with deep in-loop
+        // diffusion measures a longer T60 than it was asked for, and the obvious repair
+        // is a factor here that pulls the gain down until the fit reads right. It is the
+        // wrong repair, and this test exists to make taking it noisy.
+        //
+        // The loop-length correction already puts the *geometric mean* of the loop's pole
+        // radii exactly on `gf^(1/loop)`, at every coefficient and for any number of
+        // allpasses, because the characteristic polynomial is monic with constant term
+        // `-gf` however deep the diffusion. What the coefficient changes is the spread
+        // about that mean, and a Schroeder fit reads the slow end of it. Compensating
+        // here would move a mean that is right in order to flatter a fit that was never
+        // measuring the mean, and it would make the early decay too fast to make the late
+        // decay correct. ADR-0042; `decayspread` has the pole radii and the bands.
+        //
+        // So: the gain is `feedback_gain` of the loop length and nothing else. Bit-exact,
+        // because any compensation factor worth adding would be larger than an ulp.
+        let sr = 48_000.0;
+        let mut rev = Fdn::new(sr);
+        rev.prepare(sr, 512);
+        for &t60 in &[0.3f32, 2.0, 12.0] {
+            rev.set_t60(t60);
+            for k in 0..=16 {
+                let g = k as f32 * MAX_DIFFUSION / 16.0;
+                rev.set_diffusion(g);
+                for (i, line) in rev.lines[..rev.n].iter().enumerate() {
+                    assert_eq!(
+                        line.gain,
+                        feedback_gain(line.loop_length, t60, sr),
+                        "line {i} at t60 {t60} s, diffusion {g}: the per-pass gain is no \
+                         longer the plain feedback gain of the loop length, so something \
+                         is compensating for R51 where it must not"
+                    );
+                }
+            }
+        }
     }
 
     /// Helper: total delay through one input chain, in samples. Fractional since R19.

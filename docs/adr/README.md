@@ -73,3 +73,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0039](0039-a-tap-is-heard-and-never-recirculated.md) | A tap is heard and never recirculated | Accepted |
 | [0040](0040-the-bass-shelf-stays-first-order.md) | The bass shelf stays first order | Accepted |
 | [0041](0041-diffuser-delays-are-fractional-and-interpolated-cubically.md) | Diffuser delays are fractional and interpolated cubically | Accepted |
+| [0042](0042-the-decay-gain-calibrates-the-mean-of-the-loops-rates.md) | The decay gain calibrates the mean of a loop's decay rates, not the one you measure | Accepted |

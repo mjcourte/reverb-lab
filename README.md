@@ -179,8 +179,12 @@ Cathedral are darker than the loop will go, and are only reachable outside it.
    four independent taps              every line feeds every line
 ```
 
-The matrix is orthogonal at every setting, so sweeping it cannot change the decay —
-all decay comes from the explicit per-line gain. Full scatter is the *best mixing the
+The matrix is orthogonal at every setting, so sweeping it cannot change the decay *rate*
+— all decay comes from the explicit per-line gain. It can still change the decay time you
+*measure*, because a line with in-loop diffusion does not have one decay rate but a spread
+of them, and mixing narrows that spread. That is R51, and
+[ADR-0042](docs/adr/0042-the-decay-gain-calibrates-the-mean-of-the-loops-rates.md) carries
+what it cost to find out. Full scatter is the *best mixing the
 line count can do*, which it was not until recently: a 90-degree rotation in each plane is
 a signed permutation, which moves energy between lines instead of spreading it, so the
 control used to reach its best around two thirds and come back.
