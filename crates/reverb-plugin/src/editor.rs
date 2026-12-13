@@ -240,17 +240,12 @@ const TALLEST_COLUMN: f32 = taller(taller(COLUMN_1, COLUMN_2), taller(COLUMN_3, 
 /// It also used to carry about 17 pixels for a margin that was never applied. That is
 /// real now and counted in `CONTENT_HEIGHT` instead, so this no longer claims it.
 const CHROME_HEIGHT: f32 = 32.0 + PANEL_CHROME;
-/// The region map, the notation line beneath it and the panel it now sits on. Kept as a
-/// named constant rather than folded into SLACK so that changing the map does not quietly
-/// make the window the wrong size - and it is load-bearing again, because the map is
-/// pinned to the bottom and this is how much it takes from the columns.
-const MAP_HEIGHT: f32 = 112.0 + 22.0 + PANEL_CHROME;
 /// Slack, because these are estimates of what egui will lay out and the cost of being a
 /// little too tall is nothing while the cost of being short is a hidden section.
 const SLACK: f32 = 40.0;
 #[allow(dead_code)]
 const CONTENT_HEIGHT: u32 =
-    (TALLEST_COLUMN + CHROME_HEIGHT + MAP_HEIGHT + SLACK + 2.0 * WINDOW_MARGIN as f32) as u32;
+    (TALLEST_COLUMN + CHROME_HEIGHT + SLACK + 2.0 * WINDOW_MARGIN as f32) as u32;
 
 pub fn default_state() -> Arc<EguiEditorState> {
     // A logical size and an explicit zoom factor, so the state carries the host's
@@ -987,12 +982,6 @@ pub(crate) fn layout(
                     panel(ui).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.heading("Reverb Lab");
-                            ui.add_space(12.0);
-                            let subtitle = secondary(
-                                ui,
-                                "Density walks a continuum from one delay to a diffuse cloud.",
-                            );
-                            ui.label(subtitle);
                         });
                         ui.separator();
 
@@ -1097,17 +1086,6 @@ pub(crate) fn layout(
                         });
                     });
                     ui.add_space(PANEL_GAP);
-
-                    // The map claims the bottom of the window before the columns are offered
-                    // what is left, so it is on screen whatever the columns do. Laid out
-                    // after them in the source and before them on the screen, which is
-                    // what `show_inside` on a bottom panel is for: the alternative put it
-                    // after the columns in both senses, and the columns pushed it off the
-                    // bottom edge where nobody saw it for months (R67).
-                    egui::Panel::bottom("region-map")
-                        .frame(panel(ui))
-                        .show_separator_line(false)
-                        .show(ui, |ui| region_map(ui, p));
 
                     egui::ScrollArea::both().show(ui, |ui| {
                         ui.horizontal_top(|ui| {
@@ -1415,205 +1393,6 @@ fn region_row(ui: &mut egui::Ui, p: &ReverbLabParams) {
     );
 }
 
-/// Where you are in the region space, as a picture (the M4 item).
-///
-/// # Why the notation was not enough
-///
-/// `regions::notate` can describe any point in words, but outside every landmark it
-/// projects onto the two nearest centres and reports progress between them. That form
-/// cannot say "outside the volume those two span" — it reads the same whether you are on
-/// the line between Room and Hall or a long way off it in a third direction.
-///
-/// # The projection is a lie, so the colour tells the truth
-///
-/// The space has three axes — density, size in octaves, brightness in octaves — and a map
-/// has two. Dropping brightness onto a side strip means a point can sit inside a region's
-/// **ellipse** while being nowhere near the region, because it is outside in the axis the
-/// main panel does not show.
-///
-/// Rather than pretend otherwise, membership is decided by the real three-axis distance
-/// and used to colour the outline: a filled region is one you are actually inside, an
-/// outlined one is not, however close the ellipse looks. The picture can mislead about
-/// position; it cannot mislead about membership.
-fn region_map(ui: &mut egui::Ui, p: &ReverbLabParams) {
-    use reverb_core::regions::{self, REGIONS};
-
-    let at = late_coord(p);
-
-    // Bounds from the landmarks themselves, padded, so adding a region cannot put it off
-    // the edge of its own map.
-    let (mut y_lo, mut y_hi) = (f32::INFINITY, f32::NEG_INFINITY);
-    let (mut d_lo, mut d_hi) = (f32::INFINITY, f32::NEG_INFINITY);
-    for r in REGIONS {
-        let (s, d) = (r.centre.size.log2(), r.centre.brightness_hz.log2());
-        y_lo = y_lo.min(s - r.extent.size_oct);
-        y_hi = y_hi.max(s + r.extent.size_oct);
-        d_lo = d_lo.min(d - r.extent.brightness_oct);
-        d_hi = d_hi.max(d + r.extent.brightness_oct);
-    }
-    let pad = 0.35;
-    y_lo -= pad;
-    y_hi += pad;
-    d_lo -= pad;
-    d_hi += pad;
-
-    let strip_width = 54.0;
-    let height = 112.0;
-    let (rect, _) = ui.allocate_exact_size(
-        egui::Vec2::new(ui.available_width().clamp(360.0, COLUMNS_WIDTH), height),
-        egui::Sense::hover(),
-    );
-    let painter = ui.painter_at(rect);
-    let vis = ui.visuals();
-    let faint = vis.weak_text_color();
-    let strong = vis.strong_text_color();
-
-    let main = egui::Rect::from_min_max(
-        rect.min,
-        egui::pos2(rect.max.x - strip_width - 10.0, rect.max.y),
-    );
-    let strip =
-        egui::Rect::from_min_max(egui::pos2(rect.max.x - strip_width, rect.min.y), rect.max);
-    for r in [main, strip] {
-        painter.rect_stroke(
-            r,
-            2.0,
-            egui::Stroke::new(1.0, faint.gamma_multiply(0.5)),
-            egui::StrokeKind::Inside,
-        );
-    }
-
-    let to_main = |density: f32, size_oct: f32| {
-        egui::pos2(
-            main.min.x + density.clamp(-0.1, 1.1) * main.width(),
-            main.max.y - ((size_oct - y_lo) / (y_hi - y_lo)).clamp(-0.1, 1.1) * main.height(),
-        )
-    };
-    let to_strip = |brightness_oct: f32| {
-        strip.max.y - ((brightness_oct - d_lo) / (d_hi - d_lo)).clamp(-0.1, 1.1) * strip.height()
-    };
-
-    let inside: Vec<(&regions::Region, f32)> =
-        REGIONS.iter().map(|r| (r, r.distance(at))).collect();
-
-    for (r, dist) in &inside {
-        let c = to_main(r.centre.density, r.centre.size.log2());
-        let rx = r.extent.density * main.width();
-        let ry = r.extent.size_oct / (y_hi - y_lo) * main.height();
-        let pts: Vec<egui::Pos2> = (0..40)
-            .map(|i| {
-                let a = std::f32::consts::TAU * i as f32 / 40.0;
-                egui::pos2(c.x + rx * a.cos(), c.y + ry * a.sin())
-            })
-            .collect();
-        // Membership is the real three-axis distance, not whether the ellipse contains
-        // the marker. See the note on the projection above.
-        let here = *dist <= 1.0;
-        if here {
-            painter.add(egui::Shape::convex_polygon(
-                pts.clone(),
-                strong.gamma_multiply(0.14),
-                egui::Stroke::new(1.3, strong),
-            ));
-        } else {
-            painter.add(egui::Shape::closed_line(
-                pts,
-                egui::Stroke::new(1.0, faint.gamma_multiply(0.55)),
-            ));
-        }
-        painter.text(
-            egui::pos2(c.x, c.y),
-            egui::Align2::CENTER_CENTER,
-            r.name,
-            egui::FontId::proportional(10.5),
-            if here { strong } else { faint },
-        );
-        // Each region's brightness band on the side strip, so the dropped axis is visible
-        // rather than merely absent.
-        let d = r.centre.brightness_hz.log2();
-        let (top, bot) = (
-            to_strip(d + r.extent.brightness_oct),
-            to_strip(d - r.extent.brightness_oct),
-        );
-        painter.rect_filled(
-            egui::Rect::from_min_max(
-                egui::pos2(strip.min.x + 3.0, top),
-                egui::pos2(strip.max.x - 3.0, bot),
-            ),
-            1.0,
-            if here {
-                strong.gamma_multiply(0.18)
-            } else {
-                faint.gamma_multiply(0.07)
-            },
-        );
-    }
-
-    let marker = to_main(at.density, at.size.log2());
-    let accent = vis.selection.bg_fill;
-    painter.line_segment(
-        [
-            egui::pos2(main.min.x, marker.y),
-            egui::pos2(main.max.x, marker.y),
-        ],
-        egui::Stroke::new(0.6, accent.gamma_multiply(0.45)),
-    );
-    painter.line_segment(
-        [
-            egui::pos2(marker.x, main.min.y),
-            egui::pos2(marker.x, main.max.y),
-        ],
-        egui::Stroke::new(0.6, accent.gamma_multiply(0.45)),
-    );
-    painter.circle_filled(marker, 4.0, accent);
-    painter.circle_stroke(marker, 4.0, egui::Stroke::new(1.0, strong));
-
-    let my = to_strip(at.brightness_hz.log2());
-    painter.line_segment(
-        [egui::pos2(strip.min.x, my), egui::pos2(strip.max.x, my)],
-        egui::Stroke::new(1.5, accent),
-    );
-
-    painter.text(
-        egui::pos2(main.min.x + 4.0, main.max.y - 2.0),
-        egui::Align2::LEFT_BOTTOM,
-        "density \u{2192}",
-        egui::FontId::proportional(10.5),
-        faint,
-    );
-    painter.text(
-        egui::pos2(main.min.x + 4.0, main.min.y + 2.0),
-        egui::Align2::LEFT_TOP,
-        "\u{2191} size",
-        egui::FontId::proportional(10.5),
-        faint,
-    );
-    painter.text(
-        egui::pos2(strip.center().x, strip.min.y + 2.0),
-        egui::Align2::CENTER_TOP,
-        "bright",
-        egui::FontId::proportional(10.5),
-        faint,
-    );
-
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(regions::notate(at))
-                .size(SECONDARY_SIZE)
-                .strong(),
-        );
-        let (near, dist) = regions::nearest(at);
-        if dist > 1.0 {
-            ui.label(
-                egui::RichText::new(format!(
-                    "— outside every landmark, {dist:.2} of the way out from {}",
-                    near.name
-                ))
-                .size(SECONDARY_SIZE),
-            );
-        }
-    });
-}
 /// Explanatory text at a size and contrast that can actually be read. See SECONDARY_SIZE.
 fn secondary(ui: &egui::Ui, text: &str) -> egui::RichText {
     egui::RichText::new(text)
@@ -1941,15 +1720,13 @@ mod tests {
             super::WIDTH
         );
 
-        let furniture = super::CHROME_HEIGHT
-            + super::BAND_HEIGHT
-            + super::MAP_HEIGHT
-            + 2.0 * super::WINDOW_MARGIN as f32;
+        let furniture =
+            super::CHROME_HEIGHT + super::BAND_HEIGHT + 2.0 * super::WINDOW_MARGIN as f32;
         let room = super::HEIGHT as f32 - furniture;
         assert!(
             super::TALLEST_COLUMN <= room,
-            "the tallest column needs {} points, and the chrome, band and map leave \
-             {room} of {}: the bottom of that column is behind the region map",
+            "the tallest column needs {} points, and the chrome and band leave \
+             {room} of {}: the bottom of that column is off the artwork",
             super::TALLEST_COLUMN,
             super::HEIGHT
         );

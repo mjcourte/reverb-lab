@@ -2048,3 +2048,36 @@ Division — and the knobs staying L and R in both. This is one answer to R57 an
 not generalise: it works only because there is something else to put in the same place.
 Where a control is inert with nothing to replace it, R57's choice between disabling and
 hiding is still open.
+
+## Putting a thing on screen is how you find out it should not be there
+
+R67 was a fix: the region map had been laid out after the columns, the columns pushed it
+past the bottom edge, and nobody had seen it for months. Moving it to a bottom panel so
+it claims its space before the columns are offered what is left put it back where it
+could be looked at.
+
+The first proper look at it, in REAPER, said to delete it. Not because the three faults
+filed against it were wrong — the axis labels really were clipped, the 11:1 aspect really
+did stretch the ellipses into lines, and the notation line really did repeat the Region
+row — but because fixing all three would have produced a better picture of a projection
+that is not worth the space. The space is three axes and a map has two, so the map
+already had to decide membership by the real three-axis distance and colour the outline
+accordingly, to avoid lying about which region a point is in. A picture that has to be
+annotated to stop it misleading is doing less work than the words it sits under.
+
+What stayed is the part that was carrying the weight anyway: the Region line, which
+names where you are, and Go to, which moves you. Those are in the reverb column and were
+never the problem.
+
+The measurable consequence is the interesting one. The map was 134 points plus its panel
+chrome, pinned to the bottom, taken off every column. Removing it took the room available
+to a column from 530 points to 690, and the four columns stand at 506, 506, 519 and 460.
+Before this, the largest thing that could be added to the tallest column was 11 points —
+which is to say nothing at all, and R74's tap controls had nowhere to go. This is the
+first change in a while that gave space back instead of spending it, and it did so by
+deleting a feature rather than by tightening a layout.
+
+The general form, which has now happened twice here: R67 and this are the same ticket
+seen a year apart, and the useful step in both was getting the thing in front of someone
+rather than reasoning about it. The map could not be evaluated while it was off-screen,
+and once it was on screen the evaluation took one session.

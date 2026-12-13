@@ -63,25 +63,15 @@ the second column is something else.
 Still open from the sketch and unchanged: whether the 2D macro space belongs inside the
 reverb column, and which two of `Coord`'s three axes a picker there would show (R70).
 
-**R70. Take the map out, and make Go to a row of pills.** R67 put the landmark map on
-screen, dogfooding looked at it in REAPER, and the verdict is to delete it rather than
-fix it. The three faults recorded against its drawing were all real — clipped axis
-labels, an 11:1 aspect that stretches the ellipses into lines, and a notation line
-repeating the Region row — but the conclusion from using it is that the projection is
-not worth the space whatever it is drawn like.
+**R70. Make Go to a row of pills.** The map is gone, along with the title's subtitle
+sentence, and the room available to a column went from 530 points to 690 — which is what
+unblocked R74. What is left of this ticket is the replacement: Go to is still a drop-down
+hiding nine names behind a click, and a row of pills would show all nine at once and say
+which one you are in, which is the only thing the map was really for.
 
-What replaces it is the Go to control, promoted. A drop-down hides nine names behind a
-click; a row of pills shows all nine at once and says which one you are in, which is the
-only thing the map was really for. That also answers R69's open question about which two
-of `Coord`'s three axes a picker shows, by not having a picker.
-
-Reclaim the title's subtitle sentence in the same pass, as dogfooding asks. Between the
-two, this is the only item on the list that *gives* vertical space back rather than
-spending it, and the columns are at 11 and 24 points of slack against a room of 530, so
-the next panel that needs a home depends on this landing first.
-
-The measurement stays either way: `--regions` is what earns a landmark its name, and
-deleting the picture of the space does not touch the space.
+That also answers R69's open question about which two of `Coord`'s three axes a picker
+shows, by not having a picker. `--regions` is untouched either way: it is what earns a
+landmark its name, and deleting the picture of the space did not touch the space.
 
 **R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
 carries a value from the audio thread to the editor, so this needs that path as well as
