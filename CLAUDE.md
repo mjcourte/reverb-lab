@@ -1,0 +1,134 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+```powershell
+cargo test --workspace            # whole suite; reverb-core alone takes ~30 s in debug
+cargo test -p reverb-core mixer   # one module's tests (filters by name substring)
+cargo test -p reverb-core -- --exact mixer::tests::every_line_count_and_scatter_is_orthogonal
+cargo fmt --all                   # rustfmt.toml sets max_width = 100
+cargo clippy --workspace --all-targets
+cargo doc --workspace --no-deps   # intra-doc links are part of the bar; must be clean
+```
+
+Bundling the plugin:
+
+```powershell
+cargo xtask bundle reverb-plugin --release   # target/bundled/reverb_plugin.{vst3,clap}
+cargo xtask bundle-variants                  # one bundle per instruction set
+```
+
+Measuring (the `reverb-measure` crate is a tool, not a library consumer — every claim about
+the DSP is expected to come from it):
+
+```powershell
+cargo run --release -p reverb-measure -- --t60 2.0 --damping 6000   # IR, Schroeder EDC, per-band T60
+cargo run --release -p reverb-measure -- --density-sweep            # the density macro's knees
+cargo run --release -p reverb-measure -- --regions                  # all nine landmarks still distinct?
+cargo run --release -p reverb-measure --bin topology                # mixing-matrix topologies
+```
+
+`src/bin/` holds thirteen more single-purpose bins (`throb`, `ringing`, `matvec`, `character`,
+`diffusers`, `cents`, `lofi`, `gate`, `groupdelay`, `matrixmod`, `ridge`, `ringpan`). Always run
+these `--release`; debug-build DSP measurement is unusably slow. Output goes to `out/`, which is
+gitignored.
+
+There is no CI. "Clean" for a change means: tests pass, zero warnings, `cargo doc` clean, `fmt`
+clean, and whichever measurement bins the change touches re-run and reported.
+
+## Architecture
+
+Three crates plus an xtask, with a deliberate dependency shape:
+
+- **`crates/reverb-core`** — all DSP components, no assembly, no dependencies at all. Every
+  component is independent; nothing here knows the signal chain.
+- **`crates/reverb-plugin`** — the VST3/CLAP wrapper (`nice-plug`, `nice-plug-egui`). **This is
+  where the chain is assembled**, in `ReverbLab`/`ReverbLabParams` in `lib.rs`, whose module
+  header carries the signal-flow diagram.
+- **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, so it can
+  measure components but *not* the assembled plugin chain. That gap is known and is why some
+  preset-level claims are forbidden by test rather than checked (R53 in `BACKLOG.md`).
+- **`xtask`** — bundler; also builds per-microarchitecture variants.
+
+### The central design claim
+
+Delay and reverb are **one structure**, not two effects: an FDN whose mixing matrix is the
+identity is a bank of independent delay lines; the same FDN with the matrix opened up is a
+reverb. So "delay", "multi-tap/plex" and "reverb" are positions on one axis, and `Density` is the
+control that walks it. ADR-0028. Read `README.md` and `GOALS.md` before proposing anything that
+adds a second signal path or a mode switch — "one structure where one structure will do" is a
+stated stance, and duplicated paths are a last resort.
+
+### Core modules worth knowing
+
+- `fdn.rs` (the largest) — the feedback delay network: input diffusers, per-line delay →
+  allpass chain → damping → gain, mixing matrix, per-line pan.
+- `mixer.rs` — the feedback matrix `A`, generated from two parameters (scatter, rings) and never
+  exposed element-wise, because element-wise control costs the losslessness guarantee
+  (ADR-0001..0004). Orthogonal at every setting, so sweeping it cannot change decay; all decay
+  comes from the explicit per-line gain. Matvec dispatches to const-generic code (ADR-0009).
+- `stereo_delay.rs` — a complete stereo delay in front of the FDN, so turning the late level to
+  zero leaves a usable delay.
+- The three macros, each one axis driving several settings with **staged** (not parallel) knees:
+  `density.rs` (`DensitySpine`), `character.rs` (`CharacterSpine`, flavour + amount, blocks placed
+  *inside* the feedback loop — ADR-0007/0022), `tone.rs` (decay colour; in-loop damping floors at
+  7 kHz or the tail throbs — ADR-0006). There is intentionally no `Macro` trait; shared behaviour
+  lives in test helpers in `macro_checks.rs` (ADR-0015-era decision, see its header).
+- `regions.rs` — nine named landmarks (Slapback … Cathedral) as *volumes* in a continuous space,
+  not presets. Decay is deliberately not an axis of `Coord`. A name is only earned if it measures
+  differently from its neighbours; `--regions` checks that.
+
+### Real-time constraints
+
+`reverb-core`'s crate header is the contract: no allocation, locking, or panicking paths inside
+`process`; allocation happens in `Reverb::prepare`, off the audio thread. Block-oriented APIs are
+the primary ones — per-sample APIs exist for clarity and reference, not the fast path. Denormals
+are the caller's responsibility at the boundary (`DenormalGuard` for the duration of the
+callback). `panic = "unwind"` in the release profile is deliberate: aborting would take the DAW
+down.
+
+Builds target `x86-64-v3` explicitly via `.cargo/config.toml`, **never** `target-cpu=native` — a
+native build on an AVX-512 host crashed a Comet Lake machine on `vcvtusi2ss`. ADR-0025.
+
+## Conventions that are enforced socially, not by tooling
+
+These are unusual and strongly held; violating them will be the main source of rework.
+
+**Measure, don't assert.** Every claim about decay, density or cost gets a number from
+`reverb-measure`. "Sounds about right" is not a decay time. Quote decay **per octave band**,
+never broadband (ADR-0023). Treat a single measurement method, or a single capture, as a
+hypothesis — several metrics here scatter by more than the effect being chased, so average over
+independent mode layouts (ADR-0012, and the R23/ADR-0027 null result for how this goes wrong).
+
+**Comments carry only what the code cannot** (ADR-0011). Say what is true and unobvious: a fact
+about the world, a mistake that would otherwise recur, a reason the obvious alternative is wrong.
+Diagrams, equations and citations earn their space and should not be trimmed — written so they
+cannot rot (name the constant, not its value). **Measured figures do not belong in doc comments**;
+they belong in `reverb-measure` and `README.md`, which regenerate them. Trimmed reasoning goes to
+an ADR, and the comment becomes a sentence plus an ADR number.
+
+**Documentation layout**, with one copy of each fact:
+- `README.md` — the front page: what it is, how to play it, the regenerable measured tables.
+- `docs/adr/` — one numbered file per decision, written once and amended only by a later record
+  that supersedes it. Format and index are in `docs/adr/README.md`; add new records to that index.
+  Titles must state the decision without needing the project's vocabulary first.
+- `docs/engineering-log.md` — the project's *method*: how things were measured, and what had to be
+  retracted when the measurement disagreed with the design. Retractions are the valuable entries.
+- `GOALS.md` — design stance and still-open questions.
+- `BACKLOG.md` — everything not built yet, as `R##` tickets. An item is "Ready" only if its design
+  question is settled and the measurement to validate it already exists.
+- `dogfood.txt` — raw batched play-testing notes, triaged into `BACKLOG.md` tickets.
+
+**Tests own the tables they check** (ADR-0018) and live in `#[cfg(test)] mod tests` in the module
+they test; there are no `tests/` directories. Test names are sentences
+(`grain_in_the_loop_cannot_be_faked_outside_it`) and carry part of the documentation. Verify a new
+test by mutation — a test that passes for the wrong reason has happened here more than once.
+
+**Commit messages are prose essays**, present tense, stating what is now true, with the ticket in
+parentheses: `The input chain no longer steps as diffusion leaves zero (R24)`. The body explains
+what was wrong, what was measured (with figures), what was tried and reverted, and what the ticket
+now says; it closes with the state line (`175 tests, 0 warnings, cargo doc clean, fmt clean`) and
+the ADR number if one was added. Null results get committed with their reasoning, so nobody
+reaches for the same obvious improvement again.
