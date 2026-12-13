@@ -29,9 +29,9 @@ pub struct DenormalGuard {
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 mod imp {
     /// Flush-to-zero.
-    pub const FTZ: u32 = 1 << 15;
+    pub const FTZ: u32 = 1 << 15; // 1 * 2 ** 15
     /// Denormals-are-zero.
-    pub const DAZ: u32 = 1 << 6;
+    pub const DAZ: u32 = 1 << 6; // 1 * 2 ** 6
 
     #[inline]
     pub fn get_mxcsr() -> u32 {

@@ -100,6 +100,8 @@
 //! 4, 6, 8, 10, 12 and 14. Negating one row of the single-cycle ring also gives +1. See
 //! the `topology` bin for the computed table.
 
+use std::f32::consts::FRAC_PI_4;
+
 /// Maximum number of delay lines. Storage is always allocated for this many.
 pub const MAX_LINES: usize = 16;
 
@@ -118,7 +120,7 @@ pub const MAX_LINES: usize = 16;
 ///
 /// These depend on [`GENERATOR_SEED`]: a different generator has a different optimum.
 const BEST_ANGLE: [f32; MAX_LINES + 1] = [
-    0.0, 0.0, 0.7854, 0.8553, 0.8938, 1.0218, 1.0344, 1.0344, 1.0595, 1.1027, 1.1223, 1.1530,
+    0.0, 0.0, FRAC_PI_4, 0.8553, 0.8938, 1.0218, 1.0344, 1.0344, 1.0595, 1.1027, 1.1223, 1.1530,
     1.1757, 1.1773, 1.1922, 1.2032, 1.2150,
 ];
 
