@@ -58,7 +58,11 @@ routing is fixed would be a diagram that lies.
 
 Three things are not yet settled and should be before this starts:
 
-* **TREM does not exist.** There is no tremolo in the chain; `character.rs` has flavours
+* **TREM does not exist, and the ticket for it is a stretch goal.** S5 is the tremolo,
+  parked as "eventually". A column named for a module that is not on the ready list is
+  the sequencing problem to settle before anything starts: either S5 is promoted and R69
+  waits for it, or the column goes in with what already modulates and TREM arrives later.
+  There is no tremolo in the chain today; `character.rs` has flavours
   and the modulation section has depths and rates, but nothing amplitude-modulates. A new
   module is `reverb-core` work and belongs to that epic — this ticket should not quietly
   grow one. Decide whether TREM is a new block or a renaming of what `character.rs`
@@ -623,14 +627,16 @@ The honest risk: this may want so many sections per line that it is its own engi
 a primitive rather than a corner of the same space. That is an acceptable outcome, but it
 should be discovered by measurement rather than assumed in either direction.
 
-**S5. Tremolo into reverb.** Raw input modulation ahead of the effect — amplitude, not the
-delay-time modulation that already exists — so a single line at full mix with character
-becomes a tremolo'd slap or a pulsing wash. It is a new block rather than a setting, which
-is what keeps it a stretch: an LFO on the input gain, which is the one place in the chain
-nothing modulates today. Cheap to build and easy to get wrong, because tremolo ahead of a
-long tail pumps the tail's input rather than the tail, and whether that is the wanted sound
-is unknown until someone hears it. `Lfo` already has the shapes and the ramped block-edge
-evaluation it would need.
+**S5. Tremolo into reverb.** R69 wants this promoted: the sketched layout gives tremolo a
+column of its own between input and delay, which is a stronger claim than "eventually" and
+is the thing to decide before that layout starts. Raw input modulation ahead of the effect
+— amplitude, not the delay-time modulation that already exists — so a single line at full
+mix with character becomes a tremolo'd slap or a pulsing wash. It is a new block rather
+than a setting, which is what keeps it a stretch: an LFO on the input gain, which is the
+one place in the chain nothing modulates today. Cheap to build and easy to get wrong,
+because tremolo ahead of a long tail pumps the tail's input rather than the tail, and
+whether that is the wanted sound is unknown until someone hears it. `Lfo` already has the
+shapes and the ramped block-edge evaluation it would need.
 
 **S4. Shimmer: an octave shifter in the feedback path** (was R25). Moved here from the
 ready list: wanted eventually, but not a priority, and a natural follow-on from S1 rather
