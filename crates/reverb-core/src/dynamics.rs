@@ -1,4 +1,18 @@
-//! Ducking: the wet steps back while the source plays and returns when it stops.
+//! Two things the source does to the wet, from one follower on the input.
+//!
+//! Ducking steps the wet back while the source plays. Swell shortens the decay while it
+//! plays, so the tail opens out after the note instead of arriving at full length. They
+//! were filed as separate tickets and are separate effects — one moves level and leaves
+//! the tail alone, the other moves the tail and leaves level alone — but they ask the
+//! input exactly the same question, so they share the detector, the threshold and the
+//! release, and this module is named for the question rather than for either answer.
+//!
+//! R26 calls the second one bloom, and the control is called Swell, because `regions`
+//! already has a landmark named Bloom — "sparse early, dense late: the wash arrives
+//! after the first echoes". That is a fixed shape in the density space and this is an
+//! envelope following the input, so a window showing both would be offering one word
+//! for two things, one of which the map can navigate to and the other of which it
+//! cannot.
 //!
 //! The case dogfooding made is that the larger reverbs take over. A tail long enough to
 //! be worth having is long enough to sit on top of the next phrase, and the usual fix —
@@ -38,25 +52,43 @@ use crate::util::{db_to_lin, lin_to_db};
 /// of 50 Hz.
 pub const MIN_RELEASE_MS: f32 = 20.0;
 
-/// The amount at and below which the ducker does nothing at all, in decibels.
+/// The amount at and below which ducking does nothing at all, in decibels.
 pub const BYPASS_AMOUNT_DB: f32 = 0.0;
 
+/// How far over the threshold the key must sit for swell to reach its full depth.
+///
+/// Fixed, where the duck's equivalent span is its own Amount. The duck can borrow its
+/// amount as the span because both are levels in decibels; swell's amount is a
+/// proportion of the decay, which is not a distance above a threshold and so cannot
+/// also be one.
+pub const SWELL_SPAN_DB: f32 = 12.0;
+
+/// The shortest the decay can be scaled to, as a fraction of the setting.
+///
+/// A decay of zero is not a reverb with a short tail, it is no reverb: the network stops
+/// ringing and the swell has nothing to open out into.
+pub const MIN_DECAY_SCALE: f32 = 0.1;
+
 #[derive(Clone, Debug)]
-pub struct Ducker {
+pub struct Dynamics {
     detector: Envelope,
     threshold_db: f32,
     amount_db: f32,
+    swell: f32,
     gain: f32,
+    decay_scale: f32,
 }
 
-impl Ducker {
+impl Dynamics {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             // Instant attack: see the module header.
             detector: Envelope::new(0.0, MIN_RELEASE_MS * 1e-3, sample_rate),
             threshold_db: -30.0,
             amount_db: BYPASS_AMOUNT_DB,
+            swell: 0.0,
             gain: 1.0,
+            decay_scale: 1.0,
         }
     }
 
@@ -68,6 +100,7 @@ impl Ducker {
     pub fn reset(&mut self) {
         self.detector.reset();
         self.gain = 1.0;
+        self.decay_scale = 1.0;
     }
 
     pub fn set_threshold_db(&mut self, db: f32) {
@@ -76,6 +109,19 @@ impl Ducker {
 
     pub fn set_amount_db(&mut self, db: f32) {
         self.amount_db = db.max(BYPASS_AMOUNT_DB);
+    }
+
+    /// How much of the decay the source takes away, from 0 (none) to 1.
+    pub fn set_swell(&mut self, swell: f32) {
+        self.swell = swell.clamp(0.0, 1.0);
+    }
+
+    /// What to multiply the decay setting by, this block.
+    ///
+    /// One while the source is quiet, so a swell of any depth leaves the tail exactly as
+    /// set once the note has gone — which is the point of it.
+    pub fn decay_scale(&self) -> f32 {
+        self.decay_scale
     }
 
     pub fn set_release_ms(&mut self, ms: f32, sample_rate: f32) {
@@ -95,16 +141,24 @@ impl Ducker {
     /// louder.
     #[inline]
     pub fn process_sample(&mut self, l: f32, r: f32, key_l: f32, key_r: f32) -> (f32, f32) {
-        if self.amount_db <= BYPASS_AMOUNT_DB {
+        if self.amount_db <= BYPASS_AMOUNT_DB && self.swell <= 0.0 {
             self.gain = 1.0;
+            self.decay_scale = 1.0;
             return (l, r);
         }
         let env = self.detector.follow(key_l.abs().max(key_r.abs()));
         let over = lin_to_db(env) - self.threshold_db;
+
         // Clamped at both ends: below the threshold there is nothing to duck, and above
         // Amount the reduction stops rather than running away with a loud source.
         let reduction = over.clamp(0.0, self.amount_db);
         self.gain = db_to_lin(-reduction);
+
+        // The same distance over the threshold, read against a fixed span rather than
+        // against Amount, and floored so the network never stops ringing.
+        let open = (over / SWELL_SPAN_DB).clamp(0.0, 1.0);
+        self.decay_scale = (1.0 - self.swell * open).max(MIN_DECAY_SCALE);
+
         (l * self.gain, r * self.gain)
     }
 }
@@ -119,7 +173,7 @@ mod tests {
     ///
     /// Settling matters: the detector is a one-pole, so reading it after one sample
     /// measures the coefficient rather than the law being tested.
-    fn settled_gain(ducker: &mut Ducker, key_db: f32) -> f32 {
+    fn settled_gain(ducker: &mut Dynamics, key_db: f32) -> f32 {
         let key = db_to_lin(key_db);
         for _ in 0..(SR as usize / 2) {
             ducker.process_sample(1.0, 1.0, key, key);
@@ -127,8 +181,8 @@ mod tests {
         ducker.gain()
     }
 
-    fn ducker(threshold_db: f32, amount_db: f32) -> Ducker {
-        let mut d = Ducker::new(SR);
+    fn ducker(threshold_db: f32, amount_db: f32) -> Dynamics {
+        let mut d = Dynamics::new(SR);
         d.set_threshold_db(threshold_db);
         d.set_amount_db(amount_db);
         d
@@ -206,6 +260,93 @@ mod tests {
             d.gain() > 0.999,
             "half a second of silence left the wet at {}",
             d.gain()
+        );
+    }
+
+    /// Swell takes the decay away while the source plays, by the depth asked for.
+    #[test]
+    fn swell_shortens_the_decay_while_the_source_plays() {
+        for depth in [0.25f32, 0.5, 0.75] {
+            let mut d = ducker(-40.0, BYPASS_AMOUNT_DB);
+            d.set_swell(depth);
+            // A key the full span over the threshold, which is where swell is full.
+            settled_gain(&mut d, -40.0 + SWELL_SPAN_DB);
+            assert!(
+                (d.decay_scale() - (1.0 - depth)).abs() < 0.01,
+                "a swell of {depth} scaled the decay to {}, not {}",
+                d.decay_scale(),
+                1.0 - depth
+            );
+        }
+    }
+
+    /// Half way up the span is half the swell, as for the duck.
+    #[test]
+    fn swell_tracks_the_key_across_its_span() {
+        let mut d = ducker(-40.0, BYPASS_AMOUNT_DB);
+        d.set_swell(1.0);
+        settled_gain(&mut d, -40.0 + SWELL_SPAN_DB / 2.0);
+        assert!(
+            (d.decay_scale() - 0.5).abs() < 0.01,
+            "half the span scaled the decay to {}, not 0.5",
+            d.decay_scale()
+        );
+    }
+
+    /// The whole point: the tail comes back to its full length after the note.
+    #[test]
+    fn the_decay_returns_to_its_setting_once_the_source_stops() {
+        let mut d = ducker(-40.0, BYPASS_AMOUNT_DB);
+        d.set_swell(0.8);
+        settled_gain(&mut d, 0.0);
+        assert!(d.decay_scale() < 0.25, "loud key left {}", d.decay_scale());
+
+        for _ in 0..(SR as usize / 2) {
+            d.process_sample(1.0, 1.0, 0.0, 0.0);
+        }
+        assert!(
+            d.decay_scale() > 0.999,
+            "half a second of silence left the decay at {}",
+            d.decay_scale()
+        );
+    }
+
+    /// However deep the swell and however loud the key, the network keeps ringing.
+    #[test]
+    fn the_decay_scale_never_falls_below_the_floor() {
+        let mut d = ducker(-60.0, BYPASS_AMOUNT_DB);
+        d.set_swell(1.0);
+        settled_gain(&mut d, 0.0);
+        assert!(
+            (d.decay_scale() - MIN_DECAY_SCALE).abs() < 1e-6,
+            "a full swell on a full-scale key scaled the decay to {}",
+            d.decay_scale()
+        );
+    }
+
+    /// They share a detector but not an effect, which is what makes them two controls.
+    ///
+    /// Without this, moving either law into the other would still pass everything above:
+    /// each of those tests sets the control it is about and leaves the other at zero.
+    #[test]
+    fn ducking_moves_level_without_the_decay_and_swell_the_reverse() {
+        let mut only_duck = ducker(-40.0, 12.0);
+        settled_gain(&mut only_duck, 0.0);
+        assert!(only_duck.gain() < 0.3, "the duck did nothing");
+        assert_eq!(
+            only_duck.decay_scale(),
+            1.0,
+            "ducking moved the decay as well as the level"
+        );
+
+        let mut only_swell = ducker(-40.0, BYPASS_AMOUNT_DB);
+        only_swell.set_swell(0.9);
+        settled_gain(&mut only_swell, 0.0);
+        assert!(only_swell.decay_scale() < 0.2, "the swell did nothing");
+        assert_eq!(
+            only_swell.gain(),
+            1.0,
+            "swell moved the level as well as the decay"
         );
     }
 

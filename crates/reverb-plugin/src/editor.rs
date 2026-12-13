@@ -1193,10 +1193,13 @@ pub(crate) fn layout(
                                 // Its own section rather than a group under Output: it
                                 // acts on the whole wet, delay included, and it is a
                                 // dynamics process keyed on the input rather than a
-                                // level.
-                                section(ui, "Ducking", Some(PANEL_WIDTH), |ui| {
+                                // level. Duck and Swell sit beside the Threshold and
+                                // Release they share, which is the panel saying what
+                                // `dynamics` says.
+                                section(ui, "Dynamics", Some(PANEL_WIDTH), |ui| {
                                     knobs(ui, |ui| {
-                                        knob(ui, "Amount", &p.duck_amount, setter);
+                                        knob(ui, "Duck", &p.duck_amount, setter);
+                                        knob(ui, "Swell", &p.swell, setter);
                                         knob(ui, "Threshold", &p.duck_threshold, setter);
                                         knob(ui, "Release", &p.duck_release, setter);
                                     });

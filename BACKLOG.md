@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 65 plugin parameters, 202 tests, zero warnings including clippy across
+Status: 66 plugin parameters, 207 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -190,10 +190,6 @@ and needs somewhere to put the taps, which for a plugin means either a parameter
 can automate as a trigger or an editor button, plus a tapped-interval store that survives
 `reset`. The division controls then apply to a tapped tempo as readily as to the host's,
 which is the part that makes it worth having.
-
-**R26. Bloom: an envelope follower on the input driving feedback or pre-delay.** A
-swelling attack rather than an immediate one. R18 built and shared the `Envelope` this
-needs, so the follower is done and the question is what it should drive.
 
 **R27. A Dattorro figure-eight architecture.** Not a third `Topology`: that enum selects
 the mixing matrix within an FDN, and the figure-eight is a different network shape — two

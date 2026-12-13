@@ -1,4 +1,4 @@
-//! A peak envelope follower, shared by the gate and bloom.
+//! A peak envelope follower, shared by the gate and by `dynamics`.
 //!
 //! A "time" here is the one-pole time constant, not the 10-90 % figure a data sheet
 //! quotes: that is about 2.2 times larger, which `envelope` and the `gate` bin both

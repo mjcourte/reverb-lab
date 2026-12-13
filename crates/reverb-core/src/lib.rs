@@ -30,7 +30,7 @@ pub mod character;
 pub mod delay;
 pub mod denormal;
 pub mod density;
-pub mod ducker;
+pub mod dynamics;
 pub mod envelope;
 pub mod fdn;
 pub mod filter;

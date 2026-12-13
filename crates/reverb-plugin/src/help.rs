@@ -28,6 +28,13 @@ pub fn help(name: &str) -> Option<&'static str> {
              input is above Threshold, so the duck reaches this depth exactly when the \
              input is this far over it."
         }
+        "Swell" => {
+            "How much of the decay the source takes away while it plays, so the tail opens \
+             out after the note instead of arriving at full length. It shares the \
+             detector, Threshold and Release with Duck, because both ask the input the \
+             same question — but ducking moves the level and leaves the tail alone, \
+             while this moves the tail and leaves the level alone."
+        }
         "Duck Thresh" => {
             "The input level at which ducking starts. It keys on the input rather than \
              the tail, so the wet opens again when the source stops instead of merely \

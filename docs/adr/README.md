@@ -69,3 +69,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0035](0035-every-continuous-control-is-a-knob.md) | Every continuous control is a knob, and the panel shows only what is live | Accepted |
 | [0036](0036-the-output-limiter-guarantees-a-ceiling-rather-than-sounding-good.md) | The output limiter guarantees a ceiling rather than sounding good | Accepted |
 | [0037](0037-ducking-keys-on-the-input-and-has-no-attack-control.md) | Ducking keys on the input and has no attack control | Accepted |
+| [0038](0038-swell-is-the-same-detector-as-ducking-with-a-second-destination.md) | Swell is the same detector as ducking, with a second destination | Accepted |

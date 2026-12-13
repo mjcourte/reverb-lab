@@ -437,7 +437,7 @@ pub struct ReverbLab {
     micropitch: reverb_core::Micropitch,
     gate: reverb_core::Gate,
     limiter: reverb_core::limiter::Limiter,
-    ducker: reverb_core::ducker::Ducker,
+    dynamics: reverb_core::dynamics::Dynamics,
     /// So the gate can be reset when it moves, rather than resuming with a stale
     /// envelope and whatever was left of its hold.
     gate_was: GatePosition,
@@ -605,6 +605,8 @@ pub struct ReverbLabParams {
     pub duck_threshold: FloatParam,
     #[id = "duckrel"]
     pub duck_release: FloatParam,
+    #[id = "swell"]
+    pub swell: FloatParam,
 }
 
 impl Default for ReverbLab {
@@ -637,7 +639,7 @@ impl Default for ReverbLab {
             micropitch: reverb_core::Micropitch::new(44_100.0),
             gate: reverb_core::Gate::new(44_100.0),
             limiter: reverb_core::limiter::Limiter::new(44_100.0),
-            ducker: reverb_core::ducker::Ducker::new(44_100.0),
+            dynamics: reverb_core::dynamics::Dynamics::new(44_100.0),
             gate_was: GatePosition::Off,
             delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
@@ -1283,9 +1285,9 @@ impl ReverbLabParams {
 
             duck_amount: FloatParam::new(
                 "Duck",
-                reverb_core::ducker::BYPASS_AMOUNT_DB,
+                reverb_core::dynamics::BYPASS_AMOUNT_DB,
                 FloatRange::Linear {
-                    min: reverb_core::ducker::BYPASS_AMOUNT_DB,
+                    min: reverb_core::dynamics::BYPASS_AMOUNT_DB,
                     max: 24.0,
                 },
             )
@@ -1305,11 +1307,16 @@ impl ReverbLabParams {
             .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
             .with_string_to_value(Arc::new(parse_leading_f32)),
 
+            swell: FloatParam::new("Swell", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
+
             duck_release: FloatParam::new(
                 "Duck Release",
                 200.0,
                 FloatRange::Skewed {
-                    min: reverb_core::ducker::MIN_RELEASE_MS,
+                    min: reverb_core::dynamics::MIN_RELEASE_MS,
                     max: 2_000.0,
                     factor: FloatRange::skew_factor(-1.0),
                 },
@@ -1434,7 +1441,7 @@ impl Plugin for ReverbLab {
         self.micropitch.prepare(sr);
         self.gate.prepare(sr);
         self.limiter.prepare(sr);
-        self.ducker.prepare(sr);
+        self.dynamics.prepare(sr);
         self.predelay = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
         self.predelay_r = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
 
@@ -1446,7 +1453,7 @@ impl Plugin for ReverbLab {
         self.late.reset();
         self.gate.reset();
         self.limiter.reset();
-        self.ducker.reset();
+        self.dynamics.reset();
         self.delay.clear();
         self.predelay.clear();
         self.predelay_r.clear();
@@ -1578,7 +1585,11 @@ impl Plugin for ReverbLab {
             p.mod_stereo_phase.value() / 360.0,
         );
 
-        self.late.set_t60(p.late_decay.value());
+        // Scaled by the block's swell, which is 1.0 unless the source is playing. Set
+        // here rather than per sample because `set_t60` recomputes every line's gain,
+        // and a swell is far slower than a block.
+        self.late
+            .set_t60(p.late_decay.value() * self.dynamics.decay_scale());
         self.late.set_size(p.late_size.value());
         // Decay colour as one axis. Loop damping stays in the band that does not throb;
         // plain brightness is the post low-pass, which is a different thing.
@@ -1628,9 +1639,10 @@ impl Plugin for ReverbLab {
             self.gate_was = gate_at;
         }
         self.limiter.set_ceiling_db(p.output_ceiling.value());
-        self.ducker.set_amount_db(p.duck_amount.value());
-        self.ducker.set_threshold_db(p.duck_threshold.value());
-        self.ducker.set_release_ms(p.duck_release.value(), sr);
+        self.dynamics.set_amount_db(p.duck_amount.value());
+        self.dynamics.set_threshold_db(p.duck_threshold.value());
+        self.dynamics.set_release_ms(p.duck_release.value(), sr);
+        self.dynamics.set_swell(p.swell.value());
         self.gate.set_threshold_db(p.gate_threshold.value());
         self.gate.set_range_db(p.gate_range.value());
         self.gate.set_ratio(p.gate_ratio.value());
@@ -1818,7 +1830,7 @@ impl Plugin for ReverbLab {
             // reverb and post tone together — and keyed on the input, as the wet gate
             // is, for the reason `ducker`'s header gives.
             let ducked =
-                self.ducker
+                self.dynamics
                     .process_sample(wet_left, wet_right, self.dry_l[k], self.dry_r[k]);
             wet_left = ducked.0;
             wet_right = ducked.1;
@@ -2204,7 +2216,7 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 65,
+            exposed, 66,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );
