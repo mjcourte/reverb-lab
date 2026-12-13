@@ -357,18 +357,35 @@ Not Ready until that bin exists, and it belongs with R73, which is asking whethe
 continuum reaches a chorus at all. If it does not, there is no modulation application to
 put these shapes in.
 
-**R64. `--regions` reports distinctness from a single capture.** The tool prints "all 9
-regions are measurably distinct", and that line is one draw of a lottery. Across four
-sample rates, which is four independent mode layouts, the shipped settings collide at
-88.2 kHz (Room with Chamber) and are clean at the other three; a change elsewhere moved
-which pair collided without making collisions more likely. Mixing time is the culprit: at
-equal decay Plate and Hall read 67/107, 132/132, 92/87 and 82/112 ms across those layouts,
-so the gap closes to nothing and the order reverses. This is the same lesson as ADR-0012
-and ADR-0027, in the one metric here that has not learned it: `ringing` averages over five
-sizes and prints a scatter, and this should too, flagging a pair only when it collides in
-most layouts rather than in one. Ready: the measurement exists, `SIZE_SPREAD` in
-`ringing.rs` is the pattern to copy, and until it is done the distinctness line should not
-be quoted as a result. The README and the engineering log already say so.
+**R79. Room and Hall are not distinct, and it may be the metric rather than the regions.**
+With `--regions` averaging properly (R64), one collision survives across mode layouts:
+Room and Hall collide in four of five. At equal decay they differ by 0.035 in early echo
+density, 0.017 in mid, 42 ms in mixing time and 0.002 in brightness — every one inside
+the threshold that is supposed to earn a name.
+
+What makes this interesting is that their coordinates are nowhere near each other. Room
+is density 0.68, size 0.80, 6 kHz; Hall is 0.85, 1.60, 4 kHz — an octave apart in size.
+Two things hide that. Echo density saturates: mid reads 0.973 against 0.990 and late
+1.004 against 1.002, both pinned near unity, so above about 0.8 density the measure has
+no resolution left and only the early window still discriminates. And the two axes move
+mixing time in opposite directions — Hall is bigger, which should mix slower, and denser,
+which mixes faster — so 182 ms against 140 ms is two large differences very nearly
+cancelling.
+
+So there are three candidate answers and they are not the same work:
+
+* **The metric is blind here.** Add something that sees size directly rather than through
+  diffusion rate — modal density, or the spacing of the early arrivals before the wash.
+  If that separates them cleanly, the regions were always fine and the check was weak.
+* **The regions really are too close** and one should move. Cheap to try and easy to get
+  wrong, because both names are load-bearing and the landmark set is a vocabulary.
+* **Decay is what separates them**, which the check deliberately ignores: suggested T60 is
+  0.8 s against 2.6 s. That answer is uncomfortable rather than wrong, because `Coord` has
+  no decay axis on purpose (a plate at 1 s and a plate at 4 s are both plates), and
+  conceding it here would mean conceding the stance generally.
+
+Do the first before the others. It is the only one that does not change what the plugin
+offers, and if it fails the other two are better posed for having tried it.
 
 **R65. Does the modulation ramp start too late?** `DensitySpine::mod_depth` ramps from
 density 0.55, so mid densities get almost none, and the room point (density 0.68) measured

@@ -2119,3 +2119,44 @@ useful: a second recirculating tap is not more of what R74 built, it is a two-ta
 bus on one line, which is R75's multi-delay stability question in its smallest possible
 case. The cheapest route to R75's answer may therefore be this preset rather than the
 network.
+
+## The distinctness line was three different answers depending on the draw
+
+R64 said `--regions` reported distinctness from a single capture and should average the
+way `ringing` already does. It now measures every figure over five mode layouts — small
+nudges to Size, which re-roll which modes land in the band without leaving the region —
+and flags a pair only when it collides in most of them.
+
+The size of the problem is worth recording, because it was larger than the ticket
+guessed. Run against single layouts, the same shipped settings give:
+
+    layout -0.06   Chamber and Plate too close
+    layout  0.00   Room and Hall too close
+    layout  0.03   Room and Hall too close
+    layout  0.06   Room and Chamber, Room and Hall, Chamber and Plate
+
+One capture, one verdict, and the verdict ranges from one pair to three — and not the
+same pair. A tool that answers a yes-or-no question differently depending on an
+unobservable is not reporting a weak result, it is reporting a different thing each time.
+
+Averaged, one collision survives: Room and Hall, in four layouts of five. Chamber with
+Plate and Room with Chamber are now printed too, as sub-majority near misses rather than
+silently dropped, because "collides in two of five" is information and hiding it would
+repeat the original mistake in the other direction.
+
+The surviving collision is the useful part, and it points at the metric rather than at
+the regions. Room and Hall are an octave apart in size and 0.17 apart in density, which
+is not subtle, and they still measure the same. Echo density has no resolution left up
+there — mid reads 0.973 against 0.990, late 1.004 against 1.002, both pinned at unity —
+so only the early window still discriminates. And size and density push mixing time in
+opposite directions: Hall is bigger, which should mix slower, and denser, which mixes
+faster, so 182 ms against 140 ms is two large effects nearly cancelling. R79 carries
+that, and says to fix the measure before moving any landmark.
+
+The general lesson is the one ADR-0012 and ADR-0027 already taught in other metrics, with
+a sharper edge: averaging did not merely tighten the error bars here, it changed which
+question got answered. Before, the tool said "all nine are distinct" or named a pair,
+depending. Now it names a pair and shows its confidence, and the pair it names is one a
+single capture at the default layout also named — which is luck, since the layout one
+nudge away names a different pair and no amount of care in that capture would have
+revealed it.

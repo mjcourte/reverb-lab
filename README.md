@@ -290,11 +290,18 @@ names is large: Plex mixes in 452-572 ms against Chamber's 78-142, a factor of f
 more, which is the measured reason that choosing between them from a decay knob never
 worked.
 
-Adjacent landmarks are a different matter. Mixing time moves with where the modes happen
-to fall, so a single capture can show two neighbours on top of each other — at 48 kHz
-Plate and Hall both read 132 ms, and at 88.2 kHz their order reverses. The tool's own
-distinctness line is therefore one draw of a lottery rather than a verdict; R64 is about
-making it average the way the other metrics learned to.
+Adjacent landmarks are a different matter, and the tool now says so itself. Mixing time
+moves with where the modes happen to fall, so `--regions` measures every figure over five
+mode layouts and reports a pair only when it collides in most of them. The difference is
+not cosmetic: run against single layouts, the same settings flag Chamber with Plate in
+one, Room with Hall in another, and three pairs at once in a third. Averaged, one
+collision survives — Room and Hall, in four layouts of five — and it is real.
+
+That is a landmark whose name is not currently earned. At equal decay the two differ by
+0.035 in early echo density, 0.017 in mid, 42 ms in mixing time and 0.002 in brightness,
+all inside the thresholds. What actually separates Room from Hall is size, an octave of
+it, and the decay you would reach for with each — and decay is deliberately not part of a
+region. R79 is what to do about it.
 
 Two of the three things that were once stretch goals are built: the micropitch doubler —
 small detunes splice 96x less often than a full harmonizer, which is why it was the one

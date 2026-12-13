@@ -347,7 +347,6 @@ fn density_sweep(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
 
 /// One region's measured signature.
 struct Signature {
-    name: &'static str,
     early: f32,
     mid: f32,
     /// Measured brightness. Part of the signature because brightness is an axis of the
@@ -358,6 +357,76 @@ struct Signature {
     t60: Option<f32>,
 }
 
+/// Independent mode layouts, as fractional nudges to Size.
+///
+/// A capture is one draw of a lottery: the exact set of modes a network happens to put
+/// in the band being measured moves several of these metrics by more than the difference
+/// between two neighbouring regions. Nudging Size re-rolls the layout without leaving the
+/// region — the nudges are a few per cent against region extents of 0.6 octaves — which
+/// is the same trick `ringing.rs` uses and the lesson of ADR-0012 and ADR-0027.
+const LAYOUT_SPREAD: [f32; 5] = [-0.06, -0.03, 0.0, 0.03, 0.06];
+
+/// Mean and half-spread of a set of readings.
+fn spread(values: &[f32]) -> (f32, f32) {
+    if values.is_empty() {
+        return (0.0, 0.0);
+    }
+    let mean = values.iter().sum::<f32>() / values.len() as f32;
+    let lo = values.iter().cloned().fold(f32::INFINITY, f32::min);
+    let hi = values.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    (mean, 0.5 * (hi - lo))
+}
+
+/// One region, one mode layout.
+fn signature_at(region: &reverb_core::Region, args: &Args, size_scale: f32) -> Signature {
+    let mut rev = Fdn::new(args.sample_rate);
+    // Decay first, then the region: apply_to deliberately leaves it alone.
+    rev.set_t60(args.t60);
+    // The loop holds only the part of a region's brightness above its own floor, so
+    // the rest has to be applied to the capture. Leaving it out measured the dark
+    // landmarks as though they were bright.
+    let post_lp_hz = region.apply_to(&mut rev);
+    // After apply_to, so it nudges what the region set rather than being overwritten.
+    rev.set_size(region.centre.size * size_scale);
+
+    let capture = (args.t60 * 0.7).clamp(1.5, 9.0);
+    let ir = reverb_measure::capture_ir(&mut rev, args.sample_rate, capture, args.block);
+    let wet = reverb_measure::post_lowpass(&ir.left, args.sample_rate, post_lp_hz);
+    let profile = reverb_measure::echo_density(&wet, args.sample_rate, 25.0, 5.0);
+    let mean = |a: f32, b: f32| reverb_measure::mean_density(&profile, a, b).unwrap_or(0.0);
+    let edc = reverb_measure::schroeder_edc(&wet);
+    let decay = reverb_measure::decay(&edc, args.sample_rate);
+
+    Signature {
+        early: mean(0.030, 0.100),
+        mid: mean(0.100, 0.300),
+        bright: reverb_measure::hf_share(&wet, args.sample_rate),
+        late: reverb_measure::mean_density(&profile, 0.300, 0.800),
+        mixing: reverb_measure::mixing_time_secs(&profile),
+        t60: decay.map(|d| d.t60),
+    }
+}
+
+/// Are these two close enough to be one region with two names?
+///
+/// Brightness counts as a difference. Without it Hall and Cathedral read as one region:
+/// what separated them was in-loop damping, and ADR-0024 moved the dark end of that axis
+/// outside the loop, where neither echo density nor mixing time can see it. The 0.05
+/// there is load-bearing — Hall and Cathedral differ by 0.076, so at 0.08 they would
+/// merge. Mixing time replaces decay: it is the structural measure of how fast a region
+/// becomes diffuse, and unlike T60 it is not a user setting.
+fn collides(a: &Signature, b: &Signature) -> bool {
+    let d_mix = match (a.mixing, b.mixing) {
+        (Some(x), Some(y)) => (x - y).abs(),
+        (None, None) => 0.0,
+        _ => f32::INFINITY,
+    };
+    (a.early - b.early).abs() < 0.08
+        && (a.mid - b.mid).abs() < 0.08
+        && d_mix < 0.060
+        && (a.bright - b.bright).abs() < 0.05
+}
+
 /// Measure every named region and check that the names are earned.
 ///
 /// A region is only real if it measures differently from its neighbours. If two
@@ -365,6 +434,11 @@ struct Signature {
 /// region with two names, and naming them separately misleads rather than helps. This is
 /// the check that keeps the landmark table honest, and it is the whole reason the echo
 /// density estimator had to exist before the regions could be drawn.
+///
+/// Every figure here is meaned over `LAYOUT_SPREAD`, and a pair is only reported when it
+/// collides in **most** of those layouts. R64 is why: the shipped settings collided at
+/// 88.2 kHz and were clean at three other rates, so a single capture reported a result
+/// that a re-roll of the same settings did not reproduce.
 fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "named regions of the parameter space ({} Hz)\n",
@@ -374,110 +448,99 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         "  every region measured at the SAME decay, T60 {:.2} s, because decay is not part",
         args.t60
     );
-    println!("  of a region's identity. The 'sugg' column is only a starting point.\n");
+    println!("  of a region's identity. The 'sugg' column is only a starting point.");
     println!(
-        "  region      dens  size  brgt   sugg     NED early   mid   late     hf    mix     T60"
+        "  meaned over {} mode layouts; +/- is the half-spread across them.\n",
+        LAYOUT_SPREAD.len()
     );
     println!(
-        "  ---------  -----  ----  -----  -----    ---------  ----  -----  -----  -----  -----"
+        "  region      dens  size  brgt   sugg     NED early   mid   late     mix          T60"
+    );
+    println!(
+        "  ---------  -----  ----  -----  -----    ---------  ------  ------------  ------------"
     );
 
-    let mut signatures = Vec::new();
-    for region in reverb_core::REGIONS {
+    // Indexed by layout, then by region, so a pair can be compared within one layout.
+    let mut layouts: Vec<Vec<Signature>> = Vec::new();
+    for scale in LAYOUT_SPREAD {
+        let mut row = Vec::new();
+        for region in reverb_core::REGIONS {
+            row.push(signature_at(region, args, 1.0 + scale));
+        }
+        layouts.push(row);
+    }
+
+    for (r, region) in reverb_core::REGIONS.iter().enumerate() {
         let c = region.centre;
-        let mut rev = Fdn::new(args.sample_rate);
-        // Decay first, then the region: apply_to deliberately leaves it alone.
-        rev.set_t60(args.t60);
-        // The loop holds only the part of a region's brightness above its own floor, so
-        // the rest has to be applied to the capture. Leaving it out measured the dark
-        // landmarks as though they were bright.
-        let post_lp_hz = region.apply_to(&mut rev);
-
-        let capture = (args.t60 * 0.7).clamp(1.5, 9.0);
-        let ir = reverb_measure::capture_ir(&mut rev, args.sample_rate, capture, args.block);
-        let wet = reverb_measure::post_lowpass(&ir.left, args.sample_rate, post_lp_hz);
-        let profile = reverb_measure::echo_density(&wet, args.sample_rate, 25.0, 5.0);
-        let mean = |a: f32, b: f32| reverb_measure::mean_density(&profile, a, b).unwrap_or(0.0);
-        let edc = reverb_measure::schroeder_edc(&wet);
-        let decay = reverb_measure::decay(&edc, args.sample_rate);
-
-        let sig = Signature {
-            name: region.name,
-            early: mean(0.030, 0.100),
-            mid: mean(0.100, 0.300),
-            bright: reverb_measure::hf_share(&wet, args.sample_rate),
-            late: reverb_measure::mean_density(&profile, 0.300, 0.800),
-            mixing: reverb_measure::mixing_time_secs(&profile),
-            t60: decay.map(|d| d.t60),
+        let pick = |f: fn(&Signature) -> f32| -> (f32, f32) {
+            let v: Vec<f32> = layouts.iter().map(|l| f(&l[r])).collect();
+            spread(&v)
         };
+        let (early, _) = pick(|s| s.early);
+        let late: Vec<f32> = layouts.iter().filter_map(|l| l[r].late).collect();
+        let (late_mean, _) = spread(&late);
+        let (mid, _) = pick(|s| s.mid);
+        let (bright, _) = pick(|s| s.bright);
+        let mix: Vec<f32> = layouts
+            .iter()
+            .filter_map(|l| l[r].mixing)
+            .map(|m| m * 1e3)
+            .collect();
+        let (mix_mean, mix_spread) = spread(&mix);
+        let t60: Vec<f32> = layouts.iter().filter_map(|l| l[r].t60).collect();
+        let (t60_mean, t60_spread) = spread(&t60);
+
         println!(
-            "  {:<9}  {:.2}  {:.2}  {:>5.0}  {:>5.1}     {:>6.3} {:>6.3} {}  {:>5.3}  {}  {}",
-            sig.name,
+            "  {:<9}  {:.2}  {:.2}  {:>5.0}  {:>5.1}     {:>6.3} {:>6.3} {:>6.3}  {:>4.0}+/-{:<4.0}  \
+             {:>4.2}+/-{:<4.2}   (brgt {:.3})",
+            region.name,
             c.density,
             c.size,
             c.brightness_hz,
             region.suggested_t60,
-            sig.early,
-            sig.mid,
-            sig.late
-                .map(|v| format!("{v:>6.3}"))
-                .unwrap_or_else(|| "     -".to_string()),
-            sig.bright,
-            sig.mixing
-                .map(|m| format!("{:>4.0}ms", m * 1e3))
-                .unwrap_or_else(|| "    -".to_string()),
-            sig.t60
-                .map(|t| format!("{t:>5.2}"))
-                .unwrap_or_else(|| "    -".to_string()),
+            early,
+            mid,
+            late_mean,
+            mix_mean,
+            mix_spread,
+            t60_mean,
+            t60_spread,
+            bright,
         );
-        signatures.push(sig);
     }
 
-    // Pairwise: is any pair indistinguishable by measurement?
+    // Pairwise, counted across layouts rather than decided by one of them.
     println!(
-        "\n  distinctness at equal decay (flagged when echo density AND mixing time AND \
-         brightness all match):"
+        "\n  distinctness at equal decay (echo density AND mixing time AND brightness all \
+         match, in most layouts):"
     );
+    let n = reverb_core::REGIONS.len();
     let mut flagged = 0;
-    for i in 0..signatures.len() {
-        for j in (i + 1)..signatures.len() {
-            let (a, b) = (&signatures[i], &signatures[j]);
-            let d_early = (a.early - b.early).abs();
-            let d_mid = (a.mid - b.mid).abs();
-            // Mixing time replaces decay here: it is the structural measure of how fast a
-            // region becomes diffuse, and unlike T60 it is not a user setting.
-            let d_mix = match (a.mixing, b.mixing) {
-                (Some(x), Some(y)) => (x - y).abs(),
-                (None, None) => 0.0,
-                _ => f32::INFINITY,
-            };
-            // Brightness counts as a difference. Without it Hall and Cathedral read as
-            // one region: what separated them was in-loop damping, and ADR-0024 moved
-            // the dark end of that axis outside the loop, where neither echo density
-            // nor mixing time can see it.
-            //
-            // 0.05 rather than the 0.08 used above, and it is load-bearing: Hall and
-            // Cathedral differ by 0.076, so at 0.08 they would merge. They are genuinely
-            // close on the identity axes, and what separates them most is the decay the
-            // check deliberately ignores.
-            let d_bright = (a.bright - b.bright).abs();
-            if d_early < 0.08 && d_mid < 0.08 && d_mix < 0.060 && d_bright < 0.05 {
+    let majority = LAYOUT_SPREAD.len() / 2 + 1;
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let hits = layouts.iter().filter(|l| collides(&l[i], &l[j])).count();
+            if hits >= majority {
                 println!(
-                    "    {} and {} are too close: d_early {d_early:.3}, d_mid {d_mid:.3}, \
-                     d_mix {:.0} ms, d_bright {d_bright:.3}",
-                    a.name,
-                    b.name,
-                    d_mix * 1e3
+                    "    {} and {} are too close: they collide in {hits} of {} layouts",
+                    reverb_core::REGIONS[i].name,
+                    reverb_core::REGIONS[j].name,
+                    LAYOUT_SPREAD.len()
                 );
                 flagged += 1;
+            } else if hits > 0 {
+                println!(
+                    "    ({} and {} collide in {hits} of {} layouts, which is not most of \
+                     them: not flagged)",
+                    reverb_core::REGIONS[i].name,
+                    reverb_core::REGIONS[j].name,
+                    LAYOUT_SPREAD.len()
+                );
             }
         }
     }
     if flagged == 0 {
-        println!(
-            "    none: all {} regions are measurably distinct",
-            signatures.len()
-        );
+        println!("    none: all {n} regions are measurably distinct in most layouts");
     }
 
     // The notation, which is the point of naming regions at all: every position in the
