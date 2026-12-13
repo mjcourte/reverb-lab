@@ -2312,3 +2312,33 @@ Hall to Ambience with Hall. Two entries ago this log recorded that averaging had
 real collision; the honest update is that the collision is real and its *name* is not
 stable, which is a stronger argument for the measure being blind than either reading alone.
 A verdict that a bug fix elsewhere can rename was never a verdict about the landmarks.
+
+## Channel mode cannot break the ring handoff, because there is only one entry point
+
+R20 asked whether a stereo input starts two lines at once rather than letting a ring hand
+off from a single entry. It had already been ruled out as the cause of the pan skew, since
+a left-only input measured identically to both channels, and the ticket was honest that
+this settled the balance and not the circulation.
+
+The structural answer closes the rest, and it is one line of the injection:
+
+    let placed = x - side * self.lines[i].pan;
+    ... placed * self.input_gain[i]
+
+There is a single per-line input vector, shared by both channels. Stereo content enters as
+an amplitude trim at each line, not as a second entry. At full input focus `input_gain` is
+1.0 for line 0 and exactly 0.0 everywhere else, so a stereo input cannot start a second line:
+the second line's gain is zero. The handoff is enforced by the input vector, which knows
+nothing about channels.
+
+Worth recording because the question was reasonable and the answer is not in the place the
+question pointed at. "Does the stereo input start two lines" sounds like a question about
+mid/side, and it is really a question about whether the input vector is per-channel. It is
+not, and once that is seen there is nothing left to measure. The measurement that had
+already been taken — left-only against both, identical to three decimals in every window and
+at every ring count — was not weak evidence pending a better experiment; it was the
+prediction of the code, confirmed.
+
+What the same renders did turn up belongs to R22 rather than R20: the skew rises with the
+group count, +0.082, +0.222 and +0.302 over the first 250 ms at one, two and four rings, and
+the fourth row is the identity rather than a ring at all.

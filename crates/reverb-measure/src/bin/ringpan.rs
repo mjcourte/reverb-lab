@@ -55,6 +55,36 @@ fn balance_in(groups: usize, focus: f32, window_ms: f32, both: bool) -> (f32, us
     (skew, rev.lines())
 }
 
+/// How much of the network a ring count actually leaves alive, and how dense it sounds.
+///
+/// R22's question. Rings never mix between groups, so with the input focused on line 0
+/// the other groups can only be fed by the input vector focus has just zeroed.
+///
+/// Read the last row with care: at `groups == lines` the ring length is 1, the shift wraps
+/// to zero and `build_rings` emits the identity, so that row is a bank of independent
+/// delays and at full focus only one of them sounds. Echo density over a single periodic
+/// comb is not comparable with density over a mixed network, which is why that row reads
+/// highest rather than lowest.
+fn liveness(groups: usize, focus: f32) -> (f32, f32, Option<f32>) {
+    let mut rev = Fdn::new(SR);
+    let mut spine = DensitySpine::new(0.35);
+    spine.set_max_lines(8);
+    spine.apply_to(&mut rev);
+    rev.set_topology(Topology::Rings { groups });
+    rev.set_lines(8);
+    rev.set_input_focus(focus);
+    rev.set_t60(3.0);
+    rev.set_damping_hz(12_000.0);
+    rev.set_size(1.6);
+    rev.prepare(SR, 512);
+
+    let ir = reverb_measure::capture_ir(&mut rev, SR, 3.0, 256);
+    let profile = reverb_measure::echo_density(&ir.left, SR, 25.0, 5.0);
+    let early = reverb_measure::mean_density(&profile, 0.030, 0.100).unwrap_or(0.0);
+    let mid = reverb_measure::mean_density(&profile, 0.100, 0.300).unwrap_or(0.0);
+    (early, mid, reverb_measure::mixing_time_secs(&profile))
+}
+
 fn main() {
     println!("\n  Stereo balance of the impulse response, 8 lines, input focus 1.0.");
     println!("  Positive is right-heavy. A circulating field should sit near zero at");
@@ -83,6 +113,22 @@ fn main() {
         let b = balance_in(groups, 1.0, 1_000.0, false).0;
         let c = balance_in(groups, 1.0, 4_000.0, false).0;
         println!("    {groups:5}    {a:+11.3}   {b:+9.3}   {c:+11.3}");
+    }
+    println!();
+
+    // R22: what the group count buys, and what it costs. Rings do not mix between
+    // groups, so with the input focused on one line the other groups have nothing to
+    // feed them.
+    for focus in [1.0f32, 0.0] {
+        println!("\n  Echo density and mixing time at input focus {focus:.1}, 8 lines.");
+        println!("    rings    early     mid      mixing");
+        for groups in [1usize, 2, 4, 8] {
+            let (early, mid, mix) = liveness(groups, focus);
+            let m = mix
+                .map(|v| format!("{:>5.0} ms", v * 1e3))
+                .unwrap_or_else(|| "    -   ".to_string());
+            println!("    {groups:5}   {early:>6.3}   {mid:>6.3}   {m}");
+        }
     }
     println!();
 }

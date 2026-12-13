@@ -595,26 +595,43 @@ and then make the controls it overrides inactive rather than silently ignored, w
 R57. Note that the mono presets were reported as sounding good, so whatever is chosen must
 not change what they do: check each one before and after.
 
-**R20. Does channel mode break the ring handoff?** Open question: with one ring, does the
-stereo input start two lines at once rather than letting the circuit hand off from a
-single entry point? Ruled out as the cause of the pan skew — left-only input measured
-identically to both channels — but that only settles the balance, not whether the
-circulation feels right.
+**R22. The ring group count skews the image and its top end is the identity.** Four rings
+over eight lines gives two members each, and a ring of two has two positions opposite each
+other. Line 0 holds one of them, input focus sends everything there, and the image leans
+that way. Measured over the whole range, the lean is not a special case of two-member
+rings but a trend in the group count, worst where the rings are shortest:
 
-**R22. Rings of two skew under input focus, and the ring controls confuse.** Four rings
-over eight lines gives two members each, and a ring of two has two positions, opposite
-each other. One holds line 0, input focus sends everything there, and the image leans that
-way — +0.22 right-heavy, the one case the pan rework did not improve. No pan pattern fixes
-it. The options are spreading input focus across the ring entry points, or dropping rings
-of two in favour of ping-pong, which is what they already are. The second is half of what
-R11 originally proposed and is still open.
+    rings    first 250 ms   first 1 s      full 4 s
+        1         +0.082      +0.065        +0.064
+        2         +0.222      +0.143        +0.142
+        4         +0.302      +0.190        +0.189
+        8         +0.000      +0.000        +0.000
 
-Dogfooding has now asked twice to remove every ring count except one, on the separate
-ground that Mix Topology, Ring Amount, Ring Separation and Input Focus together are four
-controls whose interaction nobody can predict from their names — and the rings measurement
-says they are a *spatial* control, not a density one, so three of the four are buying
-imaging that one ring plus Ring Separation already gives. Dropping the group count would
-settle this ticket by deleting its subject. Decide that before chasing the skew.
+Without input focus every row sits inside +/-0.03, so the skew is the interaction of the
+two controls and not the rings alone. Feeding one channel measures identically to feeding
+both, to three decimals, in every window and at every count — which also closes R20.
+
+The last row is the finding this ticket did not have. At `groups == lines` the ring length
+is 1, the shift wraps to zero, and `build_rings` emits the identity: the top of the control
+is a bank of independent delay lines, which is exactly what `Scatter` at scatter 0 already
+gives. One structure reachable two ways, which is the case ADR-0029 asks to be argued rather
+than assumed.
+
+So the case for dropping the group count is now four-fold, and only the last of them is a
+matter of taste:
+
+* Its top end duplicates a state another control already reaches.
+* Across the rest of its range it monotonically skews the image under input focus, and no
+  pan pattern fixes that — the skew is where the energy enters, not where the lines sit.
+* The rings measurement says it is a *spatial* control rather than a density one, so one
+  ring plus Ring Separation already buys the imaging the count is there for.
+* Dogfooding has asked twice to remove every ring count except one, on the separate ground
+  that Mix Topology, Ring Amount, Ring Separation and Input Focus are four controls whose
+  interaction nobody can predict from their names.
+
+Not ready only because it deletes a parameter, which moves the editor and any preset that
+set it. That is a call to make deliberately rather than on measurement alone; the measurement
+no longer argues for keeping it. Dropping it settles this ticket by deleting its subject.
 
 **R51. Decay runs long when the network is not mixed.** Measured in R32: with the spine's
 diffusion, every octave band shortens by 14 % to 20 % as scatter goes from 0 to 1. At full
