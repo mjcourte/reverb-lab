@@ -1765,3 +1765,74 @@ capture.
 The lesson is the same one ADR-0012 and ADR-0027 record, and the thing worth noticing is
 how it arrived: not as a measurement that disagreed with the design, but as a measurement
 that appeared to indict an unrelated change and turned out to indict itself.
+
+### Two collision guards, one of them for a rate nobody uses
+
+R24 held two things. The interesting half turned out to be the boring one.
+
+The delay lengths are generated from formulas and then rounded to primes, which is not the
+same as generating distinct lengths: two targets a few samples apart round to the same
+prime, and two allpasses of exactly equal length in series are one filter with its effect
+squared rather than two decorrelated stages. The line delays had a guard for this written
+inline. The input chain called `nearest_prime` four times independently with no guard, and
+the per-line diffusers had a partial one — each new diffuser was compared against the
+first, so a clash between the second and the third went unchecked.
+
+All three now go through one `prime_avoiding(target, taken)` in `util`, and a test sweeps
+the standard rates plus forty arbitrary ones asserting every generated length is a distinct
+prime. Distinct primes are coprime, which is the property the network needs, so the guard
+only has to deliver distinctness; the test asserts primality beside it because either
+without the other is worthless. Verified by mutation: restoring the independent
+`nearest_prime` calls fails it.
+
+**Then the obvious question — was any of this reachable?** Not at any rate a DAW uses.
+Replaying the old logic across every length the network can generate:
+
+| rate | unguarded per-line clashes |
+| --- | --- |
+| 8 kHz | 36 |
+| 11.025 kHz | 5 |
+| 16 kHz | 10 |
+| 22.05 kHz and above | 0 |
+
+and the input chain's four needed below 2.4 kHz to coincide, because its closest pair of
+nominal lengths is 3.59 and 4.77 ms. So this fixed a latent fault, not a live one, and the
+proof that no supported length moved is that `--density-sweep` and `--regions` come out
+digit-identical either side of the change. Both facts are now in the comments, because code
+that guards an unreachable case looks like code that can be deleted.
+
+### What eight input diffusers buy, and where
+
+The other half of R24: four allpasses is the bottom of the 4-to-8 range the literature
+suggests, and nobody had measured 8. The count is a compile-time constant, so the
+`diffusers` tool answers it by rebuilding, and it now reports early echo density meaned
+over five mode layouts — early because the input chain sits outside the feedback loop and
+therefore cannot touch the tail's density or its decay. All it can do is smear what arrives
+before the network has mixed.
+
+| density | 4 stages, 30.4 ms | 8 stages, 30.4 ms | 8 stages, 60.8 ms |
+| --- | --- | --- | --- |
+| 0.30 | 0.031 +/- 0.004 | 0.031 +/- 0.004 | 0.031 +/- 0.004 |
+| 0.60 | 0.325 +/- 0.041 | **0.458 +/- 0.027** | **0.527 +/- 0.047** |
+| 1.00 | 0.045 +/- 0.035 | 0.160 +/- 0.112 | 0.079 +/- 0.057 |
+
+Three readings, three different answers, which is why the table has three columns. At
+density 0.60 eight stages are plainly better and the second column is the one that proves
+it: same total length, more stages, density up by several times the scatter. So it is the
+staging that buys the improvement, not the extra smear, and the third column adds only a
+little on top. At density 0.30 the figures are identical to three decimals, because the
+spine has the chain bypassed there. At density 1.00 the scatter is larger than any
+difference between the columns and the ordering is not monotonic, so nothing can be claimed
+at the top end — the honest entry there is "unresolved", not the largest number.
+
+Cost came out at +6 % ns/sample at 16 lines. That figure needed care: between-run drift on
+this machine is larger, and the first comparison looked like +13 % purely because the two
+builds were timed in different sessions. Measured as two interleaved pairs it reads
+297.1 -> 315.1 and 316.3 -> 337.6, both about 6 %. A paired comparison beats a precise one
+whenever the thing you cannot control is drifting.
+
+Nothing changed in the shipped build. The measurement says the count belongs on the density
+macro — high in the middle, bypassed at the clean end, where no benefit is demonstrable at
+the top either — and that is a design question about whether a varying count is a count or
+a second smear ramp, plus a round of re-checking the landmarks that live at mid density.
+R66.

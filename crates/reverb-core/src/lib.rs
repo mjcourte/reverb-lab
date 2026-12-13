@@ -50,7 +50,7 @@ pub use delay::DelayLine;
 pub use denormal::DenormalGuard;
 pub use density::DensitySpine;
 pub use envelope::Envelope;
-pub use fdn::{Fdn, DIFFUSERS_PER_LINE};
+pub use fdn::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
 pub use filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};
 pub use gate::Gate;
 pub use lfo::{Lfo, LfoShape};

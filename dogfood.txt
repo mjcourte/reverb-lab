@@ -70,3 +70,4 @@ batch 6
     - delay module
     - reverb module
     - output gate/dynamics/ducker
+- is AVX-512 even worth it over sticking with AVX-2 always

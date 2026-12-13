@@ -40,14 +40,15 @@ use crate::delay::DelayLine;
 use crate::filter::{DcBlocker, LowShelf, OnePoleLp};
 use crate::lfo::Lfo;
 use crate::mixer::{Mixer, Topology, MAX_LINES};
-use crate::util::{feedback_gain, is_prime, nearest_prime, next_prime_above};
+use crate::util::{feedback_gain, is_prime, prime_avoiding};
 use crate::Reverb;
 
 /// Allpass diffusers per delay line.
 pub const DIFFUSERS_PER_LINE: usize = 4;
 
-/// Input diffuser count, shared by all lines.
-const INPUT_DIFFUSERS: usize = 4;
+/// Input diffuser count, shared by all lines. Public so the `diffusers` measurement can
+/// report which build it is measuring; R66 is the open question of whether 8 is better.
+pub const INPUT_DIFFUSERS: usize = 4;
 
 /// Shortest and longest line delay in milliseconds at `size == 1.0`. The lengths are
 /// distributed geometrically between these, so every line count gets a sensible spread.
@@ -88,7 +89,7 @@ const DIFFUSER_FRACTION: [f32; DIFFUSERS_PER_LINE] = [1.0 / 3.0, 1.0 / 7.0, 1.0 
 const INPUT_DIFFUSER_FULL_AT: f32 = 0.25;
 
 /// Input diffuser delays in milliseconds.
-const INPUT_DIFFUSER_MS: [f32; INPUT_DIFFUSERS] = [4.77, 3.59, 12.73, 9.31];
+pub const INPUT_DIFFUSER_MS: [f32; INPUT_DIFFUSERS] = [4.77, 3.59, 12.73, 9.31];
 
 #[derive(Clone, Debug)]
 struct Line {
@@ -834,20 +835,22 @@ impl Fdn {
                 MIN_MS * (MAX_MS / MIN_MS).powf(i as f32 / (n - 1) as f32)
             };
             let target = (target_ms * 1e-3 * sr).round().max(2.0) as usize;
-            let mut prime = nearest_prime(target);
-            while chosen[..i].contains(&prime) {
-                prime = next_prime_above(prime);
-            }
+            let prime = prime_avoiding(target, &chosen[..i]);
             chosen[i] = prime;
             self.lines[i].base_time = prime as f32;
 
-            // Diffuser delays are primes too, distinct from the line's own length.
+            // Diffuser delays are primes too, distinct from the line's own length and
+            // from each other. The fractions are far apart, so a clash needs a very
+            // short line: it happens below about 22 kHz, where a thirteenth and a
+            // nineteenth of the length are a sample or two apart, and never at a rate
+            // this project supports. Kept because `prepare` is off the audio thread and
+            // two allpasses of equal length in series are one filter squared, not two.
+            let mut used = [0usize; DIFFUSERS_PER_LINE + 1];
+            used[0] = prime;
             for (d, &fraction) in DIFFUSER_FRACTION.iter().enumerate() {
                 let want = (prime as f32 * fraction).round().max(2.0) as usize;
-                let mut dp = nearest_prime(want);
-                if dp == prime || (d > 0 && dp as f32 == self.lines[i].base_diffuser[0]) {
-                    dp = next_prime_above(dp);
-                }
+                let dp = prime_avoiding(want, &used[..=d]);
+                used[d + 1] = dp;
                 self.lines[i].base_diffuser[d] = dp as f32;
             }
         }
@@ -938,10 +941,17 @@ impl Reverb for Fdn {
     fn prepare(&mut self, sample_rate: f32, _max_block: usize) {
         self.sample_rate = sample_rate;
         self.lines = (0..MAX_LINES).map(|_| Line::new(sample_rate)).collect();
-        self.input_diffuser_full = std::array::from_fn(|i| {
+        // Folded rather than mapped independently, so each length can see the ones
+        // already chosen. Four separate `nearest_prime` calls can agree: the closest
+        // pair of nominal lengths is 3.59 and 4.77 ms, and below about 2.4 kHz those
+        // round to the same prime. No supported rate is anywhere near that, so this is a
+        // latent fault rather than a live one, fixed because it costs nothing here.
+        let mut chosen = [0usize; INPUT_DIFFUSERS];
+        for i in 0..INPUT_DIFFUSERS {
             let samples = (INPUT_DIFFUSER_MS[i] * 1e-3 * sample_rate).round() as usize;
-            nearest_prime(samples)
-        });
+            chosen[i] = prime_avoiding(samples, &chosen[..i]);
+        }
+        self.input_diffuser_full = chosen;
         let full = self.input_diffuser_full;
         let build_diffusers =
             || std::array::from_fn(|i| Allpass::with_capacity(full[i] + 4, full[i], 0.0));
@@ -1137,6 +1147,75 @@ mod tests {
             let mut rev = Fdn::new(48_000.0);
             rev.set_lines(n);
             assert!(rev.delays_are_coprime(), "n={n}");
+        }
+    }
+
+    /// Every generated delay length, at any sample rate, must be a distinct prime.
+    ///
+    /// Distinct primes are coprime, which is the property the network actually needs: two
+    /// lengths sharing a factor pile their modes on common multiples and the tail rings.
+    /// So the guard only has to deliver distinctness, and this asserts primality beside it
+    /// because the one without the other is worthless.
+    ///
+    /// The input chain is the reason this exists. It rounded four fixed millisecond
+    /// figures to primes independently, with no check that the four came out different.
+    #[test]
+    fn every_delay_is_a_distinct_prime_at_every_sample_rate() {
+        // The standard rates, then arbitrary ones well outside them on both sides. A
+        // stride that shares no factor with the rates keeps the sweep from only ever
+        // landing on round numbers.
+        let standard = [
+            8_000.0f32, 11_025.0, 16_000.0, 22_050.0, 32_000.0, 44_100.0, 48_000.0, 88_200.0,
+            96_000.0, 176_400.0, 192_000.0, 352_800.0, 384_000.0,
+        ];
+        let arbitrary = (0..40).map(|i| 1_000.0 + i as f32 * 9_973.0);
+
+        for sr in standard.into_iter().chain(arbitrary) {
+            let mut rev = Fdn::new(sr);
+            rev.set_lines(*LINE_COUNTS.last().unwrap());
+            rev.prepare(sr, 512);
+
+            let mut seen: Vec<usize> = Vec::new();
+            let mut add = |what: &str, v: usize| {
+                assert!(is_prime(v), "{sr} Hz: {what} is {v}, not prime");
+                assert!(!seen.contains(&v), "{sr} Hz: {what} repeats {v}");
+                seen.push(v);
+            };
+
+            for (i, &v) in rev.input_diffuser_full.iter().enumerate() {
+                add(&format!("input diffuser {i}"), v);
+            }
+        }
+    }
+
+    /// Within one line, the delay and its four diffusers must also be distinct primes.
+    ///
+    /// Separate from the sweep above because these only have to be distinct from each
+    /// other and from their own line, not across the whole network: two lines may share a
+    /// diffuser length without their modes lining up, since the loop lengths differ.
+    #[test]
+    fn a_line_never_reuses_its_own_length_for_a_diffuser() {
+        for sr in [8_000.0f32, 44_100.0, 48_000.0, 192_000.0, 7_919.0] {
+            for n in LINE_COUNTS {
+                let mut rev = Fdn::new(sr);
+                rev.set_lines(n);
+                rev.prepare(sr, 512);
+                for (i, line) in rev.lines[..n].iter().enumerate() {
+                    let mut seen = vec![line.base_time as usize];
+                    for (d, &v) in line.base_diffuser.iter().enumerate() {
+                        let v = v as usize;
+                        assert!(
+                            is_prime(v),
+                            "{sr} Hz n={n} line {i} diffuser {d}: {v} not prime"
+                        );
+                        assert!(
+                            !seen.contains(&v),
+                            "{sr} Hz n={n} line {i} diffuser {d} repeats {v}"
+                        );
+                        seen.push(v);
+                    }
+                }
+            }
         }
     }
 

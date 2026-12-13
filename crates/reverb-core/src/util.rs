@@ -65,6 +65,26 @@ pub fn next_prime_above(n: usize) -> usize {
     candidate
 }
 
+/// Nearest prime to `target` that is not already in `taken`, walking upward on a clash.
+///
+/// Three places generate delay lengths from independent formulas and then round each to
+/// a prime, which is not the same thing as generating distinct lengths: two targets a few
+/// samples apart round to the same prime, and two allpasses of exactly equal length are
+/// one filter with its effect squared rather than two decorrelated ones. The line delays
+/// had this guard written inline; the input chain called [`nearest_prime`] four times
+/// with no guard at all, so at a low enough sample rate two of its four could coincide.
+///
+/// Upward rather than outward, because walking down can land on a prime that an earlier
+/// target has yet to claim, and the caller would then have to re-check what it already
+/// settled.
+pub fn prime_avoiding(target: usize, taken: &[usize]) -> usize {
+    let mut prime = nearest_prime(target);
+    while taken.contains(&prime) {
+        prime = next_prime_above(prime);
+    }
+    prime
+}
+
 /// Orthonormal 4-point Hadamard mix: 8 add/sub plus a scale, no multiplies in the
 /// butterflies. `H4 / 2` is unitary, so the surrounding loop is lossless and all decay
 /// comes from the explicit per-line gain and damping.
