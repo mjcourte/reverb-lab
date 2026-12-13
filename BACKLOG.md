@@ -481,6 +481,35 @@ landmarks — and R79 says two landmarks do not currently separate. Re-checking 
 against a set with a known collision in it cannot distinguish the change's effect from the
 collision, so **R66 waits on R79**, which is an ordering this ticket did not have before.
 
+Cost settles which chain to spend on, and it is not close. Rebuilt and measured three times
+each, against a benchmark whose own run-to-run scatter is about +/-5 %:
+
+    input 4, lines 4 (shipped)   553.7 ns/sample   (584.0, 574.8, 538.0, 530.7, 541.3)
+    input 8, lines 4             554.9 ns/sample   (560.7, 545.3, 558.6)
+    input 4, lines 8             979.1 ns/sample
+
+Doubling the **input** chain is free — the two means differ by less than a fifth of the
+benchmark's scatter. Doubling the **per-line** chain costs about 77 %. The reason is
+structural rather than incidental: the input diffusers are eight allpasses outside the loop,
+run once per sample, while the per-line diffusers are four per line and inside it, so at 16
+lines they are 64 allpasses, each now doing a four-tap interpolated read (ADR-0041). So the
+cheap count to raise is exactly the one this ticket is about, and `DIFFUSERS_PER_LINE`
+should stay at 4 unless something measures a reason worth 77 % for it.
+
+A runtime count is the wrong framing for either, and cheaply so: `Allpass::process` returns
+its input untouched at `g == 0` after a write and a branch, with no interpolated read, so
+stages held at zero already cost almost nothing. That is what makes the second-ramp design
+above both correct and affordable — eight stages always allocated, the last four ramping in,
+no count anywhere.
+
+One caution for whoever builds it. The cost figures above came from a build with four extra
+delays *added* to the chain, which roughly doubles its total length, where this ticket's
+density figures came from eight stages sharing the original 30.4 ms. Those are different
+changes and only the cost is common to both, since cost follows the stage count and not the
+delay values. The early-density numbers from the added-length build went the other way at
+most landmarks, so the delay values are doing real work here and the eight chosen ones need
+picking on measurement rather than inherited from the four.
+
 **R19. The density macro's residual zipper is now smoothable.** The quantisation is fixed
 (ADR-0041): `Allpass::delay` is fractional and read with `tap_cubic`, and `feedback_gain`
 takes a fractional loop length, which was the second half — fixing the delays alone moved

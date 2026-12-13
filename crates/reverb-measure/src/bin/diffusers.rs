@@ -1,7 +1,9 @@
 //! What do more allpasses per line buy, and what do they cost? (The R16 item.)
 //!
-//! `DIFFUSERS_PER_LINE` has been a hard-coded 2 since the network was built, which is a
-//! number nobody chose on evidence. Echo density and CPU are both already measurable, so
+//! `DIFFUSERS_PER_LINE` is 4 and `INPUT_DIFFUSERS` is 4, neither chosen on evidence at the
+//! time. Cost has since answered half of it: doubling the input chain is free, and doubling
+//! the per-line chain costs about 77 %, because the per-line stages are inside the loop and
+//! there are four of them per line (R66). Echo density and CPU are both already measurable, so
 //! this is answerable rather than arguable. The same applies to the input chain (R66).
 //!
 //! The count is a compile-time constant, so this binary measures whatever it was built
