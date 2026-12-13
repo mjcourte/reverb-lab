@@ -2232,3 +2232,44 @@ and it would be just as careless to average everything by reflex as it was to av
 nothing.
 The question is always whether the scatter rivals the effect, and here it does not come
 close.
+
+## The zipper was not a missing smoother
+
+R19 said the density macro zippers and guessed at a missing smoother, with the sensible
+caveat that the target should be identified rather than everything smoothed by reflex.
+Identifying them took a new bin, `zipper`, and the guess turned out to be wrong for every
+target that actually steps.
+
+The method is worth keeping. Feed a steady sine; an LTI network fed a sine puts out a sine
+at the same frequency, so a settled output satisfies the exact second-order recurrence for
+a sampled sinusoid to numerical noise. Sweep density across blocks, check each block
+boundary against that recurrence, and a step shows as a spike against almost nothing. Two
+earlier versions of the metric were worse in instructive ways. Linear extrapolation instead
+of the recurrence carries the sine's own curvature, a 2.8 % floor at 1 kHz that buried the
+quieter targets. And normalising by the run's own median error — rather than by output RMS
+— flattered whichever target left the tone cleanest between its steps, scoring `lines` at
+222x partly for being clean in between. Normalise against the signal, not against the
+measurement.
+
+Three of the six targets never leave the floor: scatter, pan spread and modulation. Pan
+spread does not even survive into the plugin, since Width calls `set_pan_spread` again
+immediately after the spine. Three step — line diffusion at 27 %, input diffusion at 14-20 %
+and lines at 194 % of RMS — and the step heights are rate-independent. Sweeping sixteen
+times slower left the worst boundary within a few per cent of where it was, and for `lines`
+slightly worse. That is what refutes the smoother: a smoother changes how often a quantised
+target crosses a boundary and never how tall the boundary is.
+
+The two diffusion targets snap because `update_timing` and `update_input_diffusers` both
+end in `set_delay(scaled as usize)`, so each allpass delay truncates to a whole sample and
+re-lands as the control sweeps. That is the part worth remembering, because it is the price
+of an earlier fix rather than an oversight: the delays are scaled by the amount so that
+turning diffusion down shortens the loop instead of leaving about 110 ms of bypassed delay
+behind, and that scaling is exactly what drags them over integer boundaries. The fix for
+one mechanism built the next one.
+
+`lines` is not a smoothing problem at all. Changing the count redistributes every prime
+delay and starts the new lines from zero state, which is a structural discontinuity; its
+step count also overstates it, since after a count change the network needs most of a T60
+to re-settle and is not a sine while it does, so those boundaries are one event and its
+wake rather than hundreds of clicks. It is R80 now, and the cheapest idea there is not a
+crossfade but a delay layout whose first `n` entries do not move when the count doubles.

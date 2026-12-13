@@ -471,10 +471,77 @@ landmarks — and R79 says two landmarks do not currently separate. Re-checking 
 against a set with a known collision in it cannot distinguish the change's effect from the
 collision, so **R66 waits on R79**, which is an ordering this ticket did not have before.
 
-**R19. The density macro zippers.** Audible stepping when the control moves. It drives
-six settings at once and several of them are not smoothed, so this is probably a missing
-smoother rather than a block-rate problem. Needs identifying per target rather than
-smoothing everything by reflex.
+**R19. The density macro zippers, and a smoother is not the fix.** Six targets, measured
+one at a time by `zipper`: a steady 1 kHz tone, the density axis swept across blocks, and
+every block boundary checked against the exact recurrence for a sampled sinusoid, which a
+settled LTI output satisfies to numerical noise. Worst boundary error as a percentage of
+output RMS, with the count of boundaries over 1 %; the floor, density held still, is
+0.75 % and zero:
+
+    target              1 s sweep        4 s sweep        16 s sweep
+    lines              149.21 /  274    193.55 /  272    196.04 /  827
+    line diffusion      29.89 /  535     26.95 / 1618     25.31 / 2847
+    input diffusion     19.87 /  325     14.21 /  499     17.07 / 1064
+    modulation           0.77 /    0      1.62 /   79      2.08 /  223
+    scatter              1.42 /    5      1.41 /    5      1.68 /   21
+    pan spread           0.22 /    0      0.74 /    0      1.69 /   22
+
+Three of the six are clean — scatter, pan spread and modulation never leave the floor by
+more than a factor of three, and pan spread does not survive into the plugin anyway, since
+`set_pan_spread` is called again from Width immediately after the spine. Three step, and
+the step heights are **rate-independent**: sweeping sixteen times slower leaves the worst
+boundary within a few per cent of where it was, and in the case of `lines` slightly worse.
+That is the ticket's guess refuted directly. A smoother changes how often a quantised
+target crosses a boundary, never how tall the boundary is, so smoothing these would have
+cost the work and fixed nothing audible.
+
+The mechanisms are different and so are the fixes:
+
+* **Line and input diffusion** snap. `update_timing` and `update_input_diffusers` both end
+  in `set_delay(scaled as usize)`, so every allpass delay truncates to a whole sample and
+  re-lands as the control sweeps — with 32 per-line stages and 8 input stages, most blocks
+  contain at least one re-landing, which is why these two have by far the most steps. Worth
+  naming: this is the price of an earlier fix. The delays are scaled by the amount so that
+  turning diffusion down shortens the loop rather than leaving ~110 ms of bypassed delay
+  behind, and that scaling is exactly what drags them across integer boundaries. Ready: the
+  fix is a fractional read in `Allpass`, and `DelayLine::tap_cubic` already exists, so the
+  interpolation is not new work. It must be measured for what it does to the loop length
+  the decay gain is calibrated against, and to cost.
+* **Lines** is not a smoothing problem at all but a structural one, an order of magnitude
+  louder than anything else at 194 % of RMS — louder than the signal. Changing the count
+  redistributes every prime delay and starts the new lines from zero state. Its step count
+  overstates it, incidentally: after a count change the network takes most of a T60 to
+  settle and the output is not a sine while it does, so those 272 boundaries are one event
+  and its wake rather than 272 clicks. Split out as R80, because the obvious fix is a
+  crossfade and a crossfade is two networks at once.
+
+**R80. The line count change is a structural click, not a parameter step.** Split from
+R19, which measured it at 194 % of output RMS — louder than the signal, and an order of
+magnitude above every other density target. `set_lines` is idempotent, so this is not a
+redundant call: changing the count calls `redistribute`, which recomputes every line's
+prime delay geometrically between `MIN_MS` and `MAX_MS` for the new count, so going 8 to
+16 moves all sixteen delays and starts eight lines from zero state while the others are
+full. The network then takes most of a T60 to re-settle.
+
+Three ways out, cheapest first.
+
+* **Make the count change non-destructive.** If the first `n` delays were identical at `n`
+  and at `2n` — a dyadic layout rather than a fresh geometric spread per count — then
+  growing the network would leave every existing line's delay, and its contents, exactly
+  where they were, and only the new lines would start from silence. No crossfade, no second
+  network, and the existing tail simply continues. The design question is whether a dyadic
+  spread can still satisfy the primality and spacing the mixing relies on; `--bin taps` and
+  the existing delay-choice tests are where that gets answered.
+* **Crossfade between counts.** The obvious fix, and the expensive one: it means two
+  networks running at once for the duration, which is precisely the duplicated signal path
+  ADR-0029 asks for a structural obstruction before allowing. Needs that argument made
+  rather than assumed.
+* **Leave it.** Defensible if the count only ever changes while the user drags Density, and
+  a click under a moving macro is a different complaint from a click under automation. Not
+  defensible for automation or preset recall, which is the case to decide on.
+
+Not ready: the first option is a design question about delay selection, and nothing has yet
+measured whether a dyadic spread holds the density and decay the geometric one delivers.
 
 **R61. Let in-loop damping go below the throb floor, behind an experimental flag.**
 ADR-0006 floors loop damping at 7 kHz because below it the tail throbs — measured at 17.9 %
