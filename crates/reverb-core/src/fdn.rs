@@ -555,11 +555,13 @@ impl Fdn {
     /// entry left every other ring silent, which is where the reported pan skew came from
     /// (R22). Under Scatter, which reports one group, this is one entry as before.
     ///
-    /// Safe by construction, and for the same reason per-line pan is safe. The input
+    /// *Stable* by construction, and for the same reason per-line pan is: the input
     /// vector is applied once per sample on the way in, not once per pass around the
     /// loop, so it appears nowhere in the feedback path. It cannot move the decay time
     /// or threaten stability however it is set — unlike the feedback matrix, which is
-    /// applied as `A^k` and has to stay orthogonal.
+    /// applied as `A^k` and has to stay orthogonal. Stable is not the same as harmless:
+    /// it shares the pan values with the output vector and its shape with the topology,
+    /// so a setting that cancels or starves is reachable. ADR-0001.
     pub fn set_input_focus(&mut self, focus: f32) {
         self.input_focus = focus.clamp(0.0, 1.0);
         self.recompute_input_gains();
