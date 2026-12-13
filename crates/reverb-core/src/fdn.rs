@@ -391,8 +391,10 @@ impl Fdn {
 
     pub fn set_topology(&mut self, topology: Topology) {
         self.mixer.set_topology(topology);
-        // The group count just changed, and pan assignment depends on it.
+        // The group count just changed, and both pan assignment and the input vector
+        // depend on it — the vector because focus feeds one line per ring (R22).
         self.reassign_pans();
+        self.recompute_input_gains();
     }
 
     /// How far round the ring the mixing has travelled, 0 to 1.
@@ -540,14 +542,18 @@ impl Fdn {
     ///
     /// This regenerates every line's pan, overwriting anything set by
     /// [`set_line_pan`](Self::set_line_pan).
-    /// Where the input enters the network: 0 spreads it over every line, 1 injects it
-    /// into a single one.
+    /// Where the input enters the network: 0 spreads it over every line, 1 injects it into
+    /// one line per ring.
     ///
     /// This is the control that turns the ring topology into a circulating delay. With
     /// uniform injection every line is struck at once, so all `n` line delays sound
     /// together and the circulating pattern is buried among them; with the input focused
-    /// on one line the taps land at the *cumulative* sums of the delays instead, each at
-    /// its own pan position, and the whole pattern repeats once per lap.
+    /// the taps land at the *cumulative* sums of the delays instead, each at its own pan
+    /// position, and the whole pattern repeats once per lap.
+    ///
+    /// One entry *per ring* rather than one in total, because rings never cross: a single
+    /// entry left every other ring silent, which is where the reported pan skew came from
+    /// (R22). Under Scatter, which reports one group, this is one entry as before.
     ///
     /// Safe by construction, and for the same reason per-line pan is safe. The input
     /// vector is applied once per sample on the way in, not once per pass around the
@@ -592,10 +598,20 @@ impl Fdn {
 
     fn recompute_input_gains(&mut self) {
         let (focus, n) = (self.input_focus, self.n);
+        // One entry per ring, not one entry in total. Rings never cross, so feeding only
+        // line 0 left every other ring with nothing at all: at full focus on eight lines
+        // the gains read [2.83, 0, 0, 0, 0, 0, 0, 0], and with two rings separated the one
+        // ring that sounded was the hard-right one while the whole left side stayed
+        // silent. That was the reported pan skew, and it was in the input vector rather
+        // than in the pans, which is why no pan pattern fixed it (R22).
+        //
+        // Rings are strided, so line j is the first member of ring j and the entries are
+        // lines 0..groups. They are also the shortest delays, so a focused pattern still
+        // starts promptly. Scatter reports one group, so it is unchanged.
+        let groups = self.mixer.groups().clamp(1, n.max(1));
         let mut energy = 0.0;
         for i in 0..n {
-            // Line 0 is the shortest delay, so a focused pattern starts promptly.
-            let target = if i == 0 { 1.0 } else { 0.0 };
+            let target = if i < groups { 1.0 } else { 0.0 };
             let g = 1.0 + (target - 1.0) * focus;
             self.input_gain[i] = g;
             energy += g * g;
@@ -1816,6 +1832,97 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn focus_feeds_one_line_per_ring_and_keeps_the_energy() {
+        // Rings never cross, so one entry in total left every ring but line 0's with
+        // nothing at all — measured as a +0.30 right-lean that no pan pattern could fix,
+        // because it was in the input vector (R22). The entries are lines 0..groups,
+        // since rings are strided and line j starts ring j.
+        let mut rev = Fdn::new(48_000.0);
+        rev.set_lines(8);
+        // Focus set once, before any of the topologies: changing the topology changes the
+        // group count, so it has to recompute the vector itself. Setting focus again
+        // inside the loop would recompute it anyway and hide a stale one.
+        rev.set_input_focus(1.0);
+        for (topology, want) in [
+            (Topology::Scatter, 1),
+            (Topology::PingPong, 1),
+            (Topology::Rings { groups: 2 }, 2),
+            (Topology::Rings { groups: 4 }, 4),
+        ] {
+            rev.set_topology(topology);
+            let gains = rev.input_gains();
+            let fed = gains.iter().filter(|g| **g > 0.0).count();
+            assert_eq!(
+                fed, want,
+                "{topology:?} should feed {want} lines, fed {fed}"
+            );
+            assert!(
+                gains[..want].iter().all(|g| *g > 0.0),
+                "{topology:?} fed the wrong lines: {gains:?}"
+            );
+            // The control moves where the signal enters, not how loud the result is, so
+            // the injected energy has to match what uniform injection would give.
+            let energy: f32 = gains.iter().map(|g| g * g).sum();
+            assert!(
+                (energy - 8.0).abs() < 1e-3,
+                "{topology:?} injected {energy} where uniform injection gives 8"
+            );
+        }
+
+        // Off has to mean off, bit for bit, whatever the topology.
+        rev.set_topology(Topology::Rings { groups: 4 });
+        rev.set_input_focus(0.0);
+        assert!(
+            rev.input_gains().iter().all(|g| *g == 1.0),
+            "at focus 0 every gain should be exactly 1.0, got {:?}",
+            rev.input_gains()
+        );
+    }
+
+    #[test]
+    fn a_dual_mono_tail_passes_one_side_through_its_own_ring() {
+        // Two rings, each collapsed onto one side, with the input placed by pan: the
+        // documented way to get two separate reverbs out of parts that already exist.
+        // Using it exactly as documented used to produce *silence*, not a skew. At full
+        // focus the only fed line was line 0, which separation puts at pan +1, and for a
+        // left-only input `placed = mid - side * pan` is `0.5L - 0.5L = 0`. The one line
+        // receiving input received no signal (R22).
+        let mut rev = Fdn::new(48_000.0);
+        rev.set_lines(8);
+        rev.set_topology(Topology::Rings { groups: 2 });
+        rev.set_pan_spread(1.0);
+        rev.set_group_separation(1.0);
+        rev.set_input_stereo(1.0);
+        rev.set_input_focus(1.0);
+        rev.set_t60(2.0);
+        rev.prepare(48_000.0, 256);
+
+        let (mut il, ir) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+        let (mut ol, mut o_r) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+        il[0] = 1.0;
+        let (mut el, mut er) = (0.0f32, 0.0f32);
+        for b in 0..40 {
+            rev.process(&il, &ir, &mut ol, &mut o_r);
+            for k in 0..256 {
+                el += ol[k] * ol[k];
+                er += o_r[k] * o_r[k];
+            }
+            if b == 0 {
+                il[0] = 0.0;
+            }
+        }
+
+        assert!(
+            el > 0.1,
+            "a left input should reach the left ring, got {el} of energy there"
+        );
+        assert!(
+            er < el * 1e-3,
+            "and should stay out of the right one, got {er} against {el}"
+        );
     }
 
     #[test]

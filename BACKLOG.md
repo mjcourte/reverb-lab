@@ -597,63 +597,33 @@ and then make the controls it overrides inactive rather than silently ignored, w
 R57. Note that the mono presets were reported as sounding good, so whatever is chosen must
 not change what they do: check each one before and after.
 
-**R22. Input focus starves every ring but one, which is the skew.** Four rings
-over eight lines gives two members each, and a ring of two has two positions opposite each
-other. Line 0 holds one of them, input focus sends everything there, and the image leans
-that way. Measured over the whole range, the lean is not a special case of two-member
-rings but a trend in the group count, worst where the rings are shortest:
+**R22. The ring controls confuse, which is all that is left of this.** The starvation is
+fixed: input focus feeds the first member of *each* ring rather than line 0 alone, so the
+skew is gone — at 8 lines, over the first 250 ms, two rings went from +0.222 to +0.014 and
+four from +0.302 to +0.017, which is the same band the control sits in with focus off. One
+ring is unchanged at +0.082, correctly, since one ring has one entry either way; that
+residue is a circulating delay starting at one place and is not a fault.
 
-    rings    first 250 ms   first 1 s      full 4 s
-        1         +0.082      +0.065        +0.064
-        2         +0.222      +0.143        +0.142
-        4         +0.302      +0.190        +0.189
-        8         +0.000      +0.000        +0.000
+What the fix turned out to repair is larger than the skew. Two rings collapsed onto opposite
+sides, with the input placed by pan, is the documented way to get two separate reverbs from
+parts that already exist — and used exactly as documented it produced **silence**. At full
+focus the only fed line was line 0, which separation puts at pan +1, and for a left-only
+input `placed = mid - side * pan` is `0.5L - 0.5L = 0`: the one line receiving input received
+no signal. Measured at 0.000000 either side. It now passes a left input to the left ring and
+keeps it out of the right one to better than a thousandth, and
+`a_dual_mono_tail_passes_one_side_through_its_own_ring` holds that.
 
-Without input focus every row sits inside +/-0.03, so the skew is the interaction of the
-two controls and not the rings alone. Feeding one channel measures identically to feeding
-both, to three decimals, in every window and at every count — which also closes R20.
+So the group count stays, and the case for deleting it is gone with the skew. The only
+remaining mark against it is that `groups == lines` emits the identity, duplicating Scatter
+at zero, which argues for trimming the offered choice to 1, 2 and 4 rings rather than for
+removing the control.
 
-The cause is now known, and it is not the pans. At full input focus the per-line input
-gains on eight lines are `[2.83, 0, 0, 0, 0, 0, 0, 0]` — only line 0 is fed — and rings
-never cross, so **every ring but line 0's receives nothing and is silent**. With two rings
-and separation 1.0 the pans read `[+1, -1, +1, -1, ...]`, ring 0 entirely right and ring 1
-entirely left, so the one ring that sounds is the hard-right one and the entire left side
-of the field is switched off. That is the skew, in its most extreme form, and it explains
-why no pan pattern fixes it: the problem is the input vector, not where the lines sit. It
-also explains why the lean grows with the group count, since a shorter fed ring reaches
-less of the field.
-
-**Dropping the group count is the wrong fix, and the earlier draft of this ticket was wrong
-about what it costs.** `reassign_pans` computes `centre = if groups <= 1 { walk }`, so with
-one group Ring Separation has no effect at all — it is only meaningful across groups. So
-deleting the count does not leave "one ring plus Ring Separation"; it leaves Ring Separation
-inert, which means deleting that too, and with it the dual-mono tail that
-`full_separation_collapses_each_ring_onto_one_pan` exists to guarantee. Two rings pinned hard
-left and hard right, fed by stereo input placement, is two separate reverbs from parts that
-already exist, and it is the one thing the group count buys that nothing else does.
-
-Ready, and the fix is small: make input focus target the first member of *each* ring rather
-than line 0 alone — index `i < groups` instead of `i == 0` in `recompute_input_gains`. Focus
-then means "one entry point per circuit" rather than "one entry point, and the other circuits
-get nothing", which is what it already says it means on a single ring. Expect it to remove
-the skew outright, since the entries land in every ring at their own pan positions, and to
-leave dual mono and the count intact. `ringpan` is the measurement and already reports the
-skew per count, so the before and after are directly comparable.
-
-What remains genuinely open is the complaint underneath, which is about *names* and not about
-this skew: Mix Topology, Ring Amount, Ring Separation and Input Focus are four controls whose
-interaction nobody predicts from their labels. That is an editor and naming problem, and
-fixing the starvation does not touch it.
-
-The last row is also worth keeping. At `groups == lines` the ring length
-is 1, the shift wraps to zero, and `build_rings` emits the identity: the top of the control
-is a bank of independent delay lines, which is exactly what `Scatter` at scatter 0 already
-gives. One structure reachable two ways, which is the case ADR-0029 asks to be argued rather
-than assumed.
-
-What stands against the count is now only that its top end duplicates a state Scatter at zero
-already reaches, which is an argument for trimming the choice to 1, 2 and 4 rings rather than
-for deleting the control.
+What is genuinely unresolved is the complaint this ticket was really about, and it is not a
+DSP problem: Mix Topology, Ring Amount, Ring Separation and Input Focus are four controls
+whose interaction nobody predicts from their labels. Dogfooding has asked twice. That is an
+editor and naming question — the measurements now say all four earn their keep, so the answer
+is not to delete one but to make the four read as a group that obviously belongs together.
+Filed under the editor epic's concerns rather than this one; nothing here blocks it.
 
 **R51. Decay runs long when the network is not mixed.** Measured in R32: with the spine's
 diffusion, every octave band shortens by 14 % to 20 % as scatter goes from 0 to 1. At full

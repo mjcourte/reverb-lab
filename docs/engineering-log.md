@@ -2342,3 +2342,41 @@ prediction of the code, confirmed.
 What the same renders did turn up belongs to R22 rather than R20: the skew rises with the
 group count, +0.082, +0.222 and +0.302 over the first 250 ms at one, two and four rings, and
 the fourth row is the identity rather than a ring at all.
+
+## The documented feature produced silence, and it was filed as a skew
+
+R22 had been open a long time as a pan skew: four rings over eight lines leaned +0.22 right
+under input focus, no pan pattern fixed it, and the two proposed ways out were to spread
+focus across the ring entry points or to drop the ring count. Asked to drop the count, the
+first step was to measure what deleting it would cost, and that is what turned the ticket
+over.
+
+Two things came out. The first is that the skew was never in the pans. At full focus the
+per-line input gains on eight lines read `[2.83, 0, 0, 0, 0, 0, 0, 0]`, and rings never cross,
+so every ring but line 0's was silent. The lean grew with the ring count because a shorter fed
+ring reaches less of the field. No pan pattern could fix a problem in the input vector, which
+is exactly what the ticket had observed without drawing the conclusion.
+
+The second is worse, and it is the entry worth keeping. Two rings collapsed onto opposite
+sides with the input placed by pan is the documented way to get two separate reverbs out of
+parts that already exist. Used exactly as documented, it produced silence. At full focus the
+only fed line is line 0, which separation puts at pan +1, and for a left-only input
+`placed = mid - side * pan` is `0.5L - 0.5L = 0`. The single line receiving input received no
+signal. Measured: 0.000000 of energy on both sides. A feature with a doc comment, a test for
+its geometry, and a dogfooding request behind it, which could not be used at all.
+
+The geometry test is why it survived. `full_separation_collapses_each_ring_onto_one_pan`
+asserts the pans land where dual mono needs them, and they do — the pans were never wrong.
+Nothing asserted that audio came out. A test on the arrangement is not a test on the result,
+and this one has passed over a feature that emitted nothing for as long as it has existed.
+
+The fix is one comparison, `i < groups` for `i == 0`, plus recomputing the vector when the
+topology changes, since the group count now feeds into it. Dropping that second part is a
+mutation the first version of the new test did not catch, because it set focus after the
+topology and so recomputed the vector anyway; the test now sets focus once, before, which is
+the only ordering that can see a stale vector.
+
+The general lesson is about where a deletion decision gets checked. "Drop the control" was a
+reasonable call on the evidence the ticket carried, and the evidence was wrong in a direction
+nobody had reason to suspect. Measuring the cost of a removal before making it found a bug
+that had been mis-filed as a limitation for as long as the ticket existed.

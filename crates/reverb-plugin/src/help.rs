@@ -203,10 +203,9 @@ pub fn help(name: &str) -> Option<&'static str> {
              into a circulating delay."
         }
         "Input Focus" => {
-            "How much of the input's stereo position is carried into the network: at zero \
-             it is summed to mono, at full it is placed across the lines by their pan. \
-             Pairs with Mix Topology — on a ring, turn it up for a circulating delay \
-             whose taps land at the cumulative line delays."
+            "Where the input enters the network: at zero it is spread over every line, at \
+             full it enters one line per ring. Pairs with Mix Topology — on a ring, turn \
+             it up for a circulating delay whose taps land at the cumulative line delays."
         }
         "Decay (T60)" => {
             "How long the tail takes to fall by 60 dB. Held roughly constant as Size \
