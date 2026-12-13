@@ -75,3 +75,39 @@ batch 6
 - R39: it appears egui_knob exists
 - batch 6 triaged: modular flow and the 2D picker into R69, egui_knob into R39, AVX-512
   into P2. Ducking was already R47 and bloom R26.
+
+batch 7
+- Roland dimension chorus modes? stretch goal because UI complications + modes
+- deeper dive into PCM70 circular delay preset
+    The Lexicon PCM70 Circular Delays preset is a three-tap stereo delay built on the Multiband Delay algorithm that smears echoes across the stereo field into a lush, reverb-like bloom.
+
+    How the Three Taps Are Set Up
+
+    • Tap 1: 292 ms, panned right, and damped by -3 dB.
+    • Tap 2: 584 ms, panned left, with no damping.
+    • Tap 3: 888 ms, panned center.
+    • Filtering: No dedicated high-cut or low-cut filter is set on the base preset, though high frequencies naturally roll off as repeats cycle through the feedback loop.
+
+    Why It Sounds "Circular" and Reverb-Like
+
+    • Stereo movement & level shifts: Because the taps alternate across the stereo field and the center tap hits both left and right channels, the repeats bounce around the mix and feel wider in stereo than in mono (where the center tap sums louder than a single-sided tap).
+    • Diffusion ("smear"): Diffusion adds a cluster of closely spaced micro-delays to soften sharp transients. As repeats recirculate through feedback, that smearing compounds and broadens over successive cycles, turning distinct echoes into a wash.
+    • Feedback & repeat count: Typically produces around 10 repeats. In the algorithm's routing, only the first two delay bands feed back into the loop while the third tap does not output to the feedback bus.
+
+- deeper dive into yamaha spx90 symphonic reverb preset
+
+    What It Actually Does
+
+    • Multi-voice chorus/sheen: It creates a thick, wide, swirling chorus effect that sounds more expansive and "orchestral/symphonic" than a standard single-voice chorus.
+    • Minimal controls: On the SPX90/SPX90II, it centers on simple modulation controls like Modulation Frequency (Speed/Rate) and Modulation Depth, making it easy to dial in quickly.
+
+    What It Actually Does
+
+    • Multi-voice chorus/sheen: It creates a thick, wide, swirling chorus effect that sounds more expansive and "orchestral/symphonic" than a standard single-voice chorus.
+    • Minimal controls: On the SPX90/SPX90II, it centers on simple modulation controls like Modulation Frequency (Speed/Rate) and Modulation Depth, making it easy to dial in quickly.
+    • Not a reverb algorithm: While the SPX series has dedicated Hall, Room, Vocal, Plate, Early Reflections, and Gate reverb programs, Symphonic sits in the modulation family. (Note: in a Gearspace forum thread, a single user noted that the Symphonic algorithm on the SPX series differs from the Symphonic algorithm on Yamaha's REV-1 and REV-7 units.)• Not a reverb algorithm: While the SPX series has dedicated Hall, Room, Vocal, Plate, Early Reflections, and Gate reverb programs, Symphonic sits in the modulation family. (Note: in a Gearspace forum thread, a single user noted that the Symphonic algorithm on the SPX series differs from the Symphonic algorithm on Yamaha's REV-1 and REV-7 units.)
+- batch 7 triaged: PCM70 circular delays into R72 (the output tap and the feedback are
+  already separate terms in `Fdn::process`, so the one-shot third tap needs no new path —
+  what is missing is per-line time and gain setters), SPX90 Symphonic into R73 as a
+  measurement question about the density axis, Dimension D into S7 with ADR-0029 as the
+  reason it stays a stretch goal.

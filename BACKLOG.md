@@ -203,8 +203,55 @@ since it is the topology behind most plate and hall algorithms worth copying.
 The DSP itself, plus the tools that judge it — they belong together because a claim about
 decay or density is worth exactly as much as the measurement behind it, and several items
 here are nothing but a measurement that needs averaging. R53 blocks the measuring half of
-R55 and sits ahead of it. One item straddles: R22's ring-control confusion is an editor
-problem wearing an algorithmic hat.
+R55 and sits ahead of it. Two items straddle: R22's ring-control confusion is an editor
+problem wearing an algorithmic hat, and R72 needs per-line setters that D5 has so far
+kept out of the editor on purpose.
+
+**R72. Reach the PCM70's Circular Delays, and find out what is actually missing.** The
+preset is a three-tap stereo delay: 292 ms panned right and damped 3 dB, 584 ms panned
+left and undamped, 888 ms centre — roughly 1:2:3 — with diffusion smearing each repeat
+and about ten of them before it dies. The part worth the ticket is the routing: the third
+tap feeds the output but *not* the feedback bus.
+
+Reading `Fdn::process` before writing this turned up that the structure is already there.
+A line's output tap and its feedback are separate terms — `sum_l += v * pan_gain_l` is
+taken before `self.feed[i] = ... * line.gain` — so `line.gain` governs recirculation
+alone, and a line with zero gain still contributes to the output. A tap that is heard
+once and never comes round again needs no new path and no mode; it is a per-line gain of
+zero, which is exactly the shape ADR-0029 asks for.
+
+What is missing is reach, not structure. `set_line_pan` exists; there is no setter for a
+line's time or its gain, both being derived from size and T60 today. So this needs:
+
+* per-line time and per-line gain on `Fdn`, as core-only setters in the D5 sense;
+* a way for the plugin to use them, which is the open question — ADR-0030's tiers make
+  per-line values nobody's to write, and D5 says per-line editing is the wrong default;
+* a measurement, since none of the existing bins capture a per-tap layout.
+
+This ticket is the measurement, not the build, which is what makes it ready: Plex is "a
+discrete multi-tap cluster, countable echoes, not yet a wash" at density 0.22, which is
+the same description from the other direction. Capture Plex against the three-tap layout
+first. If the only differences are the one-shot tap and the alternating pan, the build is
+smaller than the list above; if the continuum cannot get near it, that result says which
+of the three bullets is actually load-bearing, and the middle one stops being a guess.
+
+**R73. Is a multi-voice chorus already a position on the density axis?** The SPX90's
+Symphonic is a multi-voice chorus with two controls, rate and depth, and it is explicitly
+not a reverb algorithm — it sits in the modulation family. That makes it an interesting
+test of this project's central claim rather than a feature request, because the FDN with
+its matrix near identity, its lines at chorus-length delays and its modulation up is a
+bank of detuned voices summed, which is what a multi-voice chorus is.
+
+So the question is measurable with what exists: does the continuum already reach it at
+small size, low density and high modulation depth, and if not, which of the three is in
+the way? `--regions` and `--density-sweep` cover the axis already; what is missing is a
+short-size end to sweep and a metric for "chorus" as opposed to "early reflections",
+which is probably detune spread rather than echo density.
+
+Ready in the sense that the design question is the measurement — there is nothing to
+decide until the sweep says whether the region exists. If it does, it earns a landmark
+name beside Slapback and Plex. If it does not, the reason it does not is the interesting
+result, and it goes in the engineering log either way.
 
 **R64. `--regions` reports distinctness from a single capture.** The tool prints "all 9
 regions are measurably distinct", and that line is one draw of a lottery. Across four
@@ -548,6 +595,23 @@ named Early and Late, and the FDN's own continuum is real and measured even if t
 delay is the one with the musical controls. What this costs is the claim, not the plugin.
 See R55 for the two cheaper directions and which of them the front page should reflect
 while this is deferred.
+
+**S7. Roland Dimension D, and why its four buttons are the problem.** Dogfooding raises
+it and files it as a stretch goal in the same breath, for the right reason: the Dimension
+D's whole interface is four latching buttons, and combinations of them are part of how
+the box is used. That is modes, plainly, and ADR-0029 wants a structural obstruction
+rather than a convenience before anything here becomes one.
+
+The honest position is that the four settings are points in a space this plugin would
+rather expose continuously — chorus depth and rate against stereo width — and that a
+continuous version is not a Dimension D, because what people want from it is those exact
+four sounds. Reproducing it means reproducing the buttons, and reproducing the buttons
+means a mode switch for a module that does not exist yet.
+
+Related to R73, which asks whether the FDN already reaches a multi-voice chorus. If it
+does, the Dimension question narrows to whether four fixed points on that continuum are
+worth naming — which is what `regions.rs` already does for reverbs, and would be a
+landmark set rather than a mode.
 
 **S1. Spring reverb.** Least likely of anything here, and the reason is the useful part.
 A helical spring carries **dispersive** waves: group velocity depends strongly on
