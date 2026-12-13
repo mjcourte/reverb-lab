@@ -90,14 +90,27 @@ const SIZE_SPREAD: [f32; 5] = [-0.06, -0.03, 0.0, 0.03, 0.06];
 
 /// One reading: peakiness at a setting, meaned over `SIZE_SPREAD`, with its own spread.
 fn at(diffusion: Option<f32>, mod_ms: Option<f32>) -> (f32, f32, f32) {
+    at_density(0.97, 0.70, diffusion, mod_ms)
+}
+
+/// The same reading at a stated point on the density axis.
+///
+/// Separated out for R65: `ringing` only ever measured the top of the axis, so "the
+/// middle is starved" was a hypothesis about a region nothing had looked at.
+fn at_density(
+    density: f32,
+    size: f32,
+    diffusion: Option<f32>,
+    mod_ms: Option<f32>,
+) -> (f32, f32, f32) {
     let sr = 48_000.0;
     let mut cvs = Vec::new();
     let mut worsts = Vec::new();
     for frac in SIZE_SPREAD {
         let mut rev = Fdn::new(sr);
-        DensitySpine::new(0.97).apply_to(&mut rev);
+        DensitySpine::new(density).apply_to(&mut rev);
         rev.set_t60(2.2);
-        rev.set_size(0.70 * (1.0 + frac));
+        rev.set_size(size * (1.0 + frac));
         rev.set_damping_hz(9_500.0);
         // Left alone when `None`, so the spine's own value stands and the line cannot
         // go stale against it. The shipped reading used to pass 0.0375 ms by hand, a
@@ -184,4 +197,44 @@ fn main() {
     println!("\nBoth raised:");
     measure("both", Some(0.78), Some(0.35));
     measure("both, more", Some(0.80), Some(0.80));
+
+    // R65: is the middle of the axis genuinely worse, or merely unmeasured? The
+    // modulation ramp starts at 0.55, so everything below that gets none at all and the
+    // shoulder just above it gets very little.
+    println!("\nAcross the density axis, the spine's own values at each point:");
+    println!("  density   lines   mod ms    spread            worst");
+    println!("  -------   -----   ------    --------------    -----");
+    for step in 0..=10 {
+        let d = step as f32 / 10.0;
+        let spine = DensitySpine::new(d);
+        let (cv, scatter, worst) = at_density(d, 0.80, None, None);
+        println!(
+            "  {d:>5.2}     {:>5}   {:>6.3}    {cv:5.1} +/- {scatter:4.1} %    {worst:4.0} %",
+            spine.lines(),
+            spine.mod_depth(),
+        );
+    }
+    println!("\n  the ideal diffuse reference is {ref_cv:.1} % spread, {ref_worst:.0} % worst.");
+
+    // The spike wants localising: the line count steps somewhere in here and the
+    // modulation ramp has only just left zero, so the two candidate causes are adjacent.
+    println!("\nAround the step, the spine's own values:");
+    for step in 0..=8 {
+        let d = 0.50 + step as f32 * 0.025;
+        let spine = DensitySpine::new(d);
+        let (cv, scatter, worst) = at_density(d, 0.80, None, None);
+        println!(
+            "  {d:>5.3}     {:>5} lines   mod {:>6.3} ms   {cv:5.1} +/- {scatter:4.1} %   {worst:4.0} %",
+            spine.lines(),
+            spine.mod_depth(),
+        );
+    }
+
+    // And the experiment R65 actually asks for: at the worst point, is it the missing
+    // modulation? Everything else is left at the spine's, so only the depth moves.
+    println!("\nAt the spike, modulation forced to what nearby densities get:");
+    for m in [0.0, 0.078, 0.15, 0.233, 0.35, 0.50] {
+        let (cv, scatter, worst) = at_density(0.60, 0.80, None, Some(m));
+        println!("  mod {m:>5.3} ms   {cv:5.1} +/- {scatter:4.1} %   worst {worst:4.0} %");
+    }
 }

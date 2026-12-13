@@ -2160,3 +2160,41 @@ depending. Now it names a pair and shows its confidence, and the pair it names i
 single capture at the default layout also named — which is luck, since the layout one
 nudge away names a different pair and no amount of care in that capture would have
 revealed it.
+
+## The middle of the density axis was fine all along
+
+R65 held that the modulation ramp starting at density 0.55 starved the middle of the
+axis, and that the room point's measured peakiness was the evidence. The ticket was
+honest about why it was not ready: `ringing` only ever measured density 0.97, so the
+claim was about a region nothing had looked at. The sweep now exists, meaned over five
+mode layouts at fixed size and decay, and the hypothesis does not survive it.
+
+Below the ramp, where modulation is exactly zero, the tail reads 29.0, 28.3 and 27.5 %
+spread at densities 0.30, 0.40 and 0.50, against an ideally diffuse reference of 29.6 %.
+Those are not failures to be fixed by starting the ramp earlier; they are at or under the
+calibration. Readings under the reference are also not an error: the reference is Gaussian
+noise with a matching decay, a random field fluctuates on its own, and a deterministic
+network is entitled to be smoother than one.
+
+The sweep did show something, and the something turned out to be mostly scatter. There is
+a noisy shoulder just above the ramp's start — 37.4 +/- 10.6 % at density 0.600 sitting
+between 25.5 +/- 0.9 at 0.575 and 26.0 +/- 1.8 at 0.625 — and the obvious structural
+suspect, the line count stepping from 8 to 16, is ruled out by the step landing between
+0.525 and 0.550 where the reading is one of the best on the axis. Two points whose error
+bars overlap are not two points, which is ADR-0012 and ADR-0027's lesson turning up in a
+third metric that had not learned it.
+
+The effect that does survive is narrower than the ticket's and worth stating carefully.
+Forcing modulation depth at the noisiest density and leaving everything else to the spine,
+the mean moves little and unreliably while the scatter falls from over 10 % to 2-3 %. So
+modulation in the shoulder buys *predictability across mode layouts*, not a smoother tail
+on average. That is a real property and a modest one, and it is not what the ticket
+claimed.
+
+The methodological point is the one that keeps recurring here in different clothes: this
+project's metrics scatter by more than the effects being chased, so a hypothesis built on
+a single figure is a hypothesis about that figure. The right response to "the room point
+measures 39.1 %" was never to adjust the ramp; it was to measure the axis. Having done
+that, the number could not be reproduced at these settings and should not be quoted
+against them, because the sweep fixes size, decay and damping to isolate density and the
+original did not.

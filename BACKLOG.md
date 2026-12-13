@@ -387,15 +387,52 @@ So there are three candidate answers and they are not the same work:
 Do the first before the others. It is the only one that does not change what the plugin
 offers, and if it fails the other two are better posed for having tried it.
 
-**R65. Does the modulation ramp start too late?** `DensitySpine::mod_depth` ramps from
-density 0.55, so mid densities get almost none, and the room point (density 0.68) measured
-39.1 +/- 4.2 % peakiness against an ideally diffuse reference's 29.6 — the worst of the
-four points measured and beyond its own scatter. Raising the ceiling to 0.7 ms did not
-address this, because the ramp's *start* is what starves the middle. The hypothesis is
-that moving the start earlier fixes the room point without touching the ends. Not ready
-for one reason: `ringing` measures at a single density (0.97), so the thing to build first
-is a density sweep of peakiness, averaged over mode layouts, which would say whether the
-middle is genuinely worse or merely unmeasured. Noted when R54 was closed.
+**R65. The modulation ramp does not start too late — null result, and what is left.**
+The hypothesis was that `DensitySpine::mod_depth` ramping from 0.55 starves the middle of
+the axis, and that moving the start earlier would fix the room point without touching the
+ends. `ringing` now sweeps the density axis at a fixed size and decay, meaned over five
+mode layouts, which is the measurement the ticket said to build first. It does not support
+the hypothesis.
+
+Below the ramp, where modulation is exactly zero, the tail is already as smooth as the
+calibration: 29.0, 28.3 and 27.5 % spread at densities 0.30, 0.40 and 0.50, against an
+ideally diffuse reference of 29.6 %. Readings below the reference are not a mistake — the
+reference is a random field, and a random field fluctuates on its own, so a deterministic
+network can be smoother than one. Zero modulation in the middle is not a deficit, and
+starting the ramp earlier would be fixing something that measures fine.
+
+What the sweep does show is a noisy shoulder just above the ramp's start:
+
+    0.550   16 lines   mod 0.000   25.0 +/-  2.0 %
+    0.575   16 lines   mod 0.039   25.5 +/-  0.9 %
+    0.600   16 lines   mod 0.078   37.4 +/- 10.6 %
+    0.625   16 lines   mod 0.117   26.0 +/-  1.8 %
+    0.650   16 lines   mod 0.156   34.5 +/-  4.3 %
+    0.700   16 lines   mod 0.233   25.6 +/-  2.2 %
+
+The line count steps from 8 to 16 between 0.525 and 0.550, and 0.550 is one of the best
+readings on the axis, so the step is not the cause either. The alternation is mostly
+scatter: 37.4 +/- 10.6 overlaps 26.0 +/- 1.8, so these points are not reliably different
+from each other, which is ADR-0012 and ADR-0027's lesson arriving in a third metric.
+
+The one effect that survives is about consistency rather than level. Forcing depth at
+density 0.60 and leaving everything else to the spine:
+
+    mod 0.000   33.9 +/-  6.5 %      mod 0.233   30.0 +/-  4.8 %
+    mod 0.078   37.4 +/- 10.6 %      mod 0.350   26.4 +/-  3.5 %
+    mod 0.150   34.2 +/- 11.7 %      mod 0.500   30.5 +/-  2.1 %
+
+The mean moves little and unreliably; the *scatter* falls from over 10 % to 2-3 %. So
+modulation in the shoulder buys predictability across mode layouts rather than a smoother
+tail on average, which is a different and more modest claim than the ticket made.
+
+What is left is to decide whether that is worth a steeper ramp — not an earlier one —
+reaching 0.35 ms by density 0.60 instead of 0.75. Not ready: five layouts is too few to
+tell a scatter reduction from luck at points whose scatter is the thing being measured,
+so the next step is more layouts at the shoulder alone, not a tuning change. The ticket's
+original figure of 39.1 +/- 4.2 % at the room point could not be reproduced here and was
+not taken at these settings — the sweep fixes size, decay and damping to isolate density,
+so the two numbers are not comparable and the old one should not be quoted against this.
 
 **R66. Eight input diffusers, for the middle of the density range.** R24 asked whether 8
 buys anything over 4 and the answer is yes, but only in one place. Measured by rebuilding,
