@@ -63,21 +63,25 @@ the second column is something else.
 Still open from the sketch and unchanged: whether the 2D macro space belongs inside the
 reverb column, and which two of `Coord`'s three axes a picker there would show (R70).
 
-**R70. The landmark map needs work now that it can be seen.** R67 put it back on screen
-and dogfooding in REAPER is the first look anyone has had at it. Three faults, all of
-them its own drawing rather than its placement:
+**R70. Take the map out, and make Go to a row of pills.** R67 put the landmark map on
+screen, dogfooding looked at it in REAPER, and the verdict is to delete it rather than
+fix it. The three faults recorded against its drawing were all real — clipped axis
+labels, an 11:1 aspect that stretches the ellipses into lines, and a notation line
+repeating the Region row — but the conclusion from using it is that the projection is
+not worth the space whatever it is drawn like.
 
-* Its axis labels are drawn outside the rect it allocates, so the panel clips them:
-  "Slapback" reads as "back", and the two axis captions lose their leading character.
-* It is a wide flat strip. The space is logarithmic in both axes and the aspect it gets
-  is about 11:1, so the landmark ellipses are stretched into lines and the ones near the
-  left edge overlap into illegibility.
-* The notation line beneath it repeats what the Region row in the Late column already
-  says, in different words.
+What replaces it is the Go to control, promoted. A drop-down hides nine names behind a
+click; a row of pills shows all nine at once and says which one you are in, which is the
+only thing the map was really for. That also answers R69's open question about which two
+of `Coord`'s three axes a picker shows, by not having a picker.
 
-Related to R69's open question about which two of `Coord`'s three axes a picker shows:
-there is no point polishing this projection if the answer is that it should be a
-different one. Settle that first, then fix the drawing.
+Reclaim the title's subtitle sentence in the same pass, as dogfooding asks. Between the
+two, this is the only item on the list that *gives* vertical space back rather than
+spending it, and the columns are at 11 and 24 points of slack against a room of 530, so
+the next panel that needs a home depends on this landing first.
+
+The measurement stays either way: `--regions` is what earns a landmark its name, and
+deleting the picture of the space does not touch the space.
 
 **R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
 carries a value from the audio thread to the editor, so this needs that path as well as
@@ -251,6 +255,80 @@ Ready in the sense that the design question is the measurement — there is noth
 decide until the sweep says whether the region exists. If it does, it earns a landmark
 name beside Slapback and Plex. If it does not, the reason it does not is the interesting
 result, and it goes in the engineering log either way.
+
+Dogfooding also asks for a "tristereo chorus", which is the same question with a stereo
+layout attached: if the continuum reaches a chorus at all, three detuned voices spread
+across the field is a pan assignment over lines that already have `set_line_pan`.
+
+**R74. Multi-tap in the delay, up to four a side.** The delay reads one tap per channel
+today, and `set_offsets_ms` already moves the output tap away from the feedback tap — so
+the idea that the heard position and the recirculated position are different things is
+built, just only once. Four taps a side, linkable, is that mechanism repeated.
+
+The design question is which taps feed back. If every tap does, the delay is an FDN with
+a 2x4 matrix and belongs in R75's conversation rather than here; if only the base tap
+does, the extra taps are pickups on a line that already exists, which is cheap, cannot
+destabilise anything and is what `set_offsets_ms` already does. Settle that before
+building: the second reading is almost certainly the right one, and it is also the one
+R72 needs for the PCM70 layout, where the third tap is heard but never recirculates.
+
+Ready once that is written down, since no new measurement is needed — a tap that does
+not feed back changes the impulse response and nothing else.
+
+**R75. Multi-tap inside the FDN, and whether a tap matrix is worth its stability
+analysis.** Dogfooding sets the question out properly. The cheap version is a multi-tap
+output of each line with no cross-line multi-tap feedback, which is R74's answer applied
+to the network and carries no new stability burden. The expensive version is a genuine
+multi-delay feedback network, where the transfer matrix is
+
+    H(z)_ij = sum_k a_ijk z^-D_jk
+
+for mixing coefficients `a`, tap index `k`, destination `i` and source line `j`, and
+stability needs the roots of `det(I - H(z)) = 0` inside the unit circle — which is a
+different and much harder criterion than the one this project currently leans on, where
+an orthogonal `A` guarantees losslessness by construction (ADR-0001..0004) and all decay
+comes from the explicit per-line gain. That guarantee is the reason the mixing matrix is
+not exposed element-wise, so an MDFN is not a new topology dropped into `Topology`; it is
+a different promise about why the network does not blow up.
+
+Worth a null result either way, and the honest first step is cost rather than sound: if
+the tap matrix measures indistinguishably from the cheap version, that is the answer and
+it is worth knowing before any of it ships. The density knob is the right control surface
+if it does ship, as dogfooding says — lines times taps is not something a user should
+have to hold.
+
+**R76. Say in the docs what the delay and the reverb actually share.** Dogfooding asks
+how many lines the delay section uses and whether Structure controls it, and reports
+being "a little confused because this seems like two parallel applications of the same
+reverb core". They are not, and nothing currently says so.
+
+`StereoDelay` holds `lines: [DelayLine; 2]` — exactly two, fixed, with a 2x2 cross-feed
+matrix whose eigenvalue is 1 for any cross-feed, which is why it is stable whenever
+feedback is below unity. `Fdn` holds up to sixteen with an N x N mixing matrix. Structure
+controls the second and has no effect on the first. The two share lower-level blocks —
+`DelayLine`, `OnePoleLp`, `Lfo`, `Character` — and share no network.
+
+The related question is also worth answering in the same place: the Mix Topology selector
+drives the feedback matrix only. Of the three matrices in an FDN, input distribution is
+`input_focus` and `input_stereo`, output mixing is the per-line pan, and only the middle
+one is what `Topology` selects — it also reassigns pans, but only because ring grouping
+decides which lines are grouped, not because it sets the pan law.
+
+Small, and it belongs in `reverb-core`'s crate header beside the real-time contract. S6
+is the question of whether the two *should* be one structure; this is only the statement
+that today they are not.
+
+**R77. The dual-digital preset, which is probably already reachable.** Dogfooding asks
+for 398 ms at 51 % feedback against 798 ms at 31 %, hard panned, with TC2290-style
+modulation. Almost all of that is a preset rather than a feature: the delay has per-side
+time, per-side feedback and a cross-feed that at zero leaves each side where it was, so
+two independent hard-panned taps at different feedbacks is the machine as built, and
+398:798 is very nearly the 1:2 the Range already covers.
+
+Check it before writing any code — if it plays, this is an entry in the preset list and a
+line in the README, and the only open part is what "TC2290 modulation" should map to
+among the modulation controls that exist. If it does not play, the reason it does not is
+a bug report about the delay, which is worth more than the preset.
 
 **R64. `--regions` reports distinctness from a single capture.** The tool prints "all 9
 regions are measurably distinct", and that line is one draw of a lottery. Across four
@@ -518,6 +596,33 @@ quotable figure and broadband is not a decay time, per ADR-0023.
 
 ---
 
+**D11. The generalised-engine proposal, and what it shares with S6.** Dogfooding proposes
+changing tactic: make `reverb-core` a general FDN engine for any time-based effect, then
+split the applications into a modulator (chorus, flange), a delay (ping-pong, circular,
+dual mono, micropitch), a reverb (taking the post gate with it), and a future tremolo —
+on the grounds that this ends both the UI crowding and the cross-module coupling.
+
+It is the same destination as S6 approached from the other side. S6 says the FDN should
+*be* the delay, because at density zero it is a bank of independent delay lines; this says
+the FDN should be an engine that several applications instantiate. The second framing is
+better on the UI problem, because four applications each showing their own controls is a
+smaller panel than one application showing all of them, and R70's slack figures say the
+panel problem is real. It is worse on the central claim, because an engine with four
+applications on top is four effects again, and ADR-0028's whole point is that delay and
+reverb are one structure walked by one control. Density walking from delay to wash is not
+a thing you can do across an application boundary.
+
+The cost is the same either way and S6 states it: the musical delay identity is a cluster
+of a dozen controls that live per side, and the FDN holds everything per line. That
+rewrite is the work, whichever way the applications are drawn on top of it afterwards.
+
+Not a decision to take from a dogfooding note. What would settle it is R76's statement of
+what the two actually share today, then an honest list of what a "general engine" would
+have to expose for a chorus — which R73 is already asking from the measurement side, since
+a chorus may turn out to be a region of the existing continuum rather than an application
+of an engine.
+
+
 ## Performance
 
 **P1. SIMD across lines, not a block transpose.** Measured under R13 rather than guessed.
@@ -611,6 +716,17 @@ Related to R73, which asks whether the FDN already reaches a multi-voice chorus.
 does, the Dimension question narrows to whether four fixed points on that continuum are
 worth naming — which is what `regions.rs` already does for reverbs, and would be a
 landmark set rather than a mode.
+
+**S8. Separate outputs for the wet returns.** Dogfooding files it as a stretch goal: send
+micropitch to outputs 1/2 and the reverb to 3/4, so a DAW can treat the wet returns
+separately. The appeal is obvious and the cost is not in the DSP — the signal is already
+split at that point — but in the plugin's bus layout, which is stereo in, stereo out
+today, and in every host handling extra output buses differently.
+
+It also cuts against the one-structure stance in a way worth naming: separate outs make
+sense exactly when the halves are separate effects, and R21's controllable feeds were
+built on the premise that they are positions on one chain. Worth having, but not before
+the chain stops moving.
 
 **S1. Spring reverb.** Least likely of anything here, and the reason is the useful part.
 A helical spring carries **dispersive** waves: group velocity depends strongly on
