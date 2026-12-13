@@ -43,6 +43,12 @@ through: a header strip, then INPUT (with OUTPUT beneath it: mix, volume, gate),
 (plus bloom), DELAY (plus micropitch), and REVERB (with the 2D macro space in it). Four
 columns of 1672, which the window now is.
 
+Dogfooding arrived at the same arrangement independently, and fills in what the modules
+hold at each end: input gate, dynamics and bloom going in; output gate, dynamics and
+ducking coming out. That pairs the existing Gate with R47's ducking and R26's bloom, and
+it answers half of "where does Gate go" below — there is one at each end, which the
+`Position` control already allows for.
+
 This is two tickets that only make sense together, which is why it is one. The columns
 are a rearrangement of controls that already exist, and R21's controllable feeds are what
 make the arrangement truthful: a column reading left to right says "input, then trem,
@@ -63,9 +69,15 @@ Three things are not yet settled and should be before this starts:
   gate under OUTPUT. Modulation is a source for several modules at once, which is the
   reason it is its own column today. A section that does not fit the signal order is the
   thing to resolve first, not last.
-* **The 2D macro space.** S6 and R55 are nearby — this is probably the Region map grown
-  up, since it is already a 2D space with named landmarks in it, but the sketch places it
-  inside REVERB rather than across the bottom.
+* **The 2D macro space, and which two axes it shows.** `Coord` has three — density, size
+  and brightness — and the region map draws size against brightness. Dogfooding asks for
+  a picker on density against size, which is the same space seen from a different side
+  rather than a new thing, so the question is whether the map gains a choice of
+  projection, is replaced by the density/size pair, or whether both are drawn. Whichever
+  it is, the landmarks come from `REGIONS` and `--regions` already checks they stay
+  distinct. The sketch puts it inside REVERB rather than across the bottom, where it is
+  now pinned; density is not a reverb-only control, so that placement is part of the
+  question. S6 and R55 are nearby.
 
 Blocked on R21. The shadow panels are the piece of this that is already built: every
 section is a panel, `PANEL_WIDTH` sizes them, and four columns at the present width need
@@ -97,6 +109,12 @@ which is where the work is.
 sixth primitive beside `row`, `toggle`, `choice`, `dropdown` and `monitor_row`. All five
 of those are full-width rows, which is why every control currently has the same visual
 weight whatever its importance.
+
+Dogfooding points at `egui_knob` rather than writing one. Worth looking at first, but the
+bar is the five primitives already here: a knob that cannot take a `ParamSlider`'s
+gestures - begin, set, end, double-click to reset, shift-drag to fine-adjust, click the
+value to type one - is a downgrade whatever it looks like, and those are what
+`every_parameter_reaches_the_host` and the R14 hover text are built on.
 
 **R40. Visual priority, and what actually deserves it.** Needs R39. Density, Character and
 Tone are the controls the design is built around, and each sits in its section looking
@@ -518,6 +536,24 @@ Needs the per-line state turned inside out, one array per filter over lines rath
 filter per line, and the delay buffers interleaved so a lane is contiguous. `wide` is the
 crate for it: portable `f32x4`/`f32x8` on stable, `no_std` by default. A large change for
 1.5 % of a core becoming perhaps 1 %, so still not urgent — but now for a known reason.
+
+**P2. Is the AVX-512 variant worth shipping at all?** `cargo xtask bundle-variants`
+builds two, `x86-64-v3` and `x86-64-v4`, and nothing has ever measured the difference
+between them. Two bundles is two things to name, ship, document and support, and the
+honest default would be one unless the second earns its place.
+
+The measurement exists: build `matvec` and the plugin at each level and compare. P1 says
+per-line work is about 80 % of the cost and the matrix 36 ns of 316, so the ceiling on
+what wider vectors can do here is visible before starting — and the current code is
+scalar per line, so the compiler is auto-vectorising or not on its own, which is the
+first thing to check rather than assume.
+
+Two things make this more than a micro-optimisation question. ADR-0025 is the record of a
+`target-cpu=native` build crashing a Comet Lake machine on `vcvtusi2ss`, so instruction
+sets here are a correctness story as well as a speed one. And AVX-512 downclocking is
+real on some parts, which means a v4 build can measure *slower* in a long callback than
+the v3 one — a null result worth having either way. If v4 does not pay, drop it and
+ADR-0025 gains a second record saying so.
 
 ---
 

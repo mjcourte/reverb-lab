@@ -71,3 +71,7 @@ batch 6
     - reverb module
     - output gate/dynamics/ducker
 - is AVX-512 even worth it over sticking with AVX-2 always
+- idea for reverb module UI: a 2D coordinate picker (i think egui has something for this) that sets density and size
+- R39: it appears egui_knob exists
+- batch 6 triaged: modular flow and the 2D picker into R69, egui_knob into R39, AVX-512
+  into P2. Ducking was already R47 and bloom R26.
