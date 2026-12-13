@@ -128,6 +128,15 @@ pub fn help(name: &str) -> Option<&'static str> {
             "How much of the delay's output is fed into the reverb, so the repeats are \
              themselves reverberated. At zero the two run side by side."
         }
+        "Input -> Delay" => {
+            "How much of the input reaches the delay. At zero the delay is silent and \
+             anything you hear from it is its tail running out."
+        }
+        "Input -> Reverb" => {
+            "How much of the input reaches the reverb directly. Turn this down with the \
+             send up and the reverb hears only the delay's repeats, which puts the two \
+             in series rather than side by side."
+        }
         "Mod Depth" => {
             "How far the delay times wander. A little stops a clean repeat sounding \
              static; a lot is chorus or vibrato."

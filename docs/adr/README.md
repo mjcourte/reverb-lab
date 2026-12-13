@@ -64,3 +64,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0030](0030-the-control-surface-has-three-tiers.md) | The control surface has three tiers, and promotion is a trim | Accepted |
 | [0031](0031-sixteen-lines-is-the-ceiling.md) | Sixteen lines is the ceiling, and density comes from diffusion | Accepted |
 | [0032](0032-the-background-artwork-fixes-the-editor-size.md) | The background artwork fixes the editor's size, and the layout is checked against it | Accepted |
+| [0033](0033-three-input-feeds-and-why-there-is-no-fourth.md) | Three feeds decide the routing, and the fourth one is refused | Accepted |

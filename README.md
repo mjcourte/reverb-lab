@@ -206,6 +206,29 @@ Claiming otherwise was the retraction that produced that control.
 **Ring Separation** puts each ring on its own pan position, so a dual-mono tail is
 actually dual rather than merely wide.
 
+### Series, parallel, or both
+
+The delay and the reverb are two halves of one chain, and three controls decide how they
+sit relative to each other. All three are continuous, so this is a place you stand rather
+than a mode you switch:
+
+| | Input → Delay | Input → Reverb | Delay → Reverb |
+| --- | --- | --- | --- |
+| **Parallel** — the two side by side | up | up | 0 |
+| **Series** — the reverb hears only the repeats | up | 0 | up |
+| **Both at once** | up | up | up |
+| **Reverb alone** | 0 | up | — |
+| **Delay alone** | up | 0 | 0 |
+
+Series is the one worth trying first if you know the plugin from before: the tail then
+blooms out of each repeat instead of out of the dry signal, which is a markedly different
+sound from the same settings.
+
+The feeds are *inputs*. Delay Level and Late Level are outputs, and the difference is
+audible on a tail that is already ringing: pulling a feed stops a half being given
+anything new, pulling a level stops you hearing what it still has. Both feeds sit after
+the gate, so a gate set to Into Effects still applies to each.
+
 ### Two recipes
 
 The delay path is a short modulated delay summed with dry, which is exactly a

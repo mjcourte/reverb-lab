@@ -148,7 +148,7 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// Only the third column carries the Notes block. Every multi-row selector is one row
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
-const COLUMN_ROWS: [f32; 3] = [21.0, 23.0, 15.0];
+const COLUMN_ROWS: [f32; 3] = [22.0, 24.0, 15.0];
 const COLUMN_HEADINGS: [f32; 3] = [1.0, 3.0, 5.0];
 const COLUMN_1: f32 = column_height(COLUMN_ROWS[0], COLUMN_HEADINGS[0], 0.0);
 const COLUMN_2: f32 = column_height(COLUMN_ROWS[1], COLUMN_HEADINGS[1], 0.0);
@@ -569,6 +569,7 @@ pub(crate) fn layout(
                                     row(ui, "Feedback", &p.delay_feedback, setter);
                                     row(ui, "Feedback R", &p.delay_feedback_r, setter);
                                     toggle(ui, "Feedback Link", &p.delay_fb_link, setter);
+                                    row(ui, "Input Feed", &p.input_to_delay, setter);
                                     row(ui, "Delay Input", &p.delay_input_focus, setter);
                                     row(ui, "Cross-feed", &p.delay_crossfeed, setter);
                                     row(ui, "Damping", &p.delay_damping, setter);
@@ -596,6 +597,7 @@ pub(crate) fn layout(
                                     row(ui, "Width", &p.late_width, setter);
                                     row(ui, "Pre-delay", &p.late_predelay, setter);
                                     row(ui, "Tone", &p.late_tone, setter);
+                                    row(ui, "Input Feed", &p.input_to_reverb, setter);
                                     row(ui, "Level", &p.late_level, setter);
                                     monitor_row(ui, "Monitor", &p.late_mute, &p.late_solo, setter);
                                     region_row(ui, p);

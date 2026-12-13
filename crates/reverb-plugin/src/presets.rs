@@ -66,6 +66,12 @@ pub struct Preset {
     pub delay_char_in_loop: bool,
     pub delay_level: f32,
     pub delay_send: f32,
+    /// Input -> Delay and Input -> Reverb. Sound rather than monitoring, so unlike the
+    /// mutes and solos a preset does write them: a preset chosen while the halves are in
+    /// series would otherwise not be the preset. Both default to unity here, which is
+    /// what every preset written before R21 assumed without being able to say so.
+    pub input_to_delay: f32,
+    pub input_to_reverb: f32,
     pub mod_depth: f32,
     pub mod_rate: f32,
     pub mod_shape: ModShape,
@@ -129,6 +135,8 @@ impl Preset {
             delay_char_in_loop: true,
             delay_level: 0.0,
             delay_send: 0.0,
+            input_to_delay: 1.0,
+            input_to_reverb: 1.0,
             mod_depth: 0.0,
             mod_rate: 0.3,
             mod_shape: ModShape::Sine,
@@ -204,6 +212,8 @@ impl Preset {
         set!(&p.delay_char_in_loop, self.delay_char_in_loop);
         set!(&p.delay_level, self.delay_level);
         set!(&p.delay_send, self.delay_send);
+        set!(&p.input_to_delay, self.input_to_delay);
+        set!(&p.input_to_reverb, self.input_to_reverb);
         set!(&p.mod_depth, self.mod_depth);
         set!(&p.mod_rate, self.mod_rate);
         set!(&p.mod_shape, self.mod_shape);

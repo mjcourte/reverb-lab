@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 59 plugin parameters, 186 tests, zero warnings including clippy across
+Status: 61 plugin parameters, 188 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -29,9 +29,10 @@ Everything whose deliverable is something the user looks at. One blocking pair l
 entirely inside this epic — R39 before R40 — which is the ordering rule still doing its
 job; R48 before R49 was the other, and closing R48 turned up two faults that are now
 fixed: the region map was being drawn off the bottom of the window, and the labels lost
-against the ground. Finding those is what the render was built for. The one dependency
-that reaches in from outside is R21, and it now reaches further — R57, R40 and R69 all
-grow when those feed controls land, so none is finished until they have.
+against the ground. Finding those is what the render was built for. R21's feeds have
+landed, which unblocks the three items that were waiting on them: R57 gains two more
+inert controls to show, R40's priority cluster grows from three to five, and R69 can
+now describe a path the plugin actually has.
 
 Every item here can now be checked with `cargo xtask render`, which writes a picture of
 the editor to `target/render/editor.png` without a host (R48).
@@ -50,8 +51,8 @@ it answers half of "where does Gate go" below — there is one at each end, whic
 `Position` control already allows for.
 
 This is two tickets that only make sense together, which is why it is one. The columns
-are a rearrangement of controls that already exist, and R21's controllable feeds are what
-make the arrangement truthful: a column reading left to right says "input, then trem,
+are a rearrangement of controls that already exist, and R21's feeds - now built - are
+what make the arrangement truthful: a column reading left to right says "input, then trem,
 then delay, then reverb" and the feeds are what let it actually be that, or a dry feed
 straight from input, or both at once. Reading the layout as a signal path while the
 routing is fixed would be a diagram that lies.
@@ -83,7 +84,7 @@ Three things are not yet settled and should be before this starts:
   now pinned; density is not a reverb-only control, so that placement is part of the
   question. S6 and R55 are nearby.
 
-Blocked on R21. The shadow panels are the piece of this that is already built: every
+Unblocked: R21 landed. The shadow panels are the other piece already built - every
 section is a panel, `PANEL_WIDTH` sizes them, and four columns at the present width need
 1576 of 1672, so the width is there without redesigning the rows.
 
@@ -102,7 +103,7 @@ rules are drawn, which is a decision about the finish.
 **R57. Make controls that cannot apply look like it.** Several controls are silently
 inert depending on another: Time L and Time R do nothing while Delay Sync is on, the
 right-hand side's controls do nothing in the mono modes (R56), Ring Separation does
-nothing at one ring, and Crossfeed is forced off in Dual Mono. R21 adds two more: with
+nothing at one ring, and Crossfeed is forced off in Dual Mono. R21 added two more: with
 Input -> Delay at zero the whole early column is inert, and Delay -> Reverb along with it.
 Today they all look live and respond to the mouse. Decolour and disable them instead, or
 hide them — pick one and apply it everywhere, because two conventions for "not now" is
@@ -127,8 +128,8 @@ exactly like the parameters it subsumes.
 Dogfooding puts something **above** them, which is worth taking seriously because it comes
 from using the thing: Delay Level, Late Level and Send are what tell you what is actually
 happening, and all three currently look like every other row. The ranking it asks for is
-levels and send first, then the three macros, then the ordinary parameters. R21 makes the
-cluster five: the two input feeds join it, and they are the controls that say whether the
+levels and send first, then the three macros, then the ordinary parameters. R21 made the
+cluster five: the two input feeds joined it, and they are the controls that say whether the
 halves are in series or parallel, which is the first thing a reader of the panel wants.
 That is a different layout from "make the macros big", and the levels are the cheaper
 half — they need weight and placement rather than a new primitive, so they do not have to
@@ -199,9 +200,8 @@ since it is the topology behind most plate and hall algorithms worth copying.
 The DSP itself, plus the tools that judge it — they belong together because a claim about
 decay or density is worth exactly as much as the measurement behind it, and several items
 here are nothing but a measurement that needs averaging. R53 blocks the measuring half of
-R55 and sits ahead of it. Two items straddle: R22's ring-control confusion is an editor
-problem wearing an algorithmic hat, and R21 is signal routing rather than a new algorithm,
-kept here because what it changes is the shape of the chain.
+R55 and sits ahead of it. One item straddles: R22's ring-control confusion is an editor
+problem wearing an algorithmic hat.
 
 **R64. `--regions` reports distinctness from a single capture.** The tool prints "all 9
 regions are measurably distinct", and that line is one draw of a lottery. Across four
@@ -289,56 +289,6 @@ and then make the controls it overrides inactive rather than silently ignored, w
 R57. Note that the mono presets were reported as sounding good, so whatever is chosen must
 not change what they do: check each one before and after.
 
-**R21. Controllable feeds, so parallel and series are positions rather than a mode.** Was
-"should density cross-balance the two levels and the send?", which is struck: making the
-headline knob a mix control was always the risky half of it, and this is the version that
-gets the same reach without putting loudness on a macro. R69 now depends on this: a layout
-read left to right as a signal path is only honest if the path is the one the feeds make.
-
-Three feeds decide what each half hears. Two of them are currently hardcoded to unity:
-
-| feed | today | wanted |
-| --- | --- | --- |
-| Input -> Delay | `din = fed`, implicit 1.0 | a level |
-| Input -> Reverb | `predelay.write(fed + ...)`, implicit 1.0 | a level |
-| Delay -> Reverb | `delay_send`, exists | unchanged |
-
-That is the whole change, and the useful part is what the third column buys. With Input ->
-Reverb at zero and Delay -> Reverb up, the tail hears only the repeats: the two halves are
-in **series**, which the plugin cannot do today at any setting, because the late network is
-fed the dry signal whatever the send is set to — the premise D9 established and R21 used to
-have backwards. Both input feeds up and the send at zero is **parallel**, which is what
-ships now. All three up is both at once, and Input -> Delay at zero with Input -> Reverb up
-is the reverb alone, reachable today only by pulling an output level.
-
-So series, parallel and the blend between them become positions on continuous controls
-rather than a routing enum, which is the test ADR-0029 sets for anything wanting to be a
-mode: there is no structural obstruction here, just two numbers that were never exposed.
-Nothing is duplicated and no second signal path appears — the controls sit where the code
-already sums.
-
-Settled, so that it is not re-argued:
-
-* **The feeds take `fed`, not `dry`**, so the gate still applies to both halves when it is
-  set Into Effects.
-* **There is no Reverb -> Delay feed**, and that is deliberate rather than an omission.
-  It closes a loop around both machines, and nothing calibrates the gain of a loop that
-  large: `SAFE_FEEDBACK` caps the delay's own feedback for exactly this reason, and R60 is
-  the ticket for relaxing even that behind a guard. A fourth feed would need its own
-  stability story before it needed a knob.
-* **These are input feeds; Delay Level and Late Level stay output levels.** Five controls
-  then decide what you hear, plus the mutes and solos, which act on the output side only.
-* Smoothed per sample at `GAIN_SMOOTH_MS`, as the levels and the send already are.
-
-What it does *not* do: R55's complaint is that the FDN never becomes the delay the user
-means, and series routing does not change that, because the musical delay controls still
-live in `StereoDelay`. R55's first direction ("let density reach across the two halves")
-is a different answer and is no longer this ticket. Related: R40 is the UI half and its
-priority cluster grows from three controls to five; R57 gains two entries, since Delay ->
-Reverb cannot do anything with Input -> Delay at zero. R53 still blocks measuring any of
-it through the assembled chain, so validation is a parameter-level test that each feed
-reaches the sum it claims to, plus listening.
-
 **R20. Does channel mode break the ring handoff?** Open question: with one ring, does the
 stereo input start two lines at once rather than letting the circuit hand off from a
 single entry point? Ruled out as the cause of the pan skew — left-only input measured
@@ -416,7 +366,7 @@ Three directions, none costed yet, and the choice is a design decision rather th
 
 * **Let density reach across the two halves.** The cheapest: cross-balance the levels and
   the send so the bottom of the travel *is* the front delay and the top *is* the tail.
-  This was R21, which has since been rewritten as controllable feeds — those make series
+  This was R21, since rewritten as controllable feeds and now built - those made series
   routing possible but leave this question open, because a feed the user sets is not the
   macro reaching across. Honest risk, unchanged: it makes the headline knob a mix control,
   and the project has so far kept loudness off the macros.
@@ -428,7 +378,7 @@ Three directions, none costed yet, and the choice is a design decision rather th
 * **Accept two machines and say so**, renaming the halves Early and Late (done) and
   dropping the continuum claim from the front page. The cheapest and the least interesting,
   and it should not be chosen by default just by nothing else being chosen — though with
-  S6 deferred and R21 making the two machines properly routable, this is the position the
+  S6 deferred and R21 having made the two machines routable, this is the position the
   plugin is actually in, and the front page should not claim otherwise in the meantime.
 
 R53 blocks measuring any of it: nothing can currently capture the assembled chain, so
@@ -486,9 +436,9 @@ should therefore sit in a visually distinct "global" cluster. The answer from `p
   when Send is up, and at Send 0 the tail never hears it. It is an early control with a
   conditional path to the late half, not a global.
 * **The late network is fed the dry signal regardless of the send**, which is the half of
-  this that surprised R21: the pre-delay is written `fed + delay_out * send`. R21 is now
-  the ticket that acts on it, by putting a level on that `fed` so the two halves can run
-  in series.
+  this that surprised R21: the pre-delay was written `fed + delay_out * send`. R21 acted on
+  it, putting a level on that `fed`, and the pre-delay is now written
+  `fed * in_to_reverb + delay_out * send` so the two halves can run in series.
 * **Micropitch is not an early control at all.** It runs on the summed wet, after both
   halves and after the gate, ahead of the post filters so the detuned copy stays in the
   same band. "MP Mix plus Delay Level" interact only because Delay Level decides how much
@@ -590,7 +540,7 @@ preset, landmark and measurement re-tuned behind it, and R53 means the result ca
 measured end to end until that is fixed too.
 
 So the honest position is that it is a long way from here to there, and a complete V1 does
-not need it: R21's controllable feeds give series and parallel routing, the halves are
+not need it: R21's controllable feeds give series and parallel routing today, the halves are
 named Early and Late, and the FDN's own continuum is real and measured even if the front
 delay is the one with the musical controls. What this costs is the claim, not the plugin.
 See R55 for the two cheaper directions and which of them the front page should reflect

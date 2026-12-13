@@ -1919,3 +1919,41 @@ panels, read 1262x990 against a 941-tall window: the columns want about fifty po
 than they have, which is a scroll of roughly one row. That is the layout working, and
 saying so in the test is better than shaving constants until an inapplicable assertion
 goes green.
+
+## Two gains that were always there, and a claim that could not be measured
+
+R21 shipped as two parameters and about six lines of arithmetic, which is not interesting.
+What is interesting is that the capability it added had been one character away the whole
+time, and nobody could see it.
+
+The reverb's pre-delay was written `fed + delay_out * send`. That `fed` is an implicit
+gain of 1.0 — a parameter that exists, is always at unity, and appears nowhere because
+multiplying by one leaves no trace in the source. Its consequence was large: the network
+heard the dry signal *whatever the send was set to*, so turning the send up added the
+repeats on top of the dry feed rather than replacing it, and the two halves could not be
+put in a line at any setting. The plugin was described as doing series routing and did
+not. D9 is where that was first noticed, by reading the sum rather than by listening, and
+R21 had the premise backwards until then.
+
+The lesson is about where to look. An implicit unity gain is invisible to every tool here:
+it is not a parameter, so the count test cannot see it; it has no hover text, so the
+explain test cannot; it is not a figure, so no measurement bin reports it. Reading the
+sums in `process` and asking what each term's coefficient *is*, out loud, found two of
+them in one pass.
+
+The second thing worth recording is what to do when the claim cannot be measured.
+`reverb-measure` depends on `reverb-core` only and cannot capture the assembled plugin
+chain — the R53 gap — so there is no number to put against "the halves are now in series".
+Three dishonest options were available: assert it in a comment, measure something adjacent
+in `reverb-core` and imply it covers the chain, or call listening a measurement. What was
+done instead is to extract the two sums as free functions and state the routing positions
+as a table the test walks, which is the same move R58 made with `audible_halves`.
+
+That is worth being precise about, because extraction can look like architecture when it
+is not. `delay_input` and `reverb_input` are each called from exactly one place and buy no
+reuse, no abstraction and no flexibility. They buy testability and nothing else. The
+honest description is that the test could not be written without them, and the table in
+`the_feeds_place_the_halves_in_series_or_parallel` is the documentation of what the
+routing does — six named positions with the two sums written out — rather than a proof
+that the chain sounds like anything in particular. Listening is still the other half, and
+it is still not a measurement.

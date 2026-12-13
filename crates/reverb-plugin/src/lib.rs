@@ -1,31 +1,43 @@
 //! VST3 / CLAP wrapper around the reverb-lab DSP.
 //!
-//! No custom GUI: every parameter is exposed through the plain plugin API so a host
-//! such as REAPER builds its own generic control panel. That keeps the parameter set
-//! honest (if it cannot be expressed as a named, ranged, formattable value, it does not
-//! belong in the plugin) and leaves the door open for a real editor later.
+//! Every parameter is exposed through the plain plugin API as a named, ranged,
+//! formattable value, so a host such as REAPER builds a working generic panel even
+//! though `editor` provides a custom one. That is a constraint rather than a leftover:
+//! a control that cannot be expressed that way does not belong in the plugin.
 //!
 //! # Signal flow
 //!
 //! ```text
-//!              ┌──────────────┐
-//!   in ───┬───►│ stereo delay │──┬──► × Delay Level ──┐
-//!         │    │ fb/cross/damp│  │                    │
-//!         │    └──────────────┘  │                    ├─► wet ─┐
-//!         │                      × Send               │        │
-//!         │                      │                    │        ▼
-//!         ├──────────────────────┴─► predelay ─► FDN ─┘      Mix ──► × Output ──► out
-//!         │                                      × Late Level        ▲
-//!         └───────────────────────────────────── dry ────────────────┘
+//!                             ┌──────────────┐
+//!   in ───┬── × In→Delay ────►│ stereo delay │──┬──► × Delay Level ──┐
+//!         │                   │ fb/cross/damp│  │                    │
+//!         │                   └──────────────┘  │                    ├─► wet ─┐
+//!         │                                     × Send               │        │
+//!         │                                     │                    │        ▼
+//!         ├── × In→Reverb ──────────────────────┴─► predelay ─► FDN ─┘      Mix ──► × Out ──► out
+//!         │                                                     × Late Level        ▲
+//!         └──────────────────────────────────────────────────── dry ────────────────┘
 //! ```
 //!
-//! The two level controls make the chain collapse cleanly:
+//! Five controls decide what you hear: the two input feeds, the send between the halves,
+//! and the two output levels. The feeds are taken after the gate, so a gate set Into
+//! Effects applies to both halves. Together they make the chain collapse cleanly, and
+//! series and parallel are positions on them rather than a routing mode (ADR-0029, R21):
 //!
+//! * **In→Reverb at 0, Send up** — the network hears only the repeats, so the two halves
+//!   are in **series**. Not reachable before R21: this sum was an implicit 1.0, and the
+//!   network was fed the dry signal whatever the send was set to.
+//! * **Both feeds up, Send at 0** — **parallel**, which is what the plugin always was.
+//! * **In→Delay at 0** — the reverb alone, without pulling an output level.
 //! * **Late Level at 0** — a pure stereo delay, with the full delay control set live.
 //! * **Delay Level at 0, Send at 1** — reverb fed through the delay, i.e. rhythmic
 //!   pre-delay with repeats feeding the tail.
 //! * **Delay Level at 0, Send at 0** — plain reverb; the delay is bypassed in all but
 //!   CPU cost.
+//!
+//! A feed and a level are not the same control seen twice: a feed decides what a half is
+//! given, a level decides what it returns, and a tail already ringing hears which one you
+//! moved.
 
 mod assets;
 mod editor;
@@ -506,6 +518,17 @@ pub struct ReverbLabParams {
     #[id = "dsend"]
     pub delay_send: FloatParam,
 
+    // ---- Input feeds ----
+    //
+    // The two feeds that were hardcoded to unity. With these and the send, series,
+    // parallel and the blend between them are positions on continuous controls rather
+    // than a routing enum: there was never a structural obstruction here, only two
+    // numbers nobody had exposed. ADR-0029 for the test a mode has to pass, R21.
+    #[id = "infeedd"]
+    pub input_to_delay: FloatParam,
+    #[id = "infeedr"]
+    pub input_to_reverb: FloatParam,
+
     // ---- Delay modulation (chorus / flange) ----
     #[id = "moddepth"]
     pub mod_depth: FloatParam,
@@ -655,6 +678,31 @@ fn audible_halves(
         !early_mute && (!any_solo || early_solo),
         !late_mute && (!any_solo || late_solo),
     )
+}
+
+/// What the delay is given, from what the gate let through.
+///
+/// `focus` collapses the pair toward mono on the left while holding the left level
+/// constant; `feed` is R21's Input -> Delay. Applying the feed to the mix rather than to
+/// each side first is presentation, not behaviour — the mix is linear in both inputs, so
+/// the two orders are arithmetically identical. It reads as a level on the delay's input,
+/// which is what it is.
+fn delay_input(fed_l: f32, fed_r: f32, focus: f32, feed: f32) -> (f32, f32) {
+    let mono = 0.5 * (fed_l + fed_r);
+    (
+        feed * ((1.0 - focus) * fed_l + focus * mono),
+        feed * ((1.0 - focus) * fed_r),
+    )
+}
+
+/// What the reverb is given, before its pre-delay.
+///
+/// The two feeds that decide where the halves sit relative to each other: `feed` is
+/// Input -> Reverb and `send` is Delay -> Reverb. A free function so the routing
+/// positions in `the_feeds_place_the_halves_in_series_or_parallel` can be stated as a
+/// table rather than inferred from the process loop. R21.
+fn reverb_input(fed: f32, delayed: f32, feed: f32, send: f32) -> f32 {
+    fed * feed + delayed * send
 }
 
 impl Default for ReverbLabParams {
@@ -887,6 +935,34 @@ impl ReverbLabParams {
             delay_send: FloatParam::new(
                 "Delay -> Reverb Send",
                 0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // Both default to unity, which is what they were before they were controls:
+            // opening this version of the plugin sounds like the last one.
+            //
+            // These are *input* feeds. Delay Level and Late Level remain output levels,
+            // and the mutes and solos act on the output side only, so five controls and
+            // two monitoring switches decide what reaches the ear. Turning a feed down
+            // silences what a half is given; turning a level down silences what it
+            // returns, and a tail already ringing hears the difference.
+            input_to_delay: FloatParam::new(
+                "Input -> Delay",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            input_to_reverb: FloatParam::new(
+                "Input -> Reverb",
+                1.0,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
@@ -1566,12 +1642,16 @@ impl Plugin for ReverbLab {
         //
         // The left level is held constant across the sweep, so turning this up does not
         // change how loud the first repeat is.
+        //
+        // Taken from `fed` rather than `dry`, so a gate set Into Effects still applies to
+        // what the delay is given (R21). See `delay_input` for the feed.
         {
             let focus = p.delay_input_focus.value();
             for k in 0..n {
-                let mono = 0.5 * (self.fed_l[k] + self.fed_r[k]);
-                self.din_l[k] = (1.0 - focus) * self.fed_l[k] + focus * mono;
-                self.din_r[k] = (1.0 - focus) * self.fed_r[k];
+                let feed = p.input_to_delay.smoothed.next();
+                let (l, r) = delay_input(self.fed_l[k], self.fed_r[k], focus, feed);
+                self.din_l[k] = l;
+                self.din_r[k] = r;
             }
         }
 
@@ -1590,12 +1670,26 @@ impl Plugin for ReverbLab {
         // to the single mono pre-delay it replaces: the pre-delay is linear and both
         // sides use the same delay, so summing after it equals summing before. In the
         // stereo modes it is what lets left and right reach the network as themselves.
+        //
+        // Input -> Reverb is the other feed R21 exposed, and it is the one that makes
+        // series routing reachable: with it at zero and the send up, the network hears
+        // only the repeats, which the plugin could not do at any setting while this sum
+        // was an implicit 1.0.
         for k in 0..n {
             let send_amount = p.delay_send.smoothed.next();
-            self.predelay
-                .write(self.fed_l[k] + self.del_l[k] * send_amount);
-            self.predelay_r
-                .write(self.fed_r[k] + self.del_r[k] * send_amount);
+            let feed = p.input_to_reverb.smoothed.next();
+            self.predelay.write(reverb_input(
+                self.fed_l[k],
+                self.del_l[k],
+                feed,
+                send_amount,
+            ));
+            self.predelay_r.write(reverb_input(
+                self.fed_r[k],
+                self.del_r[k],
+                feed,
+                send_amount,
+            ));
             self.send[k] = self.predelay.tap(predelay_samples);
             self.send_r[k] = self.predelay_r.tap(predelay_samples);
         }
@@ -1881,6 +1975,18 @@ mod tests {
             check(n, "delay_damping", &params.delay_damping, p.delay_damping);
             check(n, "delay_level", &params.delay_level, p.delay_level);
             check(n, "delay_send", &params.delay_send, p.delay_send);
+            check(
+                n,
+                "input_to_delay",
+                &params.input_to_delay,
+                p.input_to_delay,
+            );
+            check(
+                n,
+                "input_to_reverb",
+                &params.input_to_reverb,
+                p.input_to_reverb,
+            );
             check(n, "mod_depth", &params.mod_depth, p.mod_depth);
             check(n, "mod_rate", &params.mod_rate, p.mod_rate);
             check(
@@ -2014,7 +2120,7 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 59,
+            exposed, 61,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );
@@ -2023,6 +2129,76 @@ mod tests {
     /// All sixteen combinations, written out rather than generated, because the table
     /// *is* the specification and a generator would only restate `audible_halves` in
     /// other words and then agree with itself.
+    /// The four routing positions R21 names, as a table.
+    ///
+    /// The point of the ticket is that series and parallel stop being a mode and become
+    /// places you can stand on two continuous controls, so the thing worth pinning is
+    /// that each of those places is actually reachable. Series is the one that was not:
+    /// while Input -> Reverb was an implicit 1.0, the network heard the dry signal
+    /// whatever the send was set to, and no setting put the two halves in a line.
+    #[test]
+    fn the_feeds_place_the_halves_in_series_or_parallel() {
+        // Distinct values, so a swapped argument shows up as the wrong number rather
+        // than as the right one by luck.
+        let (input, repeats) = (1.0, 0.25);
+
+        // (what it is called, in->delay, in->reverb, delay->reverb,
+        //  what the delay hears, what the reverb hears)
+        let cases = [
+            (
+                "parallel, which is what shipped",
+                1.0,
+                1.0,
+                0.0,
+                input,
+                input,
+            ),
+            (
+                "series: the reverb hears only the repeats",
+                1.0,
+                0.0,
+                1.0,
+                input,
+                repeats,
+            ),
+            ("both at once", 1.0, 1.0, 1.0, input, input + repeats),
+            ("the reverb alone", 0.0, 1.0, 0.0, 0.0, input),
+            ("the delay alone", 1.0, 0.0, 0.0, input, 0.0),
+            ("silence, without touching a level", 0.0, 0.0, 0.0, 0.0, 0.0),
+        ];
+
+        for (name, to_delay, to_reverb, send, delay_hears, reverb_hears) in cases {
+            // Focus at zero, so the delay's own input routing is out of the way and this
+            // is only about the feed.
+            let (got_l, _) = delay_input(input, input, 0.0, to_delay);
+            assert_eq!(got_l, delay_hears, "{name}: the delay was given {got_l}");
+
+            let got = reverb_input(input, repeats, to_reverb, send);
+            assert_eq!(got, reverb_hears, "{name}: the reverb was given {got}");
+        }
+    }
+
+    /// Input -> Delay is a level on the delay's input, whatever the focus is doing.
+    ///
+    /// Two controls meet at the same sum and the risk is that one quietly rescales the
+    /// other: a feed that interacted with focus would make the mono collapse change
+    /// level as it swept, which is the bug `delay_input` exists to make impossible to
+    /// write by accident.
+    #[test]
+    fn the_delay_feed_scales_the_focus_mix_without_disturbing_it() {
+        for focus in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let (full_l, full_r) = delay_input(0.8, -0.3, focus, 1.0);
+            for feed in [0.0, 0.3, 1.0] {
+                let (l, r) = delay_input(0.8, -0.3, focus, feed);
+                assert!(
+                    (l - feed * full_l).abs() < 1e-6 && (r - feed * full_r).abs() < 1e-6,
+                    "at focus {focus} and feed {feed} the mix came out ({l}, {r}), not \
+                     {feed} times ({full_l}, {full_r})"
+                );
+            }
+        }
+    }
+
     #[test]
     fn mute_and_solo_follow_the_desk_rules() {
         //  em     es     lm     ls        early  late
