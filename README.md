@@ -295,13 +295,17 @@ moves with where the modes happen to fall, so `--regions` measures every figure 
 mode layouts and reports a pair only when it collides in most of them. The difference is
 not cosmetic: run against single layouts, the same settings flag Chamber with Plate in
 one, Room with Hall in another, and three pairs at once in a third. Averaged, one
-collision survives — Room and Hall, in four layouts of five — and it is real.
+collision survives at a time — currently Ambience and Hall, in four layouts of five.
 
-That is a landmark whose name is not currently earned. At equal decay the two differ by
-0.035 in early echo density, 0.017 in mid, 42 ms in mixing time and 0.002 in brightness,
-all inside the thresholds. What actually separates Room from Hall is size, an octave of
-it, and the decay you would reach for with each — and decay is deliberately not part of a
-region. R79 is what to do about it.
+That looks like a landmark whose name is not earned: at equal decay the two differ by 0.072
+in early echo density, 0.020 in mid, 32 ms in mixing time and 0.023 in brightness, all
+inside the thresholds. The more likely reading is that the measure is blind, and the
+reason is that the named pair moves. It was Room with Hall until the diffuser delays became
+fractional (ADR-0041), a change aimed at zippering rather than at landmarks, after which
+Room with Hall fell to two layouts of five and Ambience with Hall rose to four. Ambience
+and Hall are nearly an octave and a half apart in size and 0.30 apart in density, so a
+measure that calls them one region is not seeing size or density. R79 is what to do about
+it.
 
 Two of the three things that were once stretch goals are built: the micropitch doubler —
 small detunes splice 96x less often than a full harmonizer, which is why it was the one

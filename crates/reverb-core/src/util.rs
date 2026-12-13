@@ -5,11 +5,11 @@
 /// `g = 10^(-3 * L / (T60 * fs))`, i.e. the per-pass gain such that after
 /// `T60 * fs / L` passes the amplitude has fallen by 60 dB.
 #[inline]
-pub fn feedback_gain(delay_samples: usize, t60_secs: f32, sample_rate: f32) -> f32 {
+pub fn feedback_gain(delay_samples: f32, t60_secs: f32, sample_rate: f32) -> f32 {
     if t60_secs <= 0.0 {
         return 0.0;
     }
-    let exponent = -3.0 * delay_samples as f32 / (t60_secs * sample_rate);
+    let exponent = -3.0 * delay_samples / (t60_secs * sample_rate);
     10f32.powf(exponent)
 }
 
@@ -140,9 +140,9 @@ mod tests {
 
     #[test]
     fn feedback_gain_hits_target() {
-        let (fs, t60, len) = (48_000.0, 2.0, 1_511);
+        let (fs, t60, len) = (48_000.0, 2.0, 1_511.0f32);
         let g = feedback_gain(len, t60, fs);
-        let passes = (t60 * fs / len as f32).round() as i32;
+        let passes = (t60 * fs / len).round() as i32;
         let remaining = g.powi(passes);
         assert!((lin_to_db(remaining) + 60.0).abs() < 0.5);
     }

@@ -13,7 +13,11 @@ use crate::delay::DelayLine;
 #[derive(Clone, Debug)]
 pub struct Allpass {
     line: DelayLine,
-    delay: usize,
+    /// Fractional, because the diffusion macro sweeps it. Truncating to whole samples
+    /// made every stage re-land as the control moved, which measured at 27 % of output
+    /// RMS per block boundary and could not be smoothed away: a quantised step is the
+    /// same height however slowly the control approaches it (R19).
+    delay: f32,
     g: f32,
 }
 
@@ -22,7 +26,7 @@ impl Allpass {
     /// later with [`set_delay`](Self::set_delay) without reallocating.
     pub fn with_capacity(max_delay: usize, delay: usize, g: f32) -> Self {
         let line = DelayLine::new(max_delay + 1);
-        let delay = delay.clamp(1, line.max_delay());
+        let delay = (delay as f32).clamp(1.0, line.max_delay() as f32);
         Self { line, delay, g }
     }
 
@@ -30,7 +34,7 @@ impl Allpass {
     pub fn new(delay: usize, g: f32) -> Self {
         Self {
             line: DelayLine::new(delay + 1),
-            delay,
+            delay: delay as f32,
             g,
         }
     }
@@ -39,8 +43,8 @@ impl Allpass {
     ///
     /// Allocating for the maximum and moving the tap keeps `size` changes
     /// real-time safe; reallocating here would not be.
-    pub fn set_delay(&mut self, delay: usize) {
-        self.delay = delay.clamp(1, self.line.max_delay());
+    pub fn set_delay(&mut self, delay: f32) {
+        self.delay = delay.clamp(1.0, self.line.max_delay() as f32);
     }
 
     pub fn set_gain(&mut self, g: f32) {
@@ -51,8 +55,29 @@ impl Allpass {
         self.g
     }
 
-    pub fn delay(&self) -> usize {
+    pub fn delay(&self) -> f32 {
         self.delay
+    }
+
+    /// The delayed sample, interpolated when the delay is not a whole number.
+    ///
+    /// Cubic rather than linear because this delay is swept: linear interpolation's
+    /// fractional-delay filter nulls at Nyquist as the fraction passes a half sample, so
+    /// sweeping it would trade the clicks for a high end that pumps. `tap_cubic` is exact
+    /// at whole delays, so the integer branch below is an optimisation and not a
+    /// different answer — it keeps the untouched path bit-for-bit and free of the
+    /// four-tap read. The last branch is for lines too short to interpolate in, which
+    /// only the pre-`prepare` placeholders are.
+    #[inline(always)]
+    fn read(&self) -> f32 {
+        let d = self.delay;
+        if d.fract() == 0.0 {
+            self.line.tap(d as usize)
+        } else if d >= 2.0 && d <= self.line.max_delay() as f32 - 2.0 {
+            self.line.tap_cubic(d)
+        } else {
+            self.line.tap(d.round() as usize)
+        }
     }
 
     pub fn reset(&mut self) {
@@ -69,7 +94,7 @@ impl Allpass {
             self.line.write(x);
             return x;
         }
-        let delayed = self.line.tap(self.delay);
+        let delayed = self.read();
         let v = x + self.g * delayed;
         self.line.write(v);
         delayed - self.g * v
@@ -80,7 +105,7 @@ impl Allpass {
     /// audible pitch wobble than modulating the main delays.
     #[inline(always)]
     pub fn process_modulated(&mut self, x: f32, delay_offset: f32) -> f32 {
-        let d = (self.delay as f32 + delay_offset).clamp(1.0, self.line.max_delay() as f32 - 1.0);
+        let d = (self.delay + delay_offset).clamp(1.0, self.line.max_delay() as f32 - 1.0);
         let delayed = self.line.tap_lerp(d);
         let v = x + self.g * delayed;
         self.line.write(v);
@@ -110,5 +135,55 @@ mod tests {
         }
         let ratio = out_energy / in_energy;
         assert!((ratio - 1.0).abs() < 1e-3, "energy ratio {ratio}");
+    }
+
+    #[test]
+    fn a_fractional_delay_lands_between_the_whole_ones() {
+        // The density macro sweeps these delays, and truncating them to whole samples
+        // made every stage re-land as it moved (R19). Checked by where an impulse comes
+        // back out: at a whole delay the echo is one sample, at a half delay it straddles
+        // two. A test on `delay()` alone would pass with the read still rounding.
+        let echo = |d: f32| {
+            let mut ap = Allpass::with_capacity(64, 8, 0.6);
+            ap.set_delay(d);
+            (0..16)
+                .map(|k| ap.process(if k == 0 { 1.0 } else { 0.0 }))
+                .collect::<Vec<_>>()
+        };
+        let whole = echo(8.0);
+        let half = echo(8.5);
+        let next = echo(9.0);
+
+        assert!(
+            whole[8].abs() > 0.5 && whole[9].abs() < 1e-6,
+            "a whole delay should put the echo in one sample, got {:?}",
+            &whole[7..11]
+        );
+        assert!(
+            next[9].abs() > 0.5 && next[8].abs() < 1e-6,
+            "and the next whole delay one sample later, got {:?}",
+            &next[7..11]
+        );
+        assert!(
+            half[8].abs() > 0.1 && half[9].abs() > 0.1,
+            "a half delay should straddle both, got {:?}",
+            &half[7..11]
+        );
+    }
+
+    #[test]
+    fn a_whole_delay_is_read_without_interpolating() {
+        // The interpolating read is exact at whole delays, so this is about cost and
+        // about keeping the untouched path bit-for-bit: a network nobody has swept must
+        // measure exactly as it did before the fractional delay existed.
+        let mut rounded = Allpass::new(31, 0.7);
+        let mut exact = Allpass::new(31, 0.7);
+        exact.set_delay(31.0);
+        for k in 0..200 {
+            let x = (k as f32 * 0.37).sin();
+            let a = rounded.process(x);
+            let b = exact.process(x);
+            assert_eq!(a, b, "the two paths diverged at sample {k}");
+        }
     }
 }

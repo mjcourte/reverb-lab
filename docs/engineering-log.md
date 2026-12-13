@@ -2273,3 +2273,42 @@ step count also overstates it, since after a count change the network needs most
 to re-settle and is not a sine while it does, so those boundaries are one event and its
 wake rather than hundreds of clicks. It is R80 now, and the cheapest idea there is not a
 crossfade but a delay layout whose first `n` entries do not move when the count doubles.
+
+## Half a fix measures like no fix at all
+
+R19's quantised targets got their fractional delays, and the first measurement said the
+per-line chain had not improved by a single per cent. The input chain had gone from 14.21 %
+of output RMS to 2.23 %; line diffusion sat at 25.88 % against 26.95 % before. Same change,
+same mechanism, one chain fixed and one untouched.
+
+The difference is that the per-line diffusers are inside the feedback loop and the input
+diffusers are not. `recompute_gains` computed the per-pass decay gain from
+`line.loop_length as usize`, and the loop length is fractional precisely once the diffuser
+delays inside it are. So the delays stopped snapping and the *gain* went on snapping, once
+per whole sample of loop length. The test that now guards it puts a number on how much of
+the control that was: the gain held still across 1337 of 2000 steps of a diffusion sweep,
+then jumped. Two thirds of the sweep was quantised, and the fix for the visible half left
+all of it in place.
+
+Worth keeping as a shape rather than as a fact about this code. A quantisation that feeds a
+calibration is two quantisations, and fixing the one you can see leaves a measurement that
+looks exactly like failure. The reason it took a second look rather than a rethink was that
+the input chain *had* moved: one of two identical changes working is a much better clue
+than neither working.
+
+Choosing the interpolator was the other decision, and it went against the cheap option on
+measurement. Linear costs 399.85 ns/sample against cubic's 584.01 and the original's 302.64,
+which is tempting until the tail is measured: linear took the 8 kHz band from 0.959 s to
+0.808 s. An interpolator inside a feedback loop pays its high-frequency loss once per pass,
+so linear's Nyquist null is not buried here the way it would be in a send effect. Cubic cost
+1.93x and moved 8 kHz by two per cent. Doubling 1.5 % of a core to 2.8 % is what it cost to
+make the project's main macro usable while moving.
+
+The fix then moved something nobody aimed it at. Early echo density rose slightly at every
+landmark — Ambience from 0.608 to 0.685, Plate from 0.960 to 0.978 — because the loop length
+the gain is calibrated against is now the loop the signal travels, and unrounded diffusers
+smear a little more. That was enough to change which pair `--regions` flags, from Room with
+Hall to Ambience with Hall. Two entries ago this log recorded that averaging had found a
+real collision; the honest update is that the collision is real and its *name* is not
+stable, which is a stronger argument for the measure being blind than either reading alone.
+A verdict that a bug fix elsewhere can rename was never a verdict about the landmarks.

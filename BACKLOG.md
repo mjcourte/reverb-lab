@@ -357,35 +357,45 @@ Not Ready until that bin exists, and it belongs with R73, which is asking whethe
 continuum reaches a chorus at all. If it does not, there is no modulation application to
 put these shapes in.
 
-**R79. Room and Hall are not distinct, and it may be the metric rather than the regions.**
-With `--regions` averaging properly (R64), one collision survives across mode layouts:
-Room and Hall collide in four of five. At equal decay they differ by 0.035 in early echo
-density, 0.017 in mid, 42 ms in mixing time and 0.002 in brightness — every one inside
+**R79. The distinctness check flags a pair the regions do not explain, and the pair moves.**
+With `--regions` averaging over mode layouts (R64), one collision survives at a time. It was
+Room with Hall in four layouts of five. After ADR-0041 made the diffuser delays fractional —
+a fix aimed at zippering, not at the landmarks — early echo density rose a little
+everywhere and the flagged pair became **Ambience with Hall**, also four of five, while Room
+with Hall fell to two of five. At equal decay Ambience and Hall differ by 0.072 in early
+echo density, 0.020 in mid, 32 ms in mixing time and 0.023 in brightness: every one inside
 the threshold that is supposed to earn a name.
 
-What makes this interesting is that their coordinates are nowhere near each other. Room
-is density 0.68, size 0.80, 6 kHz; Hall is 0.85, 1.60, 4 kHz — an octave apart in size.
-Two things hide that. Echo density saturates: mid reads 0.973 against 0.990 and late
-1.004 against 1.002, both pinned near unity, so above about 0.8 density the measure has
-no resolution left and only the early window still discriminates. And the two axes move
-mixing time in opposite directions — Hall is bigger, which should mix slower, and denser,
-which mixes faster — so 182 ms against 140 ms is two large differences very nearly
-cancelling.
+That a modest DSP improvement swapped which pair is named is the third piece of evidence,
+and the strongest, that the measure rather than the landmark set is what is wrong. The
+others:
 
-So there are three candidate answers and they are not the same work:
+* The flagged coordinates are nowhere near each other, and the new pair is further apart
+  than the old one. Ambience is density 0.55, size 0.60, 9 kHz; Hall is 0.85, 1.60, 4 kHz —
+  nearly an octave and a half apart in size and 0.30 in density. A measure that calls those
+  one region is not measuring size or density.
+* Echo density saturates. Mid reads 0.968 against 0.988 and late 1.011 against 1.008, both
+  pinned near unity, so above roughly 0.8 density the measure has no resolution left and
+  only the early window still discriminates.
+* The two axes move mixing time in opposite directions. A bigger room mixes slower and a
+  denser one mixes faster, so Ambience's 146 ms against Hall's 114 ms is two large
+  differences very nearly cancelling.
+
+So the three candidate answers stand, and the first is now clearly the one to do:
 
 * **The metric is blind here.** Add something that sees size directly rather than through
-  diffusion rate — modal density, or the spacing of the early arrivals before the wash.
-  If that separates them cleanly, the regions were always fine and the check was weak.
-* **The regions really are too close** and one should move. Cheap to try and easy to get
-  wrong, because both names are load-bearing and the landmark set is a vocabulary.
-* **Decay is what separates them**, which the check deliberately ignores: suggested T60 is
-  0.8 s against 2.6 s. That answer is uncomfortable rather than wrong, because `Coord` has
-  no decay axis on purpose (a plate at 1 s and a plate at 4 s are both plates), and
-  conceding it here would mean conceding the stance generally.
+  diffusion rate — modal density, or the spacing of the early arrivals before the wash. If
+  that separates them cleanly, the regions were always fine and the check was weak. This is
+  also the only one of the three that does not change what the plugin offers.
+* **The regions really are too close** and one should move. Harder to justify than before,
+  since the pair that would have to move changed under a fix that was not about regions.
+* **Decay is what separates them**, which the check deliberately ignores: Ambience suggests
+  0.3 s and Hall 2.6 s. Uncomfortable rather than wrong, because `Coord` has no decay axis
+  on purpose, and conceding it here would mean conceding the stance generally.
 
-Do the first before the others. It is the only one that does not change what the plugin
-offers, and if it fails the other two are better posed for having tried it.
+Blocks R66: adopting eight input diffusers moves early density where Ambience, Room and
+Chamber live, and a change re-checked against a set with a known collision cannot be told
+apart from the collision.
 
 **R65. The modulation ramp does not start too late — null result, and what is left.**
 The hypothesis was that `DensitySpine::mod_depth` ramping from 0.55 starves the middle of
@@ -471,49 +481,29 @@ landmarks — and R79 says two landmarks do not currently separate. Re-checking 
 against a set with a known collision in it cannot distinguish the change's effect from the
 collision, so **R66 waits on R79**, which is an ordering this ticket did not have before.
 
-**R19. The density macro zippers, and a smoother is not the fix.** Six targets, measured
-one at a time by `zipper`: a steady 1 kHz tone, the density axis swept across blocks, and
-every block boundary checked against the exact recurrence for a sampled sinusoid, which a
-settled LTI output satisfies to numerical noise. Worst boundary error as a percentage of
-output RMS, with the count of boundaries over 1 %; the floor, density held still, is
-0.75 % and zero:
+**R19. The density macro's residual zipper is now smoothable.** The quantisation is fixed
+(ADR-0041): `Allpass::delay` is fractional and read with `tap_cubic`, and `feedback_gain`
+takes a fractional loop length, which was the second half — fixing the delays alone moved
+the input chain from 14.21 % of output RMS to 2.23 % and left the per-line chain untouched,
+because the decay gain was still computed from a rounded loop. Three of the six targets
+never needed anything: scatter, pan spread and modulation stay at the floor, and pan spread
+does not survive into the plugin anyway, since Width calls `set_pan_spread` again right
+after the spine.
 
-    target              1 s sweep        4 s sweep        16 s sweep
-    lines              149.21 /  274    193.55 /  272    196.04 /  827
-    line diffusion      29.89 /  535     26.95 / 1618     25.31 / 2847
-    input diffusion     19.87 /  325     14.21 /  499     17.07 / 1064
-    modulation           0.77 /    0      1.62 /   79      2.08 /  223
-    scatter              1.42 /    5      1.41 /    5      1.68 /   21
-    pan spread           0.22 /    0      0.74 /    0      1.69 /   22
+What is left is a different problem from the one the ticket opened with. Line diffusion's
+boundaries over 1 % of RMS fell from 2847 to 51 on a sixteen-second sweep but barely moved
+on a one-second sweep, which is the signature of ordinary per-block parameter motion: the
+residual scales with how fast the control moves, so a smoother *would* now work, where
+before it would not have. Ready, and cheap — the smoothing belongs on the plugin's side of
+the spine, since `late_density` is read once a block with `.value()` rather than smoothed,
+and nothing in `reverb-core` should grow a smoother for it.
 
-Three of the six are clean — scatter, pan spread and modulation never leave the floor by
-more than a factor of three, and pan spread does not survive into the plugin anyway, since
-`set_pan_spread` is called again from Width immediately after the spine. Three step, and
-the step heights are **rate-independent**: sweeping sixteen times slower leaves the worst
-boundary within a few per cent of where it was, and in the case of `lines` slightly worse.
-That is the ticket's guess refuted directly. A smoother changes how often a quantised
-target crosses a boundary, never how tall the boundary is, so smoothing these would have
-cost the work and fixed nothing audible.
-
-The mechanisms are different and so are the fixes:
-
-* **Line and input diffusion** snap. `update_timing` and `update_input_diffusers` both end
-  in `set_delay(scaled as usize)`, so every allpass delay truncates to a whole sample and
-  re-lands as the control sweeps — with 32 per-line stages and 8 input stages, most blocks
-  contain at least one re-landing, which is why these two have by far the most steps. Worth
-  naming: this is the price of an earlier fix. The delays are scaled by the amount so that
-  turning diffusion down shortens the loop rather than leaving ~110 ms of bypassed delay
-  behind, and that scaling is exactly what drags them across integer boundaries. Ready: the
-  fix is a fractional read in `Allpass`, and `DelayLine::tap_cubic` already exists, so the
-  interpolation is not new work. It must be measured for what it does to the loop length
-  the decay gain is calibrated against, and to cost.
-* **Lines** is not a smoothing problem at all but a structural one, an order of magnitude
-  louder than anything else at 194 % of RMS — louder than the signal. Changing the count
-  redistributes every prime delay and starts the new lines from zero state. Its step count
-  overstates it, incidentally: after a count change the network takes most of a T60 to
-  settle and the output is not a sine while it does, so those 272 boundaries are one event
-  and its wake rather than 272 clicks. Split out as R80, because the obvious fix is a
-  crossfade and a crossfade is two networks at once.
+Two caveats for whoever does it. The remaining worst-case figure is dominated by one
+structural event rather than by the sweep: `Allpass::process` returns its input untouched
+at exactly `g == 0`, so the whole per-line chain switches between bypassed and active as
+density leaves zero. Starting a sweep at density 0.05 instead of 0 drops line diffusion's
+worst from 25.88 % to 18.91 %, which is how much of that figure the switch is. And `lines`
+is not in scope here at all — it is R80.
 
 **R80. The line count change is a structural click, not a parameter step.** Split from
 R19, which measured it at 194 % of output RMS — louder than the signal, and an order of

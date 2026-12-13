@@ -526,7 +526,9 @@ impl Fdn {
         for i in 0..INPUT_DIFFUSERS {
             let full = self.input_diffuser_full[i] as f32;
             // Down to one sample, not zero: an allpass still needs a delay to be one.
-            let scaled = (1.0 + (full - 1.0) * smear) as usize;
+            // Kept fractional: rounding here re-landed every stage as the macro swept and
+            // was most of the input chain's share of the density zipper (R19).
+            let scaled = 1.0 + (full - 1.0) * smear;
             self.input_diffusers[i].set_delay(scaled);
             self.input_diffusers[i].set_gain(g);
             self.input_diffusers_side[i].set_delay(scaled);
@@ -875,12 +877,14 @@ impl Fdn {
             for d in 0..DIFFUSERS_PER_LINE {
                 let full = (line.base_diffuser[d] * size).max(1.0);
                 let scaled = 1.0 + (full - 1.0) * smear;
-                line.diffusers[d].set_delay(scaled as usize);
+                line.diffusers[d].set_delay(scaled);
                 line.diffusers[d].set_gain(g);
                 // A bypassed diffuser contributes no delay, so it must not be counted
                 // into the loop the decay gain is calibrated against.
                 if g > 0.0 {
-                    diffuser_total += line.diffusers[d].delay() as f32;
+                    // The true fractional length now, so the decay calibration is reading
+                    // the loop the signal actually travels rather than a rounded one.
+                    diffuser_total += line.diffusers[d].delay();
                 }
             }
             // See the module docs: the allpasses lengthen the loop, so the decay gain
@@ -897,7 +901,7 @@ impl Fdn {
         // this is exactly 1.0 and the shelf is a pass-through.
         let exponent = 1.0 / self.bass_multiply - 1.0;
         for line in &mut self.lines {
-            line.gain = feedback_gain(line.loop_length as usize, t60, sr);
+            line.gain = feedback_gain(line.loop_length, t60, sr);
             let shelf = if exponent == 0.0 {
                 1.0
             } else {
@@ -2026,8 +2030,42 @@ mod tests {
         }
     }
 
-    /// Helper: total delay through one input chain, in samples.
-    fn input_chain_samples(rev: &Fdn) -> usize {
+    #[test]
+    fn the_per_pass_gain_never_holds_still_as_diffusion_sweeps() {
+        // The loop length used to be rounded to whole samples before the decay gain was
+        // computed from it, so the gain sat still and then jumped each time the loop
+        // crossed a sample. That was the per-line half of the density zipper, and the
+        // half no smoother could have fixed: a quantised step is the same height however
+        // slowly the control approaches it (R19).
+        //
+        // Sampled finely enough that a rounded loop length would hold still for several
+        // steps in a row, which is what makes this detect the rounding rather than the
+        // ramp. Holding still is the symptom, not a large jump: the jumps are small.
+        let mut rev = Fdn::new(48_000.0);
+        rev.prepare(48_000.0, 512);
+        let steps = 2_000;
+        let mut previous: Option<f32> = None;
+        let mut held = 0;
+        for k in 0..=steps {
+            let g = k as f32 * MAX_DIFFUSION / steps as f32;
+            rev.set_diffusion(g);
+            let gain = rev.lines[0].gain;
+            if let Some(p) = previous {
+                if gain == p {
+                    held += 1;
+                }
+            }
+            previous = Some(gain);
+        }
+        assert_eq!(
+            held, 0,
+            "the per-pass gain held still across {held} of {steps} steps, so something \
+             between diffusion and the gain is still rounding"
+        );
+    }
+
+    /// Helper: total delay through one input chain, in samples. Fractional since R19.
+    fn input_chain_samples(rev: &Fdn) -> f32 {
         rev.input_diffusers.iter().map(|ap| ap.delay()).sum()
     }
 
@@ -2035,7 +2073,7 @@ mod tests {
     fn the_input_chain_length_is_continuous_from_zero() {
         let mut rev = Fdn::new(48_000.0);
         rev.prepare(48_000.0, 512);
-        let nominal: usize = rev.input_diffuser_full.iter().sum();
+        let nominal: f32 = rev.input_diffuser_full.iter().map(|&d| d as f32).sum();
 
         // The step this is about is at the bottom, not the top. `Allpass::process` returns
         // its input untouched at g = 0, so a bypassed chain already costs nothing; what it
@@ -2044,13 +2082,12 @@ mod tests {
         // g = 0.001. The density macro sweeps this control, so that is a 15 ms step in the
         // onset of everything behind it.
         rev.set_input_diffusion(0.0);
-        assert_eq!(
-            input_chain_samples(&rev),
-            INPUT_DIFFUSERS,
+        assert!(
+            (input_chain_samples(&rev) - INPUT_DIFFUSERS as f32).abs() < 1e-3,
             "at zero the chain should be one sample per allpass, not its full length"
         );
 
-        let mut previous = INPUT_DIFFUSERS;
+        let mut previous = INPUT_DIFFUSERS as f32;
         for k in 1..=40 {
             let g = k as f32 * MAX_DIFFUSION / 40.0;
             rev.set_input_diffusion(g);
@@ -2059,16 +2096,16 @@ mod tests {
             // A fortieth of the sweep must not move it by a tenth of its range, which is
             // what a jump straight to full length would do.
             assert!(
-                total - previous < nominal / 10,
+                total - previous < nominal / 10.0,
                 "the input chain jumped {} samples at g={g:.3}",
                 total - previous
             );
             previous = total;
         }
-        assert_eq!(
-            input_chain_samples(&rev),
-            nominal,
-            "at the top the chain should be at its full length"
+        assert!(
+            (input_chain_samples(&rev) - nominal).abs() < 1e-3,
+            "at the top the chain should be at its full length, not {}",
+            input_chain_samples(&rev)
         );
     }
 
@@ -2084,8 +2121,8 @@ mod tests {
         for k in 0..=8 {
             let g = k as f32 * MAX_DIFFUSION / 8.0;
             rev.set_input_diffusion(g);
-            let mid: Vec<usize> = rev.input_diffusers.iter().map(|ap| ap.delay()).collect();
-            let side: Vec<usize> = rev
+            let mid: Vec<f32> = rev.input_diffusers.iter().map(|ap| ap.delay()).collect();
+            let side: Vec<f32> = rev
                 .input_diffusers_side
                 .iter()
                 .map(|ap| ap.delay())
