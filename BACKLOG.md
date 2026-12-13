@@ -331,6 +331,31 @@ line in the README, and the only open part is what "TC2290 modulation" should ma
 among the modulation controls that exist. If it does not play, the reason it does not is
 a bug report about the delay, which is worth more than the preset.
 
+**R78. More LFO shapes, and the asymmetry that makes a vintage chorus sound vintage.**
+`LfoShape` is Sine or Triangle, which covers "smooth" and "how most classic flangers
+move" and nothing else. Dogfooding wants more waveforms for the modulation application,
+and names the interesting case: the analogue choruses worth copying are "asymmetric
+sine-ish", which is not a shape in any table — it is a sine that rises and falls at
+different rates, because the circuit charging the sweep is not the circuit discharging
+it.
+
+That makes this one parameter rather than a longer enum. A skew control over the existing
+sine, where the centre is the sine there is now, reaches the vintage shapes continuously
+and keeps `LfoShape` for the genuinely different curves. It is also the shape of decision
+ADR-0029 prefers: a knob along an axis rather than a list of named modes, and the named
+ones are then the landmarks on it rather than the only places you can stand.
+
+Measurable with what exists in principle, but nothing currently measures an LFO's curve —
+`--bin matrixmod` measures depth and rate, not shape. A sweep of skew against the
+resulting modulation waveform is a small bin and would settle whether the asymmetry is
+audible at chorus depths at all, which is the part most likely to be a null result:
+at a few samples of depth, a skewed sine and a sine may differ by less than the
+interpolator's noise floor.
+
+Not Ready until that bin exists, and it belongs with R73, which is asking whether the
+continuum reaches a chorus at all. If it does not, there is no modulation application to
+put these shapes in.
+
 **R64. `--regions` reports distinctness from a single capture.** The tool prints "all 9
 regions are measurably distinct", and that line is one draw of a lottery. Across four
 sample rates, which is four independent mode layouts, the shipped settings collide at

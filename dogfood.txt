@@ -1,19 +1,5 @@
-  batch 8
-  - stretch goal: multi out s.t. can send eg. micropitch to out 1/2, reverb to out 3/4 for DAW separation of wet returns
-  - tristereo chorus
-  - preset: vanhalen dual digital 398 ms/51% fdbk + 798 ms/31% full pan TC2290 modulation
-  - UI: remove 2D panel viz at bottom.  Lets rely on the go-to control in reverb. perhaps make this a set of pills instead of drop down so its more first-order visual.
-  - UI: remove subheading sentence after title, perhaps reclaim some UI space there
-  - stretch goals multitap FDN in the reverb: explore the easy way: multi tap output of lines (no multitap cross line feedback mixing), or cross line mixing multitap (multi delay feedback network MDFN) which has a different stability criterion H(z)ij = sum_k a_ijk z ** D_jk, det(ident-H(z))=0 within unit circle. for a = mixing coef, k tap index, i desk j source line indices. These might be worthy topology modes to explore. We might find mathematically the compute cost results in negigible difference but worth a look... this could be controlled in the reverb section under density knob so we dont have lines x taps to think about
-  - i think in general multitap in the delay would be cool (up to 4L 4R linkable )
-- think about our matrices which we have: input distribution (maps inputs to delay line feeds), feedback (maps delay line outs to delay line ins), and output mixing (sums delay outs to output).
-    what is our topology selector doing? both input distribution and feedback? or all 3? I guess the figure 8 topology is a reason to explore this
-- how many delay lines does the delay section use? is that also controlled by structure? I'm getting a little confused becuase this seems like two parallel applications of the same reverb core, so not sure whats common or unique, shared or disused in each.
-- maybe this is a good time to change tactic here: we develop the reverb-core as the generalised FDN engine that can support any time based effect application. Then we separate our applications into modulator (chorus, flange, etc). delay (ping pong, circular, regular dual mono, micropitch etc). reverb (can take the post gate with it), and a future tremolo (this is not a delay product, just volume mod + saturation). This makes less of a battle over UI crowding and cross module coupling.
-- batch 8 triaged: map removal + pills + subtitle into R70 (rewritten: delete it, do not
-  fix it), delay multitap into R74, the MDFN stability question into R75 with its
-  criterion kept, the delay/reverb sharing question answered in R76 (the delay is two
-  fixed lines and a 2x2 cross-feed, Structure does not touch it; Mix Topology drives the
-  feedback matrix only), the Van Halen dual-digital into R77 as probably-already-
-  reachable, multi-out into S8, tristereo chorus folded into R73, and the generalised-
-  engine proposal into D11 beside S6.
+batch 9
+- modulations: for future modulations application: want more waveforms, and customization eg. vintage analog choruses that are asymmetric sine-ish
+- batch 9 triaged: LFO waveforms into R78, as a skew over the existing sine rather than
+  a longer enum, blocked on a bin that can measure an LFO curve (nothing does) and on
+  R73 saying whether there is a modulation application to put them in.
