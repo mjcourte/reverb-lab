@@ -521,7 +521,9 @@ mod tests {
         use crate::Reverb;
         for region in REGIONS {
             let mut fdn = Fdn::new(48_000.0);
-            region.apply_to(&mut fdn);
+            // The post cutoff is dropped on purpose: there is no post filter in this
+            // harness, and what is asserted below is stability rather than brightness.
+            let _post_lp_hz = region.apply_to(&mut fdn);
             let mut input = vec![0.0f32; 24_000];
             input[0] = 1.0;
             let mut out_l = [0.0f32; 64];
@@ -546,7 +548,8 @@ mod tests {
         for region in REGIONS {
             let mut fdn = Fdn::new(48_000.0);
             fdn.set_t60(2.75);
-            region.apply_to(&mut fdn);
+            // Dropped for the same reason: this is about decay surviving, not brightness.
+            let _post_lp_hz = region.apply_to(&mut fdn);
             assert_eq!(fdn.t60(), 2.75, "{} overwrote the decay time", region.name);
         }
     }

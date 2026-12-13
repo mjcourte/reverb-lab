@@ -86,9 +86,9 @@ fn analog_brightness_follows_the_delay_time() {
     println!("    delay    cutoff asked   HF share off   on");
     let mut seed = 0x2468aceu32;
     let mut input = vec![0.0f32; (SR * 4.0) as usize];
-    for k in 0..(SR * 0.02) as usize {
+    for v in input.iter_mut().take((SR * 0.02) as usize) {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        input[k] = ((seed >> 8) as f32 / 8388608.0 - 1.0) * 0.5;
+        *v = ((seed >> 8) as f32 / 8388608.0 - 1.0) * 0.5;
     }
     for ms in [50.0f32, 100.0, 200.0, 400.0] {
         let from = (SR * ms * 1e-3 * 3.5) as usize;
@@ -123,9 +123,9 @@ fn tape_in_the_loop_makes_runaway_feedback_settle() {
     let total = (SR * 6.0) as usize;
     let mut input = vec![0.0f32; total];
     let burst = (SR * 0.08) as usize;
-    for k in 0..burst {
+    for (k, v) in input.iter_mut().enumerate().take(burst) {
         let env = (std::f32::consts::PI * k as f32 / burst as f32).sin();
-        input[k] = (std::f32::consts::TAU * 500.0 * k as f32 / SR).sin() * env * 0.8;
+        *v = (std::f32::consts::TAU * 500.0 * k as f32 / SR).sin() * env * 0.8;
     }
     let peak = |v: &[f32]| v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     // Damping wide open, so the loop gain is the feedback figure and not the feedback

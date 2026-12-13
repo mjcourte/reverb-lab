@@ -57,9 +57,9 @@ pub fn decay_from_edc(edc_db: &[f32], sample_rate: f32, from_db: f32, to_db: f32
 
     let n = (end - start) as f64;
     let (mut sx, mut sy, mut sxx, mut sxy, mut syy) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
-    for i in start..end {
-        let x = (i - start) as f64 / sample_rate as f64;
-        let y = edc_db[i] as f64;
+    for (i, &db) in edc_db[start..end].iter().enumerate() {
+        let x = i as f64 / sample_rate as f64;
+        let y = db as f64;
         sx += x;
         sy += y;
         sxx += x * x;

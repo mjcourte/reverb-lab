@@ -45,8 +45,11 @@ fn determinant(m: &[Vec<f32>]) -> f32 {
         det *= a[col][col];
         for row in (col + 1)..n {
             let f = a[row][col] / a[col][col];
-            for k in col..n {
-                a[row][k] -= f * a[col][k];
+            // Two borrows of one matrix, so split at the row being eliminated; `col`
+            // is always below it.
+            let (upper, lower) = a.split_at_mut(row);
+            for (v, p) in lower[0].iter_mut().zip(upper[col].iter()).take(n).skip(col) {
+                *v -= f * p;
             }
         }
     }

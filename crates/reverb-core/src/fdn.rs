@@ -231,7 +231,7 @@ fn ring_members(n: usize, group: usize, groups: usize) -> usize {
     if groups == 0 || group >= n {
         return 1;
     }
-    ((n - group + groups - 1) / groups).max(1)
+    (n - group).div_ceil(groups).max(1)
 }
 
 /// Pan of the `k`th member of a ring of `m`: every position on the circle, visited in
@@ -842,8 +842,8 @@ impl Fdn {
             self.lines[i].base_time = prime as f32;
 
             // Diffuser delays are primes too, distinct from the line's own length.
-            for d in 0..DIFFUSERS_PER_LINE {
-                let want = (prime as f32 * DIFFUSER_FRACTION[d]).round().max(2.0) as usize;
+            for (d, &fraction) in DIFFUSER_FRACTION.iter().enumerate() {
+                let want = (prime as f32 * fraction).round().max(2.0) as usize;
                 let mut dp = nearest_prime(want);
                 if dp == prime || (d > 0 && dp as f32 == self.lines[i].base_diffuser[0]) {
                     dp = next_prime_above(dp);
@@ -996,10 +996,10 @@ impl Reverb for Fdn {
         self.apply_matrix_modulation(count);
         let frozen = self.freeze;
         let mut mod_offset = [0.0f32; MAX_LINES];
-        for i in 0..n {
+        for (i, offset) in mod_offset.iter_mut().enumerate().take(n) {
             // Held still while frozen: a moving fractional read is an extra low-pass on
             // every pass, and a hold should lose as little as it can.
-            mod_offset[i] = if frozen {
+            *offset = if frozen {
                 0.0
             } else {
                 self.mod_depth * self.lfo.value_offset(i as f32 / n as f32)
@@ -1025,6 +1025,11 @@ impl Reverb for Fdn {
             let side = self.input_stereo * side;
 
             let (mut sum_l, mut sum_r) = (0.0f32, 0.0f32);
+            // Indexed rather than iterated: the body needs `self.lines[i]` mutably,
+            // `self.feed[i]` mutably and `mod_offset[i]` by value, and the triple zip
+            // that would reach all three is harder to read than the index in the
+            // project's hottest loop — P1 measures it at about 16 ns a line.
+            #[allow(clippy::needless_range_loop)]
             for i in 0..n {
                 let line = &mut self.lines[i];
                 let max_read = line.delay.max_delay() as f32 - 2.0;
@@ -2015,9 +2020,9 @@ mod tests {
 mod ring_pan_balance {
     use super::*;
 
-    /// Reported from the Circulating preset: raising the ring count skews the image to
-    /// one side. A ring's pans should sum to zero at every ring count, because a circuit
-    /// that spends more time on one side is not a circuit.
+    // Reported from the Circulating preset: raising the ring count skews the image to
+    // one side. A ring's pans should sum to zero at every ring count, because a circuit
+    // that spends more time on one side is not a circuit.
 
     /// The reported symptom, driven the way the plugin drives it rather than by
     /// re-deriving the pan formula.

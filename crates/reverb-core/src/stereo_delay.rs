@@ -865,9 +865,9 @@ mod tests {
             let total = (sr * 1.0) as usize;
             let mut seed = 0x12345678u32;
             let mut input = vec![0.0f32; total];
-            for k in 0..(sr * 0.05) as usize {
+            for v in input.iter_mut().take((sr * 0.05) as usize) {
                 seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-                input[k] = ((seed >> 8) as f32 / 8388608.0 - 1.0) * 0.5;
+                *v = ((seed >> 8) as f32 / 8388608.0 - 1.0) * 0.5;
             }
             let block = 256usize;
             let mut out = Vec::with_capacity(total);
@@ -1017,9 +1017,9 @@ mod tests {
             let burst = (sr * 0.08) as usize;
             let total = (sr * secs) as usize;
             let mut input = vec![0.0f32; total];
-            for k in 0..burst {
+            for (k, v) in input.iter_mut().enumerate().take(burst) {
                 let env = (std::f32::consts::PI * k as f32 / burst as f32).sin();
-                input[k] = (std::f32::consts::TAU * 500.0 * k as f32 / sr).sin() * env * 0.8;
+                *v = (std::f32::consts::TAU * 500.0 * k as f32 / sr).sin() * env * 0.8;
             }
             let mut ol = vec![0.0f32; block];
             let mut or_ = vec![0.0f32; block];

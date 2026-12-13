@@ -212,8 +212,8 @@ fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
         return vec![vec![1.0]];
     }
     let mut out = vec![vec![0.0f32; m]; m];
-    for q in 0..m {
-        for p in 0..m {
+    for (q, row) in out.iter_mut().enumerate() {
+        for (p, cell) in row.iter_mut().enumerate() {
             let mut acc = 0.0f64;
             for k in 0..m {
                 let raw = if m % 2 == 0 {
@@ -235,7 +235,7 @@ fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
                 };
                 acc += (theta * (t as f64 + p as f64 - q as f64)).cos();
             }
-            out[q][p] = (acc / m as f64) as f32;
+            *cell = (acc / m as f64) as f32;
         }
     }
     out
@@ -248,8 +248,8 @@ fn effective_groups(n: usize, requested: usize) -> usize {
 
 fn identity(n: usize) -> Matrix {
     let mut m = [[0.0; MAX_LINES]; MAX_LINES];
-    for i in 0..n {
-        m[i][i] = 1.0;
+    for (i, row) in m.iter_mut().enumerate().take(n) {
+        row[i] = 1.0;
     }
     m
 }
@@ -273,9 +273,9 @@ fn matmul(a: &Matrix, b: &Matrix, n: usize) -> Matrix {
 /// `exp(m)` by scaling and squaring with a Taylor series.
 fn matrix_exp(m: &Matrix, n: usize) -> Matrix {
     let mut norm = 0.0f32;
-    for i in 0..n {
-        let row: f32 = (0..n).map(|j| m[i][j].abs()).sum();
-        norm = norm.max(row);
+    for row in m.iter().take(n) {
+        let sum: f32 = row.iter().take(n).map(|v| v.abs()).sum();
+        norm = norm.max(sum);
     }
     let squarings = if norm > 0.5 {
         (norm / 0.5).log2().ceil() as u32
@@ -315,15 +315,18 @@ fn orthonormalize(a: &mut Matrix, n: usize) {
     for i in 0..n {
         for p in 0..i {
             let dot: f32 = (0..n).map(|k| a[i][k] * a[p][k]).sum();
-            for k in 0..n {
-                a[i][k] -= dot * a[p][k];
+            // Split so the row being corrected and the row it is projected against are
+            // two separate borrows; `p < i` always, so the pivot is in the lower half.
+            let (done, rest) = a.split_at_mut(i);
+            for (v, basis) in rest[0].iter_mut().zip(done[p].iter()).take(n) {
+                *v -= dot * basis;
             }
         }
         let norm: f32 = (0..n).map(|k| a[i][k] * a[i][k]).sum::<f32>().sqrt();
         if norm > 1e-20 {
             let inv = 1.0 / norm;
-            for k in 0..n {
-                a[i][k] *= inv;
+            for v in a[i].iter_mut().take(n) {
+                *v *= inv;
             }
         }
     }
@@ -333,6 +336,9 @@ impl Mixer {
     pub fn new(lines: usize) -> Self {
         let mut generator = [[0.0f32; MAX_LINES]; MAX_LINES];
         let mut seed = GENERATOR_SEED;
+        // Indexed rather than iterated: each draw writes a cell and its transpose, which
+        // are in two different rows, so an iterator over rows cannot reach both.
+        #[allow(clippy::needless_range_loop)]
         for i in 0..MAX_LINES {
             for j in (i + 1)..MAX_LINES {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -478,9 +484,9 @@ impl Mixer {
         // j + p*g. The fractional power acts inside each ring and never across them.
         let power = cycle_power(m, t);
         for j in 0..g {
-            for p in 0..m {
-                for q in 0..m {
-                    self.a[j + q * g][j + p * g] = power[q][p];
+            for (q, row) in power.iter().enumerate() {
+                for (p, &v) in row.iter().enumerate() {
+                    self.a[j + q * g][j + p * g] = v;
                 }
             }
         }
@@ -503,15 +509,15 @@ impl Mixer {
                 let spread = ((n - 1) as f32).sqrt().max(1.0);
                 let amount = self.scatter * BEST_ANGLE[n] / spread;
                 let mut k = [[0.0; MAX_LINES]; MAX_LINES];
-                for i in 0..n {
-                    for j in 0..n {
-                        k[i][j] = self.generator[i][j] * amount;
+                for (krow, grow) in k.iter_mut().zip(self.generator.iter()).take(n) {
+                    for (kv, gv) in krow.iter_mut().zip(grow.iter()).take(n) {
+                        *kv = gv * amount;
                     }
                 }
                 self.a = matrix_exp(&k, n);
                 orthonormalize(&mut self.a, n);
-                for i in n..MAX_LINES {
-                    self.a[i][i] = 1.0;
+                for (i, row) in self.a.iter_mut().enumerate().skip(n) {
+                    row[i] = 1.0;
                 }
             }
         }
@@ -535,13 +541,12 @@ impl Mixer {
             2 => Self::apply_n::<2>(&self.a, x, y),
             1 => Self::apply_n::<1>(&self.a, x, y),
             n => {
-                for i in 0..n {
-                    let row = &self.a[i];
+                for (yi, row) in y.iter_mut().zip(self.a.iter()).take(n) {
                     let mut acc = 0.0;
-                    for j in 0..n {
-                        acc += row[j] * x[j];
+                    for (&aij, &xj) in row.iter().zip(x.iter()).take(n) {
+                        acc += aij * xj;
                     }
-                    y[i] = acc;
+                    *yi = acc;
                 }
             }
         }
@@ -608,10 +613,10 @@ mod tests {
         let mut m = Mixer::new(16);
         m.set_scatter(0.0);
         let a = m.matrix();
-        for i in 0..16 {
-            for j in 0..16 {
+        for (i, row) in a.iter().enumerate() {
+            for (j, &v) in row.iter().enumerate() {
                 let want = if i == j { 1.0 } else { 0.0 };
-                assert!((a[i][j] - want).abs() < 1e-7, "a[{i}][{j}] = {}", a[i][j]);
+                assert!((v - want).abs() < 1e-7, "a[{i}][{j}] = {v}");
             }
         }
     }
@@ -628,11 +633,11 @@ mod tests {
             let a = m.matrix();
             let mut worst_diagonal = 0.0f32;
             let mut least_foreign = 1.0f32;
-            for i in 0..n {
-                worst_diagonal = worst_diagonal.max(a[i][i].abs());
+            for (i, row) in a.iter().enumerate().take(n) {
+                worst_diagonal = worst_diagonal.max(row[i].abs());
                 // Rows are unit length, so this is the share of line i's input that
                 // arrives from somewhere other than itself.
-                least_foreign = least_foreign.min(1.0 - a[i][i] * a[i][i]);
+                least_foreign = least_foreign.min(1.0 - row[i] * row[i]);
             }
             println!("n={n:2} max|diag|={worst_diagonal:.3} min foreign={least_foreign:.3}");
             assert!(
@@ -764,17 +769,16 @@ mod tests {
                 let mut next = [0.0f32; MAX_LINES];
                 m.apply(&state, &mut next);
                 state = next;
-                for line in 0..n {
+                for (line, &energy) in state.iter().enumerate().take(n) {
                     // Ring 0 is lines 0, g, 2g, ...; every other line belongs
                     // to a different ring and must stay silent.
                     if line % g == 0 {
                         continue;
                     }
                     assert!(
-                        state[line].abs() < 1e-6,
-                        "{n} lines / {groups} groups: pass {pass} leaked {} into line {line}, \
-                         which belongs to another ring",
-                        state[line]
+                        energy.abs() < 1e-6,
+                        "{n} lines / {groups} groups: pass {pass} leaked {energy} into line \
+                         {line}, which belongs to another ring"
                     );
                 }
             }
@@ -809,8 +813,8 @@ mod tests {
             pp.set_topology(Topology::PingPong);
             let (mut a, mut b) = ([0.0f32; MAX_LINES], [0.0f32; MAX_LINES]);
             let mut input = [0.0f32; MAX_LINES];
-            for i in 0..n {
-                input[i] = (i as f32 + 1.0) * 0.37;
+            for (i, v) in input.iter_mut().enumerate().take(n) {
+                *v = (i as f32 + 1.0) * 0.37;
             }
             one.apply(&input, &mut a);
             pp.apply(&input, &mut b);
@@ -959,9 +963,9 @@ mod tests {
             let mut det = 1.0f32;
             for col in 0..n {
                 let (mut pivot, mut best) = (col, a[col][col].abs());
-                for row in (col + 1)..n {
-                    if a[row][col].abs() > best {
-                        best = a[row][col].abs();
+                for (row, r) in a.iter().enumerate().take(n).skip(col + 1) {
+                    if r[col].abs() > best {
+                        best = r[col].abs();
                         pivot = row;
                     }
                 }
@@ -975,8 +979,12 @@ mod tests {
                 det *= a[col][col];
                 for row in (col + 1)..n {
                     let f = a[row][col] / a[col][col];
-                    for k in col..n {
-                        a[row][k] -= f * a[col][k];
+                    // Split for the same reason `orthonormalize` does: the row being
+                    // eliminated and the pivot row are two borrows of one matrix, and
+                    // `col < row` always.
+                    let (upper, lower) = a.split_at_mut(row);
+                    for (v, p) in lower[0].iter_mut().zip(upper[col].iter()).take(n).skip(col) {
+                        *v -= f * p;
                     }
                 }
             }
@@ -1003,10 +1011,10 @@ mod tests {
     fn fan_out(m: &Mixer, n: usize) -> f32 {
         let a = m.matrix();
         let mut total = 0.0;
-        for i in 0..n {
+        for row in a.iter().take(n) {
             let (mut s2, mut s4) = (0.0f32, 0.0f32);
-            for j in 0..n {
-                let v = a[i][j] * a[i][j];
+            for &aij in row.iter().take(n) {
+                let v = aij * aij;
                 s2 += v;
                 s4 += v * v;
             }
@@ -1080,12 +1088,11 @@ mod tests {
             fan_out(&m, 2)
         );
         let a = m.matrix();
-        for i in 0..2 {
-            for j in 0..2 {
+        for (i, row) in a.iter().enumerate().take(2) {
+            for (j, &v) in row.iter().enumerate().take(2) {
                 assert!(
-                    (a[i][j].abs() - core::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3,
-                    "entry [{i}][{j}] is {:.4}, not 1/sqrt(2)",
-                    a[i][j]
+                    (v.abs() - core::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3,
+                    "entry [{i}][{j}] is {v:.4}, not 1/sqrt(2)"
                 );
             }
         }

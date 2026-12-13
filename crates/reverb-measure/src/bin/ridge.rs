@@ -77,11 +77,11 @@ fn a_known_chirp_is_tracked() {
     let n = (SR * secs) as usize;
     let mut x = vec![0.0f32; n];
     let mut phase = 0.0f32;
-    for k in 0..n {
+    for (k, v) in x.iter_mut().enumerate() {
         let t = k as f32 / SR;
         let f = f0 + (f1 - f0) * t / secs;
         phase += std::f32::consts::TAU * f / SR;
-        x[k] = phase.sin();
+        *v = phase.sin();
     }
     let r = ridge(&x);
     // Least squares on the ridge, with the frame's own centre as its time.

@@ -23,7 +23,9 @@
 //! eye and clipped the Tone column's sliders: `set_min_width` on an inner column cannot
 //! widen the window, so content is cut off rather than the window growing to suit.
 
-use egui;
+// No `use egui`: the extern prelude already resolves `egui::`. The crate stays a direct
+// dependency for its `default_fonts` feature, which nothing else in the graph turns on —
+// see the note in Cargo.toml, and ADR-0021 for what its absence looks like.
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;

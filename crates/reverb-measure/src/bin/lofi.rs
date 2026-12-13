@@ -65,9 +65,9 @@ fn peak(x: &[f32], floor_hz: f32) -> (f32, f32) {
     let r2c = planner.plan_fft_forward(len);
     let mut input = r2c.make_input_vec();
     let mut spec = r2c.make_output_vec();
-    for i in 0..len {
+    for (i, slot) in input.iter_mut().enumerate().take(len) {
         let w = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / len as f32).cos();
-        input[i] = x.get(i).copied().unwrap_or(0.0) * w;
+        *slot = x.get(i).copied().unwrap_or(0.0) * w;
     }
     r2c.process(&mut input, &mut spec).unwrap();
     let mut best = (0usize, 0.0f32);

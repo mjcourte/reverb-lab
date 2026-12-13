@@ -1520,6 +1520,10 @@ impl Plugin for ReverbLab {
 
         // ---- level, width, mix, output gain ----
         let channels = buffer.as_slice();
+        // Indexed rather than iterated: the body reads six per-sample buffers and writes
+        // two channels, and `channels` is a slice of slices rather than an interleaved
+        // frame, so a zip over all of them is less legible than the index.
+        #[allow(clippy::needless_range_loop)]
         for k in 0..n {
             let mix = p.mix.smoothed.next();
             let delay_level = p.delay_level.smoothed.next();
