@@ -15,25 +15,28 @@ Status: 59 plugin parameters, 178 tests, zero warnings including clippy across
 Ordered so nothing comes before what blocks it, and otherwise smallest scope first.
 Blocking relationships are stated in the item.
 
-**R54. Modulation depth: 0.5 ms leaves peakiness on the table.** `MAX_MOD_DEPTH_MS`
-is 0.5 ms, giving 3.8 cents of peak pitch deviation. Averaged over mode layouts, the
-shipped setting reads 32.0 +/- 3.9 % late-band peakiness; at 0.7 ms it reads 28.0 +/- 1.1
-at a cost of 5.3 cents. The constant's own docs argue vibrato does not begin until well
-past 11 cents, so 5.3 is inside the budget that reasoning allows.
+**R64. `--regions` reports distinctness from a single capture.** The tool prints "all 9
+regions are measurably distinct", and that line is one draw of a lottery. Across four
+sample rates, which is four independent mode layouts, the shipped settings collide at
+88.2 kHz (Room with Chamber) and are clean at the other three; a change elsewhere moved
+which pair collided without making collisions more likely. Mixing time is the culprit: at
+equal decay Plate and Hall read 67/107, 132/132, 92/87 and 82/112 ms across those layouts,
+so the gap closes to nothing and the order reverses. This is the same lesson as ADR-0012
+and ADR-0027, in the one metric here that has not learned it: `ringing` averages over five
+sizes and prints a scatter, and this should too, flagging a pair only when it collides in
+most layouts rather than in one. Ready: the measurement exists, `SIZE_SPREAD` in
+`ringing.rs` is the pattern to copy, and until it is done the distinctness line should not
+be quoted as a result. The README and the engineering log already say so.
 
-The scatter is the more interesting half. Unmodulated the figure is 46.1 +/- 13.7: how
-smooth the tail is depends on where the modes happen to fall. Depth collapses that to
-+/- 1.1, so the tail stops being a lottery. ADR-0027.
-
-A hypothesis the same measurement raises, not yet tested: the depth ramp starts at
-density 0.55, so mid densities get almost none. The room point (density 0.68, spine depth
-0.144 ms) reads 39.1 +/- 4.2 against an ideal reference's 29.6, the worst of the four
-points measured and beyond its own scatter. If depth is the cause there too, the ramp's
-start is the thing to move, not the ceiling.
-
-Whether 5.3 cents is acceptable is a judgement about audible character, which is why this
-is a ticket and not a commit: the figures say it is safe by the project's own stated
-threshold, and nobody has heard it.
+**R65. Does the modulation ramp start too late?** `DensitySpine::mod_depth` ramps from
+density 0.55, so mid densities get almost none, and the room point (density 0.68) measured
+39.1 +/- 4.2 % peakiness against an ideally diffuse reference's 29.6 — the worst of the
+four points measured and beyond its own scatter. Raising the ceiling to 0.7 ms did not
+address this, because the ramp's *start* is what starves the middle. The hypothesis is
+that moving the start earlier fixes the room point without touching the ends. Not ready
+for one reason: `ringing` measures at a single density (0.97), so the thing to build first
+is a density sweep of peakiness, averaged over mode layouts, which would say whether the
+middle is genuinely worse or merely unmeasured. Noted when R54 was closed.
 
 **R24. Input diffuser count, and a collision guard for the delays.** Four
 allpasses, at the bottom of the 4-to-8 range the literature suggests, and R16 showed the

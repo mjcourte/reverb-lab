@@ -1628,32 +1628,36 @@ decides.
   Plex       0.22  1.00   6000    0.9      0.068  0.277  0.671  0.688   572ms   1.87
   Bloom      0.40  1.20   7000    1.2      0.215  0.580  0.955  0.681   402ms   1.85
   Ambience   0.55  0.60   9000    0.3      0.598  0.952  1.011  0.692   138ms   1.82
-  Room       0.68  0.80   6000    0.8      0.802  0.955  0.991  0.652   242ms   1.81
-  Chamber    0.80  1.10   5000    1.5      0.854  0.977  1.022  0.676    72ms   1.83
-  Plate      0.97  0.70   9500    2.2      0.984  0.991  0.987  0.714    52ms   1.81
-  Hall       0.85  1.60   4000    2.6      0.731  0.973  0.985  0.657   102ms   1.86
-  Cathedral  0.95  2.00   2500    6.0      0.721  1.018  0.980  0.579    98ms   1.95
+  Room       0.68  0.80   6000    0.8      0.769  0.959  1.002  0.658   188ms   1.79
+  Chamber    0.80  1.10   5000    1.5      0.875  0.974  0.990  0.672    78ms   1.81
+  Plate      0.97  0.70   9500    2.2      0.959  1.012  0.989  0.715   132ms   1.82
+  Hall       0.85  1.60   4000    2.6      0.741  0.983  0.997  0.659   132ms   1.86
+  Cathedral  0.95  2.00   2500    6.0      0.720  0.997  1.011  0.577    92ms   1.93
 
-    none: all 9 regions are measurably distinct
+    Room and Hall are too close: d_early 0.028, d_mid 0.024, d_mix 55 ms, d_bright 0.001
 ```
 
 Also regenerated rather than copied, and here the difference matters more than it did for
 the sweep: the retired document had Plate at 72 ms and Hall at 412 ms, and those are the
-same two figures R52 went looking for and could not reproduce. The current tool reads 52
-and 102 ms. The third axis is also no longer in-loop damping but effective brightness, per
-ADR-0024, which is why the column says `brgt` and an `hf` share sits beside it.
+same two figures R52 went looking for and could not reproduce. The third axis is also no
+longer in-loop damping but effective brightness, per ADR-0024, which is why the column says
+`brgt` and an `hf` share sits beside it.
 
 Mixing time replaces decay as the second discriminator and is the right one: it measures
 how fast a space becomes diffuse, which is structural, and unlike decay it is not a user
 setting. A `-` means there was nothing valid to measure, not a measured zero — only
 Slapback, which never mixes at all.
 
-**The Plate and Hall rows are still the useful result, with a smaller number on it.** Plate
-mixes in 52 ms and Hall in 102 ms, a factor of 2.0, at *identical* decay — the difference is
-density, size and brightness, not decay. That is the measured reason choosing between
-"plate" and "hall" from a decay knob never worked. Plate sits at high density, bright, and
-*small*; Hall at large size and dark. The factor is half what the old table claimed, and
-the conclusion does not depend on its size.
+**The Plate and Hall rows were once the useful result, and are now the cautionary one.**
+They were read as a factor of two apart at identical decay — the difference being density,
+size and brightness rather than decay, which is the measured reason choosing between
+"plate" and "hall" from a decay knob never worked. The conclusion stands and the evidence
+for it does not: across four mode layouts those two rows read 67/107, 132/132, 92/87 and
+82/112 ms, so the gap closes to nothing and the order reverses. The separation that
+survives averaging is the far one, Plex against Chamber, and that is what the README now
+quotes. See the modulation-depth entry below for how this came to light, and R64 for the
+fix. Plate still sits at high density, bright and *small* where Hall is large and dark;
+that part was never a single capture.
 
 **Two names the tests deleted.** *Cloud* was defined at density 1.0, size 1.8, damping
 3500 Hz and a 12 s decay and looked like a landmark. Strip the decay, which is not part of
@@ -1711,3 +1715,53 @@ The general lesson, worth stating because it caught two things here: **a coeffic
 a setting.** Anything stored as a filter coefficient, a sample count or a delay in samples
 is implicitly tied to one sample rate. Store the frequency or the time and derive the
 coefficient in `prepare`.
+
+### Modulation depth, and the distinctness line that was a coin flip
+
+R54 had been sitting ready for a judgement nothing could measure. `MAX_MOD_DEPTH_MS` was
+0.5 ms, and the averaged `ringing` figures said 0.7 ms was better on both counts: lower
+peakiness and, more interestingly, far less scatter across mode layouts, so how smooth a
+tail sounds stops depending on which size you happen to be at. The cost is 5.3 cents of
+peak pitch deviation against 3.8, both far below the ~11 cents where vibrato begins. What
+the numbers could not say is whether 5.3 cents is audible as character. Play-testing said
+it was fine, so the ceiling went to 0.7.
+
+Everything that could be re-measured agreed. The shipped reading at density 0.97 went from
+32.0 +/- 3.9 % peakiness to **25.8 +/- 2.5**, now below the 29.6 % an ideally diffuse tail
+of the same decay reads, with the worst local peak falling from 238 % to 198 % — also
+below the reference's 199. `throb` independently put 0.7 ms at **16.1 %**, the lowest point
+of its whole depth sweep, lower even than 1.0 ms at 16.3: the new value is the best of
+those probed rather than the top of a range that kept improving. The density sweep was
+unmoved, as expected, since depth is not what decides echo density.
+
+**Then `--regions` flagged Room and Hall as too close, where before it had said all nine
+were distinct.** The obvious reading is that deeper modulation had blurred two
+neighbouring landmarks together, and this project has a rule against believing the obvious
+reading of one capture (ADR-0012). Four sample rates, which is four independent mode
+layouts, each tree:
+
+| layout | 0.5 ms, as shipped | 0.7 ms |
+| --- | --- | --- |
+| 44.1 kHz | all nine distinct | all nine distinct |
+| 48 kHz | all nine distinct | Room and Hall collide |
+| 88.2 kHz | Room and Chamber collide | Chamber and Hall collide |
+| 96 kHz | all nine distinct | all nine distinct |
+
+The old depth collides too, at a rate nobody had run it at, and which pair collides depends
+on the layout rather than on the depth. One collision in four draws against two is not
+evidence that depth caused it — this is ADR-0027's lesson a second time, in a metric that
+had not yet learned it.
+
+So the retraction is not about modulation at all. **"All nine regions are measurably
+distinct" was never a property of the design; it was one draw of a lottery**, and the
+README had been quoting its luckiest number. It said Plate mixes in 52 ms against Hall's
+102, a factor of two. Across the four layouts those two read 67/107, 132/132, 92/87 and
+82/112 ms — the gap closes to nothing and the *order reverses*. The separation that
+genuinely earns the names is the far one: Plex at 452-572 ms against Chamber's 78-142.
+The README now says that instead, and says plainly that neighbours can collide on a single
+capture.
+
+`--regions` is now the only metric here still reporting from one capture, which is R64.
+The lesson is the same one ADR-0012 and ADR-0027 record, and the thing worth noticing is
+how it arrived: not as a measurement that disagreed with the design, but as a measurement
+that appeared to indict an unrelated change and turned out to indict itself.

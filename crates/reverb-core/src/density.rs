@@ -66,6 +66,7 @@ const MAX_INPUT_DIFFUSION: f32 = 0.7;
 /// | --- | --- | --- |
 /// | 0.0375 ms | 1.8 | 0.29 cents |
 /// | 0.5 ms | 24 | 3.8 cents |
+/// | 0.7 ms | 34 | 5.3 cents |
 /// | 1.5 ms | 72 | 11.4 cents |
 ///
 /// 0.29 cents is inaudible: a pitch difference that small cannot be heard even in direct
@@ -74,9 +75,9 @@ const MAX_INPUT_DIFFUSION: f32 = 0.7;
 /// reason that survives checking.
 ///
 /// This matters because a static tail is heard as ringing even when it is spectrally
-/// smooth, and measurement confirmed the tail here *is* smooth: late-band peakiness reads
-/// 32.0 % with a scatter of 3.9 against 29.6 % for an ideally diffuse reference — within
-/// the scatter, so the diffusion was never the problem. Modulation moves the modes, and
+/// smooth, and measurement confirmed the tail here *is* smooth: at the 0.5 ms this value
+/// replaced, late-band peakiness read 32.0 % with a scatter of 3.9 against 29.6 % for an
+/// ideally diffuse reference — within the scatter, so the diffusion was never the problem. Modulation moves the modes, and
 /// its effect is temporal, which is precisely what a spectral measure cannot see.
 ///
 /// The 29.9 % recorded here before was a single capture. That metric moves about four
@@ -84,11 +85,16 @@ const MAX_INPUT_DIFFUSION: f32 = 0.7;
 /// prints the scatter beside every figure. The conclusion is unchanged; the evidence for
 /// it is no longer a single draw. ADR-0027.
 ///
-/// What the averaging did show is that depth buys more than this constant takes: at
-/// 0.7 ms peakiness reads 28.0 % with a scatter of only 1.1, because modulation does not
-/// merely lower peakiness, it stops mode layout mattering. That costs 5.3 cents against
-/// this value's 3.8. See R54.
-const MAX_MOD_DEPTH_MS: f32 = 0.5;
+/// What the averaging also showed is that depth buys more than lowering peakiness: at
+/// this value the scatter across mode layouts collapses to about a point, where the
+/// previous 0.5 ms left it near four. Depth does not merely smooth the tail, it stops
+/// mode layout mattering, so how smooth a given size sounds is no longer a lottery.
+/// Higher is not monotonically better: 1.5 ms measures worse on both figures, so this
+/// value sits at the best of those probed rather than at the top of a range that kept
+/// improving. Its cost is its own row in the table, well inside the budget that
+/// table's own reasoning allows, and a listening check agreed. ADR-0027; R65 for the
+/// ramp-start question the same measurement left open.
+const MAX_MOD_DEPTH_MS: f32 = 0.7;
 
 /// Maps a single `density` value to the network's six structural settings.
 #[derive(Clone, Copy, Debug)]

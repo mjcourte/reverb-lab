@@ -100,19 +100,24 @@ fn main() {
     println!("\n  Cathedral: envelope fluctuation in the tail, 1-5 s.");
     println!("  An ideally diffuse tail of the same decay reads {ideal:.1} %.\n");
 
+    // Read from the spine rather than written here, because a hand-copied depth is how
+    // this tool last went stale: the figure it swept was one the spine had stopped
+    // asking for. At full density the ramp is complete, so this *is* the ceiling.
+    let shipped = DensitySpine::new(1.0).mod_depth();
+
     println!("  Modulation depth, at the shipped 0.7 Hz rate:");
     println!("    depth(ms)   throb%   vs ideal");
-    for depth in [0.0f32, 0.0375, 0.15, 0.35, 0.5, 1.0] {
+    for depth in [0.0f32, 0.0375, 0.15, 0.35, 0.5, shipped, 1.0] {
         let mut rev = cathedral(depth, 0.7, 2_500.0, sr);
         let ir = capture_ir(&mut rev, sr, secs, 256);
         let t = throb(&ir.left, sr, 1.0, 5.0);
         println!("    {depth:9.4}   {t:6.1}   {:+6.1}", t - ideal);
     }
 
-    println!("\n  Modulation rate, at the shipped 0.5 ms depth:");
+    println!("\n  Modulation rate, at the shipped {shipped} ms depth:");
     println!("    rate(Hz)    throb%   vs ideal");
     for rate in [0.07f32, 0.2, 0.7, 2.0, 5.0] {
-        let mut rev = cathedral(0.5, rate, 2_500.0, sr);
+        let mut rev = cathedral(shipped, rate, 2_500.0, sr);
         let ir = capture_ir(&mut rev, sr, secs, 256);
         let t = throb(&ir.left, sr, 1.0, 5.0);
         println!("    {rate:8.2}    {t:6.1}   {:+6.1}", t - ideal);

@@ -262,9 +262,16 @@ described as between them.
 
 **Decay is deliberately not part of a region.** A plate at 1 s and a plate at 4 s are both
 plates, so `Coord` has no decay axis and moving to a landmark never overwrites a decay you
-have set. Every region is measured at the same decay, and all nine are still distinct:
-Plate mixes in 52 ms and Hall in 102 ms, a factor of 2.0, which is the measured reason that
-choosing between them from a decay knob never worked.
+have set. Every region is measured at the same decay, and the separation that earns the
+names is large: Plex mixes in 452-572 ms against Chamber's 78-142, a factor of four or
+more, which is the measured reason that choosing between them from a decay knob never
+worked.
+
+Adjacent landmarks are a different matter. Mixing time moves with where the modes happen
+to fall, so a single capture can show two neighbours on top of each other — at 48 kHz
+Plate and Hall both read 132 ms, and at 88.2 kHz their order reverses. The tool's own
+distinctness line is therefore one draw of a lottery rather than a verdict; R64 is about
+making it average the way the other metrics learned to.
 
 Two of the three things that were once stretch goals are built: the micropitch doubler —
 small detunes splice 96x less often than a full harmonizer, which is why it was the one
