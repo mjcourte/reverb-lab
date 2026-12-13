@@ -4,8 +4,9 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 55 plugin parameters, 175 tests, zero warnings, a working editor, VST3 and CLAP
-bundles building, verified across 44.1–192 kHz.
+Status: 55 plugin parameters, 175 tests, zero warnings including clippy across
+`--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
+44.1–192 kHz.
 
 ---
 
@@ -64,16 +65,6 @@ gradient is limiting in practice, and offer a steeper shelf only if it is.
 six settings at once and several of them are not smoothed, so this is probably a missing
 smoother rather than a block-rate problem. Needs identifying per target rather than
 smoothing everything by reflex.
-
-**R63. Clear the `needless_range_loop` warnings.** `cargo clippy --workspace` is not clean
-even though `cargo build` is: seventeen lints in `reverb-core` and six across the measure
-bins, almost all of them a loop variable used only to index one slice, plus one manual
-`div_ceil`. None is a defect — they are all `for i in 0..n { a[i] }` where
-`a.iter().enumerate()` reads better and bounds-checks once. Worth doing as one sweep so
-that "zero warnings" means clippy too, and worth doing by hand rather than with
-`--fix`: several of the loops index two slices at once, where `enumerate` plus `zip` is
-either clearer or worse depending on the line, and the matvec hot paths should not change
-shape without a look at what they compile to.
 
 **R61. Let in-loop damping go below the throb floor, behind an experimental flag.**
 ADR-0006 floors loop damping at 7 kHz because below it the tail throbs — measured at 17.9 %
