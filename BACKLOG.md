@@ -4,7 +4,7 @@ Everything outstanding, in one place. `docs/adr/` holds the reasoning behind wha
 already built; this holds what is not built yet. An item is **Ready** only if the design
 question behind it is settled and the measurement to validate it already exists.
 
-Status: 61 plugin parameters, 188 tests, zero warnings including clippy across
+Status: 61 plugin parameters, 190 tests, zero warnings including clippy across
 `--all-targets`, a working editor, VST3 and CLAP bundles building, verified across
 44.1–192 kHz.
 
@@ -25,14 +25,15 @@ one that owns most of its work, with the other half called out where it sits.
 
 ### Epic: the editor
 
-Everything whose deliverable is something the user looks at. One blocking pair lives
-entirely inside this epic — R39 before R40 — which is the ordering rule still doing its
-job; R48 before R49 was the other, and closing R48 turned up two faults that are now
-fixed: the region map was being drawn off the bottom of the window, and the labels lost
-against the ground. Finding those is what the render was built for. R21's feeds have
-landed, which unblocks the three items that were waiting on them: R57 gains two more
-inert controls to show, R40's priority cluster grows from three to five, and R69 can
-now describe a path the plugin actually has.
+Everything whose deliverable is something the user looks at. Both of this epic's blocking
+pairs have now been worked through, and each turned up something the ticket did not
+predict. R48 before R49 showed the region map being drawn off the bottom of the window
+and the labels losing against the ground. R39 before R40 showed a bug that only the
+rasterised output could reveal, which is the first of those here — the engineering log
+has it. The ordering rule earned its keep twice.
+
+What is left in this epic now points one way: R69 rearranges the columns, and R40 and
+R70 are both waiting on it rather than on a primitive.
 
 Every item here can now be checked with `cargo xtask render`, which writes a picture of
 the editor to `target/render/editor.png` without a host (R48).
@@ -88,6 +89,22 @@ Unblocked: R21 landed. The shadow panels are the other piece already built - eve
 section is a panel, `PANEL_WIDTH` sizes them, and four columns at the present width need
 1576 of 1672, so the width is there without redesigning the rows.
 
+**R70. The landmark map needs work now that it can be seen.** R67 put it back on screen
+and dogfooding in REAPER is the first look anyone has had at it. Three faults, all of
+them its own drawing rather than its placement:
+
+* Its axis labels are drawn outside the rect it allocates, so the panel clips them:
+  "Slapback" reads as "back", and the two axis captions lose their leading character.
+* It is a wide flat strip. The space is logarithmic in both axes and the aspect it gets
+  is about 11:1, so the landmark ellipses are stretched into lines and the ones near the
+  left edge overlap into illegibility.
+* The notation line beneath it repeats what the Region row in the Late column already
+  says, in different words.
+
+Related to R69's open question about which two of `Coord`'s three axes a picker shows:
+there is no point polishing this projection if the answer is that it should be a
+different one. Settle that first, then fix the drawing.
+
 **R45. Gate gain-reduction meter.** The first meter in the plugin: nothing currently
 carries a value from the audio thread to the editor, so this needs that path as well as
 the widget — an atomic the gate writes and the editor reads, sized and named so the next
@@ -110,30 +127,21 @@ hide them — pick one and apply it everywhere, because two conventions for "not
 worse than either. The editor's five row primitives would each need a disabled state,
 which is where the work is.
 
-**R39. A knob primitive.** Blocks R40. Clearspace, ticks, a pointer and labels, as a
-sixth primitive beside `row`, `toggle`, `choice`, `dropdown` and `monitor_row`. All five
-of those are full-width rows, which is why every control currently has the same visual
-weight whatever its importance.
+**R40. The macro tier, once the columns stop moving.** The first half of this has landed:
+the five controls that say what the plugin is doing — the two feeds, the two levels and
+the send — are knobs in a Signal path cluster above the columns, with the two monitor
+pairs beside them, and they were taken *out* of their sections rather than copied, so no
+control sits in two places. The knob primitive is R39 and ADR-0034.
 
-Dogfooding points at `egui_knob` rather than writing one. Worth looking at first, but the
-bar is the five primitives already here: a knob that cannot take a `ParamSlider`'s
-gestures - begin, set, end, double-click to reset, shift-drag to fine-adjust, click the
-value to type one - is a downgrade whatever it looks like, and those are what
-`every_parameter_reaches_the_host` and the R14 hover text are built on.
+What remains is the tier below that: Density, Character and Tone are the controls the
+design is built around and each still looks exactly like the parameters it subsumes.
+Giving them weight means deciding where they sit, and R69 is about to rearrange every
+column they sit in — doing it first is work R69 would throw away. So this waits on R69
+rather than on R39.
 
-**R40. Visual priority, and what actually deserves it.** Needs R39. Density, Character and
-Tone are the controls the design is built around, and each sits in its section looking
-exactly like the parameters it subsumes.
-
-Dogfooding puts something **above** them, which is worth taking seriously because it comes
-from using the thing: Delay Level, Late Level and Send are what tell you what is actually
-happening, and all three currently look like every other row. The ranking it asks for is
-levels and send first, then the three macros, then the ordinary parameters. R21 made the
-cluster five: the two input feeds joined it, and they are the controls that say whether the
-halves are in series or parallel, which is the first thing a reader of the panel wants.
-That is a different layout from "make the macros big", and the levels are the cheaper
-half — they need weight and placement rather than a new primitive, so they do not have to
-wait for R39.
+D11 belongs here too: there is a *post* cluster (Mix, Output, Channel Mode, the two post
+filters, micropitch, the gate position) that is genuinely global and currently scattered
+across three sections. That grouping is the other thing this ticket owes.
 
 ### Epic: new modules
 
@@ -448,7 +456,7 @@ should therefore sit in a visually distinct "global" cluster. The answer from `p
 
 So the UI question has a real answer: there is no early control that is secretly global.
 There is a *post* cluster that is global and is currently scattered, which is the grouping
-worth making. R40 is where that lands.
+worth making. R40 owes it, and R40 now waits on R69.
 
 **D10. egui, and not iced.** Dogfooding suggests iced for a more powerful editor. The
 survey that chose egui is in S2's history: of the three adapters, egui is immediate-mode

@@ -1957,3 +1957,36 @@ honest description is that the test could not be written without them, and the t
 routing does — six named positions with the two sums written out — rather than a proof
 that the chain sounds like anything in particular. Listening is still the other half, and
 it is still not a measurement.
+
+## A bug that only the pixels could show
+
+R39 and R40 are the first change here whose result is a picture rather than a number, and
+that turned out to matter more than the widget did.
+
+The knob's filled arc is a polyline, and at a knob's minimum its points are all the same
+place. `egui::Shape::line` takes a normal from each segment; zero-length segments give
+NaN normals, and the shape rasterises as a filled square over the whole widget. Every
+knob at zero drew as a black box.
+
+What is worth recording is that no existing check could have caught it. The layout was
+correct — `the_column_counts_match_the_layout` and `every_section_panel_is_the_same_width`
+both passed. The arithmetic was correct, and `knob_step` would have passed any test
+written for it. The parameter reached the host, had hover text, and sat in range. The
+defect existed only in the rasterised output, and before R48 there was no rasterised
+output to look at outside a DAW.
+
+So the sequence was: render, look, see two black squares, and only then know there was a
+question to ask. That is not how anything else in this project has been found. Every
+other bug here was caught by a measurement that already existed or by a test written
+because something was suspected. This one needed a picture first.
+
+The test that now guards it walks every vertex in the tessellated frame and asserts it is
+finite. It is a cheap and very broad check — it knows nothing about knobs — and that
+breadth is the point: the next NaN will come from a different shape, and the kind of
+defect that reaches the pixels and nothing else is exactly the kind nobody will think to
+write a specific test for.
+
+The other half of the pair is quieter. R40 moved five controls into a cluster above the
+columns, and removed them from the sections they came from rather than leaving a copy
+behind. A control in two places is a control whose value has to be checked twice, and the
+cost of the duplicate is paid by the reader every time rather than by the author once.

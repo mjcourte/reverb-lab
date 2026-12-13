@@ -256,6 +256,44 @@ mod tests {
             missing
         );
     }
+    /// Nothing in the editor tessellates to a non-finite vertex.
+    ///
+    /// Written after a real one. `egui::Shape::line` takes a normal from each segment,
+    /// and a polyline whose points are all identical has zero-length segments: the
+    /// normals come out NaN and the shape rasterises as a filled square over the whole
+    /// widget. Every knob sitting at its minimum drew as a black box, and nothing in the
+    /// project could see it, because the layout was correct and the arithmetic was
+    /// correct and the only symptom was in the pixels.
+    #[test]
+    fn no_shape_tessellates_to_a_non_finite_vertex() {
+        let params = ReverbLabParams::default();
+        let size = crate::DEFAULT_EDITOR_SIZE;
+        let (ctx, out) = frame(&params, (size.0 as f32, size.1 as f32));
+        let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
+        let mut textures = out.textures_delta;
+        textures.clear();
+
+        let mut checked = 0usize;
+        for clipped in &primitives {
+            let egui::epaint::Primitive::Mesh(mesh) = &clipped.primitive else {
+                continue;
+            };
+            for v in &mesh.vertices {
+                checked += 1;
+                assert!(
+                    v.pos.x.is_finite() && v.pos.y.is_finite(),
+                    "vertex at {:?} is not finite",
+                    v.pos
+                );
+                assert!(v.uv.x.is_finite() && v.uv.y.is_finite());
+            }
+        }
+        assert!(
+            checked > 1000,
+            "only {checked} vertices: the frame is near-empty"
+        );
+    }
+
     /// The render is a picture of something.
     ///
     /// Cheap to fool and still worth having: every way the rasteriser has broken so far
