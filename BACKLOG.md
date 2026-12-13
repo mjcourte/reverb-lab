@@ -65,6 +65,42 @@ six settings at once and several of them are not smoothed, so this is probably a
 smoother rather than a block-rate problem. Needs identifying per target rather than
 smoothing everything by reflex.
 
+**R63. Clear the `needless_range_loop` warnings.** `cargo clippy --workspace` is not clean
+even though `cargo build` is: seventeen lints in `reverb-core` and six across the measure
+bins, almost all of them a loop variable used only to index one slice, plus one manual
+`div_ceil`. None is a defect — they are all `for i in 0..n { a[i] }` where
+`a.iter().enumerate()` reads better and bounds-checks once. Worth doing as one sweep so
+that "zero warnings" means clippy too, and worth doing by hand rather than with
+`--fix`: several of the loops index two slices at once, where `enumerate` plus `zip` is
+either clearer or worse depending on the line, and the matvec hot paths should not change
+shape without a look at what they compile to.
+
+**R61. Let in-loop damping go below the throb floor, behind an experimental flag.**
+ADR-0006 floors loop damping at 7 kHz because below it the tail throbs — measured at 17.9 %
+against 8.0 % with the loop open — and that decision stands for the shipped control.
+Dogfooding asks to hear it anyway, which is fair: the throb is a *sound*, it is what some
+old digital boxes do, and the measurement says how much of it you get rather than that it
+is unusable. Small change: the floor is a constant in `tone`, so this is a toggle that
+lowers it plus a label that says what it costs. Keep it out of the macro's range, so the
+default journey is unchanged.
+
+**R59. A post brickwall limiter.** Nothing bounds the output today: Output Gain is a plain
+multiply, feedback up with Character driving a saturator can push the wet well past unity,
+and Freeze bypasses the loop's losses on purpose. A limiter at the very end of the chain,
+after the mix, is the cheap insurance. Design question to settle first, and it is the usual
+one here: a brickwall that engages only above a threshold is a safety device, while one
+that is always in circuit is a sound, and those want different defaults. The `Envelope`
+from R18 is the follower; what is new is the gain-computer shape and a lookahead buffer, if
+it gets one.
+
+**R60. Let feedback reach unity behind a safety toggle.** `SAFE_FEEDBACK` caps the delay's
+feedback at 0.995 because a linear loop at unity never decays and above it diverges.
+Dogfooding wants the runaway available deliberately — self-oscillation is an instrument,
+and the character saturator already bounds it in practice when it is in the loop. So the
+toggle is only honest if it is paired with something that limits: either R59's limiter or a
+requirement that Character's drive is engaged. Decide which, because "allow oscillation"
+with nothing downstream is a way to send a DAW's master bus to full scale.
+
 **R48. A skeleton for visual assets, fonts, and a static render in the build output.**
 Blocks R49, and worth doing before the rest of the UI work rather than after. Nothing in
 this project renders a glyph, so every layout change so far has been verified by
@@ -100,32 +136,105 @@ the current blue, which already suits it. Dark: a sputtered near-black ground wi
 accent. Both are finishes rather than flat fills, so they want either a procedural
 gradient or an asset, which is why R48 comes first.
 
+**R56. Mono → Mono still sums two different delay times.** Reported as "setting 1 line and
+mono → mono still seems to have two delays stacking", and it is real rather than confusion.
+`MonoToMono` sums the input and collapses the output at the very end, deliberately, so the
+wet path can develop its field first — but the stereo delay in between keeps running two
+sides with independent Time L and Time R, and `Lines (Max) = 1` applies to the FDN, not to
+the delay. Collapsing at the end therefore sums two delays at different times, which is
+exactly what was heard, and the Slapback preset has deliberately different L/R times, so it
+is the clearest case.
+
+Nothing is wrong in the DSP; what is wrong is that the mode promises mono and the controls
+still offer a stereo image inside it. The fix is to decide what Mono → Mono means for the
+delay — force `delay_link` on, or force the right side's time and offset to the left's —
+and then make the controls it overrides inactive rather than silently ignored, which is
+R57. Note that the mono presets were reported as sounding good, so whatever is chosen must
+not change what they do: check each one before and after.
+
+**R57. Make controls that cannot apply look like it.** Several controls are silently
+inert depending on another: Time L and Time R do nothing while Delay Sync is on, the
+right-hand side's controls do nothing in the mono modes (R56), Ring Separation does
+nothing at one ring, and Crossfeed is forced off in Dual Mono. Today they all look live
+and respond to the mouse. Decolour and disable them instead, or hide them — pick one and
+apply it everywhere, because two conventions for "not now" is worse than either. The
+editor's four row primitives would each need a disabled state, which is where the work is.
+
+**R58. Mute and Solo for the early and late halves.** Asked for as a navigation aid rather
+than a feature: the fastest way to hear what a control is doing to the tail is to silence
+the delay, and the fastest way to tune the delay is to silence the tail. Both are reachable
+today by dragging a level to zero and remembering where it was, which is exactly what a
+solo button exists to avoid. Cheap in the DSP — a bool each, applied where the two levels
+already are — and the question is only whether they are parameters a host can automate
+(they should be, by the rule in `lib.rs` about every control being a `Param`) and what
+solo means when both are soloed.
+
+**R62. Tap tempo, as a third time source.** Dogfooding asks for host sync, tap tempo and
+free time to be mutually exclusive modes, and notes "we also have `tap_lerp`, so we could
+have an instance scoped tap tempo mode". `tap_lerp` is not related: it is `DelayLine`'s
+linearly-interpolated read, one of three fractional taps beside `tap` and `tap_cubic`, and
+the name means tapping the line rather than tapping a tempo. There is no tap tempo here.
+
+The exclusivity half is already true: `delay_sync` is a bool, and when it is on the time
+comes from the host's tempo and division and the time knobs are ignored — R57 is what makes
+that visible. Adding tap tempo turns that bool into a three-way choice (Free / Sync / Tap)
+and needs somewhere to put the taps, which for a plugin means either a parameter the host
+can automate as a trigger or an editor button, plus a tapped-interval store that survives
+`reset`. The division controls then apply to a tapped tempo as readily as to the host's,
+which is the part that makes it worth having.
+
 **R20. Does channel mode break the ring handoff?** Open question: with one ring, does the
 stereo input start two lines at once rather than letting the circuit hand off from a
 single entry point? Ruled out as the cause of the pan skew — left-only input measured
 identically to both channels — but that only settles the balance, not whether the
 circulation feels right.
 
-**R21. Should density drive the delay-to-late send?** In pure delay mode with the send at
-zero, density changes nothing audible, which makes the headline control look broken.
-Either the macro should open the send, or the interaction needs to be visible in the UI.
+**R21. Should density cross-balance the two levels and the send?** The ticket used to say
+that "in pure delay mode with the send at zero, density changes nothing audible". The send
+is not what does that. `process` writes `fed + delay_out * send` into the pre-delay, so the
+late network is fed the **dry** signal whatever the send is set to; the send only adds a
+share of the delay's output on top. Density is fully audible at send 0 as long as Late
+Level is up. What silences it is **Late Level at zero**, which is a different control and a
+reasonable thing for a user to have done — and then the headline control does look broken.
+
+So the question is what density should do with the three controls that decide how much of
+each half you hear: Delay Level, Send, Late Level. Dogfooding asks for a cross-balance —
+early level falling as late level rises, with the send opening across the middle — which
+would make the macro move the mix as well as the structure, and would mean the density
+knob changes loudness. That is the thing to be careful about, and it is why this is still
+a question. Related: R55 is the complaint that motivates it, and R40 is the UI half.
 
 **R39. A knob primitive.** Blocks R40. Clearspace, ticks, a pointer and labels, as a
 fifth primitive beside `row`, `toggle`, `choice` and `dropdown`. The editor's four
 primitives are all full-width rows, which is why every control currently has the same
 visual weight whatever its importance.
 
-**R40. Macro controls get visual priority.** Needs R39. Density, Character and Tone are
-the controls the design is built around, and each sits in its section looking exactly like
-the parameters it subsumes. Give them the weight their role has.
+**R40. Visual priority, and what actually deserves it.** Needs R39. Density, Character and
+Tone are the controls the design is built around, and each sits in its section looking
+exactly like the parameters it subsumes.
 
-**R22. Rings of two skew under input focus.** Four rings over eight lines gives two
-members each, and a ring of two has two positions, opposite each other. One holds line 0,
-input focus sends everything there, and the image leans that way — +0.22 right-heavy, the
-one case the pan rework did not improve. No pan pattern fixes it. The options are
-spreading input focus across the ring entry points, or dropping rings of two in favour of
-ping-pong, which is what they already are. The second is half of what R11 originally
-proposed and is still open.
+Dogfooding puts something **above** them, which is worth taking seriously because it comes
+from using the thing: Delay Level, Late Level and Send are what tell you what is actually
+happening, and all three currently look like every other row. The ranking it asks for is
+levels and send first, then the three macros, then the ordinary parameters. That is a
+different layout from "make the macros big", and the levels are the cheaper half — they
+need weight and placement rather than a new primitive, so they do not have to wait for
+R39.
+
+**R22. Rings of two skew under input focus, and the ring controls confuse.** Four rings
+over eight lines gives two members each, and a ring of two has two positions, opposite
+each other. One holds line 0, input focus sends everything there, and the image leans that
+way — +0.22 right-heavy, the one case the pan rework did not improve. No pan pattern fixes
+it. The options are spreading input focus across the ring entry points, or dropping rings
+of two in favour of ping-pong, which is what they already are. The second is half of what
+R11 originally proposed and is still open.
+
+Dogfooding has now asked twice to remove every ring count except one, on the separate
+ground that Mix Topology, Ring Amount, Ring Separation and Input Focus together are four
+controls whose interaction nobody can predict from their names — and the rings measurement
+says they are a *spatial* control, not a density one, so three of the four are buying
+imaging that one ring plus Ring Separation already gives. Dropping the group count would
+settle this ticket by deleting its subject. Decide that before chasing the skew.
 
 **R26. Bloom: an envelope follower on the input driving feedback or pre-delay.** A
 swelling attack rather than an immediate one. R18 built and shared the `Envelope` this
@@ -166,6 +275,39 @@ scatter with fewer or more cross-feeds rather than a single uniform rotation. R3
 measured the baseline, so a variation now has something to beat — and a specific target,
 since the uniform rotation turns out to peak near 0.7 rather than at 1.0 and to fall away
 badly at low line counts (R50).
+
+**R55. It is a delay and a reverb, not a continuum, and that is the headline complaint.**
+Dogfooded verdict, worth recording in the words it was given: "we've created a delay +
+reverb plugin, where the delay does special case delay stuff, and the reverb turned way
+down in density sounds like some kind of a delay". Delay into reverb is a classic
+combination and well trodden; ADR-0028's claim was something else, that one structure
+spans both, and the plugin does not deliver that feeling even though the FDN genuinely
+does span it.
+
+The reason is structural rather than a tuning failure, and it is visible in the signal
+flow: there are **two** delay machines. `StereoDelay` in front has the musical delay
+controls — tempo sync, divisions, offsets, cross-feed, flavoured character, flange-capable
+modulation — and the FDN behind it has the continuum. Walking density from 0 to 1 walks the
+FDN from one tap to a wash, which is the continuum working, but it never becomes the delay
+the user means, because that delay's identity lives in the box in front. So the continuum
+runs parallel to the delay instead of through it.
+
+Three directions, none costed yet, and the choice is a design decision rather than a task:
+
+* **Let density reach across the two halves.** The cheapest, and R21 is exactly this
+  question: cross-balance the levels and the send so the bottom of the travel *is* the
+  front delay and the top *is* the tail. Honest risk: it makes the headline knob a mix
+  control, and the project has so far kept loudness off the macros.
+* **Give the FDN the delay's controls** at low density — tempo-synced line times, an
+  offset, the flavoured character — so one tap at density 0 is a real delay with a real
+  delay's controls, and `StereoDelay` becomes a pre-delay again. This is the version that
+  matches ADR-0028 and is the largest of the three.
+* **Accept two machines and say so**, renaming the halves Early and Late (done) and
+  dropping the continuum claim from the front page. The cheapest and the least interesting,
+  and it should not be chosen by default just by nothing else being chosen.
+
+R53 blocks measuring any of it: nothing can currently capture the assembled chain, so
+"does density bridge the gap" cannot be answered with a number today, only by ear.
 
 **R27. A Dattorro figure-eight architecture.** Not a third `Topology`: that enum selects
 the mixing matrix within an FDN, and the figure-eight is a different network shape — two
@@ -208,6 +350,38 @@ which is the nearest orthogonal matrix to what was drawn in Frobenius norm. The 
 intent survives in that sense and the loop is stable whatever they draw. It belongs behind
 a real editor and never on host sliders, which is ADR-0001's line and not a softening of
 it.
+
+**D9. What crosses from the early half to the late half, asked and answered.** Dogfooding
+asked whether anything in the early column reaches the late one, and whether those controls
+should therefore sit in a visually distinct "global" cluster. The answer from `process`:
+
+* **Character reaches the tail, but only through the send.** It is applied to `self.delay`
+  alone — nothing sets a character block on the `Fdn` — so degraded repeats feed the tail
+  when Send is up, and at Send 0 the tail never hears it. It is an early control with a
+  conditional path to the late half, not a global.
+* **The late network is fed the dry signal regardless of the send**, which is the half of
+  this that surprised R21: the pre-delay is written `fed + delay_out * send`.
+* **Micropitch is not an early control at all.** It runs on the summed wet, after both
+  halves and after the gate, ahead of the post filters so the detuned copy stays in the
+  same band. "MP Mix plus Delay Level" interact only because Delay Level decides how much
+  delay is in what micropitch widens.
+* **Genuinely global**, in that they sit outside both halves: Mix, Output, Channel Mode,
+  the two post filters, micropitch and the wet-output gate position.
+
+So the UI question has a real answer: there is no early control that is secretly global.
+There is a *post* cluster that is global and is currently scattered, which is the grouping
+worth making. R40 is where that lands.
+
+**D10. egui, and not iced.** Dogfooding suggests iced for a more powerful editor. The
+survey that chose egui is in S2's history: of the three adapters, egui is immediate-mode
+with trivial custom painting, vizia is the most polished route, and iced is declarative
+with more verbose canvas work. This project's UI problem is not laying out rows neatly —
+it is drawing things that are not sliders at all: the region map with a position marker,
+sixteen lines as a time-against-pan scatter, a live EDC curve, the feedback matrix as a
+heatmap. Those are custom painting over live state, which is where a declarative toolkit
+costs the most and immediate mode costs the least. Staying on egui, and the answer would
+only change if the editor turned out to need real widget composition rather than real
+drawing.
 
 Cleared in this round: **D1** was resolved when the modulation rate and depth were
 exposed. **D2** (per-line pan clobbered by pan spread) is dropped — per-line pan is not
@@ -277,6 +451,15 @@ separate structural toggle, like tape hysteresis (ADR-0029).
 The honest risk: this may want so many sections per line that it is its own engine sharing
 a primitive rather than a corner of the same space. That is an acceptable outcome, but it
 should be discovered by measurement rather than assumed in either direction.
+
+**S5. Tremolo into reverb.** Raw input modulation ahead of the effect — amplitude, not the
+delay-time modulation that already exists — so a single line at full mix with character
+becomes a tremolo'd slap or a pulsing wash. It is a new block rather than a setting, which
+is what keeps it a stretch: an LFO on the input gain, which is the one place in the chain
+nothing modulates today. Cheap to build and easy to get wrong, because tremolo ahead of a
+long tail pumps the tail's input rather than the tail, and whether that is the wanted sound
+is unknown until someone hears it. `Lfo` already has the shapes and the ramped block-edge
+evaluation it would need.
 
 **S4. Shimmer: an octave shifter in the feedback path** (was R25). Moved here from the
 ready list: wanted eventually, but not a priority, and a natural follow-on from S1 rather
