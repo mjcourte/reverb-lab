@@ -1213,68 +1213,41 @@ impl Default for TremGroup {
     }
 }
 
-/// The network: everything behind the delay, which ADR-0053 gives to the Reverb front end
-/// and, in part, to the Delay one.
+/// The seven controls that walk the one structure from a delay to a cloud, which every
+/// engine-backed front end owns.
 ///
-/// The Delay front end needs `late_density`, `late_size`, `late_decay`, `late_tone` and
-/// `late_level` whatever else it does without: Density is the control that walks a delay to
-/// a cloud (ADR-0028), so a delay without it would deny the claim the project is built on,
-/// and `Circulating Delay` is a delay-family preset that runs entirely on the network.
+/// Split out of [`LateGroup`] because the Delay front end is owed these and not the rest.
+/// ADR-0028 claims delay and reverb are one structure and Density is the control that
+/// walks it, so a Delay plugin without Density would deny the thesis the project is built
+/// on. Size, decay, tone and level come with it: Density chooses where on the axis you are,
+/// and those four are what the position is heard as.
+///
+/// Line count and topology are here on narrower evidence. They are the network's own
+/// structure rather than front-panel controls for a delay, but `Circulating Delay` is a
+/// delay-family preset that runs entirely on the network at eight lines and a ping-pong
+/// ring, and a preset that loads a ring the panel cannot move off is worse than a panel
+/// with two controls more than it needs.
 #[derive(Params)]
-pub struct LateGroup {
-    #[id = "lpre"]
-    pub late_predelay: FloatParam,
+pub struct ContinuumGroup {
     #[id = "ldensity"]
     pub late_density: FloatParam,
     #[id = "llines"]
     pub late_lines: EnumParam<LineCount>,
     #[id = "ltopo"]
     pub late_topology: EnumParam<MixTopology>,
-    #[id = "linfocus"]
-    pub late_input_focus: FloatParam,
     #[id = "ldecay"]
     pub late_decay: FloatParam,
     #[id = "lsize"]
     pub late_size: FloatParam,
     #[id = "ltone"]
     pub late_tone: FloatParam,
-    #[id = "lmoddep"]
-    pub late_mod_depth: FloatParam,
-    #[id = "lmtxdep"]
-    pub late_matrix_depth: FloatParam,
-    #[id = "lmtxrate"]
-    pub late_matrix_rate: FloatParam,
-    #[id = "lmodrate"]
-    pub late_mod_rate: FloatParam,
-    #[id = "lringamt"]
-    pub late_ring_amount: FloatParam,
-    #[id = "lgsep"]
-    pub late_group_separation: FloatParam,
-    #[id = "lwidth"]
-    pub late_width: FloatParam,
-    #[id = "lfreeze"]
-    pub late_freeze: BoolParam,
     #[id = "llevel"]
     pub late_level: FloatParam,
-    #[id = "lmute"]
-    pub late_mute: BoolParam,
 }
 
-impl Default for LateGroup {
+impl Default for ContinuumGroup {
     fn default() -> Self {
         Self {
-            late_predelay: FloatParam::new(
-                "Pre-delay",
-                20.0,
-                FloatRange::Skewed {
-                    min: 0.0,
-                    max: MAX_PREDELAY_MS,
-                    factor: FloatRange::skew_factor(-1.5),
-                },
-            )
-            .with_unit(" ms")
-            .with_value_to_string(formatters::v2s_f32_rounded(1)),
-
             // See reverb_core::density for why those six are not independent.
             late_density: FloatParam::new(
                 "Density",
@@ -1290,16 +1263,6 @@ impl Default for LateGroup {
             late_lines: EnumParam::new("Lines (Max)", LineCount::Sixteen),
 
             late_topology: EnumParam::new("Mix Topology", MixTopology::Scatter),
-
-            // Defaults to 0, so existing sessions are unchanged.
-            late_input_focus: FloatParam::new(
-                "Input Focus",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             late_decay: FloatParam::new(
                 "Decay (T60)",
@@ -1329,6 +1292,77 @@ impl Default for LateGroup {
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            late_level: FloatParam::new(
+                "Reverb -> Out",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
+}
+
+/// The network: everything behind the delay, which ADR-0053 gives to the Reverb front end
+/// and, in part, to the Delay one.
+///
+/// The Delay front end needs `late_density`, `late_size`, `late_decay`, `late_tone` and
+/// `late_level` whatever else it does without: Density is the control that walks a delay to
+/// a cloud (ADR-0028), so a delay without it would deny the claim the project is built on,
+/// and `Circulating Delay` is a delay-family preset that runs entirely on the network.
+#[derive(Params)]
+pub struct LateGroup {
+    #[id = "lpre"]
+    pub late_predelay: FloatParam,
+    #[id = "linfocus"]
+    pub late_input_focus: FloatParam,
+    #[id = "lmoddep"]
+    pub late_mod_depth: FloatParam,
+    #[id = "lmtxdep"]
+    pub late_matrix_depth: FloatParam,
+    #[id = "lmtxrate"]
+    pub late_matrix_rate: FloatParam,
+    #[id = "lmodrate"]
+    pub late_mod_rate: FloatParam,
+    #[id = "lringamt"]
+    pub late_ring_amount: FloatParam,
+    #[id = "lgsep"]
+    pub late_group_separation: FloatParam,
+    #[id = "lwidth"]
+    pub late_width: FloatParam,
+    #[id = "lfreeze"]
+    pub late_freeze: BoolParam,
+    #[id = "lmute"]
+    pub late_mute: BoolParam,
+}
+
+impl Default for LateGroup {
+    fn default() -> Self {
+        Self {
+            late_predelay: FloatParam::new(
+                "Pre-delay",
+                20.0,
+                FloatRange::Skewed {
+                    min: 0.0,
+                    max: MAX_PREDELAY_MS,
+                    factor: FloatRange::skew_factor(-1.5),
+                },
+            )
+            .with_unit(" ms")
+            .with_value_to_string(formatters::v2s_f32_rounded(1)),
+
+            // Defaults to 0, so existing sessions are unchanged.
+            late_input_focus: FloatParam::new(
+                "Input Focus",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             // Promoted out of the macro, and the hardcoded 0.7 Hz rate with it. A static
             // tail is heard as ringing even when it is spectrally smooth, and measurement
@@ -1418,16 +1452,6 @@ impl Default for LateGroup {
             // Infinite hold. Nearly free because the mixing matrix is orthogonal at
             // every setting, so unity gains preserve the state's energy exactly.
             late_freeze: BoolParam::new("Freeze", false),
-
-            late_level: FloatParam::new(
-                "Reverb -> Out",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             late_mute: BoolParam::new("Mute Reverb", false),
         }
@@ -1628,6 +1652,9 @@ pub struct ReverbLabParams {
 
     // ---- Late reflections (FDN) ----
     #[nested]
+    pub continuum: ContinuumGroup,
+
+    #[nested]
     pub late: LateGroup,
 
     // ---- Gate / expander ----
@@ -1733,6 +1760,8 @@ impl ReverbLabParams {
             routing: RoutingGroup::default(),
 
             // ---- Late ----
+            continuum: ContinuumGroup::default(),
+
             late: LateGroup::default(),
 
             gate: GateGroup::default(),
@@ -1913,7 +1942,7 @@ impl Plugin for ReverbLab {
         // the spine because `DensitySpine` is a pure function of one number and should
         // stay one — a smoother in `reverb-core` would make what a preset means depend on
         // what was playing before it (R19).
-        let density = self.density_towards(p.late.late_density.value(), n);
+        let density = self.density_towards(p.continuum.late_density.value(), n);
         let settings = Settings {
             channels: p.output.channel_mode.value().to_core(),
             delay_ms: (time_l, time_r),
@@ -1946,13 +1975,13 @@ impl Plugin for ReverbLab {
             },
             predelay_ms: p.late.late_predelay.value(),
             density,
-            lines: p.late.late_lines.value().count(),
-            topology: p.late.late_topology.value().to_core(),
+            lines: p.continuum.late_lines.value().count(),
+            topology: p.continuum.late_topology.value().to_core(),
             late_input_focus: p.late.late_input_focus.value(),
-            decay_secs: p.late.late_decay.value(),
-            size: p.late.late_size.value(),
+            decay_secs: p.continuum.late_decay.value(),
+            size: p.continuum.late_size.value(),
             freeze: p.late.late_freeze.value(),
-            tone: p.late.late_tone.value(),
+            tone: p.continuum.late_tone.value(),
             late_mod_depth: p.late.late_mod_depth.value(),
             late_mod_rate: p.late.late_mod_rate.value(),
             matrix_depth: p.late.late_matrix_depth.value(),
@@ -2005,7 +2034,7 @@ impl Plugin for ReverbLab {
                 ramps.input_to_reverb[k] = p.routing.input_to_reverb.smoothed.next();
                 ramps.send[k] = p.routing.delay_send.smoothed.next();
                 ramps.delay_level[k] = p.early.delay_level.smoothed.next() * delay_gate.next();
-                ramps.late_level[k] = p.late.late_level.smoothed.next() * late_gate.next();
+                ramps.late_level[k] = p.continuum.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = p.output.mix.smoothed.next();
                 ramps.output_gain[k] = p.output.output_gain.smoothed.next();
                 ramps.input_to_trem[k] = p.routing.input_to_trem.smoothed.next();
@@ -2672,7 +2701,7 @@ mod tests {
             check(
                 n,
                 "late_density",
-                &params.late.late_density,
+                &params.continuum.late_density,
                 p.settings.density,
             );
             check(
@@ -2684,14 +2713,14 @@ mod tests {
             check(
                 n,
                 "late_decay",
-                &params.late.late_decay,
+                &params.continuum.late_decay,
                 p.settings.decay_secs,
             );
-            check(n, "late_size", &params.late.late_size, p.settings.size);
+            check(n, "late_size", &params.continuum.late_size, p.settings.size);
             check(
                 n,
                 "late_level",
-                &params.late.late_level,
+                &params.continuum.late_level,
                 p.settings.levels.late_level,
             );
 

@@ -210,14 +210,17 @@ impl Preset {
         set!(&p.trem.trem_shape, ModShape::from_core(s.trem.shape));
         set!(&p.trem.trem_stereo_phase, s.trem.stereo_phase * 360.0);
         set!(&p.late.late_predelay, s.predelay_ms);
-        set!(&p.late.late_density, s.density);
-        set!(&p.late.late_lines, LineCount::from_count(s.lines));
-        set!(&p.late.late_topology, MixTopology::from_core(s.topology));
+        set!(&p.continuum.late_density, s.density);
+        set!(&p.continuum.late_lines, LineCount::from_count(s.lines));
+        set!(
+            &p.continuum.late_topology,
+            MixTopology::from_core(s.topology)
+        );
         set!(&p.late.late_input_focus, s.late_input_focus);
-        set!(&p.late.late_decay, s.decay_secs);
-        set!(&p.late.late_size, s.size);
+        set!(&p.continuum.late_decay, s.decay_secs);
+        set!(&p.continuum.late_size, s.size);
         set!(&p.late.late_freeze, s.freeze);
-        set!(&p.late.late_tone, s.tone);
+        set!(&p.continuum.late_tone, s.tone);
         set!(&p.late.late_mod_depth, s.late_mod_depth);
         set!(&p.late.late_mod_rate, s.late_mod_rate);
         set!(&p.late.late_matrix_depth, s.matrix_depth);
@@ -225,7 +228,7 @@ impl Preset {
         set!(&p.late.late_width, s.width);
         set!(&p.late.late_ring_amount, s.ring_amount);
         set!(&p.late.late_group_separation, s.group_separation);
-        set!(&p.late.late_level, s.levels.late_level);
+        set!(&p.continuum.late_level, s.levels.late_level);
         set!(&p.gate.gate_position, GatePosition::from_core(s.gate_at));
         set!(&p.gate.gate_threshold, s.gate.threshold_db);
         set!(&p.gate.gate_range, s.gate.range_db);

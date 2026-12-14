@@ -1129,7 +1129,7 @@ pub(crate) fn layout(
                                 knob(ui, "In -> Reverb", &p.routing.input_to_reverb, setter);
                                 knob(ui, "Trem -> Reverb", &p.routing.trem_to_reverb, setter);
                                 knob(ui, "Delay -> Rev", &p.routing.delay_send, setter);
-                                knob(ui, "Reverb -> Out", &p.late.late_level, setter);
+                                knob(ui, "Reverb -> Out", &p.continuum.late_level, setter);
 
                                 // The monitoring pair for each half, beside the levels
                                 // they act on rather than buried in the sections:
@@ -1257,12 +1257,12 @@ pub(crate) fn layout(
                                 section(ui, "Late Reflections (Reverb)", Some(PANEL_WIDTH), |ui| {
                                     toggle(ui, "Freeze", &p.late.late_freeze, setter);
                                     knobs(ui, |ui| {
-                                        knob(ui, "Density", &p.late.late_density, setter);
-                                        knob(ui, "Decay (T60)", &p.late.late_decay, setter);
-                                        knob(ui, "Size", &p.late.late_size, setter);
+                                        knob(ui, "Density", &p.continuum.late_density, setter);
+                                        knob(ui, "Decay (T60)", &p.continuum.late_decay, setter);
+                                        knob(ui, "Size", &p.continuum.late_size, setter);
                                         knob(ui, "Width", &p.late.late_width, setter);
                                         knob(ui, "Pre-delay", &p.late.late_predelay, setter);
-                                        knob(ui, "Tone", &p.late.late_tone, setter);
+                                        knob(ui, "Tone", &p.continuum.late_tone, setter);
                                     });
                                     region_row(ui, p);
                                     go_to_row(ui, p, setter);
@@ -1288,8 +1288,13 @@ pub(crate) fn layout(
                                 // a column of its own it read as though it governed the
                                 // delay as well, which it never did.
                                 section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
-                                    dropdown(ui, "Lines (Max)", &p.late.late_lines, setter);
-                                    dropdown(ui, "Mix Topology", &p.late.late_topology, setter);
+                                    dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
+                                    dropdown(
+                                        ui,
+                                        "Mix Topology",
+                                        &p.continuum.late_topology,
+                                        setter,
+                                    );
                                     knobs(ui, |ui| {
                                         // Grouped even though it is alone: a caption
                                         // pushes its row down, so an uncaptioned knob
@@ -1425,9 +1430,9 @@ impl NiceEguiApp for ReverbLabApp {
 /// copies of this would disagree the first time tone changed shape.
 fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
     reverb_core::regions::Coord::new(
-        p.late.late_density.value(),
-        p.late.late_size.value(),
-        reverb_core::Tone::new(p.late.late_tone.value()).damping_hz(),
+        p.continuum.late_density.value(),
+        p.continuum.late_size.value(),
+        reverb_core::Tone::new(p.continuum.late_tone.value()).damping_hz(),
         p.output.post_lowpass.value(),
     )
 }
@@ -1487,11 +1492,11 @@ fn jump_to(region: &reverb_core::regions::Region, p: &ReverbLabParams, setter: &
         setter.end_set_parameter(param);
     };
     let controls = region.brightness_controls();
-    set(&p.late.late_density, region.centre.density);
-    set(&p.late.late_size, region.centre.size);
+    set(&p.continuum.late_density, region.centre.density);
+    set(&p.continuum.late_size, region.centre.size);
     set(&p.output.post_lowpass, controls.post_lowpass_hz);
     if let Some(tone) = controls.tone {
-        set(&p.late.late_tone, tone);
+        set(&p.continuum.late_tone, tone);
     }
 }
 

@@ -3795,3 +3795,24 @@ above the gate. Line-addressed extraction moves code safely and comments careles
 code either compiles or does not, while a comment attached to the wrong control still
 compiles and now tells a lie. Worth grepping for comment blocks above a group's `default()`
 after any move of this shape.
+
+## Line count and topology appear in the Delay front end, which settles the open part
+
+Grouping "everything behind the delay" as one `LateGroup` was the wrong boundary, and
+building the Delay front end is what showed it. Composing that group whole would have handed
+a delay plugin fifty-seven of the seventy-eight parameters — worse than the forty-five
+estimated — because eleven of its eighteen are the network's own detail: predelay, input
+focus, the two modulation depths and rates, ring amount, group separation, width, freeze and
+mute.
+
+So it splits into the seven controls that walk the one structure and the eleven that are
+detail. Five of the seven were already owed on ADR-0028's argument. The other two, line count
+and topology, are the part the Circulating Delay entry left open, and they go in: a preset
+that loads with eight lines and a ping-pong ring which the panel cannot move off is worse
+than a panel carrying two controls more than it strictly needs. That is the "they appear"
+outcome rather than the "preset-level structure the panel does not reach" one.
+
+The Delay front end therefore lists forty-six parameters: the delay's twenty-nine, the
+output's six, the dynamics' four and these seven. A group that no front end can own in part
+is doing half the job of being a group, which is the general lesson — the boundary has to be
+drawn by what composes it, not by what the signal chain happens to call a stage.
