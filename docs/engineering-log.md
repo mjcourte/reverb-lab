@@ -2937,3 +2937,42 @@ chain is assembled elsewhere, so nothing in a component's own tests can notice t
 exists. Writing a preset is what notices, because a preset has to name every setting the
 sound needs. That makes `reverb_core::presets` a coverage check on the settings surface as a
 side effect of being a list of sounds.
+
+## The applications are views, and the claim survives them (D11, R70)
+
+Dogfooding wanted the plugin split into a delay, a reverb and a modulator. D11 was closed as
+a design note rather than a decision, with the two things that would settle it named: R76's
+statement of what the halves actually share, and R53's work making a preset a config. Both
+are done, so this is the decision.
+
+**Separate products would have cost the claim.** ADR-0028 says delay and reverb are one
+structure walked by one control, and Density walking from a delay to a wash cannot happen
+across a product boundary. The claim is only ever tested by somebody turning that knob, so a
+split that puts the two ends in different plugins makes it unfalsifiable in the one place it
+matters. Three host contracts, three sets of saved state and a preset that cannot travel are
+the smaller costs.
+
+So an application is a **view**: one binary, one parameter set, nothing removed. It chooses
+which of the four columns are on screen and which families of preset the menu offers, and
+that is all it does. Every parameter stays live and automatable whichever view is open —
+turn Density up in the Delay view and you still walk into a wash, having only been spared
+the gate and the matrix modulation while you got there. ADR-0047.
+
+The column is the unit of the split for a reason worth recording, because it is the second
+time the layout model has decided a UI question. The window's height is modelled per column
+and a test recounts the model from this source; gating a column leaves it exact, while gating
+a section inside one would make every count depend on which application is open. The cost is
+visible in the render: the Delay view still shows the network's two modulation knobs, because
+they live in the column that also holds the delay's.
+
+A preset's family went into the core, beside the preset, and the first test written against
+it failed — correctly. "A delay preset has the delay up" rejects Circulating Delay, which is
+a delay made entirely of the network with the delay half silent. That preset is ADR-0028's
+claim in one click, and the test now says what is actually true: every preset is audible from
+one half or the other, and the family is a fact about the sound rather than a function of the
+levels.
+
+What this does not settle is whether a modulation application has a reason to exist beyond a
+filtered preset list. R73 is that measurement — whether a multi-voice chorus is already a
+position on the density axis — and until it answers, Modulation shows the delay's controls,
+because chorus and flange live there today.

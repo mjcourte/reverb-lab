@@ -18,7 +18,7 @@ Bundling the plugin:
 ```powershell
 cargo xtask bundle reverb-plugin --release   # target/bundled/reverb_plugin.{vst3,clap}
 cargo xtask bundle-variants                  # one bundle per instruction set
-cargo xtask render [1672x941]                # target/render/editor.png, no host needed
+cargo xtask render [reverb] [1672x941]       # editor.png for any application, no host
 ```
 
 Measuring (the `reverb-measure` crate is a tool, not a library consumer — every claim about
@@ -58,6 +58,9 @@ Three crates plus an xtask, with a deliberate dependency shape:
   setting means to a component either (ADR-0045). The presets live in the core; what is
   left here is `presets::Surface` — the range, divisions and link flags a resolved preset
   cannot carry — and the write-back that turns one into parameters.
+  `Application` is a **view** of that one parameter set, not a product: it picks which
+  editor columns and which preset families are on screen and changes nothing else
+  (ADR-0047).
 - **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, which
   now includes the engine, so `--bin chain` measures the assembled instrument and not only its
   parts, and `--bin presets` plays every named preset, since a preset is a

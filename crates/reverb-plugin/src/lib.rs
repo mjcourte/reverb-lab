@@ -36,7 +36,7 @@ pub(crate) mod raster;
 pub const DEFAULT_EDITOR_SIZE: (u32, u32) = (assets::SIZE.0, assets::SIZE.1);
 
 use nice_plug::prelude::*;
-use reverb_core::{Channels, DenormalGuard, Engine, GateAt, LfoShape, Settings, Topology};
+use reverb_core::{Channels, DenormalGuard, Engine, Family, GateAt, LfoShape, Settings, Topology};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -346,6 +346,84 @@ impl LineCount {
 /// gated-reverb sound: the tail is cut off rather than allowed to decay. Ahead of the
 /// effects it is a dynamic feed, so quiet playing never enters the delay or the network
 /// at all and the tail belongs to the notes that earned it.
+/// Which application the editor is showing.
+///
+/// **Not a mode, and not a different effect.** Every application plays the same engine
+/// with the same parameters, and nothing is switched off: Density still walks from a
+/// delay to a wash wherever you are standing. What an application decides is which part
+/// of the panel is on screen and which presets the menu offers, because the panel is one
+/// instrument's worth of controls and the complaint it draws is that all of it is always
+/// visible (D11, R70). ADR-0047.
+///
+/// It is persisted editor state rather than a parameter: a view is not a sound, a host
+/// should not automate it, and a preset should not move the user's window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Application {
+    /// Everything, which is what the plugin has always shown.
+    Lab,
+    Delay,
+    Modulation,
+    Reverb,
+}
+
+impl Application {
+    pub const ALL: [Application; 4] = [Self::Lab, Self::Delay, Self::Modulation, Self::Reverb];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Lab => "Lab (everything)",
+            Self::Delay => "Delay",
+            Self::Modulation => "Modulation",
+            Self::Reverb => "Reverb",
+        }
+    }
+
+    /// Which of the editor's four columns this application draws.
+    ///
+    /// The column is the unit because the window's height model is per column and a test
+    /// recounts it from the source: gating a column leaves that model exact, where gating
+    /// a section inside one would make every count depend on which application is open.
+    /// The cost is that the modulation column carries the network's two modulation knobs
+    /// as well as the delay's, so the delay view shows two controls it does not need.
+    pub fn columns(self) -> [bool; 4] {
+        match self {
+            // Delay, late, structure, modulation.
+            Self::Lab => [true, true, true, true],
+            Self::Delay => [true, false, false, true],
+            Self::Modulation => [true, false, false, true],
+            Self::Reverb => [false, true, true, true],
+        }
+    }
+
+    /// Which presets the menu offers. The Lab offers all of them.
+    pub fn shows(self, family: Family) -> bool {
+        match self {
+            Self::Lab => true,
+            Self::Delay => matches!(family, Family::Delay),
+            Self::Modulation => matches!(family, Family::Modulation),
+            Self::Reverb => matches!(family, Family::Reverb),
+        }
+    }
+
+    pub fn to_u32(self) -> u32 {
+        match self {
+            Self::Lab => 0,
+            Self::Delay => 1,
+            Self::Modulation => 2,
+            Self::Reverb => 3,
+        }
+    }
+
+    pub fn from_u32(value: u32) -> Self {
+        match value {
+            1 => Self::Delay,
+            2 => Self::Modulation,
+            3 => Self::Reverb,
+            _ => Self::Lab,
+        }
+    }
+}
+
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GatePosition {
     #[name = "Off"]
@@ -521,6 +599,10 @@ pub struct ReverbLabParams {
     pub delay_input_focus: FloatParam,
     #[id = "dcross"]
     pub delay_crossfeed: FloatParam,
+    /// Which application the editor shows. Persisted rather than automated: see
+    /// [`Application`].
+    #[persist = "application"]
+    pub application: Arc<AtomicU32>,
     #[id = "dtaps"]
     pub delay_taps: IntParam,
     #[id = "dtapsp"]
@@ -712,6 +794,10 @@ impl ReverbLabParams {
 
         Self {
             editor_state: crate::editor::default_state(),
+
+            // The Lab: everything on screen, which is what the plugin showed before
+            // applications existed, so an old session opens where it left off.
+            application: Arc::new(AtomicU32::new(Application::Lab.to_u32())),
 
             // Mono -> Stereo is both the commonest case for a reverb and exactly what the
             // plugin did before this existed, so it is the default.
@@ -1827,6 +1913,55 @@ mod tests {
                 s.topology
             );
         }
+    }
+
+    #[test]
+    fn every_application_is_a_panel_and_a_menu_that_exist() {
+        // An application that showed no columns would be an empty window, and one whose
+        // families have no presets would be a menu that opens on nothing. Both are the
+        // kind of mistake that only shows up in a host.
+        let presets = presets::all();
+        for app in Application::ALL {
+            assert!(
+                app.columns().iter().any(|shown| *shown),
+                "{} shows no columns",
+                app.label()
+            );
+            assert!(
+                presets.iter().any(|p| app.shows(p.family)),
+                "{} offers no presets",
+                app.label()
+            );
+            assert_eq!(
+                Application::from_u32(app.to_u32()),
+                app,
+                "{} does not survive being saved",
+                app.label()
+            );
+        }
+        // Every column belongs to somebody: a column no application draws is a section
+        // of the panel that has become unreachable without anyone noticing, which is the
+        // failure R82 and the audit after it turned up twice in the DSP.
+        for column in 0..4 {
+            assert!(
+                Application::ALL.iter().any(|app| app.columns()[column]),
+                "column {column} is drawn by no application"
+            );
+        }
+        // The Lab is the whole thing, which is what makes it the default and the
+        // fallback: nothing can be reachable only from a narrower view.
+        assert_eq!(Application::Lab.columns(), [true; 4]);
+        assert!(
+            presets.iter().all(|p| Application::Lab.shows(p.family)),
+            "the Lab hides a preset"
+        );
+    }
+
+    #[test]
+    fn an_unknown_saved_application_opens_the_lab() {
+        // Sessions outlive versions: one saved by a build that had more applications than
+        // this one must open on everything rather than on an empty window.
+        assert_eq!(Application::from_u32(99), Application::Lab);
     }
 
     #[test]

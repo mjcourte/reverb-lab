@@ -14,7 +14,7 @@
 //! exemption is the thing to revisit.
 
 use nice_plug::prelude::*;
-use reverb_core::Settings;
+use reverb_core::{Family, Settings};
 
 use crate::{
     ChannelMode, DelayFlavour, DelayRange, GatePosition, LineCount, MixTopology, ModShape,
@@ -109,6 +109,7 @@ impl Surface {
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
+    pub family: Family,
     pub settings: Settings,
     pub surface: Surface,
 }
@@ -220,6 +221,7 @@ pub fn all() -> Vec<Preset> {
         .map(|preset| Preset {
             name: preset.name,
             note: preset.note,
+            family: preset.family,
             settings: preset.settings,
             surface: Surface::for_name(preset.name),
         })

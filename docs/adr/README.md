@@ -78,3 +78,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0044](0044-the-chain-lives-with-the-components-not-with-the-plugin.md) | The chain lives with the components, not with the plugin | Accepted |
 | [0045](0045-a-preset-describes-the-instrument-not-the-controls.md) | A preset describes the instrument, not the controls | Accepted |
 | [0046](0046-tap-spacing-is-signed.md) | Tap spacing is signed, and the negative half is where the loop is the figure | Accepted |
+| [0047](0047-an-application-is-a-view-not-a-product.md) | An application is a view of one instrument, not a product of its own | Accepted |

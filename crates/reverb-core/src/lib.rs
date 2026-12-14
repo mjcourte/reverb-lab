@@ -68,6 +68,7 @@ pub use gate::Gate;
 pub use lfo::{Lfo, LfoShape};
 pub use micropitch::Micropitch;
 pub use mixer::{Mixer, Topology, MAX_LINES};
+pub use presets::Family;
 pub use regions::{by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS};
 pub use settings::{Channels, DuckSettings, GateSettings, Settings};
 pub use stereo_delay::StereoDelay;

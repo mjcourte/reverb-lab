@@ -99,6 +99,23 @@ and leaves the bottom with only the explicit gain. The delay presets are left ou
 table because a train of discrete repeats is not a straight-line decay, and the bin reports
 a dash rather than a number for one.
 
+
+### Applications: the same instrument, less of it on screen
+
+One instrument's worth of controls is a lot to have on screen at once, so the **Application**
+picker beside the preset menu chooses how much of it you see:
+
+* **Lab** — everything, which is what the plugin has always shown.
+* **Delay** — the delay column and modulation.
+* **Modulation** — the same, with the modulation presets.
+* **Reverb** — the network, structure, gate and modulation.
+
+An application is a view and nothing else: one plugin, one parameter set, nothing switched
+off. Every control stays live, automatable and saved whichever view is open, so turning
+Density up in the Delay view still walks you into a wash — the view only decides what was in
+the way while you did it. The preset menu offers that view's family, and the Lab offers all
+of them. ADR-0047, and `cargo xtask render reverb` draws any of them without a host.
+
 ### Taps: a train, or a figure that comes round
 
 The delay is heard from up to four places on its line. **Spacing** says how far apart they

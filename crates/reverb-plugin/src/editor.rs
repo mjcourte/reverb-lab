@@ -36,7 +36,7 @@ use nice_plug_egui::{
 use std::sync::Arc;
 
 use crate::assets;
-use crate::{presets, ReverbLabParams};
+use crate::{presets, Application, ReverbLabParams};
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.
 const LABEL_WIDTH: f32 = 116.0;
@@ -918,7 +918,17 @@ where
 }
 
 /// One of the four equal-width columns.
-fn column(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
+/// One column of sections, drawn only when the application on screen has it.
+///
+/// The flag is a parameter rather than an `if` around the call so that the layout
+/// scanner in this file's tests still sees one `column(` per column: the height model is
+/// per column and counted from this source, and an application that hides one does not
+/// change what the others need.
+fn column(ui: &mut egui::Ui, shown: bool, body: impl FnOnce(&mut egui::Ui)) {
+    if !shown {
+        return;
+    }
+
     ui.vertical(|ui| {
         // Both bounds, not just the minimum: the maximum is what stops a wrapped
         // paragraph from pushing a column wider than its share and clipping a neighbour.
@@ -958,6 +968,14 @@ pub(crate) fn layout(
     setter: &ParamSetter,
     background: &mut assets::Background,
 ) {
+    // Read once per frame: every column and the preset menu ask what is on screen.
+    let application = Application::from_u32(
+        params
+            .application
+            .load(std::sync::atomic::Ordering::Relaxed),
+    );
+    let shown = application.columns();
+
     ResizableWindow::new("reverb-lab")
         .min_size(egui::Vec2::new(420.0, 320.0))
         .show(ui, |ui| {
@@ -1002,6 +1020,9 @@ pub(crate) fn layout(
                                 .width(SLIDER_WIDTH)
                                 .show_ui(ui, |ui| {
                                     for (i, preset) in presets.iter().enumerate() {
+                                        if !application.shows(preset.family) {
+                                            continue;
+                                        }
                                         if ui
                                             .selectable_label(*last_preset == Some(i), preset.name)
                                             .on_hover_text(preset.note)
@@ -1021,6 +1042,31 @@ pub(crate) fn layout(
                             ui.add_space(24.0);
                             ui.label(secondary(ui, "Channels"));
                             dropdown_compact(ui, &p.channel_mode, setter);
+
+                            // Which application is on screen. Beside the preset menu
+                            // because the two answer the same question from opposite
+                            // ends — what am I making, and where do I start — and
+                            // because an application decides what the preset menu
+                            // offers. Not a parameter: see `Application`.
+                            ui.add_space(24.0);
+                            ui.label(secondary(ui, "Application"));
+                            let mut chosen = application;
+                            egui::ComboBox::from_id_salt("application")
+                                .selected_text(application.label())
+                                .width(SLIDER_WIDTH)
+                                .show_ui(ui, |ui| {
+                                    for option in Application::ALL {
+                                        ui.selectable_value(&mut chosen, option, option.label());
+                                    }
+                                });
+                            if chosen != application {
+                                p.application
+                                    .store(chosen.to_u32(), std::sync::atomic::Ordering::Relaxed);
+                                // The preset that was last applied may not be in the new
+                                // menu, and a name shown against a list that does not
+                                // contain it is a name nobody can get back to.
+                                *last_preset = None;
+                            }
                         });
                     });
                     ui.add_space(PANEL_GAP);
@@ -1089,7 +1135,7 @@ pub(crate) fn layout(
 
                     egui::ScrollArea::both().show(ui, |ui| {
                         ui.horizontal_top(|ui| {
-                            column(ui, |ui| {
+                            column(ui, shown[0], |ui| {
                                 section(ui, "Early Reflections (Delay)", Some(PANEL_WIDTH), |ui| {
                                     dropdown(ui, "Range", &p.range, setter);
                                     knobs(ui, |ui| {
@@ -1161,7 +1207,7 @@ pub(crate) fn layout(
                                 });
                             });
 
-                            column(ui, |ui| {
+                            column(ui, shown[1], |ui| {
                                 section(ui, "Late Reflections (Reverb)", Some(PANEL_WIDTH), |ui| {
                                     toggle(ui, "Freeze", &p.late_freeze, setter);
                                     knobs(ui, |ui| {
@@ -1192,7 +1238,7 @@ pub(crate) fn layout(
                                 });
                             });
 
-                            column(ui, |ui| {
+                            column(ui, shown[2], |ui| {
                                 section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
                                     dropdown(ui, "Lines (Max)", &p.late_lines, setter);
                                     dropdown(ui, "Mix Topology", &p.late_topology, setter);
@@ -1222,7 +1268,7 @@ pub(crate) fn layout(
                                 });
                             });
 
-                            column(ui, |ui| {
+                            column(ui, shown[3], |ui| {
                                 section(ui, "Modulation", Some(PANEL_WIDTH), |ui| {
                                     // Each target named once, over the pair that acts on
                                     // it, rather than six labels repeating the target

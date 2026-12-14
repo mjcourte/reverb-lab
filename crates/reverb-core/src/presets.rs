@@ -29,11 +29,28 @@ use crate::engine::Levels;
 use crate::settings::Channels;
 use crate::{Settings, Topology};
 
+/// Which kind of effect a preset is, for a list that has to be read rather than scrolled.
+///
+/// Not a property of the engine, which has one structure and one continuum: Slapback and
+/// Cathedral are the same machine at different settings (ADR-0028). It is a property of
+/// the *sound*, and the reason it lives beside the presets is that the alternative is
+/// every caller re-deriving it from levels and delay times, which is a guess.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    /// Discrete repeats you can count.
+    Delay,
+    /// Short, swept, and heard as movement rather than as echoes.
+    Modulation,
+    /// A tail.
+    Reverb,
+}
+
 /// A named point in the space, with the sentence that says what it is for.
 #[derive(Clone, Debug)]
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
+    pub family: Family,
     pub settings: Settings,
 }
 
@@ -42,6 +59,7 @@ pub fn all() -> Vec<Preset> {
     vec![
         Preset {
             name: "Micropitch",
+            family: Family::Modulation,
             note: "Nine cents apart, short delays, no reverb. Width from disagreement.",
             settings: Settings {
                 delay_damping_hz: 14000.0,
@@ -61,6 +79,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Bucket Brigade",
+            family: Family::Delay,
             note: "Analog BBD. Brightness follows the delay time, as the clock does.",
             settings: Settings {
                 character: 0.85,
@@ -83,6 +102,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Lo-Fi Digital",
+            family: Family::Delay,
             note: "8-bit in the loop. The grain accumulates as the repeats decay.",
             settings: Settings {
                 character: 0.8,
@@ -104,6 +124,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Slapback",
+            family: Family::Delay,
             note: "One short repeat, both sides together. No reverb at all.",
             settings: Settings {
                 character: 0.25,
@@ -124,6 +145,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Ping Pong Delay",
+            family: Family::Delay,
             note: "Input to one side, full cross-feed: repeats alternate.",
             settings: Settings {
                 crossfeed: 1.0,
@@ -147,6 +169,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Dual Mono Delay",
+            family: Family::Delay,
             note: "Tempo-locked 1/4 and 1/8D, matched tails, sides never mix.",
             settings: Settings {
                 channels: Channels::DualMono,
@@ -168,6 +191,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Tape Echo",
+            family: Family::Delay,
             note: "Darker repeats with a little wobble.",
             settings: Settings {
                 character: 0.6,
@@ -193,6 +217,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Dotted 8th (sync)",
+            family: Family::Delay,
             note: "Tempo-synced dotted eighth, the classic rhythmic delay.",
             settings: Settings {
                 decay_secs: 1.4,
@@ -213,6 +238,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Circulating Delay",
+            family: Family::Delay,
             note: "Ring topology, one injection point: taps walk the field.",
             settings: Settings {
                 decay_secs: 4.0,
@@ -247,6 +273,7 @@ pub fn all() -> Vec<Preset> {
         // follows tempo without knowing tempo exists. At 146 BPM the lap is three beats.
         Preset {
             name: "Circular Delays",
+            family: Family::Delay,
             note: "Three arrivals that come round rather than march away. The lap is the figure.",
             settings: Settings {
                 delay_ms: (876.0, 876.0),
@@ -275,6 +302,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Chorus",
+            family: Family::Modulation,
             note: "Short modulated delay, no feedback.",
             settings: Settings {
                 delay_ms: (18.0, 24.0),
@@ -295,6 +323,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Flange",
+            family: Family::Modulation,
             note: "Very short delay, deep sweep, high feedback.",
             settings: Settings {
                 delay_ms: (3.0, 3.0),
@@ -316,6 +345,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Ambience",
+            family: Family::Reverb,
             note: "Short and bright. Space without a tail.",
             settings: Settings {
                 decay_secs: 0.3,
@@ -337,6 +367,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Room",
+            family: Family::Reverb,
             note: "Small, neutral, unobtrusive.",
             settings: Settings {
                 decay_secs: 0.8,
@@ -357,6 +388,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Chamber",
+            family: Family::Reverb,
             note: "Denser and longer than a room.",
             settings: Settings {
                 decay_secs: 1.5,
@@ -380,6 +412,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Plate",
+            family: Family::Reverb,
             note: "Very dense, small, bright. The quickest of these to become noise.",
             settings: Settings {
                 decay_secs: 2.2,
@@ -393,6 +426,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Hall",
+            family: Family::Reverb,
             note: "Large and darker. Slower to mix than the plate.",
             settings: Settings {
                 decay_secs: 2.6,
@@ -407,6 +441,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Cathedral",
+            family: Family::Reverb,
             note: "As large and dark as it goes, with a longer bottom end.",
             settings: Settings {
                 decay_secs: 6.0,
@@ -430,6 +465,7 @@ pub fn all() -> Vec<Preset> {
         },
         Preset {
             name: "Cloud",
+            family: Family::Reverb,
             note: "Cathedral held far longer: a slow, wide, drifting wash.",
             settings: Settings {
                 decay_secs: 14.0,
@@ -472,6 +508,32 @@ mod tests {
         let before = names.len();
         names.dedup();
         assert_eq!(before, names.len(), "duplicate preset name");
+    }
+
+    #[test]
+    fn every_family_has_somewhere_to_start() {
+        // A family with no preset is a list that opens on nothing for whoever is only
+        // interested in that kind of sound.
+        for family in [Family::Delay, Family::Modulation, Family::Reverb] {
+            assert!(
+                all().iter().any(|p| p.family == family),
+                "{family:?} has no presets"
+            );
+        }
+        // Every preset is audible from one half or the other, which is the only thing
+        // the levels can be asked. The family deliberately is *not* derivable from them:
+        // Circulating Delay is a delay made entirely of the network, with the delay half
+        // silent, because at one injection point and a ring the FDN is a multi-tap delay
+        // (ADR-0028). A rule like "a delay preset has the delay up" would reject it, and
+        // the preset is the project's central claim in one click.
+        for p in all() {
+            let levels = p.settings.levels;
+            assert!(
+                levels.delay_level > 0.0 || levels.late_level > 0.0,
+                "{}: nothing is audible",
+                p.name
+            );
+        }
     }
 
     #[test]

@@ -47,14 +47,29 @@ fn parse_size(arg: &str) -> nice_plug_xtask::Result<(u32, u32)> {
     Ok((w.trim().parse()?, h.trim().parse()?))
 }
 
+/// Which application a name on the command line asks for.
+fn parse_application(arg: &str) -> Option<reverb_plugin::Application> {
+    reverb_plugin::Application::ALL
+        .into_iter()
+        .find(|app| app.label().to_lowercase().starts_with(&arg.to_lowercase()))
+}
+
 fn render() -> nice_plug_xtask::Result<()> {
     let params = reverb_plugin::ReverbLabParams::default();
-    // An optional size, because the editor is resizable and the interesting question is
-    // usually what it does at some size other than the one it opens at.
-    let size = match std::env::args().nth(2) {
-        Some(arg) => parse_size(&arg)?,
-        None => reverb_plugin::DEFAULT_EDITOR_SIZE,
-    };
+    // Either argument, in either order: a size, because the editor is resizable and the
+    // interesting question is usually what it does at some size other than the one it
+    // opens at, and an application, because what each one shows is now a layout question
+    // that should not need a host to answer either (R48).
+    let mut size = reverb_plugin::DEFAULT_EDITOR_SIZE;
+    for arg in std::env::args().skip(2) {
+        if let Some(app) = parse_application(&arg) {
+            params
+                .application
+                .store(app.to_u32(), std::sync::atomic::Ordering::Relaxed);
+            continue;
+        }
+        size = parse_size(&arg)?;
+    }
     let (width, height, png) = reverb_plugin::headless::render_png(&params, size)
         .map_err(|e| anyhow::anyhow!("rendering the editor failed: {e}"))?;
 
