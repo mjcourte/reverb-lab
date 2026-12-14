@@ -2840,3 +2840,19 @@ What is left: the plugin still holds its old parameter snapshots, now proven equ
 core table by a test rather than by reading. They go when the parameter write-back is
 derived from the resolved settings plus the small annex that says which range and which
 division a preset was written in.
+
+### The snapshots are gone
+
+The old table went the way the plan said: the plugin's `Preset` is now the core preset plus
+a six-field `Surface` — range, sync, two divisions, two link flags — and `apply` writes the
+parameters from the resolved settings through that. Nothing holds a second copy of a figure.
+
+The annex cannot be checked by round-tripping a preset through the parameters, because
+writing one needs a host's `ParamSetter` and reading one back needs the parameter objects;
+neither exists in a unit test. What can be checked is every way the annex can silently be
+wrong, and those are now tests: that every menu choice survives the trip to the core's enum
+and back, which catches a variant mapped to its neighbour; that no preset asks for a line
+count between the menu's steps or a sweep deeper than its range allows, either of which
+loads as a preset that is quietly not the preset. Both were verified by mutation — swapping
+two `Channels` arms and rounding a line count the wrong way each fail exactly the test that
+should see them.

@@ -55,7 +55,9 @@ Three crates plus an xtask, with a deliberate dependency shape:
   parameters, the panel and the host contract: `ReverbLab`/`ReverbLabParams` in `lib.rs`
   resolve parameters into a `reverb_core::Settings` and smoothed values into the engine's
   level ramps. It no longer decides the order of the stages, and no longer decides what a
-  setting means to a component either (ADR-0045).
+  setting means to a component either (ADR-0045). The presets live in the core; what is
+  left here is `presets::Surface` — the range, divisions and link flags a resolved preset
+  cannot carry — and the write-back that turns one into parameters.
 - **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, which
   now includes the engine, so `--bin chain` measures the assembled instrument and not only its
   parts, and `--bin presets` plays every named preset, since a preset is a

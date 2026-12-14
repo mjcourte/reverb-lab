@@ -150,6 +150,15 @@ impl ChannelMode {
     /// The same choice as the engine understands it. The three questions this answers —
     /// sum the input, sum the output, keep the sides apart — are the engine's business;
     /// the names and their order in a menu are this crate's.
+    fn from_core(channels: Channels) -> Self {
+        match channels {
+            Channels::MonoToMono => Self::MonoToMono,
+            Channels::MonoToStereo => Self::MonoToStereo,
+            Channels::StereoToStereo => Self::StereoToStereo,
+            Channels::DualMono => Self::DualMono,
+        }
+    }
+
     fn to_core(self) -> Channels {
         match self {
             Self::MonoToMono => Channels::MonoToMono,
@@ -180,6 +189,15 @@ pub enum DelayFlavour {
 }
 
 impl DelayFlavour {
+    fn from_core(flavour: reverb_core::character::Flavour) -> Self {
+        use reverb_core::character::Flavour;
+        match flavour {
+            Flavour::Analog => Self::Analog,
+            Flavour::Tape => Self::Tape,
+            Flavour::Digital => Self::Digital,
+        }
+    }
+
     fn to_core(self) -> reverb_core::character::Flavour {
         match self {
             DelayFlavour::Analog => reverb_core::character::Flavour::Analog,
@@ -265,6 +283,13 @@ pub enum ModShape {
 }
 
 impl ModShape {
+    fn from_core(shape: LfoShape) -> Self {
+        match shape {
+            LfoShape::Sine => Self::Sine,
+            LfoShape::Triangle => Self::Triangle,
+        }
+    }
+
     fn to_core(self) -> LfoShape {
         match self {
             Self::Sine => LfoShape::Sine,
@@ -290,6 +315,20 @@ pub enum LineCount {
 }
 
 impl LineCount {
+    /// The menu entry for a count, rounded down to one that exists.
+    ///
+    /// Down rather than to the nearest, because the count is a ceiling the density spine
+    /// works under: rounding up would let a preset be denser than it asked to be.
+    fn from_count(lines: usize) -> Self {
+        match lines {
+            0..=1 => Self::One,
+            2..=3 => Self::Two,
+            4..=7 => Self::Four,
+            8..=15 => Self::Eight,
+            _ => Self::Sixteen,
+        }
+    }
+
     fn count(self) -> usize {
         match self {
             Self::One => 1,
@@ -320,6 +359,14 @@ pub enum GatePosition {
 impl GatePosition {
     /// Where the engine should act. One enum for the menu, one for the chain, because
     /// the menu's names and order are not the chain's business.
+    fn from_core(at: GateAt) -> Self {
+        match at {
+            GateAt::Off => Self::Off,
+            GateAt::IntoEffects => Self::IntoEffects,
+            GateAt::WetOutput => Self::WetOutput,
+        }
+    }
+
     fn to_core(self) -> GateAt {
         match self {
             Self::Off => GateAt::Off,
@@ -355,6 +402,20 @@ impl MixTopology {
             Self::TwoRings => Topology::Rings { groups: 2 },
             Self::FourRings => Topology::Rings { groups: 4 },
             Self::EightRings => Topology::Rings { groups: 8 },
+        }
+    }
+
+    /// The menu entry for a topology. A ring count the menu does not offer takes the
+    /// nearest entry below it, which is what the mixer would do with it anyway.
+    fn from_core(topology: Topology) -> Self {
+        match topology {
+            Topology::Scatter => Self::Scatter,
+            Topology::PingPong => Self::PingPong,
+            Topology::Rings { groups } => match groups {
+                0..=2 => Self::TwoRings,
+                3..=4 => Self::FourRings,
+                _ => Self::EightRings,
+            },
         }
     }
 }
@@ -1626,6 +1687,97 @@ mod tests {
     }
 
     #[test]
+    fn every_menu_choice_survives_the_trip_through_the_core() {
+        // The preset table is resolved settings and the menus are this crate's, so every
+        // preset click goes core -> menu and every block goes menu -> core. A variant
+        // that maps to the wrong one on the way back is silent: the preset loads, the
+        // sound is someone else's.
+        for mode in [
+            ChannelMode::MonoToMono,
+            ChannelMode::MonoToStereo,
+            ChannelMode::StereoToStereo,
+            ChannelMode::DualMono,
+        ] {
+            assert_eq!(ChannelMode::from_core(mode.to_core()), mode, "{mode:?}");
+        }
+        for flavour in [
+            DelayFlavour::Analog,
+            DelayFlavour::Tape,
+            DelayFlavour::Digital,
+        ] {
+            assert_eq!(
+                DelayFlavour::from_core(flavour.to_core()),
+                flavour,
+                "{flavour:?}"
+            );
+        }
+        for shape in [ModShape::Sine, ModShape::Triangle] {
+            assert_eq!(ModShape::from_core(shape.to_core()), shape, "{shape:?}");
+        }
+        for at in [
+            GatePosition::Off,
+            GatePosition::IntoEffects,
+            GatePosition::WetOutput,
+        ] {
+            assert_eq!(GatePosition::from_core(at.to_core()), at, "{at:?}");
+        }
+        for topology in [
+            MixTopology::Scatter,
+            MixTopology::PingPong,
+            MixTopology::TwoRings,
+            MixTopology::FourRings,
+            MixTopology::EightRings,
+        ] {
+            assert_eq!(
+                MixTopology::from_core(topology.to_core()),
+                topology,
+                "{topology:?}"
+            );
+        }
+        for lines in [
+            LineCount::One,
+            LineCount::Two,
+            LineCount::Four,
+            LineCount::Eight,
+            LineCount::Sixteen,
+        ] {
+            assert_eq!(LineCount::from_count(lines.count()), lines, "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn every_preset_can_be_written_back_into_the_controls() {
+        // A resolved preset cannot be inverted, so the annex in `presets::Surface` says
+        // which range and which divisions it was written in. What that cannot fix is a
+        // setting the controls have no way to express: a line count between the menu's
+        // steps, or a sweep deeper than the range allows. Either loads as a preset that
+        // is quietly not the preset.
+        for p in presets::all() {
+            let n = p.name;
+            let s = &p.settings;
+            assert_eq!(
+                LineCount::from_count(s.lines).count(),
+                s.lines,
+                "{n}: {} lines is between the menu's steps",
+                s.lines
+            );
+            let depth = s.mod_depth_ms / p.surface.range.max_mod_depth_ms();
+            assert!(
+                (0.0..=1.0).contains(&depth),
+                "{n}: {} ms of sweep is more than {:?} allows",
+                s.mod_depth_ms,
+                p.surface.range
+            );
+            assert_eq!(
+                MixTopology::from_core(s.topology).to_core(),
+                s.topology,
+                "{n}: the topology menu cannot express {:?}",
+                s.topology
+            );
+        }
+    }
+
+    #[test]
     fn preset_names_are_unique_and_described() {
         let all = presets::all();
         assert!(all.len() >= 10, "only {} presets", all.len());
@@ -1657,78 +1809,118 @@ mod tests {
         };
         for p in presets::all() {
             let n = p.name;
-            check(n, "mix", &params.mix, p.mix);
-            check(n, "post_highpass", &params.post_highpass, p.post_highpass);
-            check(n, "post_lowpass", &params.post_lowpass, p.post_lowpass);
+            check(n, "mix", &params.mix, p.settings.levels.mix);
+            check(
+                n,
+                "post_highpass",
+                &params.post_highpass,
+                p.settings.post_hp_hz,
+            );
+            check(
+                n,
+                "post_lowpass",
+                &params.post_lowpass,
+                p.settings.post_lp_hz,
+            );
             check(
                 n,
                 "delay_offset_l",
                 &params.delay_offset_l,
-                p.delay_offset_l,
+                p.settings.delay_offset.0,
             );
             check(
                 n,
                 "delay_offset_r",
                 &params.delay_offset_r,
-                p.delay_offset_r,
+                p.settings.delay_offset.1,
             );
             check(
                 n,
                 "delay_feedback",
                 &params.delay_feedback,
-                p.delay_feedback,
+                p.settings.feedback.0,
             );
             check(
                 n,
                 "delay_crossfeed",
                 &params.delay_crossfeed,
-                p.delay_crossfeed,
+                p.settings.crossfeed,
             );
-            check(n, "delay_damping", &params.delay_damping, p.delay_damping);
-            check(n, "delay_level", &params.delay_level, p.delay_level);
-            check(n, "delay_send", &params.delay_send, p.delay_send);
+            check(
+                n,
+                "delay_damping",
+                &params.delay_damping,
+                p.settings.delay_damping_hz,
+            );
+            check(
+                n,
+                "delay_level",
+                &params.delay_level,
+                p.settings.levels.delay_level,
+            );
+            check(n, "delay_send", &params.delay_send, p.settings.levels.send);
             check(
                 n,
                 "input_to_delay",
                 &params.input_to_delay,
-                p.input_to_delay,
+                p.settings.levels.input_to_delay,
             );
             check(
                 n,
                 "input_to_reverb",
                 &params.input_to_reverb,
-                p.input_to_reverb,
+                p.settings.levels.input_to_reverb,
             );
-            check(n, "mod_depth", &params.mod_depth, p.mod_depth);
-            check(n, "mod_rate", &params.mod_rate, p.mod_rate);
+            // Depth is a fraction of what the range allows, which is how it is stored and
+            // what the write-back divides by.
+            check(
+                n,
+                "mod_depth",
+                &params.mod_depth,
+                p.settings.mod_depth_ms / p.surface.range.max_mod_depth_ms(),
+            );
+            check(n, "mod_rate", &params.mod_rate, p.settings.mod_rate_hz);
             check(
                 n,
                 "mod_stereo_phase",
                 &params.mod_stereo_phase,
-                p.mod_stereo_phase,
+                p.settings.mod_stereo_phase_turns * 360.0,
             );
-            check(n, "late_predelay", &params.late_predelay, p.late_predelay);
-            check(n, "late_density", &params.late_density, p.late_density);
+            check(
+                n,
+                "late_predelay",
+                &params.late_predelay,
+                p.settings.predelay_ms,
+            );
+            check(n, "late_density", &params.late_density, p.settings.density);
             check(
                 n,
                 "late_input_focus",
                 &params.late_input_focus,
-                p.late_input_focus,
+                p.settings.late_input_focus,
             );
-            check(n, "late_decay", &params.late_decay, p.late_decay);
-            check(n, "late_size", &params.late_size, p.late_size);
-            check(n, "late_level", &params.late_level, p.late_level);
+            check(n, "late_decay", &params.late_decay, p.settings.decay_secs);
+            check(n, "late_size", &params.late_size, p.settings.size);
+            check(
+                n,
+                "late_level",
+                &params.late_level,
+                p.settings.levels.late_level,
+            );
 
             // Delay times are given in milliseconds and must fall inside the range the
             // preset selects, or the normalised value clamps at an end stop.
-            for (label, ms) in [("delay_ms_l", p.delay_ms_l), ("delay_ms_r", p.delay_ms_r)] {
-                let norm = p.range.norm_from_ms(ms);
+            for (label, ms) in [
+                ("delay_ms_l", p.settings.delay_ms.0),
+                ("delay_ms_r", p.settings.delay_ms.1),
+            ] {
+                let norm = p.surface.range.norm_from_ms(ms);
                 assert!(
                     (0.0..=1.0).contains(&norm),
                     "{n}: {label} {ms} ms is outside {:?} ({:.1}-{:.1} ms), norm {norm:.3}",
-                    p.range,
-                    p.range.time_ms(0.0),
-                    p.range.time_ms(1.0)
+                    p.surface.range,
+                    p.surface.range.time_ms(0.0),
+                    p.surface.range.time_ms(1.0)
                 );
             }
         }
@@ -1743,31 +1935,37 @@ mod tests {
         let slapback = by("Slapback");
         let cathedral = by("Cathedral");
         // The delay presets lean on the delay; the reverb presets silence it.
-        assert!(slapback.delay_level > 0.5 && slapback.late_level < 0.01);
-        assert!(cathedral.late_level > 0.5 && cathedral.delay_level < 0.01);
+        assert!(
+            slapback.settings.levels.delay_level > 0.5
+                && slapback.settings.levels.late_level < 0.01
+        );
+        assert!(
+            cathedral.settings.levels.late_level > 0.5
+                && cathedral.settings.levels.delay_level < 0.01
+        );
         // And the two ends of the reverb landmarks differ on every axis that defines one.
         let ambience = by("Ambience");
-        assert!(cathedral.late_size > ambience.late_size * 2.0);
+        assert!(cathedral.settings.size > ambience.settings.size * 2.0);
         // Effective brightness, not in-loop damping alone. Cathedral now keeps
         // its in-loop damping mild and takes the darkness in the post filter,
         // because heavy in-loop damping narrows the band that is still decaying
         // and a narrowband tail throbs. Whichever filter is lower sets the top.
         // Brightness now lives entirely outside the loop: the tone macro keeps loop
         // damping in the safe band, so the post low-pass is what makes a preset dark.
-        let brightness = |p: &crate::presets::Preset| p.post_lowpass;
+        let brightness = |p: &crate::presets::Preset| p.settings.post_lp_hz;
         assert!(
             brightness(&cathedral) < brightness(&ambience) * 0.5,
             "Cathedral should be much darker overall: {} against {}",
             brightness(&cathedral),
             brightness(&ambience)
         );
-        assert!(cathedral.late_decay > ambience.late_decay * 5.0);
+        assert!(cathedral.settings.decay_secs > ambience.settings.decay_secs * 5.0);
         // Circulating Delay is the one that needs the ring and the focused input.
         let circ = by("Circulating Delay");
-        assert_eq!(circ.late_topology, MixTopology::PingPong);
-        assert!(circ.late_input_focus > 0.9);
+        assert_eq!(circ.settings.topology, Topology::PingPong);
+        assert!(circ.settings.late_input_focus > 0.9);
         assert!(
-            circ.late_density < 0.3,
+            circ.settings.density < 0.3,
             "a circulating delay must stay sparse"
         );
     }
