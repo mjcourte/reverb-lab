@@ -525,34 +525,308 @@ fn format_ms(ms: f32) -> String {
     }
 }
 
-pub struct ReverbLab {
-    params: Arc<ReverbLabParams>,
+/// Everything an engine-backed front end needs besides its parameters.
+///
+/// Split out of [`ReverbLab`] so that the resolve from parameters to `Settings`, and the
+/// per-sample level writing that follows it, exist once for every front end that is a view
+/// of `Engine` (ADR-0053). A front end is then its parameter groups, its panel and this.
+pub(crate) struct EngineState {
     /// The current range, shared with the time parameters' formatters so they can print
-    /// milliseconds. Updated from `process`; a host that is not processing will show a
+    /// milliseconds. Updated from `render`; a host that is not processing will show a
     /// stale time until it resumes.
-    range_state: Arc<AtomicU32>,
-    sample_rate: f32,
+    pub range_state: Arc<AtomicU32>,
+    pub sample_rate: f32,
 
     /// The chain itself, which lives in `reverb-core` so that what a preset does can be
     /// measured rather than assembled by hand from its components (R53). This crate's
     /// job is the parameters, the panel and the host contract; the order of the stages
     /// is not its business.
-    engine: Engine,
+    pub engine: Engine,
 
     /// So the gate can be reset when it moves, rather than resuming with a stale
     /// envelope and whatever was left of its hold.
-    gate_was: GatePosition,
+    pub gate_was: GatePosition,
     /// A mute as a smoothed gain rather than a branch. A `BoolParam` carries no
     /// smoother, and switching a level between 0 and 1 in one sample is a click on
     /// anything already sounding — which a tail always is, since that is when the button
     /// gets used. Same ramp as the levels, so a mute and a level drag sound alike.
-    delay_gate: Smoother<f32>,
-    late_gate: Smoother<f32>,
+    pub delay_gate: Smoother<f32>,
+    pub late_gate: Smoother<f32>,
     /// Density as the engine currently has it, slew-limited towards the parameter.
     ///
     /// The one structural control that is not inaudible applied once a block, and the
     /// only one that needs its own limiter here. See [`DENSITY_SLEW_PER_SEC`].
-    density_now: f32,
+    pub density_now: f32,
+}
+
+impl EngineState {
+    pub(crate) fn new(range_state: Arc<AtomicU32>) -> Self {
+        Self {
+            range_state,
+            sample_rate: 48_000.0,
+            engine: Engine::new(
+                48_000.0,
+                DEFAULT_MAX_BLOCK,
+                MAX_DELAY_SECS,
+                MAX_PREDELAY_MS * 1e-3,
+            ),
+            gate_was: GatePosition::Off,
+            delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
+            late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
+            density_now: f32::NAN,
+        }
+    }
+
+    /// The host owns the sample rate: 44.1, 48, 88.2, 96, 176.4 and 192 kHz all arrive
+    /// here. Every coefficient is derived from it rather than hardcoded, and the delay
+    /// buffers are reallocated for it.
+    pub(crate) fn activate(&mut self, sample_rate: f32, max_block: usize) {
+        self.sample_rate = sample_rate;
+        self.engine.prepare(
+            sample_rate,
+            max_block,
+            MAX_DELAY_SECS,
+            MAX_PREDELAY_MS * 1e-3,
+        );
+    }
+
+    /// Clears the tank and jumps every gate to wherever the buttons currently say, rather
+    /// than ramping from the last session's value: there is nothing sounding to click.
+    pub(crate) fn reset(&mut self, early_audible: bool, late_audible: bool) {
+        self.engine.clear();
+        self.delay_gate.reset(if early_audible { 1.0 } else { 0.0 });
+        self.late_gate.reset(if late_audible { 1.0 } else { 0.0 });
+        // Same argument for Density: with the tank cleared there is nothing for a glide
+        // across the axis to be heard against, and arriving a second late would be worse
+        // than arriving at once.
+        self.density_now = f32::NAN;
+    }
+
+    /// Density, moved towards `target` by at most this block's share of
+    /// [`DENSITY_SLEW_PER_SEC`], and returned.
+    ///
+    /// A non-finite stored value means "nothing to glide from" — the first block, and
+    /// every `reset` — and snaps instead, so loading a session or starting the transport
+    /// does not sweep the whole axis before the reverb is what the preset says. That also
+    /// makes a zero sample rate safe, which is the state before `activate`: the step
+    /// comes out infinite, the clamp is a no-op and the target is taken whole.
+    fn density_towards(&mut self, target: f32, samples: usize) -> f32 {
+        self.density_now = if self.density_now.is_finite() {
+            let step = DENSITY_SLEW_PER_SEC * samples as f32 / self.sample_rate;
+            self.density_now + (target - self.density_now).clamp(-step, step)
+        } else {
+            target
+        };
+        self.density_now
+    }
+
+    /// One block: resolve the parameters into `Settings`, apply them, write the level
+    /// ramps per sample and run the chain.
+    ///
+    /// `bpm` is the host's tempo, taken as a number rather than read from the context
+    /// here, because it is the one input that comes from the host rather than from a
+    /// parameter. That is what keeps this free of the `ProcessContext<Self>` generic, and
+    /// so shareable by every front end that is a view of `Engine`.
+    pub(crate) fn render(
+        &mut self,
+        ep: &EngineParams,
+        buffer: &mut Buffer,
+        bpm: f32,
+    ) -> ProcessStatus {
+        let n = buffer.samples();
+        // The shortest of the per-block buffers, not `dry_l`: three of them were once
+        // sized at construction and never resized, so a block larger than
+        // DEFAULT_MAX_BLOCK passed a guard that looked only at `dry_l` and then indexed
+        // past the end. Asking the buffers their real length makes the next omission a
+        // refused block rather than a panic on the audio thread.
+        if n > self.engine.max_block() {
+            return ProcessStatus::Error("block larger than the negotiated maximum");
+        }
+
+        // ---- block-rate structural parameters ----
+        // Publish the range so the time parameters' formatters can print milliseconds.
+        let range = ep.early.range.value();
+        self.range_state.store(range.to_u32(), Ordering::Relaxed);
+
+        // The mutes, retargeted per block and ramped per sample. Both act on what reaches
+        // the output and neither touches the send, which is taken from the delay ahead of
+        // its level and so is pre-fader already: muting the delay to listen to the tail
+        // must not also stop feeding the tail.
+        let (early_audible, late_audible) =
+            audible_halves(ep.early.delay_mute.value(), ep.late.late_mute.value());
+        let sr = self.sample_rate;
+        self.delay_gate
+            .set_target(sr, if early_audible { 1.0 } else { 0.0 });
+        self.late_gate
+            .set_target(sr, if late_audible { 1.0 } else { 0.0 });
+
+        // Tempo sync. The host reports tempo in quarter notes per minute, and may report
+        // none at all when the transport is stopped, so there is a fallback.
+        let (time_l, time_r) = if ep.early.delay_sync.value() {
+            let l = ep.early.delay_div_l.value().time_ms(bpm);
+            let r = if ep.early.delay_link.value() {
+                l
+            } else {
+                ep.early.delay_div_r.value().time_ms(bpm)
+            };
+            (l, r)
+        } else {
+            let l = range.time_ms(ep.early.delay_time_l.value());
+            let r = if ep.early.delay_link.value() {
+                l
+            } else {
+                range.time_ms(ep.early.delay_time_r.value())
+            };
+            (l, r)
+        };
+        // Per-line feedback, so two sides with different times can decay over the same
+        // span: see StereoDelay::set_feedback_lr for the exponent rule.
+        let fb_l = ep.early.delay_feedback.value();
+        let fb_r = if ep.early.delay_fb_link.value() {
+            fb_l
+        } else {
+            ep.early.delay_feedback_r.value()
+        };
+
+        // The gate's position is reset when it moves, rather than resuming with a stale
+        // envelope and whatever was left of its hold.
+        let gate_at = ep.gate.gate_position.value();
+        if gate_at != self.gate_was {
+            self.engine.gate_mut().reset();
+            self.gate_was = gate_at;
+        }
+
+        // Everything the engine needs, resolved: normalised times become milliseconds,
+        // divisions become milliseconds, links become two values, and the channel mode
+        // becomes what it promises. Resolving here and applying there is what lets a
+        // preset be measured through the path the plugin plays (ADR-0044) — there is one
+        // implementation of "settings to components" and both callers use it.
+        //
+        // Offsets stay a percentage of whatever time is active, synced or not. That was
+        // the open question for sync, and a percentage is the useful answer: at 100 %
+        // sync with an offset the right side lands off the grid by a fixed proportion of
+        // the beat, which is swing, where an absolute offset would drift against tempo.
+        //
+        // Density is the one setting here that is not read straight from its parameter:
+        // see `density_towards` and DENSITY_SLEW_PER_SEC. It is limited on this side of
+        // the spine because `DensitySpine` is a pure function of one number and should
+        // stay one — a smoother in `reverb-core` would make what a preset means depend on
+        // what was playing before it (R19).
+        let density = self.density_towards(ep.continuum.late_density.value(), n);
+        let settings = Settings {
+            channels: ep.output.channel_mode.value().to_core(),
+            delay_ms: (time_l, time_r),
+            delay_offset: (
+                ep.early.delay_offset_l.value(),
+                ep.early.delay_offset_r.value(),
+            ),
+            feedback: (fb_l, fb_r),
+            crossfeed: ep.early.delay_crossfeed.value(),
+            delay_damping_hz: ep.early.delay_damping.value(),
+            character: ep.early.delay_character.value(),
+            flavour: ep.early.delay_flavour.value().to_core(),
+            character_in_loop: ep.early.delay_char_in_loop.value(),
+            delay_input_focus: ep.early.delay_input_focus.value(),
+            taps: ep.early.delay_taps.value() as usize,
+            tap_spacing: ep.early.delay_tap_spacing.value(),
+            tap_decay_db: ep.early.delay_tap_decay.value(),
+            tap_spread: ep.early.delay_tap_spread.value(),
+            mod_depth_ms: ep.early.mod_depth.value() * range.max_mod_depth_ms(),
+            mod_rate_hz: ep.early.mod_rate.value(),
+            mod_shape: ep.early.mod_shape.value().to_core(),
+            mod_skew: ep.early.mod_skew.value(),
+            mod_stereo_phase_turns: ep.early.mod_stereo_phase.value() / 360.0,
+
+            trem: reverb_core::TremSettings {
+                rate_hz: ep.trem.trem_rate.value(),
+                depth: ep.trem.trem_depth.value(),
+                stereo_phase: ep.trem.trem_stereo_phase.value() / 360.0,
+                shape: ep.trem.trem_shape.value().to_core(),
+            },
+            predelay_ms: ep.late.late_predelay.value(),
+            density,
+            lines: ep.continuum.late_lines.value().count(),
+            topology: ep.continuum.late_topology.value().to_core(),
+            late_input_focus: ep.late.late_input_focus.value(),
+            decay_secs: ep.continuum.late_decay.value(),
+            size: ep.continuum.late_size.value(),
+            freeze: ep.late.late_freeze.value(),
+            tone: ep.continuum.late_tone.value(),
+            late_mod_depth: ep.late.late_mod_depth.value(),
+            late_mod_rate: ep.late.late_mod_rate.value(),
+            matrix_depth: ep.late.late_matrix_depth.value(),
+            matrix_rate: ep.late.late_matrix_rate.value(),
+            width: ep.late.late_width.value(),
+            ring_amount: ep.late.late_ring_amount.value(),
+            group_separation: ep.late.late_group_separation.value(),
+            micropitch_cents: ep.micro.micropitch_cents.value(),
+            micropitch_mix: ep.micro.micropitch_mix.value(),
+            post_hp_hz: ep.output.post_highpass.value(),
+            post_lp_hz: ep.output.post_lowpass.value(),
+            gate_at: gate_at.to_core(),
+            gate: reverb_core::GateSettings {
+                threshold_db: ep.gate.gate_threshold.value(),
+                range_db: ep.gate.gate_range.value(),
+                ratio: ep.gate.gate_ratio.value(),
+                attack_ms: ep.gate.gate_attack.value(),
+                hold_ms: ep.gate.gate_hold.value(),
+                release_ms: ep.gate.gate_release.value(),
+            },
+            duck: reverb_core::DuckSettings {
+                amount_db: ep.dynamics.duck_amount.value(),
+                threshold_db: ep.dynamics.duck_threshold.value(),
+                release_ms: ep.dynamics.duck_release.value(),
+                swell: ep.dynamics.swell.value(),
+            },
+            ceiling_db: ep.output.output_ceiling.value(),
+            // Placeholders: the levels this block actually uses are the ramps below, and
+            // a host's smoothing is the whole reason they are ramps rather than numbers.
+            levels: reverb_core::Levels::default(),
+        };
+        let routing = settings.apply_to(&mut self.engine);
+
+        // The levels, written one per sample because the host smooths them its own way
+        // and a block-linear approximation of that is audibly not the same on a moving
+        // fader. The mutes ride on the two output levels: both act on what reaches the
+        // output and neither touches the send, which is taken from the delay ahead of its
+        // level and so is pre-fader already — muting the delay to listen to the tail must
+        // not also stop feeding the tail.
+        {
+            let Self {
+                engine,
+                delay_gate,
+                late_gate,
+                ..
+            } = self;
+            let ramps = engine.levels_mut();
+            for k in 0..n {
+                ramps.input_to_delay[k] = ep.routing.input_to_delay.smoothed.next();
+                ramps.input_to_reverb[k] = ep.routing.input_to_reverb.smoothed.next();
+                ramps.send[k] = ep.routing.delay_send.smoothed.next();
+                ramps.delay_level[k] = ep.early.delay_level.smoothed.next() * delay_gate.next();
+                ramps.late_level[k] = ep.continuum.late_level.smoothed.next() * late_gate.next();
+                ramps.mix[k] = ep.output.mix.smoothed.next();
+                ramps.output_gain[k] = ep.output.output_gain.smoothed.next();
+                ramps.input_to_trem[k] = ep.routing.input_to_trem.smoothed.next();
+                ramps.trem_to_delay[k] = ep.routing.trem_to_delay.smoothed.next();
+                ramps.trem_to_reverb[k] = ep.routing.trem_to_reverb.smoothed.next();
+                ramps.trem_level[k] = ep.trem.trem_level.smoothed.next();
+                ramps.input_to_out[k] = ep.routing.input_to_out.smoothed.next();
+            }
+        }
+
+        let channels = buffer.as_slice();
+        let (left, right) = channels.split_at_mut(1);
+        self.engine
+            .process_in_place(&routing, &mut left[0][..n], &mut right[0][..n]);
+
+        ProcessStatus::Normal
+    }
+}
+
+pub struct ReverbLab {
+    params: Arc<ReverbLabParams>,
+    state: EngineState,
 }
 
 /// The detuner's two parameters, as a group a front end can own on its own.
@@ -1670,18 +1944,7 @@ impl Default for ReverbLab {
         let range_state = Arc::new(AtomicU32::new(DelayRange::Short.to_u32()));
         Self {
             params: Arc::new(ReverbLabParams::new(Arc::clone(&range_state))),
-            range_state,
-            sample_rate: 48_000.0,
-            engine: Engine::new(
-                48_000.0,
-                DEFAULT_MAX_BLOCK,
-                MAX_DELAY_SECS,
-                MAX_PREDELAY_MS * 1e-3,
-            ),
-            gate_was: GatePosition::Off,
-            delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
-            late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
-            density_now: f32::NAN,
+            state: EngineState::new(range_state),
         }
     }
 }
@@ -1770,25 +2033,48 @@ impl ReverbLabParams {
         }
     }
 }
-impl ReverbLab {
-    /// Density, moved towards `target` by at most this block's share of
-    /// [`DENSITY_SLEW_PER_SEC`], and returned.
-    ///
-    /// A non-finite stored value means "nothing to glide from" — the first block, and
-    /// every `reset` — and snaps instead, so loading a session or starting the transport
-    /// does not sweep the whole axis before the reverb is what the preset says. That also
-    /// makes a zero sample rate safe, which is the state before `initialize`: the step
-    /// comes out infinite, the clamp is a no-op and the target is taken whole.
-    fn density_towards(&mut self, target: f32, samples: usize) -> f32 {
-        self.density_now = if self.density_now.is_finite() {
-            let step = DENSITY_SLEW_PER_SEC * samples as f32 / self.sample_rate;
-            self.density_now + (target - self.density_now).clamp(-step, step)
-        } else {
-            target
-        };
-        self.density_now
-    }
+/// The parameter groups an engine-backed front end resolves into [`Settings`].
+///
+/// A borrow of whatever groups a front end composes, rather than a struct that owns them,
+/// so there is still exactly one resolve from parameters to `Settings` and every front end
+/// reaches it. ADR-0053 splits the plugin into front ends that are views of `Engine` and
+/// front ends that are chains over the core; this is what the first kind have in common.
+///
+/// A front end that does not put a group on its panel holds one at its defaults and lends
+/// it here. That is not a special case: the feed matrix defaults to unity into both the
+/// delay and the network with the tremolo rows silent, so a front end with no tremolo and
+/// no routing row still plays through one chain, and what the network contributes is
+/// decided by `late_level`, which is a continuum control and so always on the panel.
+pub(crate) struct EngineParams<'a> {
+    pub early: &'a EarlyGroup,
+    pub continuum: &'a ContinuumGroup,
+    pub late: &'a LateGroup,
+    pub trem: &'a TremGroup,
+    pub routing: &'a RoutingGroup,
+    pub output: &'a OutputGroup,
+    pub gate: &'a GateGroup,
+    pub dynamics: &'a DynamicsGroup,
+    pub micro: &'a MicropitchGroup,
+}
 
+impl ReverbLabParams {
+    /// Every group, since the Lab is the front end that shows all of them.
+    pub(crate) fn engine_params(&self) -> EngineParams<'_> {
+        EngineParams {
+            early: &self.early,
+            continuum: &self.continuum,
+            late: &self.late,
+            trem: &self.trem,
+            routing: &self.routing,
+            output: &self.output,
+            gate: &self.gate,
+            dynamics: &self.dynamics,
+            micro: &self.micro,
+        }
+    }
+}
+
+impl ReverbLab {
     /// `audible_halves` read from the live parameters.
     fn audible_halves_now(&self) -> (bool, bool) {
         let p = &self.params;
@@ -1827,29 +2113,16 @@ impl Plugin for ReverbLab {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
-        let sr = buffer_config.sample_rate;
-        let max_block = (buffer_config.max_buffer_size as usize).max(1);
-        self.sample_rate = sr;
-
-        // The host owns the sample rate: 44.1, 48, 88.2, 96, 176.4 and 192 kHz all
-        // arrive here. Every coefficient below is derived from it rather than
-        // hardcoded, and the delay buffers are reallocated for it in prepare().
-        self.engine
-            .prepare(sr, max_block, MAX_DELAY_SECS, MAX_PREDELAY_MS * 1e-3);
+        self.state.activate(
+            buffer_config.sample_rate,
+            (buffer_config.max_buffer_size as usize).max(1),
+        );
         true
     }
 
     fn reset(&mut self) {
-        self.engine.clear();
-        // Jump to wherever the buttons currently say rather than ramping from the last
-        // session's value: there is nothing sounding to click.
         let (early, late) = self.audible_halves_now();
-        self.delay_gate.reset(if early { 1.0 } else { 0.0 });
-        self.late_gate.reset(if late { 1.0 } else { 0.0 });
-        // Same argument for Density: with the tank cleared there is nothing for a glide
-        // across the axis to be heard against, and arriving a second late would be worse
-        // than arriving at once.
-        self.density_now = f32::NAN;
+        self.state.reset(early, late);
     }
 
     fn process(
@@ -1862,195 +2135,9 @@ impl Plugin for ReverbLab {
         // MXCSR on the way out. Without this the tail costs more than the signal.
         let _denormals = DenormalGuard::new();
 
-        let n = buffer.samples();
-        // The shortest of the per-block buffers, not `dry_l`: three of them were once
-        // sized at construction and never resized, so a block larger than
-        // DEFAULT_MAX_BLOCK passed a guard that looked only at `dry_l` and then indexed
-        // past the end. Asking the buffers their real length makes the next omission a
-        // refused block rather than a panic on the audio thread.
-        if n > self.engine.max_block() {
-            return ProcessStatus::Error("block larger than the negotiated maximum");
-        }
         let p = Arc::clone(&self.params);
-
-        // ---- block-rate structural parameters ----
-        // Publish the range so the time parameters' formatters can print milliseconds.
-        let range = p.early.range.value();
-        self.range_state.store(range.to_u32(), Ordering::Relaxed);
-
-        // The mutes, retargeted per block and ramped per sample. Both act on what reaches
-        // the output and neither touches the send, which is taken from the delay ahead of
-        // its level and so is pre-fader already: muting the delay to listen to the tail
-        // must not also stop feeding the tail.
-        let (early_audible, late_audible) = self.audible_halves_now();
-        let sr = self.sample_rate;
-        self.delay_gate
-            .set_target(sr, if early_audible { 1.0 } else { 0.0 });
-        self.late_gate
-            .set_target(sr, if late_audible { 1.0 } else { 0.0 });
-
-        // Tempo sync. The host reports tempo in quarter notes per minute, and may report
-        // none at all when the transport is stopped, so there is a fallback.
-        let (time_l, time_r) = if p.early.delay_sync.value() {
-            let bpm = context.transport().tempo.unwrap_or(120.0) as f32;
-            let l = p.early.delay_div_l.value().time_ms(bpm);
-            let r = if p.early.delay_link.value() {
-                l
-            } else {
-                p.early.delay_div_r.value().time_ms(bpm)
-            };
-            (l, r)
-        } else {
-            let l = range.time_ms(p.early.delay_time_l.value());
-            let r = if p.early.delay_link.value() {
-                l
-            } else {
-                range.time_ms(p.early.delay_time_r.value())
-            };
-            (l, r)
-        };
-        // Per-line feedback, so two sides with different times can decay over the same
-        // span: see StereoDelay::set_feedback_lr for the exponent rule.
-        let fb_l = p.early.delay_feedback.value();
-        let fb_r = if p.early.delay_fb_link.value() {
-            fb_l
-        } else {
-            p.early.delay_feedback_r.value()
-        };
-
-        // The gate's position is reset when it moves, rather than resuming with a stale
-        // envelope and whatever was left of its hold.
-        let gate_at = p.gate.gate_position.value();
-        if gate_at != self.gate_was {
-            self.engine.gate_mut().reset();
-            self.gate_was = gate_at;
-        }
-
-        // Everything the engine needs, resolved: normalised times become milliseconds,
-        // divisions become milliseconds, links become two values, and the channel mode
-        // becomes what it promises. Resolving here and applying there is what lets a
-        // preset be measured through the path the plugin plays (ADR-0044) — there is one
-        // implementation of "settings to components" and both callers use it.
-        //
-        // Offsets stay a percentage of whatever time is active, synced or not. That was
-        // the open question for sync, and a percentage is the useful answer: at 100 %
-        // sync with an offset the right side lands off the grid by a fixed proportion of
-        // the beat, which is swing, where an absolute offset would drift against tempo.
-        //
-        // Density is the one setting here that is not read straight from its parameter:
-        // see `density_towards` and DENSITY_SLEW_PER_SEC. It is limited on this side of
-        // the spine because `DensitySpine` is a pure function of one number and should
-        // stay one — a smoother in `reverb-core` would make what a preset means depend on
-        // what was playing before it (R19).
-        let density = self.density_towards(p.continuum.late_density.value(), n);
-        let settings = Settings {
-            channels: p.output.channel_mode.value().to_core(),
-            delay_ms: (time_l, time_r),
-            delay_offset: (
-                p.early.delay_offset_l.value(),
-                p.early.delay_offset_r.value(),
-            ),
-            feedback: (fb_l, fb_r),
-            crossfeed: p.early.delay_crossfeed.value(),
-            delay_damping_hz: p.early.delay_damping.value(),
-            character: p.early.delay_character.value(),
-            flavour: p.early.delay_flavour.value().to_core(),
-            character_in_loop: p.early.delay_char_in_loop.value(),
-            delay_input_focus: p.early.delay_input_focus.value(),
-            taps: p.early.delay_taps.value() as usize,
-            tap_spacing: p.early.delay_tap_spacing.value(),
-            tap_decay_db: p.early.delay_tap_decay.value(),
-            tap_spread: p.early.delay_tap_spread.value(),
-            mod_depth_ms: p.early.mod_depth.value() * range.max_mod_depth_ms(),
-            mod_rate_hz: p.early.mod_rate.value(),
-            mod_shape: p.early.mod_shape.value().to_core(),
-            mod_skew: p.early.mod_skew.value(),
-            mod_stereo_phase_turns: p.early.mod_stereo_phase.value() / 360.0,
-
-            trem: reverb_core::TremSettings {
-                rate_hz: p.trem.trem_rate.value(),
-                depth: p.trem.trem_depth.value(),
-                stereo_phase: p.trem.trem_stereo_phase.value() / 360.0,
-                shape: p.trem.trem_shape.value().to_core(),
-            },
-            predelay_ms: p.late.late_predelay.value(),
-            density,
-            lines: p.continuum.late_lines.value().count(),
-            topology: p.continuum.late_topology.value().to_core(),
-            late_input_focus: p.late.late_input_focus.value(),
-            decay_secs: p.continuum.late_decay.value(),
-            size: p.continuum.late_size.value(),
-            freeze: p.late.late_freeze.value(),
-            tone: p.continuum.late_tone.value(),
-            late_mod_depth: p.late.late_mod_depth.value(),
-            late_mod_rate: p.late.late_mod_rate.value(),
-            matrix_depth: p.late.late_matrix_depth.value(),
-            matrix_rate: p.late.late_matrix_rate.value(),
-            width: p.late.late_width.value(),
-            ring_amount: p.late.late_ring_amount.value(),
-            group_separation: p.late.late_group_separation.value(),
-            micropitch_cents: p.micro.micropitch_cents.value(),
-            micropitch_mix: p.micro.micropitch_mix.value(),
-            post_hp_hz: p.output.post_highpass.value(),
-            post_lp_hz: p.output.post_lowpass.value(),
-            gate_at: gate_at.to_core(),
-            gate: reverb_core::GateSettings {
-                threshold_db: p.gate.gate_threshold.value(),
-                range_db: p.gate.gate_range.value(),
-                ratio: p.gate.gate_ratio.value(),
-                attack_ms: p.gate.gate_attack.value(),
-                hold_ms: p.gate.gate_hold.value(),
-                release_ms: p.gate.gate_release.value(),
-            },
-            duck: reverb_core::DuckSettings {
-                amount_db: p.dynamics.duck_amount.value(),
-                threshold_db: p.dynamics.duck_threshold.value(),
-                release_ms: p.dynamics.duck_release.value(),
-                swell: p.dynamics.swell.value(),
-            },
-            ceiling_db: p.output.output_ceiling.value(),
-            // Placeholders: the levels this block actually uses are the ramps below, and
-            // a host's smoothing is the whole reason they are ramps rather than numbers.
-            levels: reverb_core::Levels::default(),
-        };
-        let routing = settings.apply_to(&mut self.engine);
-
-        // The levels, written one per sample because the host smooths them its own way
-        // and a block-linear approximation of that is audibly not the same on a moving
-        // fader. The mutes ride on the two output levels: both act on what reaches the
-        // output and neither touches the send, which is taken from the delay ahead of its
-        // level and so is pre-fader already — muting the delay to listen to the tail must
-        // not also stop feeding the tail.
-        {
-            let Self {
-                engine,
-                delay_gate,
-                late_gate,
-                ..
-            } = self;
-            let ramps = engine.levels_mut();
-            for k in 0..n {
-                ramps.input_to_delay[k] = p.routing.input_to_delay.smoothed.next();
-                ramps.input_to_reverb[k] = p.routing.input_to_reverb.smoothed.next();
-                ramps.send[k] = p.routing.delay_send.smoothed.next();
-                ramps.delay_level[k] = p.early.delay_level.smoothed.next() * delay_gate.next();
-                ramps.late_level[k] = p.continuum.late_level.smoothed.next() * late_gate.next();
-                ramps.mix[k] = p.output.mix.smoothed.next();
-                ramps.output_gain[k] = p.output.output_gain.smoothed.next();
-                ramps.input_to_trem[k] = p.routing.input_to_trem.smoothed.next();
-                ramps.trem_to_delay[k] = p.routing.trem_to_delay.smoothed.next();
-                ramps.trem_to_reverb[k] = p.routing.trem_to_reverb.smoothed.next();
-                ramps.trem_level[k] = p.trem.trem_level.smoothed.next();
-                ramps.input_to_out[k] = p.routing.input_to_out.smoothed.next();
-            }
-        }
-
-        let channels = buffer.as_slice();
-        let (left, right) = channels.split_at_mut(1);
-        self.engine
-            .process_in_place(&routing, &mut left[0][..n], &mut right[0][..n]);
-
-        ProcessStatus::Normal
+        let bpm = context.transport().tempo.unwrap_or(120.0) as f32;
+        self.state.render(&p.engine_params(), buffer, bpm)
     }
 }
 
@@ -2527,18 +2614,18 @@ mod tests {
         // Nothing has sounded yet, so the first block takes the parameter as it stands
         // however far that is from the default: a session opening on a dense preset must
         // be dense, not sweep up to it over a second.
-        assert_eq!(plugin.density_towards(0.9, 64), 0.9);
+        assert_eq!(plugin.state.density_towards(0.9, 64), 0.9);
         // After that it is limited, and limited from where it actually is rather than
         // from where the parameter was.
         let want = 0.9 - one_block_step();
-        let got = plugin.density_towards(0.2, 64);
+        let got = plugin.state.density_towards(0.2, 64);
         assert!((got - want).abs() < 1e-6, "expected {want}, got {got}");
     }
 
     #[test]
     fn density_never_moves_faster_than_its_limit_however_far_it_is_asked_to() {
         let mut plugin = ReverbLab::default();
-        plugin.density_towards(0.0, 64);
+        plugin.state.density_towards(0.0, 64);
         let step = one_block_step();
         let mut previous = 0.0;
         // The whole axis asked for at once, which is what a preset recall does. The
@@ -2546,7 +2633,7 @@ mod tests {
         // the reason this is a rate limit and not `SmoothingStyle::Linear`, whose step
         // grows with the distance.
         for block in 0..1_200 {
-            let now = plugin.density_towards(1.0, 64);
+            let now = plugin.state.density_towards(1.0, 64);
             assert!(
                 now - previous <= step + 1e-7,
                 "block {block} moved {} against a limit of {step}",
@@ -2564,13 +2651,13 @@ mod tests {
     #[test]
     fn density_takes_a_block_whole_again_after_a_reset() {
         let mut plugin = ReverbLab::default();
-        plugin.density_towards(0.0, 64);
-        plugin.density_towards(1.0, 64);
-        assert!(plugin.density_now < 1.0, "the glide never started");
+        plugin.state.density_towards(0.0, 64);
+        plugin.state.density_towards(1.0, 64);
+        assert!(plugin.state.density_now < 1.0, "the glide never started");
         // `reset` means the tank is cleared, so there is nothing for a glide to be heard
         // against and arriving a second late would be the worse of the two.
         plugin.reset();
-        assert_eq!(plugin.density_towards(1.0, 64), 1.0);
+        assert_eq!(plugin.state.density_towards(1.0, 64), 1.0);
     }
 
     #[test]
@@ -2795,16 +2882,19 @@ mod tests {
     #[test]
     fn the_block_guard_asks_the_engine_how_long_a_block_may_be() {
         let mut plugin = ReverbLab::default();
-        assert_eq!(plugin.engine.max_block(), DEFAULT_MAX_BLOCK);
+        assert_eq!(plugin.state.engine.max_block(), DEFAULT_MAX_BLOCK);
         for max_block in [1usize, 64, 512, DEFAULT_MAX_BLOCK, DEFAULT_MAX_BLOCK * 2] {
-            plugin
-                .engine
-                .prepare(48_000.0, max_block, MAX_DELAY_SECS, MAX_PREDELAY_MS * 1e-3);
+            plugin.state.engine.prepare(
+                48_000.0,
+                max_block,
+                MAX_DELAY_SECS,
+                MAX_PREDELAY_MS * 1e-3,
+            );
             assert_eq!(
-                plugin.engine.max_block(),
+                plugin.state.engine.max_block(),
                 max_block,
                 "after preparing for {max_block} the engine reports {}",
-                plugin.engine.max_block()
+                plugin.state.engine.max_block()
             );
         }
     }
