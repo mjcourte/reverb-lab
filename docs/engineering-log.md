@@ -3392,3 +3392,45 @@ in fact satisfied at the top of the Decay range by any line count — sixteen li
 default size cover about ten seconds of the twenty the control offers — which ADR-0031
 anticipated when it said long decays need longer lines rather than more of them. That is its
 own ticket.
+
+## Which side of a tremolo pulses deeper is a fact about the delay time (S5)
+
+The tremolo went in with two positions, mirroring the gate's: `Input`, ahead of the dry
+split, so the dry heard under the effects pulses with them; and `IntoEffects`, on the effect
+feed alone, leaving the dry steady underneath. The structural difference is small and exact —
+`fed` is copied from `dry`, so `Input` reaches the effects as well, and the *only* thing that
+changes is whether the dry term in the output mix has been through the tremolo.
+
+The first test written for it asserted the obvious consequence: with half the dry in the mix,
+the position that also pulses the dry should pulse deeper. It failed. `Input` measured 0.235
+and `IntoEffects` 0.365, the wrong way round by half as much again.
+
+The explanation is not about the positions at all. A tremolo in front of a delay sends a
+pulsing signal into it, and the repeat comes back a delay time later still pulsing. Where that
+lands against the tremolo's own cycle decides whether it reinforces the dry's pulse or fills
+its troughs, and at the engine's default 50 ms against an 8 Hz tremolo it is 0.4 of a period —
+next to the null. `--bin trem` sweeps it:
+
+```
+  delay only          periods    Input   Send
+    31.25 ms            0.25      0.967   0.802
+    62.50 ms            0.50      0.200   0.286
+   125.00 ms            1.00      0.999   0.664
+   187.50 ms            1.50      0.231   0.351
+   250.00 ms            2.00      0.999   0.636
+```
+
+At a whole period the two pulse together and the dry's survives nearly intact; at half a
+period they oppose and most of it cancels, and the position with the *steady* dry is the
+livelier of the two. The ordering reverses twice inside one sweep. Opening the network moves
+the figures again, because a tail is a low-pass on the envelope, and it reverses most of them.
+
+So the test was rewritten to measure the structural claim with the wet path silenced, where
+the only difference left is the one being asserted, and a second test pins the reversal
+itself at one period and at half of one. Both catch a swap of the two positions; neither
+would have caught it at 50 ms, where the two happen to sit close together.
+
+The general shape of this is familiar from R88: a measurement taken at one operating point,
+confidently read as a property of the thing rather than of the point. The difference is that
+here the default operating point was the worst one available, and the first number looked
+plausible enough to write a test around.

@@ -205,9 +205,9 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// Only the last column carries the Notes block. Every multi-row selector is one row
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
-const COLUMN_ROWS: [f32; 4] = [4.0, 3.0, 3.0, 1.0];
+const COLUMN_ROWS: [f32; 4] = [4.0, 3.0, 3.0, 3.0];
 const COLUMN_KNOB_ROWS: [f32; 4] = [1.0, 3.0, 2.0, 0.0];
-const COLUMN_GROUP_ROWS: [f32; 4] = [3.0, 0.0, 1.0, 2.0];
+const COLUMN_GROUP_ROWS: [f32; 4] = [3.0, 0.0, 1.0, 3.0];
 const COLUMN_HEADINGS: [f32; 4] = [1.0, 2.0, 2.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
 #[cfg(test)]
@@ -1270,9 +1270,23 @@ pub(crate) fn layout(
 
                             column(ui, shown[3], |ui| {
                                 section(ui, "Modulation", Some(PANEL_WIDTH), |ui| {
+                                    // Input first, which is the chain's own order, and the
+                                    // only one of these that moves a gain rather than a
+                                    // delay time. Its position is a choice and not a knob
+                                    // because the two places are different devices, the
+                                    // same way the gate's are (S5).
+                                    choice(ui, "Tremolo", &p.trem_position, setter);
                                     // Each target named once, over the pair that acts on
                                     // it, rather than six labels repeating the target
                                     // three times and the quantity twice.
+                                    knobs(ui, |ui| {
+                                        group(ui, "Input", 3, |ui| {
+                                            knob(ui, "Depth", &p.trem_depth, setter);
+                                            knob(ui, "Rate", &p.trem_rate, setter);
+                                            knob(ui, "Phase", &p.trem_stereo_phase, setter);
+                                        });
+                                    });
+                                    choice(ui, "Trem Shape", &p.trem_shape, setter);
                                     knobs(ui, |ui| {
                                         group(ui, "Delay", 2, |ui| {
                                             knob(ui, "Depth", &p.mod_depth, setter);

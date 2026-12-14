@@ -211,6 +211,26 @@ pub fn help(name: &str) -> Option<&'static str> {
              which is vibrato; wide apart it opens into stereo movement."
         }
 
+        // ---- Input modulation ----
+        "Tremolo" => {
+            "Where the tremolo sits, and as with the gate the two places are different \
+             devices. Input puts it in front of everything, so the dry you hear under the \
+             effects pulses with them — a tremolo pedal. Into Effects pulses only what \
+             the delay and the network are fed, leaving the dry steady underneath. At \
+             full wet the two are the same thing."
+        }
+        "Trem Rate" => "How fast the level pulses.",
+        "Trem Depth" => {
+            "How far the level falls at the bottom of each pulse. At full depth it \
+             reaches silence, which is a gate with a sine on it rather than a louder \
+             tremolo."
+        }
+        "Trem Shape" => "The waveform the level follows.",
+        "Trem Phase" => {
+            "How far apart the two sides pulse. At zero both duck together, which is a \
+             tremolo; half a turn puts them in opposition, which is an auto-pan."
+        }
+
         // ---- Reverb ----
         "Pre-delay" => {
             "Silence between the dry sound and the start of the tail. Reads as distance \

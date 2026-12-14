@@ -53,6 +53,7 @@ pub mod regions;
 pub mod settings;
 pub mod stereo_delay;
 pub mod tone;
+pub mod tremolo;
 pub mod util;
 
 pub use allpass::Allpass;
@@ -60,7 +61,7 @@ pub use character::Character;
 pub use delay::DelayLine;
 pub use denormal::DenormalGuard;
 pub use density::DensitySpine;
-pub use engine::{Engine, GateAt, Levels, Routing};
+pub use engine::{Engine, GateAt, Levels, Routing, TremAt};
 pub use envelope::Envelope;
 pub use fdn::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
 pub use filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};
@@ -70,9 +71,10 @@ pub use micropitch::Micropitch;
 pub use mixer::{Mixer, Topology, MAX_LINES};
 pub use presets::Family;
 pub use regions::{by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS};
-pub use settings::{Channels, DuckSettings, GateSettings, Settings};
+pub use settings::{Channels, DuckSettings, GateSettings, Settings, TremSettings};
 pub use stereo_delay::StereoDelay;
 pub use tone::Tone;
+pub use tremolo::Tremolo;
 
 /// A stereo reverb processor.
 ///

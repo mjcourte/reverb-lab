@@ -18,7 +18,7 @@ use reverb_core::{Family, Settings};
 
 use crate::{
     ChannelMode, DelayFlavour, DelayRange, GatePosition, LineCount, MixTopology, ModShape,
-    ReverbLabParams, TempoDivision,
+    ReverbLabParams, TempoDivision, TremPosition,
 };
 
 /// What resolving a preset throws away.
@@ -184,6 +184,11 @@ impl Preset {
         set!(&p.mod_shape, ModShape::from_core(s.mod_shape));
         set!(&p.mod_skew, s.mod_skew);
         set!(&p.mod_stereo_phase, s.mod_stereo_phase_turns * 360.0);
+        set!(&p.trem_position, TremPosition::from_core(s.trem_at));
+        set!(&p.trem_rate, s.trem.rate_hz);
+        set!(&p.trem_depth, s.trem.depth);
+        set!(&p.trem_shape, ModShape::from_core(s.trem.shape));
+        set!(&p.trem_stereo_phase, s.trem.stereo_phase * 360.0);
         set!(&p.late_predelay, s.predelay_ms);
         set!(&p.late_density, s.density);
         set!(&p.late_lines, LineCount::from_count(s.lines));

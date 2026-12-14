@@ -38,7 +38,7 @@
 
 use crate::dynamics::Dynamics;
 use crate::limiter::Limiter;
-use crate::{Biquad, DelayLine, Fdn, Gate, Micropitch, Reverb, StereoDelay};
+use crate::{Biquad, DelayLine, Fdn, Gate, Micropitch, Reverb, StereoDelay, Tremolo};
 
 /// Lowest frequency the post high-pass can be set to, and the value at which it is off.
 pub const POST_HP_MIN_HZ: f32 = 20.0;
@@ -63,6 +63,21 @@ pub enum GateAt {
     WetOutput,
 }
 
+/// Where in the chain the tremolo acts.
+///
+/// Two positions for the same reason the gate has two, and the same two signals: ahead of
+/// the dry split it is the pedal in front of the amp, and the dry the listener hears under
+/// the effects pulses with them; on the effect feed it is a tremolo on a send, and the dry
+/// stays a steady reference underneath. Mix decides how much that distinction is worth, so
+/// at full wet the two positions are the same thing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TremAt {
+    #[default]
+    Off,
+    Input,
+    IntoEffects,
+}
+
 /// The routing decisions that are not levels, resolved for one block.
 #[derive(Clone, Copy, Debug)]
 pub struct Routing {
@@ -73,6 +88,7 @@ pub struct Routing {
     /// Collapse the output after the wet path has been allowed to develop its field.
     pub mono_out: bool,
     pub gate_at: GateAt,
+    pub trem_at: TremAt,
     /// How much of the delay's input is the mono sum rather than the side's own channel.
     pub input_focus: f32,
     pub predelay_ms: f32,
@@ -86,6 +102,7 @@ impl Default for Routing {
             mono_in: false,
             mono_out: false,
             gate_at: GateAt::Off,
+            trem_at: TremAt::Off,
             input_focus: 0.0,
             predelay_ms: 0.0,
             post_hp_hz: POST_HP_MIN_HZ,
@@ -164,6 +181,7 @@ pub struct Engine {
     predelay: [DelayLine; 2],
     late: Fdn,
     micropitch: Micropitch,
+    tremolo: Tremolo,
     gate: Gate,
     dynamics: Dynamics,
     limiter: Limiter,
@@ -208,6 +226,7 @@ impl Engine {
             ],
             late: Fdn::new(sample_rate),
             micropitch: Micropitch::new(sample_rate),
+            tremolo: Tremolo::new(sample_rate),
             gate: Gate::new(sample_rate),
             dynamics: Dynamics::new(sample_rate),
             limiter: Limiter::new(sample_rate),
@@ -241,6 +260,7 @@ impl Engine {
         self.late.prepare(sample_rate, max_block);
         self.delay.set_sample_rate(sample_rate, max_delay_secs);
         self.micropitch.prepare(sample_rate);
+        self.tremolo.prepare(sample_rate);
         self.gate.prepare(sample_rate);
         self.limiter.prepare(sample_rate);
         self.dynamics.prepare(sample_rate);
@@ -310,6 +330,10 @@ impl Engine {
         &mut self.micropitch
     }
 
+    pub fn tremolo_mut(&mut self) -> &mut Tremolo {
+        &mut self.tremolo
+    }
+
     pub fn gate_mut(&mut self) -> &mut Gate {
         &mut self.gate
     }
@@ -363,6 +387,7 @@ impl Engine {
             line.clear();
         }
         self.late.reset();
+        self.tremolo.reset();
         self.gate.reset();
         self.dynamics.reset();
         self.limiter.reset();
@@ -442,6 +467,15 @@ impl Engine {
             }
         }
 
+        // Ahead of the dry split, so what the listener hears underneath pulses with the
+        // effects. The split is below, so putting this above it is the whole difference
+        // between the two positions.
+        if routing.trem_at == TremAt::Input {
+            let (dry_l, dry_r) = self.dry.split_at_mut(1);
+            self.tremolo
+                .process_in_place(&mut dry_l[0][..n], &mut dry_r[0][..n]);
+        }
+
         // The gate ahead of the effects, keyed on the signal it is attenuating.
         let gating = routing.gate_at == GateAt::IntoEffects;
         for k in 0..n {
@@ -453,6 +487,15 @@ impl Engine {
             };
             self.fed[0][k] = l;
             self.fed[1][k] = r;
+        }
+
+        // On the effect feed only, after the gate, so a gate set Into Effects decides what
+        // the tremolo is given rather than the other way round. Both orders are defensible
+        // and this one keeps `fed` meaning one thing: what the effects are about to hear.
+        if routing.trem_at == TremAt::IntoEffects {
+            let (fed_l, fed_r) = self.fed.split_at_mut(1);
+            self.tremolo
+                .process_in_place(&mut fed_l[0][..n], &mut fed_r[0][..n]);
         }
 
         // The delay's feed, taken from `fed` so a gate set Into Effects applies to it.
@@ -669,6 +712,181 @@ mod tests {
             r.extend_from_slice(&or[..n]);
         }
         (l, r)
+    }
+
+    /// A steady tone rather than the impulse [`run`] uses: a tremolo is an envelope, and
+    /// an impulse has no envelope to shape.
+    fn run_tone(e: &mut Engine, routing: &Routing, len: usize, block: usize) -> Vec<f32> {
+        let input: Vec<f32> = (0..len)
+            .map(|k| 0.2 * (k as f32 * 400.0 * std::f32::consts::TAU / SR).sin())
+            .collect();
+        let mut out = Vec::new();
+        let (mut ol, mut or) = (vec![0.0f32; block], vec![0.0f32; block]);
+        for chunk in input.chunks(block) {
+            let n = chunk.len();
+            e.process(routing, chunk, chunk, &mut ol[..n], &mut or[..n]);
+            out.extend_from_slice(&ol[..n]);
+        }
+        out
+    }
+
+    /// Peak-to-trough swing of the output's envelope, as a fraction of its peak.
+    fn pulse_depth(v: &[f32]) -> f32 {
+        let window = (SR * 0.002) as usize;
+        let env: Vec<f32> = v
+            .chunks(window)
+            .map(|c| c.iter().fold(0.0f32, |m, x| m.max(x.abs())))
+            .collect();
+        // Skip the first windows: the delay and the network are still filling.
+        let settled = &env[env.len() / 2..];
+        let hi = settled.iter().fold(0.0f32, |m, &x| m.max(x));
+        let lo = settled.iter().fold(f32::MAX, |m, &x| m.min(x));
+        if hi <= 0.0 {
+            0.0
+        } else {
+            (hi - lo) / hi
+        }
+    }
+
+    /// 8 Hz, so one tremolo period is 125 ms and a delay time can be placed against it.
+    const TREM_HZ: f32 = 8.0;
+
+    fn tremolo_engine_at(at: TremAt, levels: Levels, delay_ms: f32) -> (Engine, Routing) {
+        let mut e = engine();
+        e.delay_mut().set_times_ms(delay_ms, delay_ms);
+        e.delay_mut().snap_times();
+        e.set_levels(levels);
+        let trem = e.tremolo_mut();
+        trem.set_rate(TREM_HZ);
+        trem.set_depth(1.0);
+        (
+            e,
+            Routing {
+                trem_at: at,
+                ..Routing::default()
+            },
+        )
+    }
+
+    /// The claim in [`TremAt`]'s own documentation, isolated from the wet path.
+    ///
+    /// The wet path is identical under both positions — `fed` is copied from `dry`, so
+    /// `Input` reaches the effects too — and the only difference is whether the dry in the
+    /// output mix pulses. Silencing the wet path is what makes that difference the only
+    /// thing the assertion can see. Measuring it with the wet path *open* says something
+    /// else entirely, which is
+    /// `which_tremolo_position_pulses_deeper_depends_on_the_delay_time` below.
+    #[test]
+    fn the_tremolo_positions_differ_by_whether_the_dry_pulses() {
+        let len = (SR * 0.5) as usize;
+        let dry_only = Levels {
+            mix: 0.5,
+            delay_level: 0.0,
+            late_level: 0.0,
+            ..Levels::default()
+        };
+
+        let (mut a, ra) = tremolo_engine_at(TremAt::Input, dry_only, 50.0);
+        let (mut b, rb) = tremolo_engine_at(TremAt::IntoEffects, dry_only, 50.0);
+        let pulsing = pulse_depth(&run_tone(&mut a, &ra, len, 128));
+        let flat = pulse_depth(&run_tone(&mut b, &rb, len, 128));
+        assert!(
+            pulsing > 0.9,
+            "Input should pulse the dry to silence at full depth, got {pulsing:.3}"
+        );
+        assert!(
+            flat < 0.01,
+            "Into Effects should leave the dry alone, got {flat:.3}"
+        );
+
+        // At full wet the dry term is multiplied by zero, so the only signal left has
+        // been through the tremolo either way and the two must agree sample for sample.
+        let wet = Levels {
+            mix: 1.0,
+            ..Levels::default()
+        };
+        let (mut c, rc) = tremolo_engine_at(TremAt::Input, wet, 50.0);
+        let (mut d, rd) = tremolo_engine_at(TremAt::IntoEffects, wet, 50.0);
+        let wet_in = run_tone(&mut c, &rc, len, 128);
+        let wet_fed = run_tone(&mut d, &rd, len, 128);
+        let worst = wet_in
+            .iter()
+            .zip(&wet_fed)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            worst < 1e-6,
+            "at full wet the positions differed by {worst}"
+        );
+    }
+
+    /// Which position pulses deeper is not a property of the positions.
+    ///
+    /// A tremolo in front of a delay sends a pulsing signal into it, and the repeat comes
+    /// back a delay time later still pulsing. Where that lands against the tremolo's own
+    /// cycle decides whether the repeat deepens the pulse or fills its troughs: at a whole
+    /// period the two agree and the dry's pulse survives nearly intact, and at half a
+    /// period they oppose and most of it cancels. A tremolo on the send cannot do either,
+    /// because its dry is steady — so it is the *steadier* of the two at some delay times
+    /// and the livelier at others.
+    ///
+    /// This was measured after the first version of the test above asserted the opposite
+    /// and failed. The engineering log entry carries the sweep.
+    #[test]
+    fn which_tremolo_position_pulses_deeper_depends_on_the_delay_time() {
+        let len = (SR * 1.0) as usize;
+        let levels = Levels {
+            mix: 0.5,
+            late_level: 0.0,
+            ..Levels::default()
+        };
+        let period_ms = 1_000.0 / TREM_HZ;
+
+        let depth = |at, delay_ms| {
+            let (mut e, r) = tremolo_engine_at(at, levels, delay_ms);
+            pulse_depth(&run_tone(&mut e, &r, len, 128))
+        };
+
+        // One whole period: the repeat pulses in step with the dry.
+        let in_front = depth(TremAt::Input, period_ms);
+        let on_send = depth(TremAt::IntoEffects, period_ms);
+        assert!(
+            in_front > on_send + 0.1,
+            "at one period in front should be deeper: {in_front:.3} vs {on_send:.3}"
+        );
+
+        // Half a period: the repeat arrives in opposition and fills the troughs, and the
+        // ordering reverses. Nothing about the two positions changed.
+        let in_front = depth(TremAt::Input, period_ms * 0.5);
+        let on_send = depth(TremAt::IntoEffects, period_ms * 0.5);
+        assert!(
+            on_send > in_front + 0.05,
+            "at half a period the send should be deeper: {on_send:.3} vs {in_front:.3}"
+        );
+    }
+
+    /// Off is off: the chain is bit-identical to one with no tremolo in it.
+    #[test]
+    fn a_tremolo_set_off_changes_nothing_at_any_depth() {
+        let len = (SR * 0.25) as usize;
+        let mut plain = engine();
+        plain.set_levels(Levels::default());
+        let reference = run_tone(&mut plain, &Routing::default(), len, 128);
+
+        let mut loud = engine();
+        loud.set_levels(Levels::default());
+        loud.tremolo_mut().set_depth(1.0);
+        loud.tremolo_mut().set_rate(8.0);
+        let off = run_tone(
+            &mut loud,
+            &Routing {
+                trem_at: TremAt::Off,
+                ..Routing::default()
+            },
+            len,
+            128,
+        );
+        assert_eq!(reference, off);
     }
 
     fn energy(v: &[f32], from_ms: f32, to_ms: f32) -> f32 {

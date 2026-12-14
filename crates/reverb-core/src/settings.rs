@@ -14,9 +14,38 @@
 //! same figures are the same sound however they were reached.
 
 use crate::character::{CharacterSpine, Flavour};
-use crate::engine::{Engine, GateAt, Levels, Routing};
+use crate::engine::{Engine, GateAt, Levels, Routing, TremAt};
 use crate::multitap::{TapSpine, MAX_TAPS};
 use crate::{DensitySpine, LfoShape, Tone, Topology};
+
+/// The tremolo's numbers, which say nothing about whether it is on.
+///
+/// [`Settings::trem_at`] decides that, the same way [`Settings::gate_at`] does for the
+/// gate, so a preset can carry a shape it does not use.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TremSettings {
+    pub rate_hz: f32,
+    /// How far the gain falls at the bottom of the cycle, 0 to 1.
+    pub depth: f32,
+    /// Phase offset of the right channel, in turns. Half a turn is an auto-pan.
+    pub stereo_phase: f32,
+    pub shape: LfoShape,
+}
+
+impl Default for TremSettings {
+    fn default() -> Self {
+        // As with the gate below: the values a tremolo would want if it were switched on,
+        // so a preset that turns it on does not also have to supply four numbers. A depth
+        // short of full, because full depth reaches silence and that is an effect rather
+        // than a default.
+        Self {
+            rate_hz: 4.0,
+            depth: 0.6,
+            stereo_phase: 0.0,
+            shape: LfoShape::Sine,
+        }
+    }
+}
 
 /// The gate's own six numbers. Separate because they are one effect's worth of settings
 /// and a flat struct of sixty fields is harder to read than four of fifteen.
@@ -163,6 +192,8 @@ pub struct Settings {
     pub post_lp_hz: f32,
     pub gate_at: GateAt,
     pub gate: GateSettings,
+    pub trem_at: TremAt,
+    pub trem: TremSettings,
     pub duck: DuckSettings,
     pub ceiling_db: f32,
 
@@ -216,6 +247,8 @@ impl Default for Settings {
             post_lp_hz: crate::engine::POST_LP_MAX_HZ,
             gate_at: GateAt::Off,
             gate: GateSettings::default(),
+            trem_at: TremAt::Off,
+            trem: TremSettings::default(),
             duck: DuckSettings::default(),
             // A little under unity, where the limiter earns its place without being
             // heard: at exactly 0 dB a true-peak overshoot leaves the plugin.
@@ -355,12 +388,19 @@ impl Settings {
             gate.set_hold_ms(self.gate.hold_ms);
             gate.set_release_ms(self.gate.release_ms);
         }
+        let trem = engine.tremolo_mut();
+        trem.set_rate(self.trem.rate_hz);
+        trem.set_depth(self.trem.depth);
+        trem.set_stereo_phase(self.trem.stereo_phase);
+        trem.set_shape(self.trem.shape);
+
         engine.set_levels(self.levels);
 
         Routing {
             mono_in: !self.channels.stereo_in(),
             mono_out: self.channels.mono_out(),
             gate_at: self.gate_at,
+            trem_at: self.trem_at,
             input_focus: self.delay_input_focus,
             predelay_ms: self.predelay_ms,
             post_hp_hz: self.post_hp_hz,

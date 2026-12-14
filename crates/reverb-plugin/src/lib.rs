@@ -36,7 +36,9 @@ pub(crate) mod raster;
 pub const DEFAULT_EDITOR_SIZE: (u32, u32) = (assets::SIZE.0, assets::SIZE.1);
 
 use nice_plug::prelude::*;
-use reverb_core::{Channels, DenormalGuard, Engine, Family, GateAt, LfoShape, Settings, Topology};
+use reverb_core::{
+    Channels, DenormalGuard, Engine, Family, GateAt, LfoShape, Settings, Topology, TremAt,
+};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -454,6 +456,35 @@ impl GatePosition {
     }
 }
 
+/// Host-facing mirror of [`TremAt`].
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TremPosition {
+    #[name = "Off"]
+    Off,
+    #[name = "Input"]
+    Input,
+    #[name = "Into Effects"]
+    IntoEffects,
+}
+
+impl TremPosition {
+    fn from_core(at: TremAt) -> Self {
+        match at {
+            TremAt::Off => Self::Off,
+            TremAt::Input => Self::Input,
+            TremAt::IntoEffects => Self::IntoEffects,
+        }
+    }
+
+    fn to_core(self) -> TremAt {
+        match self {
+            Self::Off => TremAt::Off,
+            Self::Input => TremAt::Input,
+            Self::IntoEffects => TremAt::IntoEffects,
+        }
+    }
+}
+
 /// Host-facing mirror of [`Topology`].
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MixTopology {
@@ -655,6 +686,20 @@ pub struct ReverbLabParams {
     pub mod_shape: EnumParam<ModShape>,
     #[id = "modphase"]
     pub mod_stereo_phase: FloatParam,
+
+    // ---- Input modulation (tremolo) ----
+    // Amplitude rather than delay time, so it belongs to the input and not to the delay
+    // the block above modulates. S5.
+    #[id = "tremat"]
+    pub trem_position: EnumParam<TremPosition>,
+    #[id = "tremrate"]
+    pub trem_rate: FloatParam,
+    #[id = "tremdepth"]
+    pub trem_depth: FloatParam,
+    #[id = "tremshape"]
+    pub trem_shape: EnumParam<ModShape>,
+    #[id = "tremphase"]
+    pub trem_stereo_phase: FloatParam,
 
     // ---- Late reflections (FDN) ----
     #[id = "lpre"]
@@ -1137,6 +1182,46 @@ impl ReverbLabParams {
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            trem_position: EnumParam::new("Tremolo", TremPosition::Off),
+
+            trem_rate: FloatParam::new(
+                "Trem Rate",
+                4.0,
+                FloatRange::Skewed {
+                    min: 0.05,
+                    max: reverb_core::tremolo::MAX_RATE_HZ,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            // Full depth reaches silence, so the top of this range is a gate with a sine
+            // on it rather than a louder tremolo.
+            trem_depth: FloatParam::new(
+                "Trem Depth",
+                0.6,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1)),
+
+            trem_shape: EnumParam::new("Trem Shape", ModShape::Sine),
+
+            // Half a turn is the two channels in opposition, which is an auto-pan and not
+            // a tremolo at all — the same control reaching a different effect, so it is
+            // one knob and not a mode (ADR-0029).
+            trem_stereo_phase: FloatParam::new(
+                "Trem Phase",
+                0.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 360.0,
+                },
+            )
+            .with_unit(" deg")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             mod_rate: FloatParam::new(
                 "Mod Rate",
@@ -1667,6 +1752,13 @@ impl Plugin for ReverbLab {
             mod_shape: p.mod_shape.value().to_core(),
             mod_skew: p.mod_skew.value(),
             mod_stereo_phase_turns: p.mod_stereo_phase.value() / 360.0,
+            trem_at: p.trem_position.value().to_core(),
+            trem: reverb_core::TremSettings {
+                rate_hz: p.trem_rate.value(),
+                depth: p.trem_depth.value(),
+                stereo_phase: p.trem_stereo_phase.value() / 360.0,
+                shape: p.trem_shape.value().to_core(),
+            },
             predelay_ms: p.late_predelay.value(),
             density,
             lines: p.late_lines.value().count(),
@@ -1927,6 +2019,13 @@ mod tests {
             GatePosition::WetOutput,
         ] {
             assert_eq!(GatePosition::from_core(at.to_core()), at, "{at:?}");
+        }
+        for at in [
+            TremPosition::Off,
+            TremPosition::Input,
+            TremPosition::IntoEffects,
+        ] {
+            assert_eq!(TremPosition::from_core(at.to_core()), at, "{at:?}");
         }
         for topology in [
             MixTopology::Scatter,
@@ -2340,7 +2439,7 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 71,
+            exposed, 76,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );
