@@ -43,6 +43,71 @@ const THRESHOLD_PCT: f32 = 1.0;
 /// what tells a quantisation from ordinary per-block motion and one length cannot show it.
 const SWEEP_SECS: [f32; 3] = [1.0, 4.0, 16.0];
 
+/// Jumps the limiter section below is measured over.
+///
+/// All four inside one line-count band. `DensitySpine::lines` steps at density 0.0025,
+/// 0.0300, 0.1423 and 0.5356, and a jump across one of those restarts lines from zero
+/// state, which takes most of a T60 to re-settle and is not a sine while it does. That is
+/// R80; it swamps anything a limiter on density can do, so a jump crossing one would
+/// measure the line count rather than the control.
+const JUMPS: [(f32, f32); 4] = [(0.20, 0.22), (0.20, 0.30), (0.25, 0.50), (0.60, 0.95)];
+
+/// How the jump is allowed to travel. The plugin picks one of these; which one is a
+/// compile-time constant over there, so this sweeps the candidates rather than importing
+/// it — `reverb-measure` depends on the core, not on the plugin.
+#[derive(Clone, Copy)]
+enum Limit {
+    /// The parameter straight through, which is what a host sends.
+    None,
+    /// Fractions of the density axis per second, whatever the distance.
+    Rate(f32),
+    /// The whole distance over a fixed time, which is nice-plug's `SmoothingStyle::Linear`
+    /// read once a block. Measured because it is the one that comes for free, and the
+    /// reason it was not taken is in these columns rather than in an assertion.
+    FixedTime(f32),
+}
+
+const LIMITS: [Limit; 7] = [
+    Limit::None,
+    Limit::Rate(2.0),
+    Limit::Rate(1.0),
+    Limit::Rate(0.5),
+    Limit::Rate(0.25),
+    Limit::FixedTime(50.0),
+    Limit::FixedTime(200.0),
+];
+
+impl Limit {
+    fn label(self) -> String {
+        match self {
+            Limit::None => "none".into(),
+            Limit::Rate(r) => format!("{r:.2} /s"),
+            Limit::FixedTime(ms) => format!("linear {ms:.0}ms"),
+        }
+    }
+
+    /// Where the control stands after one block, given where it stands now and where the
+    /// parameter is. `from` is the value the jump started at, which a fixed-time ramp
+    /// needs and a rate limit does not — that asymmetry is the whole difference.
+    fn step(self, now: f32, target: f32, from: f32) -> f32 {
+        match self {
+            Limit::None => target,
+            Limit::Rate(per_sec) => {
+                let step = per_sec * BLOCK as f32 / SR;
+                now + (target - now).clamp(-step, step)
+            }
+            Limit::FixedTime(ms) => {
+                let step = (target - from) / (ms * SR / 1000.0).max(1.0) * BLOCK as f32;
+                if (target - now).abs() <= step.abs() {
+                    target
+                } else {
+                    now + step
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Target {
     /// Nothing swept: the measurement's own noise floor.
@@ -192,6 +257,51 @@ fn sweep(target: Target, secs: f32) -> Run {
     }
 }
 
+/// A one-block jump in density, optionally rate-limited the way the plugin limits it.
+///
+/// Returns the worst boundary over the whole second after the jump as a percentage of
+/// RMS, and when the control arrived. The whole second is scanned, and every limit here
+/// arrives inside it, so a limiter's own ramp is counted against it rather than hidden
+/// past the end of the window — the trap that makes a slow limiter look free.
+fn jump(from: f32, to: f32, limit: Limit) -> (f32, f32) {
+    let mut rev = Fdn::new(SR);
+    rev.set_t60(T60_SECS);
+    rev.set_damping_hz(9_000.0);
+    rev.prepare(SR, BLOCK);
+
+    let settle = (SETTLE_SECS * SR) as usize;
+    let total = SR as usize;
+    // Two blocks before the change, so the boundary the new value lands on is scanned.
+    let capture_from = settle - 2 * BLOCK;
+    let (mut il, mut ir) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
+    let (mut ol, mut or) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
+    let mut out = Vec::with_capacity(total);
+    let mut now = from;
+    let mut arrived = f32::NAN;
+
+    let mut n = 0usize;
+    while n < settle + total {
+        let target = if n < settle { from } else { to };
+        now = limit.step(now, target, from);
+        if n >= settle && arrived.is_nan() && (now - to).abs() < 1e-5 {
+            arrived = (n - settle) as f32 / SR * 1e3;
+        }
+        DensitySpine::new(now).apply_to(&mut rev);
+        for k in 0..BLOCK {
+            let t = (n + k) as f32 / SR;
+            let s = (std::f32::consts::TAU * TONE_HZ * t).sin() * 0.25;
+            il[k] = s;
+            ir[k] = s;
+        }
+        rev.process(&il, &ir, &mut ol, &mut or);
+        if n >= capture_from {
+            out.extend_from_slice(&ol);
+        }
+        n += BLOCK;
+    }
+    (glitch(&out).0, arrived)
+}
+
 fn main() {
     println!("Density zippering per target, {TONE_HZ} Hz tone, {BLOCK}-sample blocks.");
     println!("Boundary error as a percentage of output RMS; steps counts boundaries over");
@@ -249,4 +359,36 @@ fn main() {
             r[2].at_density,
         );
     }
+
+    // What a rate limit on the parameter buys, which is the piece that lives in the
+    // plugin. A sweep is the wrong case for it: a jump is what a knob release, a typed
+    // value and a preset recall all do, and it is where the steps are tallest.
+    println!("\n\nA one-block jump in density, whole spine, every boundary in the second");
+    println!("after it scanned. Worst as a percentage of RMS, and when the control got");
+    println!("there. A rate is fractions of the axis per second; a linear row is the whole");
+    println!("distance over a fixed time, which is what nice-plug offers for free.\n");
+    print!("  limit        ");
+    for (a, b) in JUMPS {
+        print!("   {a:.2}->{b:.2}   ");
+    }
+    println!();
+    println!("  -----------  {}", "-".repeat(16 * JUMPS.len()));
+    for limit in LIMITS {
+        print!("  {:<13}", limit.label());
+        for (a, b) in JUMPS {
+            let (worst, arrived) = jump(a, b, limit);
+            if arrived.is_nan() {
+                print!("  {worst:>6.2} / --- ");
+            } else {
+                print!("  {worst:>6.2} /{arrived:>4.0}ms");
+            }
+        }
+        println!();
+    }
+    println!(
+        "\n  A limit on the *rate* rather than nice-plug's Linear, which ramps over a fixed\n  \
+         time and so lets the step grow with the size of the jump: the guarantee here does\n  \
+         not depend on how far the control is asked to travel. What none of this reaches is\n  \
+         a jump across a line-count boundary — see JUMPS."
+    );
 }

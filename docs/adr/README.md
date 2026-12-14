@@ -1,3 +1,4 @@
+| [0050](0050-density-is-rate-limited-in-the-plugin.md) | Density is rate-limited, on the plugin side, by rate and not by time | Accepted |
 # Architecture decision records
 
 One file per decision, numbered, written once and then amended only by a later record
@@ -81,3 +82,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0047](0047-an-application-is-a-view-not-a-product.md) | An application is a view of one instrument, not a product of its own | Accepted |
 | [0048](0048-a-preset-note-may-quote-what-the-preset-is-set-to.md) | A preset note may quote a figure, and only one the preset is set to | Accepted |
 | [0049](0049-a-zero-gain-allpass-is-run-as-the-pure-delay-it-is.md) | A zero-gain allpass is run as the pure delay it is, and diffuser delays stop at two samples | Accepted |
+| [0050](0050-density-is-rate-limited-in-the-plugin.md) | Density is rate-limited, on the plugin side, by rate and not by time | Accepted |

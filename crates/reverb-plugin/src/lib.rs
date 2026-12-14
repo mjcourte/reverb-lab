@@ -541,6 +541,11 @@ pub struct ReverbLab {
     /// gets used. Same ramp as the levels, so a mute and a level drag sound alike.
     delay_gate: Smoother<f32>,
     late_gate: Smoother<f32>,
+    /// Density as the engine currently has it, slew-limited towards the parameter.
+    ///
+    /// The one structural control that is not inaudible applied once a block, and the
+    /// only one that needs its own limiter here. See [`DENSITY_SLEW_PER_SEC`].
+    density_now: f32,
 }
 
 #[derive(Params)]
@@ -733,6 +738,7 @@ impl Default for ReverbLab {
             gate_was: GatePosition::Off,
             delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
+            density_now: f32::NAN,
         }
     }
 }
@@ -741,6 +747,24 @@ impl Default for ReverbLab {
 /// size, filter cutoffs) are applied once per block, which is inaudible for them and
 /// keeps transcendentals out of the inner loop.
 const GAIN_SMOOTH_MS: f32 = 20.0;
+
+/// How fast Density is allowed to travel, in fractions of its axis per second.
+///
+/// Density is the exception to the rule above: applied straight from `.value()` once a
+/// block it steps audibly, because it moves six structural settings at once and the
+/// per-line diffusion among them is read every sample. R19 and ADR-0049 removed the two
+/// quantisations underneath it, which is what makes limiting the rate worth anything —
+/// before that the step was the same height however slowly the control approached it.
+///
+/// A limit on the **rate**, not nice-plug's `SmoothingStyle::Linear`, which ramps over a
+/// fixed *time* and so lets the per-block movement grow with the size of the jump. The
+/// difference is the guarantee: this one holds however far the control is asked to
+/// travel, where a fixed time also spends all of itself on the smallest nudge. `--bin
+/// zipper` has the table it was chosen from, and ADR-0050 the rest of the reasoning.
+///
+/// What a rate limit cannot reach is a jump across a line-count boundary, which restarts
+/// lines from zero state. That is R80, and it is an order of magnitude larger.
+const DENSITY_SLEW_PER_SEC: f32 = 1.0;
 
 /// Post filter bounds. The ends come from the engine, which is where the fact that a
 /// filter at its end is bypassed outright rather than run near unity actually lives; the
@@ -1446,6 +1470,24 @@ impl ReverbLabParams {
     }
 }
 impl ReverbLab {
+    /// Density, moved towards `target` by at most this block's share of
+    /// [`DENSITY_SLEW_PER_SEC`], and returned.
+    ///
+    /// A non-finite stored value means "nothing to glide from" — the first block, and
+    /// every `reset` — and snaps instead, so loading a session or starting the transport
+    /// does not sweep the whole axis before the reverb is what the preset says. That also
+    /// makes a zero sample rate safe, which is the state before `initialize`: the step
+    /// comes out infinite, the clamp is a no-op and the target is taken whole.
+    fn density_towards(&mut self, target: f32, samples: usize) -> f32 {
+        self.density_now = if self.density_now.is_finite() {
+            let step = DENSITY_SLEW_PER_SEC * samples as f32 / self.sample_rate;
+            self.density_now + (target - self.density_now).clamp(-step, step)
+        } else {
+            target
+        };
+        self.density_now
+    }
+
     /// `audible_halves` read from the live parameters.
     fn audible_halves_now(&self) -> (bool, bool) {
         let p = &self.params;
@@ -1508,6 +1550,10 @@ impl Plugin for ReverbLab {
         let (early, late) = self.audible_halves_now();
         self.delay_gate.reset(if early { 1.0 } else { 0.0 });
         self.late_gate.reset(if late { 1.0 } else { 0.0 });
+        // Same argument for Density: with the tank cleared there is nothing for a glide
+        // across the axis to be heard against, and arriving a second late would be worse
+        // than arriving at once.
+        self.density_now = f32::NAN;
     }
 
     fn process(
@@ -1594,6 +1640,13 @@ impl Plugin for ReverbLab {
         // the open question for sync, and a percentage is the useful answer: at 100 %
         // sync with an offset the right side lands off the grid by a fixed proportion of
         // the beat, which is swing, where an absolute offset would drift against tempo.
+        //
+        // Density is the one setting here that is not read straight from its parameter:
+        // see `density_towards` and DENSITY_SLEW_PER_SEC. It is limited on this side of
+        // the spine because `DensitySpine` is a pure function of one number and should
+        // stay one — a smoother in `reverb-core` would make what a preset means depend on
+        // what was playing before it (R19).
+        let density = self.density_towards(p.late_density.value(), n);
         let settings = Settings {
             channels: p.channel_mode.value().to_core(),
             delay_ms: (time_l, time_r),
@@ -1615,7 +1668,7 @@ impl Plugin for ReverbLab {
             mod_skew: p.mod_skew.value(),
             mod_stereo_phase_turns: p.mod_stereo_phase.value() / 360.0,
             predelay_ms: p.late_predelay.value(),
-            density: p.late_density.value(),
+            density,
             lines: p.late_lines.value().count(),
             topology: p.late_topology.value().to_core(),
             late_input_focus: p.late_input_focus.value(),
@@ -1978,6 +2031,63 @@ mod tests {
         // Sessions outlive versions: one saved by a build that had more applications than
         // this one must open on everything rather than on an empty window.
         assert_eq!(Application::from_u32(99), Application::Lab);
+    }
+
+    /// One block of 64 at 48 kHz, which is what the tests below step by.
+    fn one_block_step() -> f32 {
+        DENSITY_SLEW_PER_SEC * 64.0 / 48_000.0
+    }
+
+    #[test]
+    fn density_takes_the_first_block_whole_and_glides_after_it() {
+        let mut plugin = ReverbLab::default();
+        // Nothing has sounded yet, so the first block takes the parameter as it stands
+        // however far that is from the default: a session opening on a dense preset must
+        // be dense, not sweep up to it over a second.
+        assert_eq!(plugin.density_towards(0.9, 64), 0.9);
+        // After that it is limited, and limited from where it actually is rather than
+        // from where the parameter was.
+        let want = 0.9 - one_block_step();
+        let got = plugin.density_towards(0.2, 64);
+        assert!((got - want).abs() < 1e-6, "expected {want}, got {got}");
+    }
+
+    #[test]
+    fn density_never_moves_faster_than_its_limit_however_far_it_is_asked_to() {
+        let mut plugin = ReverbLab::default();
+        plugin.density_towards(0.0, 64);
+        let step = one_block_step();
+        let mut previous = 0.0;
+        // The whole axis asked for at once, which is what a preset recall does. The
+        // guarantee is per block and does not depend on the size of the jump — which is
+        // the reason this is a rate limit and not `SmoothingStyle::Linear`, whose step
+        // grows with the distance.
+        for block in 0..1_200 {
+            let now = plugin.density_towards(1.0, 64);
+            assert!(
+                now - previous <= step + 1e-7,
+                "block {block} moved {} against a limit of {step}",
+                now - previous
+            );
+            previous = now;
+        }
+        // And it does arrive: a whole axis at one axis a second is 750 blocks of 64.
+        assert!(
+            (previous - 1.0).abs() < 1e-6,
+            "stopped short, at {previous}"
+        );
+    }
+
+    #[test]
+    fn density_takes_a_block_whole_again_after_a_reset() {
+        let mut plugin = ReverbLab::default();
+        plugin.density_towards(0.0, 64);
+        plugin.density_towards(1.0, 64);
+        assert!(plugin.density_now < 1.0, "the glide never started");
+        // `reset` means the tank is cleared, so there is nothing for a glide to be heard
+        // against and arriving a second late would be the worse of the two.
+        plugin.reset();
+        assert_eq!(plugin.density_towards(1.0, 64), 1.0);
     }
 
     #[test]

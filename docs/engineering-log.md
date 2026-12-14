@@ -3212,3 +3212,48 @@ jump, not a sweep, is the case worth smoothing. The ticket's own caveat named th
 region and the wrong mechanism, and understated it: starting a sweep above the knee at 0.21
 drops line diffusion's worst to 2.56 % on a sixteen-second sweep, where the 0.05 start it
 tried still crosses the knee and left 18.91 % standing.
+
+## Sizing the density limiter meant measuring the right event, and not across a cliff (R19)
+
+With both quantisations gone the last of R19 is a smoother, and choosing it turned up two
+things worth keeping.
+
+**A sweep is the wrong case to size it against.** The tall steps are not in a sweep at all;
+they are in a jump, which is what a knob release, a typed value and a preset recall all do.
+Four jumps measure 99 % to 285 % of output RMS unsmoothed, against the 1.95 % a sixteen
+second sweep now manages. Sizing a limiter against the sweep would have fitted it to the
+quietest case the control has.
+
+**And the first attempt measured a cliff.** Every jump in it crossed density 0.5356, where
+`lines` steps from 8 to 16, restarting lines from zero state. The output is not a sine while
+the network re-settles, so the recurrence predictor is meaningless there, and the table came
+back non-monotonic and physically absurd: the *fastest* smoothing scored 821 %, worse than
+no smoothing at 179 %, and three rows disagreed about which limit was best. That is R80
+showing through, an order of magnitude above anything a limiter on density can do, and the
+limiter only changes when it happens rather than how loud it is. Confined to jumps inside one
+line-count band the measurement is monotonic and the choice is obvious. `lines` steps at
+0.0025, 0.0300, 0.1423 and 0.5356, and the jumps are now a named constant in `zipper` with
+that written next to them.
+
+The useful general shape: when a measurement comes back non-monotonic in its own parameter,
+the first suspect is that the thing being measured is not the thing that dominates. It was
+true of the settle two entries ago and it was true again here, one cliff further along.
+
+What the measurement then said is that a limit on the **rate** beats nice-plug's
+`SmoothingStyle::Linear`, which ramps over a fixed time. A fixed time makes the per-block
+step proportional to the jump, so it weakens exactly where the problem is worst: 1.67 % on a
+0.02 nudge and 20.52 % on a 0.35 jump at `Linear(200 ms)`, against 8.95 % and 15.77 % at one
+axis a second — better on the smallest move, worse on everything larger, and it spends all
+200 ms on every move however small. At one axis a second a nudge arrives in 19 ms and the
+whole axis takes a second.
+
+Both laws are rows in `--bin zipper` now, rather than a comment quoting the rejected one.
+That is the rule and it earned itself here twice over. The figures moved when they came out
+of the scratch harness and into the bin — the 0.35 jump at one axis a second went from
+11.53 % to 15.77 %, which is a third — so a comment would have frozen a version of them that
+nothing regenerates. And measuring the alternative rather than asserting it is what turns
+"a fixed time lets the step grow with the jump" from a plausible sentence into the 5.48 to
+65.05 % spread that `Linear(50 ms)` actually has.
+
+ADR-0049 and ADR-0050 carry the decisions. R19 closes with three changes — the instrument,
+the two quantisations, and the limiter — of which only the last is what the ticket asked for.
