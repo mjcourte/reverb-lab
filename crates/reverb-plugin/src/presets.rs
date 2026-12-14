@@ -19,9 +19,21 @@ use nice_plug::prelude::*;
 use reverb_core::{presets::PresetId, Family, Settings};
 
 use crate::{
-    ChannelMode, DelayFlavour, DelayRange, GatePosition, LineCount, MixTopology, ModShape,
-    ReverbLabParams, TempoDivision,
+    ChannelMode, ContinuumGroup, DelayFlavour, DelayRange, DynamicsGroup, EarlyGroup, GateGroup,
+    GatePosition, LateGroup, LineCount, MicropitchGroup, MixTopology, ModShape, OutputGroup,
+    ReverbLabParams, RoutingGroup, TempoDivision, TremGroup,
 };
+
+/// One parameter written as a complete gesture, which is what a host expects: a preset
+/// recall is an edit, and an edit the host did not see begin and end is one it cannot
+/// record or undo.
+macro_rules! set {
+    ($setter:expr, $param:expr, $value:expr) => {{
+        $setter.begin_set_parameter($param);
+        $setter.set_parameter($param, $value);
+        $setter.end_set_parameter($param);
+    }};
+}
 
 /// What resolving a preset throws away.
 ///
@@ -141,110 +153,169 @@ impl Preset {
     /// Every parameter is written, not only the ones that differ, for the reason the core
     /// table is complete: a preset that set some controls would leave the rest wherever
     /// the last one put them.
+    /// Every parameter in every group, which is what the Lab front end wants.
+    ///
+    /// Every parameter is written, not only the ones that differ, for the reason the core
+    /// table is complete: a preset that set some controls would leave the rest wherever
+    /// the last one put them.
+    ///
+    /// Split per group because a front end may only write what the host knows about.
+    /// `GuiContext::raw_set_parameter_normalized` matches the pointer against the
+    /// registered set and its `None` arm is a debug assertion, so a front end that holds a
+    /// group it does not expose — which is how the engine-backed front ends keep one chain
+    /// without one panel (ADR-0053) — must not write that group here. Calling only the
+    /// writers for the groups it composes is what makes that structural rather than a rule
+    /// somebody remembers.
     pub fn apply(&self, p: &ReverbLabParams, setter: &ParamSetter) {
-        macro_rules! set {
-            ($param:expr, $value:expr) => {{
-                setter.begin_set_parameter($param);
-                setter.set_parameter($param, $value);
-                setter.end_set_parameter($param);
-            }};
-        }
+        self.apply_early(&p.early, setter);
+        self.apply_continuum(&p.continuum, setter);
+        self.apply_late(&p.late, setter);
+        self.apply_trem(&p.trem, setter);
+        self.apply_routing(&p.routing, setter);
+        self.apply_output(&p.output, setter);
+        self.apply_gate(&p.gate, setter);
+        self.apply_micro(&p.micro, setter);
+        self.apply_dynamics(&p.dynamics, setter);
+    }
 
+    /// The delay, its taps, its character and its modulation.
+    pub fn apply_early(&self, g: &EarlyGroup, setter: &ParamSetter) {
         let s = &self.settings;
         let surface = self.surface;
         let range = surface.range;
 
         // The range has to be set before the times, because a time is normalised within
         // whatever range is active.
-        set!(&p.early.range, range);
-        set!(&p.output.channel_mode, ChannelMode::from_core(s.channels));
-        set!(&p.output.mix, s.levels.mix);
-        set!(&p.micro.micropitch_cents, s.micropitch_cents);
-        set!(&p.micro.micropitch_mix, s.micropitch_mix);
-        set!(&p.output.post_highpass, s.post_hp_hz);
-        set!(&p.output.post_lowpass, s.post_lp_hz);
+        set!(setter, &g.range, range);
         // Written even on a synced preset, so that switching sync off lands on the time
         // the preset means rather than on whatever was there before.
-        set!(&p.early.delay_time_l, range.norm_from_ms(s.delay_ms.0));
-        set!(&p.early.delay_time_r, range.norm_from_ms(s.delay_ms.1));
-        set!(&p.early.delay_offset_l, s.delay_offset.0);
-        set!(&p.early.delay_offset_r, s.delay_offset.1);
-        set!(&p.early.delay_link, surface.link);
-        set!(&p.early.delay_sync, surface.sync);
-        set!(&p.early.delay_div_l, surface.div_l);
-        set!(&p.early.delay_div_r, surface.div_r);
-        set!(&p.early.delay_feedback, s.feedback.0);
-        set!(&p.early.delay_feedback_r, s.feedback.1);
-        set!(&p.early.delay_fb_link, surface.fb_link);
-        set!(&p.early.delay_input_focus, s.delay_input_focus);
-        set!(&p.early.delay_taps, s.taps as i32);
-        set!(&p.early.delay_tap_spacing, s.tap_spacing);
-        set!(&p.early.delay_tap_decay, s.tap_decay_db);
-        set!(&p.early.delay_tap_spread, s.tap_spread);
-        set!(&p.early.delay_crossfeed, s.crossfeed);
-        set!(&p.early.delay_damping, s.delay_damping_hz);
-        set!(&p.early.delay_character, s.character);
-        set!(&p.early.delay_flavour, DelayFlavour::from_core(s.flavour));
-        set!(&p.early.delay_char_in_loop, s.character_in_loop);
-        set!(&p.early.delay_level, s.levels.delay_level);
-        set!(&p.routing.delay_send, s.levels.send);
-        set!(&p.routing.input_to_delay, s.levels.input_to_delay);
-        set!(&p.routing.input_to_reverb, s.levels.input_to_reverb);
+        set!(setter, &g.delay_time_l, range.norm_from_ms(s.delay_ms.0));
+        set!(setter, &g.delay_time_r, range.norm_from_ms(s.delay_ms.1));
+        set!(setter, &g.delay_offset_l, s.delay_offset.0);
+        set!(setter, &g.delay_offset_r, s.delay_offset.1);
+        set!(setter, &g.delay_link, surface.link);
+        set!(setter, &g.delay_sync, surface.sync);
+        set!(setter, &g.delay_div_l, surface.div_l);
+        set!(setter, &g.delay_div_r, surface.div_r);
+        set!(setter, &g.delay_feedback, s.feedback.0);
+        set!(setter, &g.delay_feedback_r, s.feedback.1);
+        set!(setter, &g.delay_fb_link, surface.fb_link);
+        set!(setter, &g.delay_input_focus, s.delay_input_focus);
+        set!(setter, &g.delay_taps, s.taps as i32);
+        set!(setter, &g.delay_tap_spacing, s.tap_spacing);
+        set!(setter, &g.delay_tap_decay, s.tap_decay_db);
+        set!(setter, &g.delay_tap_spread, s.tap_spread);
+        set!(setter, &g.delay_crossfeed, s.crossfeed);
+        set!(setter, &g.delay_damping, s.delay_damping_hz);
+        set!(setter, &g.delay_character, s.character);
+        set!(setter, &g.delay_flavour, DelayFlavour::from_core(s.flavour));
+        set!(setter, &g.delay_char_in_loop, s.character_in_loop);
+        set!(setter, &g.delay_level, s.levels.delay_level);
         // Depth is a fraction of what the range allows, so it is divided by the same
         // ceiling the block rate multiplies it by.
         set!(
-            &p.early.mod_depth,
+            setter,
+            &g.mod_depth,
             s.mod_depth_ms / range.max_mod_depth_ms()
         );
-        set!(&p.early.mod_rate, s.mod_rate_hz);
-        set!(&p.early.mod_shape, ModShape::from_core(s.mod_shape));
-        set!(&p.early.mod_skew, s.mod_skew);
-        set!(&p.early.mod_stereo_phase, s.mod_stereo_phase_turns * 360.0);
-        set!(&p.routing.input_to_trem, s.levels.input_to_trem);
-        set!(&p.routing.trem_to_delay, s.levels.trem_to_delay);
-        set!(&p.routing.trem_to_reverb, s.levels.trem_to_reverb);
-        set!(&p.trem.trem_level, s.levels.trem_level);
-        set!(&p.routing.input_to_out, s.levels.input_to_out);
-        set!(&p.trem.trem_rate, s.trem.rate_hz);
-        set!(&p.trem.trem_depth, s.trem.depth);
-        set!(&p.trem.trem_shape, ModShape::from_core(s.trem.shape));
-        set!(&p.trem.trem_stereo_phase, s.trem.stereo_phase * 360.0);
-        set!(&p.late.late_predelay, s.predelay_ms);
-        set!(&p.continuum.late_density, s.density);
-        set!(&p.continuum.late_lines, LineCount::from_count(s.lines));
+        set!(setter, &g.mod_rate, s.mod_rate_hz);
+        set!(setter, &g.mod_shape, ModShape::from_core(s.mod_shape));
+        set!(setter, &g.mod_skew, s.mod_skew);
         set!(
-            &p.continuum.late_topology,
-            MixTopology::from_core(s.topology)
+            setter,
+            &g.mod_stereo_phase,
+            s.mod_stereo_phase_turns * 360.0
         );
-        set!(&p.late.late_input_focus, s.late_input_focus);
-        set!(&p.continuum.late_decay, s.decay_secs);
-        set!(&p.continuum.late_size, s.size);
-        set!(&p.late.late_freeze, s.freeze);
-        set!(&p.continuum.late_tone, s.tone);
-        set!(&p.late.late_mod_depth, s.late_mod_depth);
-        set!(&p.late.late_mod_rate, s.late_mod_rate);
-        set!(&p.late.late_matrix_depth, s.matrix_depth);
-        set!(&p.late.late_matrix_rate, s.matrix_rate);
-        set!(&p.late.late_width, s.width);
-        set!(&p.late.late_ring_amount, s.ring_amount);
-        set!(&p.late.late_group_separation, s.group_separation);
-        set!(&p.continuum.late_level, s.levels.late_level);
-        set!(&p.gate.gate_position, GatePosition::from_core(s.gate_at));
-        set!(&p.gate.gate_threshold, s.gate.threshold_db);
-        set!(&p.gate.gate_range, s.gate.range_db);
-        set!(&p.gate.gate_ratio, s.gate.ratio);
-        set!(&p.gate.gate_attack, s.gate.attack_ms);
-        set!(&p.gate.gate_hold, s.gate.hold_ms);
-        set!(&p.gate.gate_release, s.gate.release_ms);
-        // The output stage and the detector, which a preset would otherwise leave at
-        // whatever the last one set: a preset carries every parameter or it is a preset
-        // that sounds different depending on what you tried before it.
-        set!(&p.output.output_gain, s.levels.output_gain);
-        set!(&p.output.output_ceiling, s.ceiling_db);
-        set!(&p.dynamics.duck_amount, s.duck.amount_db);
-        set!(&p.dynamics.duck_threshold, s.duck.threshold_db);
-        set!(&p.dynamics.duck_release, s.duck.release_ms);
-        set!(&p.dynamics.swell, s.duck.swell);
+    }
+
+    /// The seven controls that walk the delay-to-cloud axis.
+    pub fn apply_continuum(&self, g: &ContinuumGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.late_density, s.density);
+        set!(setter, &g.late_lines, LineCount::from_count(s.lines));
+        set!(setter, &g.late_topology, MixTopology::from_core(s.topology));
+        set!(setter, &g.late_decay, s.decay_secs);
+        set!(setter, &g.late_size, s.size);
+        set!(setter, &g.late_tone, s.tone);
+        set!(setter, &g.late_level, s.levels.late_level);
+    }
+
+    /// The network's own detail, which only the Reverb front end shows.
+    pub fn apply_late(&self, g: &LateGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.late_predelay, s.predelay_ms);
+        set!(setter, &g.late_input_focus, s.late_input_focus);
+        set!(setter, &g.late_freeze, s.freeze);
+        set!(setter, &g.late_mod_depth, s.late_mod_depth);
+        set!(setter, &g.late_mod_rate, s.late_mod_rate);
+        set!(setter, &g.late_matrix_depth, s.matrix_depth);
+        set!(setter, &g.late_matrix_rate, s.matrix_rate);
+        set!(setter, &g.late_width, s.width);
+        set!(setter, &g.late_ring_amount, s.ring_amount);
+        set!(setter, &g.late_group_separation, s.group_separation);
+    }
+
+    /// The tremolo insert.
+    pub fn apply_trem(&self, g: &TremGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.trem_level, s.levels.trem_level);
+        set!(setter, &g.trem_rate, s.trem.rate_hz);
+        set!(setter, &g.trem_depth, s.trem.depth);
+        set!(setter, &g.trem_shape, ModShape::from_core(s.trem.shape));
+        set!(setter, &g.trem_stereo_phase, s.trem.stereo_phase * 360.0);
+    }
+
+    /// The feed matrix, for as long as there is one.
+    pub fn apply_routing(&self, g: &RoutingGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.delay_send, s.levels.send);
+        set!(setter, &g.input_to_delay, s.levels.input_to_delay);
+        set!(setter, &g.input_to_reverb, s.levels.input_to_reverb);
+        set!(setter, &g.input_to_trem, s.levels.input_to_trem);
+        set!(setter, &g.trem_to_delay, s.levels.trem_to_delay);
+        set!(setter, &g.trem_to_reverb, s.levels.trem_to_reverb);
+        set!(setter, &g.input_to_out, s.levels.input_to_out);
+    }
+
+    /// The output stage, which a preset would otherwise leave at whatever the last one
+    /// set: a preset carries every parameter or it is a preset that sounds different
+    /// depending on what you tried before it.
+    pub fn apply_output(&self, g: &OutputGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.channel_mode, ChannelMode::from_core(s.channels));
+        set!(setter, &g.mix, s.levels.mix);
+        set!(setter, &g.post_highpass, s.post_hp_hz);
+        set!(setter, &g.post_lowpass, s.post_lp_hz);
+        set!(setter, &g.output_gain, s.levels.output_gain);
+        set!(setter, &g.output_ceiling, s.ceiling_db);
+    }
+
+    /// The gate and expander.
+    pub fn apply_gate(&self, g: &GateGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.gate_position, GatePosition::from_core(s.gate_at));
+        set!(setter, &g.gate_threshold, s.gate.threshold_db);
+        set!(setter, &g.gate_range, s.gate.range_db);
+        set!(setter, &g.gate_ratio, s.gate.ratio);
+        set!(setter, &g.gate_attack, s.gate.attack_ms);
+        set!(setter, &g.gate_hold, s.gate.hold_ms);
+        set!(setter, &g.gate_release, s.gate.release_ms);
+    }
+
+    /// The detuner.
+    pub fn apply_micro(&self, g: &MicropitchGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.micropitch_cents, s.micropitch_cents);
+        set!(setter, &g.micropitch_mix, s.micropitch_mix);
+    }
+
+    /// The detector, which keys on the input and acts on the whole wet.
+    pub fn apply_dynamics(&self, g: &DynamicsGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.duck_amount, s.duck.amount_db);
+        set!(setter, &g.duck_threshold, s.duck.threshold_db);
+        set!(setter, &g.duck_release, s.duck.release_ms);
+        set!(setter, &g.swell, s.duck.swell);
     }
 }
 
