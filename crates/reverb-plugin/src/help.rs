@@ -131,6 +131,27 @@ pub fn help(name: &str) -> Option<&'static str> {
             "How much each line feeds the other rather than itself. With Delay Input up, \
              this is what makes the repeats alternate across the stereo field."
         }
+        "Taps" => {
+            "How many places the delay is heard from, counting the one it always had. \
+             Each extra tap is read from the same line and never fed back, so adding \
+             them cannot change the loop or its stability."
+        }
+        "Tap Spacing" => {
+            "How far apart the taps sit, as a multiple of the delay time, and which side \
+             of the first repeat they fill. Positive spreads them after it: a train of \
+             echoes. Negative fills the time before it, so the delay time is the end of \
+             the figure rather than its first step, and each lap repeats the figure \
+             instead of averaging it into a wash. That is the circular delay sound."
+        }
+        "Tap Decay" => {
+            "How far each tap falls below the one before it, which is what keeps a long \
+             train in proportion. At zero every tap is as loud as the first."
+        }
+        "Tap Spread" => {
+            "How much of the pattern's stereo image comes from the taps' own positions \
+             rather than from where the input already sits. At zero a tap is heard where \
+             its line is; at full the pattern makes the image."
+        }
         "Delay Character" => {
             "How hard the delay is driven into its soft clipping, bit reduction and rate \
              reduction. What those are is set by Character Flavour."

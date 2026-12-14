@@ -521,6 +521,14 @@ pub struct ReverbLabParams {
     pub delay_input_focus: FloatParam,
     #[id = "dcross"]
     pub delay_crossfeed: FloatParam,
+    #[id = "dtaps"]
+    pub delay_taps: IntParam,
+    #[id = "dtapsp"]
+    pub delay_tap_spacing: FloatParam,
+    #[id = "dtapdk"]
+    pub delay_tap_decay: FloatParam,
+    #[id = "dtapspr"]
+    pub delay_tap_spread: FloatParam,
     #[id = "dchar"]
     pub delay_character: FloatParam,
     #[id = "dflav"]
@@ -879,6 +887,46 @@ impl ReverbLabParams {
 
             delay_crossfeed: FloatParam::new(
                 "Delay Cross-feed",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // The output pattern. One tap is the delay as it was before taps existed, so
+            // the defaults here are what every existing patch already sounds like.
+            delay_taps: IntParam::new("Taps", 1, IntRange::Linear { min: 1, max: 4 }),
+
+            // Signed, and the sign is the whole point: forwards the pattern fills the
+            // time after the first repeat, backwards it fills the time before it and the
+            // lap becomes the figure (ADR-0046). Far enough backwards a tap would read
+            // ahead of the input, which the line clamps rather than refuses — the usable
+            // depth is a count of taps at a time.
+            delay_tap_spacing: FloatParam::new(
+                "Tap Spacing",
+                1.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 2.0,
+                },
+            )
+            .with_unit(" x")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            delay_tap_decay: FloatParam::new(
+                "Tap Decay",
+                3.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 12.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(formatters::v2s_f32_rounded(1)),
+
+            delay_tap_spread: FloatParam::new(
+                "Tap Spread",
                 0.0,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
@@ -1456,6 +1504,10 @@ impl Plugin for ReverbLab {
             flavour: p.delay_flavour.value().to_core(),
             character_in_loop: p.delay_char_in_loop.value(),
             delay_input_focus: p.delay_input_focus.value(),
+            taps: p.delay_taps.value() as usize,
+            tap_spacing: p.delay_tap_spacing.value(),
+            tap_decay_db: p.delay_tap_decay.value(),
+            tap_spread: p.delay_tap_spread.value(),
             mod_depth_ms: p.mod_depth.value() * range.max_mod_depth_ms(),
             mod_rate_hz: p.mod_rate.value(),
             mod_shape: p.mod_shape.value().to_core(),
@@ -2027,7 +2079,7 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 66,
+            exposed, 70,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );

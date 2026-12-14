@@ -23,6 +23,15 @@
 //! one delay behind the first repeat whatever the base time is, so the pattern survives
 //! a Range change and follows tempo sync without knowing either exists.
 //!
+//! **Spacing is signed, and the negative half is where the loop is the whole pattern**
+//! (ADR-0046). Forwards, the taps fill the time after the first repeat and the loop is
+//! the step between repeats. Backwards, they fill the time before it: the base read is
+//! the end of the pattern rather than its start, so the lap is the pattern and repeating
+//! the lap repeats the figure instead of averaging it into a wash. That is the PCM70's
+//! Circular Delays, and it is one axis rather than a second layout, because the only
+//! difference between a train and a circle is which side of the base read the pickups
+//! sit on. R72 has the measurement.
+//!
 //! Taps are not level-normalised, and the FDN's lines are. The difference is what the
 //! sum means: the network's lines overlap into one wash, so adding a line and keeping
 //! the loudness the same is right, while taps are discrete echoes, and adding an echo
@@ -80,7 +89,8 @@ pub fn pan_gains(pan: f32) -> (f32, f32) {
     (angle.cos(), angle.sin())
 }
 
-/// The tap pattern one axis at a time: how many, how far apart, how fast they fall away.
+/// The tap pattern one axis at a time: how many, how far apart (signed), how fast they
+/// fall away.
 ///
 /// A spine rather than three independent settings exposed raw, for the reason the other
 /// macros here give: the interesting patterns are a curve through this space, and a user
@@ -103,16 +113,45 @@ impl Default for TapSpine {
 }
 
 impl TapSpine {
+    /// `spacing` is signed: positive fills the time after the first repeat, negative
+    /// fills the time before it, and the pattern is the lap (ADR-0046).
     pub fn new(count: usize, spacing: f32, decay_db: f32) -> Self {
         Self {
             count: count.clamp(1, MAX_TAPS),
-            spacing: spacing.max(0.0),
+            spacing,
             decay_db: decay_db.max(0.0),
         }
     }
 
     pub fn count(&self) -> usize {
         self.count
+    }
+
+    /// Where tap `k` faces.
+    ///
+    /// Forwards, the taps alternate from tap zero, which faces left: the train bounces
+    /// from the first repeat onward. Backwards, the alternation is in the order the taps
+    /// are *heard* — which is reverse index order — and tap zero sits in the centre,
+    /// because backwards it is the last arrival of the lap rather than the first. A lap
+    /// that ends in the middle is what makes the pattern read as a circle instead of as a
+    /// train that happens to be reversed.
+    ///
+    /// Guarded arithmetic because `taps` fills the whole array whatever the count is,
+    /// and the caller slices: a tap past the count has no place in the order.
+    fn pan_of(&self, k: usize) -> f32 {
+        if self.spacing >= 0.0 {
+            if k % 2 == 0 {
+                -1.0
+            } else {
+                1.0
+            }
+        } else if k == 0 {
+            0.0
+        } else if (self.count.saturating_sub(1).saturating_sub(k)) % 2 == 0 {
+            1.0
+        } else {
+            -1.0
+        }
     }
 
     /// The taps this spine describes, lowest index first.
@@ -133,7 +172,7 @@ impl TapSpine {
             *tap = Tap {
                 spacing: k as f32 * self.spacing,
                 gain: db_to_lin(-self.decay_db * k as f32),
-                pan: if k % 2 == 0 { -1.0 } else { 1.0 },
+                pan: self.pan_of(k),
                 // The spine sends nothing. A sending tap changes what circulates, and
                 // the patterns worth reaching that way are layouts rather than trains —
                 // the PCM70's two-into-the-bus among them — so they are set tap by tap.
@@ -200,7 +239,31 @@ mod tests {
         }
     }
 
+    /// Backwards, the pattern fills the time before the first repeat, so the base read is
+    /// the end of the lap. The figures are the PCM70's, as three taps 292 ms apart on an
+    /// 876 ms base: the arrivals have to be the multiples of a third, counted back.
+    #[test]
+    fn a_backward_spacing_puts_the_pattern_before_the_base_read() {
+        let taps = TapSpine::new(3, -1.0 / 3.0, 0.0).taps();
+        let positions: Vec<f32> = taps[..3].iter().map(|t| 1.0 + t.spacing).collect();
+        for (got, want) in positions.iter().zip([1.0, 2.0 / 3.0, 1.0 / 3.0]) {
+            assert!((got - want).abs() < 1e-6, "{positions:?}");
+        }
+    }
+
+    /// The lap has to end in the middle, or a repeat of it is a train that bounces back
+    /// rather than a figure that comes round.
+    #[test]
+    fn a_backward_pattern_bounces_in_the_order_it_is_heard_and_lands_centre() {
+        let taps = TapSpine::new(3, -1.0 / 3.0, 0.0).taps();
+        // Heard as 1/3, 2/3, then the base read: right, left, centre.
+        assert_eq!(taps[2].pan, 1.0, "the first arrival is not hard right");
+        assert_eq!(taps[1].pan, -1.0, "the second arrival is not hard left");
+        assert_eq!(taps[0].pan, 0.0, "the lap does not end in the centre");
+    }
+
     /// Equal power: a tap keeps its loudness as it crosses, and the ends are hard.
+
     #[test]
     fn panning_a_tap_across_the_field_holds_its_loudness() {
         assert_eq!(pan_gains(-1.0), (1.0, 0.0));

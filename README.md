@@ -55,10 +55,10 @@ objdump -d target/bundled/reverb-lab-avx2.vst3 | grep -c zmm
 ### Presets
 
 The parameter space is continuous and mostly unnamed, which is the design but makes it
-hard to explore. Eighteen named starting points sit along the top of the editor:
+hard to explore. Nineteen named starting points sit along the top of the editor:
 
 * **Delay** — Slapback, Ping Pong Delay, Dual Mono Delay, Tape Echo, Dotted 8th, Circulating
-  Delay, Bucket Brigade, Lo-Fi Digital
+  Delay, Circular Delays, Bucket Brigade, Lo-Fi Digital
 * **Modulation** — Micropitch, Chorus, Flange
 * **Reverb** — Ambience, Room, Chamber, Plate, Hall, Cathedral, Cloud
 
@@ -98,6 +98,33 @@ and the bass runs a fifth to a quarter longer: in-loop damping takes energy out 
 and leaves the bottom with only the explicit gain. The delay presets are left out of the
 table because a train of discrete repeats is not a straight-line decay, and the bin reports
 a dash rather than a number for one.
+
+### Taps: a train, or a figure that comes round
+
+The delay is heard from up to four places on its line. **Spacing** says how far apart they
+sit, as a multiple of the delay time, and which side of the first repeat they fill — it is
+signed. Forwards is a train of echoes marching away from the loop. Backwards the taps fill
+the time *before* the first repeat, so the delay time is the end of the figure rather than
+its first step, and each lap plays the figure again instead of averaging it into a wash.
+That is the PCM70's Circular Delays, and it is the preset of that name: three arrivals a
+third of an 876 ms lap apart, hard right, hard left, centre.
+
+```
+  Circular Delays (3 taps, spacing -0.333)
+       291.1 ms   balance +1.00    +0.00 dB
+       583.9 ms   balance -1.00    +1.47 dB
+       875.9 ms   balance +0.00    +0.42 dB
+      1167.9 ms   balance +1.00    -8.17 dB
+      1459.8 ms   balance -1.00    -7.62 dB
+      1751.8 ms   balance +0.00    -8.00 dB
+```
+
+Balance is +1 hard right, -1 hard left; levels are the energy in each arrival, relative to
+the first. A lap costs about 8 dB where the feedback alone is 6: the rest is the in-loop
+damping taking the top off a broadband impulse on every pass. Positions are multiples of
+the delay time, so the figure follows Range and tempo sync without knowing they exist — an
+876 ms lap is three beats at 146 BPM. **Spread** decides how much of the image is the taps'
+own: at zero each tap is heard where its line already sits. ADR-0046.
 
 ### Density: one tap to a wash
 

@@ -207,7 +207,7 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
 const COLUMN_ROWS: [f32; 4] = [4.0, 3.0, 3.0, 1.0];
 const COLUMN_KNOB_ROWS: [f32; 4] = [1.0, 3.0, 2.0, 0.0];
-const COLUMN_GROUP_ROWS: [f32; 4] = [2.0, 0.0, 1.0, 2.0];
+const COLUMN_GROUP_ROWS: [f32; 4] = [3.0, 0.0, 1.0, 2.0];
 const COLUMN_HEADINGS: [f32; 4] = [1.0, 2.0, 2.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
 #[cfg(test)]
@@ -1142,6 +1142,14 @@ pub(crate) fn layout(
                                         knob(ui, "Cross-feed", &p.delay_crossfeed, setter);
                                         knob(ui, "Damping", &p.delay_damping, setter);
                                         knob(ui, "Character", &p.delay_character, setter);
+                                    });
+                                    knobs(ui, |ui| {
+                                        group(ui, "Taps", 4, |ui| {
+                                            knob(ui, "Count", &p.delay_taps, setter);
+                                            knob(ui, "Spacing", &p.delay_tap_spacing, setter);
+                                            knob(ui, "Decay", &p.delay_tap_decay, setter);
+                                            knob(ui, "Spread", &p.delay_tap_spread, setter);
+                                        });
                                     });
                                     dropdown(ui, "Flavour", &p.delay_flavour, setter);
                                     toggle_pair(

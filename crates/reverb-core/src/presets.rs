@@ -236,6 +236,43 @@ pub fn all() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // The PCM70's Circular Delays. The figure is the lap rather than the first step:
+        // the base read is the *end* of the pattern and the taps fill the time before it,
+        // so each repeat plays the figure again instead of smearing it (ADR-0046). Three
+        // arrivals 292 ms apart on an 876 ms loop, hard right, hard left, centre.
+        //
+        // The even cluster rather than the machine, which puts its third arrival at
+        // 888 ms — 3.041 base times, not 3. R74 measured that and the uneven version
+        // needs per-tap times the spine does not have; the even one is the sound and it
+        // follows tempo without knowing tempo exists. At 146 BPM the lap is three beats.
+        Preset {
+            name: "Circular Delays",
+            note: "Three arrivals that come round rather than march away. The lap is the figure.",
+            settings: Settings {
+                delay_ms: (876.0, 876.0),
+                feedback: (0.5, 0.5),
+                taps: 3,
+                tap_spacing: -1.0 / 3.0,
+                // Flat: the lap's own 6 dB is the decay, and a tap trim on top of it
+                // tilts the figure instead of repeating it.
+                tap_decay_db: 0.0,
+                // The taps make the image, which is the whole sound: at zero they would
+                // all be heard where the input already is.
+                tap_spread: 1.0,
+                delay_damping_hz: 10_000.0,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 1.0,
+                    late_level: 0.0,
+                    mix: 0.45,
+                    output_gain: 1.0,
+                },
+                lines: 4,
+                ..Settings::base()
+            },
+        },
         Preset {
             name: "Chorus",
             note: "Short modulated delay, no feedback.",
@@ -476,6 +513,113 @@ mod tests {
                 s.predelay_ms
             );
         }
+    }
+
+    /// The sound R72 went after, held at the level a user meets it: not a tap layout on a
+    /// bare delay but the preset, through the whole chain.
+    ///
+    /// What makes it a circle rather than a train is that the figure ends in the centre
+    /// and starts again at the same three places. A pattern that drifted, or whose last
+    /// arrival was not the loop, would still measure as three echoes.
+    #[test]
+    fn the_circular_preset_comes_round_rather_than_marching_away() {
+        let sr = 48_000.0;
+        let preset = all()
+            .into_iter()
+            .find(|p| p.name == "Circular Delays")
+            .expect("the preset is in the table");
+        let mut engine = crate::Engine::new(sr, 256, 4.0, 0.5);
+        let mut settings = preset.settings;
+        // Wet, or the dry impulse is the loudest thing in the capture and the arrivals
+        // are measured against it.
+        settings.levels.mix = 1.0;
+        let routing = settings.apply_to(&mut engine);
+
+        let n = (sr * 1.1) as usize;
+        let mut input = vec![0.0f32; n];
+        input[0] = 0.25;
+        let silence = vec![0.0f32; n];
+        let (mut left, mut right) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let mut at = 0;
+        while at < n {
+            let take = 256.min(n - at);
+            engine.process(
+                &routing,
+                &input[at..at + take],
+                &silence[at..at + take],
+                &mut left[at..at + take],
+                &mut right[at..at + take],
+            );
+            at += take;
+        }
+
+        let arrivals = arrivals(&left, &right, sr);
+        assert_eq!(
+            arrivals.len(),
+            3,
+            "the first lap is not three arrivals: {arrivals:?}"
+        );
+        // Three evenly spaced arrivals ending on the delay time, which is what "the lap
+        // is the figure" means: the last one is the loop and the rest fill it.
+        let base = settings.delay_ms.0;
+        for (k, (ms, _)) in arrivals.iter().enumerate() {
+            let want = base * (k + 1) as f32 / 3.0;
+            assert!(
+                (ms - want).abs() < 3.0,
+                "arrival {k} landed at {ms:.1} ms, not {want:.1}"
+            );
+        }
+        // Right, left, centre. The centre one is the loop, so the next lap starts from
+        // the middle and goes the same way round again.
+        let pans: Vec<f32> = arrivals.iter().map(|(_, balance)| *balance).collect();
+        assert!(
+            pans[0] > 0.9,
+            "the first arrival is not hard right: {pans:?}"
+        );
+        assert!(pans[1] < -0.9, "the second is not hard left: {pans:?}");
+        assert!(pans[2].abs() < 0.1, "the lap does not end centre: {pans:?}");
+    }
+
+    /// Arrival times in milliseconds and stereo balance, found as local maxima clear of
+    /// the floor. Energy over the window rather than peak height: equal power makes a
+    /// centred arrival's peak smaller than a hard-panned one's at the same level.
+    #[cfg(test)]
+    fn arrivals(left: &[f32], right: &[f32], sr: f32) -> Vec<(f32, f32)> {
+        let n = left.len();
+        let peak = left
+            .iter()
+            .zip(right.iter())
+            .map(|(l, r)| l.abs() + r.abs())
+            .fold(0.0f32, f32::max);
+        let floor = 0.05 * peak;
+        let guard = (2e-3 * sr) as usize;
+        let mut found = Vec::new();
+        let mut last = 0usize;
+        for k in 1..n - 1 {
+            let mag = left[k].abs() + right[k].abs();
+            let rising = mag >= left[k - 1].abs() + right[k - 1].abs();
+            let falling = mag > left[k + 1].abs() + right[k + 1].abs();
+            if mag < floor || !(rising && falling) || (last > 0 && k - last <= guard) {
+                continue;
+            }
+            let lo = k.saturating_sub(guard);
+            let hi = (k + guard).min(n - 1);
+            let (mut l2, mut r2) = (0.0f32, 0.0f32);
+            for i in lo..=hi {
+                l2 += left[i] * left[i];
+                r2 += right[i] * right[i];
+            }
+            found.push((
+                k as f32 * 1e3 / sr,
+                if l2 + r2 > 0.0 {
+                    (r2 - l2) / (r2 + l2)
+                } else {
+                    0.0
+                },
+            ));
+            last = k;
+        }
+        found
     }
 
     #[test]

@@ -77,3 +77,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0043](0043-a-tap-may-be-given-a-share-of-the-feedback-bus.md) | A tap may be given a share of the feedback bus, and the shares cannot exceed it | Accepted |
 | [0044](0044-the-chain-lives-with-the-components-not-with-the-plugin.md) | The chain lives with the components, not with the plugin | Accepted |
 | [0045](0045-a-preset-describes-the-instrument-not-the-controls.md) | A preset describes the instrument, not the controls | Accepted |
+| [0046](0046-tap-spacing-is-signed.md) | Tap spacing is signed, and the negative half is where the loop is the figure | Accepted |

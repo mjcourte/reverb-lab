@@ -76,6 +76,13 @@ impl Surface {
                 link: true,
                 ..Self::default()
             },
+            // An 876 ms lap needs the range that reaches it, and both sides read the same
+            // line: the figure is made by the taps, not by the two channels disagreeing.
+            "Circular Delays" => Self {
+                range: DelayRange::Long,
+                link: true,
+                ..Self::default()
+            },
             // Two independent sides at a quarter and a dotted eighth, which is what makes
             // it two delays rather than one wide one.
             "Dual Mono Delay" => Self {
@@ -148,6 +155,10 @@ impl Preset {
         set!(&p.delay_feedback_r, s.feedback.1);
         set!(&p.delay_fb_link, surface.fb_link);
         set!(&p.delay_input_focus, s.delay_input_focus);
+        set!(&p.delay_taps, s.taps as i32);
+        set!(&p.delay_tap_spacing, s.tap_spacing);
+        set!(&p.delay_tap_decay, s.tap_decay_db);
+        set!(&p.delay_tap_spread, s.tap_spread);
         set!(&p.delay_crossfeed, s.crossfeed);
         set!(&p.delay_damping, s.delay_damping_hz);
         set!(&p.delay_character, s.character);

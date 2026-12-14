@@ -2856,3 +2856,49 @@ count between the menu's steps or a sweep deeper than its range allows, either o
 loads as a preset that is quietly not the preset. Both were verified by mutation — swapping
 two `Channels` arms and rounding a line count the wrong way each fail exactly the test that
 should see them.
+
+## The multi-tap pattern was unreachable, and the preset is what found that (R82)
+
+The ticket for Circular Delays said "engine work for this ticket: none" — the sound had been
+reached and measured (R72), so what was left was a preset. It was wrong, and in a way worth
+recording: **nothing in the plugin had ever called `set_taps`**. Four taps a line, a spine to
+place them, a measured PCM70 layout and an ADR about feedback shares, and the only caller was
+`--bin taps`. The mechanism existed and the instrument could not reach it.
+
+That is a failure mode the project should expect more of, now that components are measured
+one at a time and the chain is assembled elsewhere: a component can be finished, correct and
+unplayable. The chain moving into the core (ADR-0044) is what made it visible, because a
+preset is now a description of the instrument, and writing one down means naming every
+setting the sound needs — at which point the missing ones have nowhere to hide.
+
+**Spacing became signed** rather than growing a second spine or a layout enum (ADR-0046).
+Forwards the taps fill the time after the first repeat and the pattern is a train; backwards
+they fill the time before it, the base read is the end of the lap, and repeating the lap
+repeats the figure. The only difference between a train and a circle is which side of the
+base read the pickups sit on, which is one axis, not a mode. Backwards the pans alternate in
+the order the taps are *heard*, and tap zero sits centre instead of left — a lap that ends in
+the middle is what makes the next one read as the same figure coming round.
+
+The preset, measured through the whole chain by `--bin presets` rather than on a bare delay:
+
+```
+  Circular Delays (3 taps, spacing -0.333)
+       291.1 ms   balance +1.00    +0.00 dB
+       583.9 ms   balance -1.00    +1.47 dB
+       875.9 ms   balance +0.00    +0.42 dB
+      1167.9 ms   balance +1.00    -8.17 dB
+      1459.8 ms   balance -1.00    -7.62 dB
+      1751.8 ms   balance +0.00    -8.00 dB
+```
+
+Three arrivals a third of the lap apart, hard right, hard left, centre, and the figure
+repeats in the same places. The lap costs about 8 dB where the feedback alone is 0.5, or
+6 dB: the difference is the in-loop damping, which takes high-frequency energy out of a
+broadband impulse on every pass. R72's 6 dB was measured on a bare delay with no damping, so
+both figures are right about different things — which is the sort of discrepancy that used to
+be invisible and is now one bin away.
+
+Measuring the arrivals needed one correction. Peak height compares a hard-panned arrival
+against a centred one as if equal power were a level change, and reads whatever the
+interpolator left at a single instant: by that metric the first lap's three arrivals spanned
+5.4 dB. By energy over the arrival's window they span 1.5 dB, and the laps are even.

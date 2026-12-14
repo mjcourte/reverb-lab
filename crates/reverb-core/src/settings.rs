@@ -15,6 +15,7 @@
 
 use crate::character::{CharacterSpine, Flavour};
 use crate::engine::{Engine, GateAt, Levels, Routing};
+use crate::multitap::{TapSpine, MAX_TAPS};
 use crate::{DensitySpine, LfoShape, Tone, Topology};
 
 /// The gate's own six numbers. Separate because they are one effect's worth of settings
@@ -102,6 +103,16 @@ pub struct Settings {
     pub flavour: Flavour,
     pub character_in_loop: bool,
     pub delay_input_focus: f32,
+    /// How many output pickups the delay has, tap zero included.
+    pub taps: usize,
+    /// Where the pickups sit, as a fraction of the base time, signed: forwards they fill
+    /// the time after the first repeat, backwards the time before it (ADR-0046).
+    pub tap_spacing: f32,
+    /// How far each pickup falls below the one before it.
+    pub tap_decay_db: f32,
+    /// How much of the pattern's image is the taps' own, rather than the input's.
+    pub tap_spread: f32,
+
     /// Modulation depth in milliseconds, after the range has scaled it. The character's
     /// own wow and flutter is added to this rather than replacing it.
     pub mod_depth_ms: f32,
@@ -154,6 +165,12 @@ impl Default for Settings {
             flavour: Flavour::Tape,
             character_in_loop: true,
             delay_input_focus: 0.0,
+            // One tap is the delay as it was before taps existed, which is what a
+            // setting that says nothing about the pattern should mean.
+            taps: 1,
+            tap_spacing: 1.0,
+            tap_decay_db: 3.0,
+            tap_spread: 0.0,
             mod_depth_ms: 0.0,
             mod_rate_hz: 0.3,
             mod_shape: LfoShape::Sine,
@@ -244,6 +261,15 @@ impl Settings {
             } else {
                 crate::stereo_delay::Placement::Post
             });
+        }
+        {
+            // Sliced to the count: the spine fills the whole array whatever it was asked
+            // for, so passing all of it would give every pattern four taps.
+            let pattern = TapSpine::new(self.taps, self.tap_spacing, self.tap_decay_db).taps();
+            let count = self.taps.clamp(1, MAX_TAPS);
+            let delay = engine.delay_mut();
+            delay.set_taps(&pattern[..count]);
+            delay.set_tap_spread(self.tap_spread);
         }
         // Damping goes through the character, which scales it rather than replacing it,
         // and folds in the bucket-brigade clock coupling where the flavour has one.
