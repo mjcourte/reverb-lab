@@ -1,0 +1,146 @@
+# ADR-0053: The plugin becomes several plugins over one engine, and a preset belongs to one of them
+
+**Status** Accepted · **Date** 2026-12-14 · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
+
+## Context
+
+[ADR-0047](0047-an-application-is-a-view-not-a-product.md) was asked for this and refused
+it. Dogfooding wanted the plugin to become several; that record made an application a
+*view* instead — one binary, one parameter set, nothing removed, a view choosing which
+columns are on screen and which preset families the menu offers. It gave three reasons, and
+they have to be answered rather than reversed.
+
+**"Density walking from a delay to a wash is not something that can happen across a product
+boundary."** This turns out not to be true of the split being proposed. `DensitySpine::apply_to`
+takes `&mut Fdn`, and its own test is `the_ends_are_a_delay_and_a_cloud`: the walk from a
+delay to a wash happens entirely inside the network. It never crossed the boundary between
+`StereoDelay` and `Fdn`, so a plugin carrying the FDN carries the whole axis and ADR-0028 is
+untouched. The argument was about a boundary the split does not draw.
+
+**"It multiplies what has to be kept true: three host contracts, three sets of saved
+state, three identities."** Partly true, and cheaper than it reads. `nice_export_clap!` and
+`nice_export_vst3!` both take `($($plugin_ty:ty),+)` — one or more plugin types from one
+library — so this is one crate, one bundle, one build, and the macro already refuses
+duplicate plugin IDs. What genuinely multiplies is identities and saved state, and that cost
+stands.
+
+**"It would make the central claim unfalsifiable in the only place it is actually tested,
+which is somebody turning one knob."** This stands in part. Density remains one knob walking
+delay to cloud inside the reverb, so the claim stays falsifiable where it is made. What stops
+being one instrument is `StereoDelay` in front of `Fdn`, and the relationship between those
+two is no longer something a user can discover by turning something.
+
+What ADR-0047 did not have is two findings.
+
+The first is play-testing. The feed matrix that R90 built — a row of source-to-destination
+gains for routing between the modules — is not pleasant to use, and the host already does
+routing maturely. The matrix is triangular, so it holds no loops a host chain cannot express;
+what a host needs a bus for is one source feeding two destinations at independent gains.
+
+The second is the thing ADR-0047 could not fix with a view, and did not notice. A view hides
+controls. It cannot **re-express** them. Reaching a chorus means setting a delay's time in
+milliseconds, or the network's size, density, line count and ring count — and a chorus is
+asked for in rate, depth, voices and spread. No choice of which columns to show turns one
+set into the other. That is a control-surface problem, and the unit that can solve it is a
+parameter set of its own.
+
+## Decision
+
+**One crate exports several plugins over one `reverb-core`.** Delay, Reverb, Tremolo,
+Micropitch and Modulation, each a front end with its own parameter set, its own identity and
+its own editor. Not forks: one engine, one measure crate, one bundle.
+
+Dynamics goes with both Delay and Reverb, since it is keyed on the input and acts on the
+whole wet and has no position in a chain. The gate goes with Reverb only, at the end. The
+feed matrix and the signal-path row go, along with the tremolo feeds and `send`.
+
+**A preset belongs to a front end.** Today it does not: `presets::all()` is one flat list of
+22, tagged with a `Family` that is deliberately a property of the *sound* rather than of any
+product — ADR-0047 made it so, and ADR-0028 is why. Ownership is then a filter applied at the
+view. Three changes make it real:
+
+* **The front end owns a list, not a filter.** Presets stay in `reverb-core`, grouped per
+  front end, because ADR-0045's reason for putting them there was that `--bin presets` can
+  load and play one. Measurability is worth keeping whatever the packaging is, so ownership
+  becomes a module per front end rather than a tag read at the view.
+* **A preset carries its surface.** `Surface::for_name(preset.name)` matches on a string and
+  no test guards it, so renaming a preset in the core silently drops it to the default range
+  and link flags — wrong controls, no failure. Folding the surface into the preset literal
+  ends that whole class of fault.
+* **A test holds the ownership.** Each front end's presets may only set parameters that front
+  end has. Without it, "belongs to" is a comment.
+
+Whether `Family` still earns its place once it is not doing the filtering is left open and
+should be decided rather than allowed to rot.
+
+## Evidence, and what it says against the Modulation front end
+
+R73 asked whether a multi-voice chorus is already a position on the density axis, and
+ADR-0047 named it as what would settle whether a modulation application has a reason to exist
+beyond a filtered preset list. It has since been measured, and the answer was yes.
+
+```
+  setting                                        n   first   last   spread
+  Chorus preset (the stereo delay)               1    19.5   19.5     12.5
+  network: size 0.25, density 0.15, depth 1.5    6    10.2   32.9     21.0
+  network: size 0.25, density 0.15, no sweep     6    10.2   35.9      1.0
+```
+
+The network reaches a chorus, and a better one than the delay does: six voices against one a
+side, 21 cents of spread against 12.5. **Symphonic** and **Tri-Stereo** already exist as
+presets at that point, the latter with four rings at full separation over eight lines and a
+test holding four voices in the first 12 ms.
+
+So the honest reading is that R73 answered ADR-0047's open question **in ADR-0047's favour**:
+a filtered preset list did reach it. The case for a Modulation front end rests on the control
+surface and not on capability, and this record should not be read as claiming otherwise.
+
+Two consequences of that follow immediately, and neither is obvious:
+
+* A Modulation front end is **FDN-backed, not delay-backed**. `Symphonic` and `Tri-Stereo`
+  both set `input_to_delay: 0.0`; `Chorus`, `Flange` and `Micropitch` set `late_level: 0.0`.
+  The modulation family is split across both engines today, and the better-measuring half is
+  the network. A front end that assumes it is a stereo delay would ship the weaker chorus.
+* "Tri-stereo needs three lines" is not what the measurement found. Three groups are not
+  reachable at all — rings are 1, 2, 4 or 8 and the group count must divide the line count —
+  and the shipped answer is four rings over eight lines.
+
+## Consequences
+
+**Presets must be re-cut, not re-tagged.** `Chorus` sets `delay_ms`, `mix` and `late_level`
+together; those land in different products. Each front end needs its own cut of what it owns.
+
+**Saved state and identity multiply**, as ADR-0047 said. Five plugin IDs and five VST3 class
+IDs, five sets of host automation, and a project that used the single plugin has no upgrade
+path to the suite. Nothing here solves that and it should not be pretended otherwise.
+
+**The relationship between delay and reverb stops being demonstrable.** ADR-0028's claim lives
+on inside the network, where Density still walks it. What a user can no longer find by turning
+something is that the delay in front and the network behind are the same kind of object.
+
+**Most of R90 is deleted** — the feed matrix, the tremolo feeds, `send`, and the signal-path
+row. That work is three days old. It was undone by play-testing, which is the right thing to
+be undone by.
+
+**`--bin chain` stops measuring one instrument**, because there is no longer one. It measures
+whatever each front end assembles, and the per-front-end preset bins follow the same split.
+
+## Alternatives rejected
+
+**Stay with views, as ADR-0047 decided.** It answers the hiding problem and cannot answer the
+re-expression one: no choice of visible columns turns size, density, lines and rings into rate,
+depth, voices and spread. That is the argument that moved, and nothing else in ADR-0047 has
+been shown wrong.
+
+**Separate crates per plugin.** Rejected because the export macros already take several plugin
+types from one library, so this would buy nothing and cost a shared `reverb-core` version, a
+shared measure crate and one bundle.
+
+**Keep the feed matrix alongside the suite.** Rejected: it is the thing the play-testing
+rejected, and a host chain expresses everything a triangular matrix can, short of one source
+feeding two destinations at independent gains, which is a bus.
+
+**Split plex-delay out as its own front end.** Not now. Plex is a position on Density inside
+the network, so the reverb front end reaches it the way it always did, and there is no
+play-testing saying its controls are wrong the way there is for chorus. It earns a front end
+when that evidence exists, and not before.

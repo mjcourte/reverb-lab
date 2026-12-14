@@ -2,9 +2,19 @@
 
 ## Status
 
-Accepted. Answers D11, which was closed as a design note because it could not be settled
-from a dogfooding report, and which named what would settle it: R76's statement of what the
-delay and the reverb share (done), and R53's work making a preset a config (done).
+Superseded by [ADR-0053](0053-the-plugin-becomes-a-suite-of-front-ends.md). Answered D11,
+which was closed as a design note because it could not be settled from a dogfooding report,
+and which named what would settle it: R76's statement of what the delay and the reverb share
+(done), and R53's work making a preset a config (done).
+
+> ADR-0053 makes each application a product after all. Most of the reasoning below was not
+> shown wrong and should be read before reversing it again: the open question this record
+> ends on — whether a modulation application is more than a filtered preset list — was
+> afterwards measured by R73 and answered **in this record's favour**, since the continuum
+> does reach a chorus and Symphonic and Tri-Stereo are presets at that point. What moved is
+> narrower than it looks. A view can hide a control and cannot re-express one, and the
+> argument about Density crossing a product boundary turned out not to apply to the boundary
+> that was eventually drawn.
 
 ## Context
 

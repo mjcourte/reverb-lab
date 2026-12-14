@@ -78,9 +78,10 @@ A title should say the decision without needing the project's vocabulary first.
 | [0044](0044-the-chain-lives-with-the-components-not-with-the-plugin.md) | The chain lives with the components, not with the plugin | Accepted |
 | [0045](0045-a-preset-describes-the-instrument-not-the-controls.md) | A preset describes the instrument, not the controls | Accepted |
 | [0046](0046-tap-spacing-is-signed.md) | Tap spacing is signed, and the negative half is where the loop is the figure | Accepted |
-| [0047](0047-an-application-is-a-view-not-a-product.md) | An application is a view of one instrument, not a product of its own | Accepted |
+| [0047](0047-an-application-is-a-view-not-a-product.md) | An application is a view of one instrument, not a product of its own | Superseded by [0053](0053-the-plugin-becomes-a-suite-of-front-ends.md) |
 | [0048](0048-a-preset-note-may-quote-what-the-preset-is-set-to.md) | A preset note may quote a figure, and only one the preset is set to | Accepted |
 | [0049](0049-a-zero-gain-allpass-is-run-as-the-pure-delay-it-is.md) | A zero-gain allpass is run as the pure delay it is, and diffuser delays stop at two samples | Accepted |
 | [0050](0050-density-is-rate-limited-in-the-plugin.md) | Density is rate-limited, on the plugin side, by rate and not by time | Accepted |
 | [0051](0051-an-advanced-module-exposes-the-feedback-matrix.md) | An advanced module exposes the feedback matrix, normalised so it cannot diverge | Proposed |
 | [0052](0052-the-background-is-generated-so-the-layout-decides-the-size.md) | The background is generated, so the layout decides the window's size | Accepted |
+| [0053](0053-the-plugin-becomes-a-suite-of-front-ends.md) | The plugin becomes several plugins over one engine, and a preset belongs to one of them | Accepted |
