@@ -962,7 +962,13 @@ pub(crate) fn layout(
     last_preset: &mut Option<usize>,
     setter: &ParamSetter,
     background: &mut assets::Background,
-) {
+) -> egui::Vec2 {
+    // What the columns actually came to, measured rather than modelled. The arithmetic
+    // model below still exists and still catches a row added without updating it, but it
+    // was optimistic by about a row and said the layout fitted while the render clipped:
+    // a guard that fails permissively is worse than none. A `Cell` because the scroll
+    // area is several closures deep and cannot return through them.
+    let content = std::cell::Cell::new(egui::Vec2::ZERO);
     // Read once per frame: every column and the preset menu ask what is on screen.
     let application = Application::from_u32(
         params
@@ -1139,7 +1145,7 @@ pub(crate) fn layout(
                     });
                     ui.add_space(PANEL_GAP);
 
-                    egui::ScrollArea::both().show(ui, |ui| {
+                    let scrolled = egui::ScrollArea::both().show(ui, |ui| {
                         ui.horizontal_top(|ui| {
                             column(ui, shown[0], |ui| {
                                 section(ui, "Early Reflections (Delay)", Some(PANEL_WIDTH), |ui| {
@@ -1354,8 +1360,10 @@ pub(crate) fn layout(
                             });
                         });
                     });
+                    content.set(scrolled.content_size);
                 });
         });
+    content.get()
 }
 
 impl NiceEguiApp for ReverbLabApp {
@@ -1758,7 +1766,7 @@ mod tests {
         let params = crate::ReverbLabParams::default();
         // Wider and taller than the window, so no panel is squeezed by the window rather
         // than by its own contents: the question is what each section *wants*.
-        let (_ctx, out) = crate::headless::frame(&params, (2400.0, 1600.0));
+        let (_ctx, out, _) = crate::headless::frame(&params, (2400.0, 1600.0));
         let mut textures = out.textures_delta;
         textures.clear();
 
@@ -1796,24 +1804,32 @@ mod tests {
     /// currently want about 50 points more than the window has, which is a scroll of
     /// about one row and is the layout working as designed rather than a fault.
     ///
-    /// The layout fits the artwork, across and down.
+    /// The layout fits the artwork, across and down, measured rather than modelled.
     ///
-    /// Down is new. The columns used to be allowed to overflow and scroll, which was
-    /// honest when they needed 990 points of a 941-point window; now that the band across
-    /// the top has taken the output chain out of them they fit, and a test that only
-    /// asked for a usable scroll area would not notice them stopping fitting again.
-    /// The band is counted here because it is what made the difference.
+    /// It used to assert `TALLEST_COLUMN`, the arithmetic model's figure, and that is how
+    /// it came to pass at 1672x1020 while the render clipped a toggle row off the delay
+    /// column. The model said 774 where the columns actually lay out at 808.75 — short by
+    /// 34.75, a little under one knob row. The model was not the whole of the mistake:
+    /// `SLACK` exists because these are estimates and its own comment says the cost of
+    /// being short is a hidden section, and this test compared the unslacked figure. A
+    /// guard that fails permissively is worse than no guard, because it gets trusted.
+    ///
+    /// So the question is put to egui instead. `headless::frame` runs the real layout and
+    /// reports what the scroll area's contents came to, which is not an estimate of
+    /// anything. The model is still checked, by the test below, against this measurement.
     #[test]
-    // Both sides are constants, so clippy would rather this were a `const` assertion.
-    // The figures in the failure are the point: a build error saying only that the claim
-    // is false leaves you to work out by how much and which way.
-    #[allow(clippy::assertions_on_constants)]
     fn the_layout_fits_the_artwork() {
+        let params = crate::ReverbLabParams::default();
+        let (_ctx, mut out, content) =
+            crate::headless::frame(&params, (super::WIDTH as f32, super::HEIGHT as f32));
+        // epaint panics on a dropped unapplied delta, and nothing here rasterises.
+        out.textures_delta.clear();
+
         assert!(
-            super::CONTENT_WIDTH <= super::WIDTH,
-            "the columns need {} points across but the artwork is {}: nothing scrolls \
+            content.x <= super::WIDTH as f32,
+            "the columns lay out {} points across but the artwork is {}: nothing scrolls \
              sideways, so this is content drawn off the edge of the picture",
-            super::CONTENT_WIDTH,
+            content.x,
             super::WIDTH
         );
 
@@ -1821,11 +1837,49 @@ mod tests {
             super::CHROME_HEIGHT + super::BAND_HEIGHT + 2.0 * super::WINDOW_MARGIN as f32;
         let room = super::HEIGHT as f32 - furniture;
         assert!(
-            super::TALLEST_COLUMN <= room,
-            "the tallest column needs {} points, and the chrome and band leave \
-             {room} of {}: the bottom of that column is off the artwork",
-            super::TALLEST_COLUMN,
+            content.y <= room,
+            "the columns lay out {} points down, and the chrome and band leave {room} of \
+             {}: the bottom of the tallest column is off the artwork",
+            content.y,
             super::HEIGHT
+        );
+    }
+
+    /// The model is a lower bound on the measurement, and within `SLACK` of it.
+    ///
+    /// `TALLEST_COLUMN` no longer decides anything — nothing outside these tests reads it
+    /// — but the counts that feed it are still the thing that notices a section added
+    /// without updating the layout, so it is worth keeping honest. Two claims, and
+    /// `SLACK`'s comment is what both of them are:
+    ///
+    /// * It never *over*-states what the columns need, or a layout that fits would be
+    ///   reported as too tall.
+    /// * It is short by no more than `SLACK`, which is the whole of what that constant
+    ///   promises. The gap is 34.75 as this is written, against a slack of 40 — closer to
+    ///   the limit than is comfortable, and if a layout change pushes it over, the answer
+    ///   is to find what row type the model is undercounting and not to raise `SLACK`.
+    #[test]
+    fn the_height_model_stays_within_its_own_slack_of_the_measurement() {
+        let params = crate::ReverbLabParams::default();
+        let (_ctx, mut out, content) =
+            crate::headless::frame(&params, (super::WIDTH as f32, super::HEIGHT as f32));
+        // epaint panics on a dropped unapplied delta, and nothing here rasterises.
+        out.textures_delta.clear();
+
+        let modelled = super::TALLEST_COLUMN;
+        assert!(
+            modelled <= content.y,
+            "the model says the columns need {modelled} points but they lay out in \
+             {}: it is over-stating, so a layout that fits would be called too tall",
+            content.y
+        );
+        assert!(
+            content.y - modelled <= super::SLACK,
+            "the model says {modelled} where the columns lay out {}, short by {}, which \
+             is past the {} of slack it allows itself: find the row type it undercounts",
+            content.y,
+            content.y - modelled,
+            super::SLACK
         );
     }
 

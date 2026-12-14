@@ -79,7 +79,10 @@ impl GuiContextInner for OfflineGui {
 /// live in the context and both callers need them: the renderer to find the texture, the
 /// test to ask which characters resolved.
 ///
-pub fn frame(params: &ReverbLabParams, size: (f32, f32)) -> (egui::Context, egui::FullOutput) {
+pub fn frame(
+    params: &ReverbLabParams,
+    size: (f32, f32),
+) -> (egui::Context, egui::FullOutput, egui::Vec2) {
     let ctx = egui::Context::default();
     let gui = GuiContext::new(Arc::new(OfflineGui::default()));
     let presets = presets::all();
@@ -94,10 +97,16 @@ pub fn frame(params: &ReverbLabParams, size: (f32, f32)) -> (egui::Context, egui
         ..Default::default()
     };
 
+    // The columns' measured extent, which is what `the_layout_fits_the_artwork` asks
+    // about. Taken from the second pass, since the first is a window still settling.
+    let content = std::cell::Cell::new(egui::Vec2::ZERO);
+
     let run = |last: &mut Option<usize>, background: &mut assets::Background| {
         ctx.run_ui(input(), |ui| {
             let setter = gui.param_setter();
-            editor::layout(ui, params, &presets, last, &setter, background);
+            content.set(editor::layout(
+                ui, params, &presets, last, &setter, background,
+            ));
         })
     };
 
@@ -113,7 +122,7 @@ pub fn frame(params: &ReverbLabParams, size: (f32, f32)) -> (egui::Context, egui
     let mut textures = first.textures_delta;
     textures.append(output.textures_delta);
     output.textures_delta = textures;
-    (ctx, output)
+    (ctx, output, content.get())
 }
 
 /// The editor as a PNG, at `size` in points, one pixel per point.
@@ -129,7 +138,7 @@ pub fn render_png(
     size: (u32, u32),
 ) -> Result<(u32, u32, Vec<u8>), String> {
     let (width, height) = size;
-    let (ctx, output) = frame(params, (width as f32, height as f32));
+    let (ctx, output, _) = frame(params, (width as f32, height as f32));
     let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
     let rgba = raster::rasterise(width, height, &primitives, &output.textures_delta);
 
@@ -223,7 +232,7 @@ mod tests {
     fn every_character_the_editor_draws_has_a_glyph() {
         let params = ReverbLabParams::default();
         let size = crate::DEFAULT_EDITOR_SIZE;
-        let (ctx, out) = frame(&params, (size.0 as f32, size.1 as f32));
+        let (ctx, out, _) = frame(&params, (size.0 as f32, size.1 as f32));
         let mut textures = out.textures_delta;
         textures.clear();
 
@@ -268,7 +277,7 @@ mod tests {
     fn no_shape_tessellates_to_a_non_finite_vertex() {
         let params = ReverbLabParams::default();
         let size = crate::DEFAULT_EDITOR_SIZE;
-        let (ctx, out) = frame(&params, (size.0 as f32, size.1 as f32));
+        let (ctx, out, _) = frame(&params, (size.0 as f32, size.1 as f32));
         let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
         let mut textures = out.textures_delta;
         textures.clear();
