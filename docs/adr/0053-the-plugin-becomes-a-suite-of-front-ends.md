@@ -153,6 +153,14 @@ and its VST3 twin compile, and both identities and both names are present in the
 bundles. Tremolo is the first front end and was chosen to test the record rather than to be
 easy: it is a chain over `reverb_core::Tremolo` with six parameters and no engine at all.
 
+**Circulating Delay stays with the delay, on intent rather than engine.** It runs entirely on
+the network, so the Delay front end must expose the controls it varies — density, size,
+decay, tone and late level — or the preset loads unadjustable. Those were owed anyway:
+ADR-0028 makes Density the control that walks delay to cloud, so a Delay front end without
+it would deny the central claim. Its line count and ring topology are left open, being the
+network's own detail. The consequence is that Delay is a view of `Engine` and not a stereo
+delay with extras.
+
 **Presets must be re-cut, not re-tagged.** `Chorus` sets `delay_ms`, `mix` and `late_level`
 together; those land in different products. Each front end needs its own cut of what it owns.
 

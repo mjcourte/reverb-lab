@@ -3723,3 +3723,41 @@ with size clamped at 0.25.
 Two of the remaining mismatches are the Modulation family splitting across both engines —
 Symphonic and Tri-Stereo on the network, Chorus on the stereo delay — which the earlier
 entries already record.
+
+## Circulating Delay stays with the delay, which decides what the Delay front end must show (R90, ADR-0053)
+
+The survey left one preset undecided. `Circulating Delay` runs entirely on the network —
+`delay_level` at zero, `late_level` at unity — so by engine it belongs to the reverb front
+end, while by name and intent it is a delay. It stays with the delay.
+
+That is a decision about intent over engine, and it is not free. A preset you can load but
+cannot adjust is worse than one in the wrong menu, so the Delay front end has to expose the
+controls this preset varies away from the base settings:
+
+```text
+  density 0.1        the plex position on the delay→cloud axis
+  size 1.6           how far the taps walk
+  decay_secs 4.0     how long the circulation lasts
+  tone 0.7           the decay colour
+  late_level 1.0     the network as the audible path
+  late_input_focus   one injection point rather than two
+  lines 8            how many taps there are
+  topology PingPong  the ring that makes them walk
+```
+
+The first five are controls the Delay front end should have regardless. **Density most of
+all**, because ADR-0028's claim is that delay and reverb are one structure and Density is
+the control that walks it: a Delay plugin without Density would deny the thesis the project
+is built on, and the plex region is exactly where that walk becomes audible. So keeping this
+preset costs nothing that was not already owed.
+
+The last two are the open part. Line count and topology are the network's own detail and are
+not obviously front-panel controls for a delay, which would leave this preset loading with a
+ring it cannot be moved off. Either they appear in the Delay front end, or they are accepted
+as preset-level structure that the panel does not reach — a narrower version of the same
+question the Micropitch preset raised, and not one to settle before the front end exists.
+
+What this does settle is that the Delay front end is a view of `Engine` and not a stereo
+delay with extras. Three of the five front ends are views of the engine, two are chains over
+the core, and the line between those two kinds is now drawn by evidence in both directions
+rather than by taste.
