@@ -1898,6 +1898,114 @@ mod tests {
     use super::*;
     use reverb_core::engine::{delay_input, reverb_input};
 
+    /// The exact set of parameter IDs the host sees, pinned.
+    ///
+    /// An ID is a permanent promise: a project stores it, so changing, dropping or
+    /// prefixing one silently loads a session with that control at its default. This list
+    /// exists so the suite split can be proven not to touch them — the parameters are being
+    /// regrouped into nested `Params` structs so each front end can own a subset, and plain
+    /// `#[nested]` inlines fields without prefixing precisely so that this test keeps
+    /// passing (ADR-0053).
+    ///
+    /// Deliberately the whole list rather than a count: a count cannot tell a rename from a
+    /// reorder, and it was a count alone that let `Surface::for_name` go wrong.
+    #[test]
+    fn the_host_sees_exactly_these_parameter_ids() {
+        const PINNED: [&str; 78] = [
+            "chanmode",
+            "dchar",
+            "dcloop",
+            "dcross",
+            "ddamp",
+            "ddivl",
+            "ddivr",
+            "dfb",
+            "dfblink",
+            "dfbr",
+            "dflav",
+            "dinfocus",
+            "dlevel",
+            "dlink",
+            "dmute",
+            "doffl",
+            "doffr",
+            "dsend",
+            "dsync",
+            "dtapdk",
+            "dtaps",
+            "dtapsp",
+            "dtapspr",
+            "dtimel",
+            "dtimer",
+            "duckamt",
+            "duckrel",
+            "duckthr",
+            "gateatk",
+            "gatehld",
+            "gatepos",
+            "gaterat",
+            "gaterel",
+            "gaterng",
+            "gatethr",
+            "infeedd",
+            "infeedr",
+            "infeedt",
+            "inout",
+            "ldecay",
+            "ldensity",
+            "lfreeze",
+            "lgsep",
+            "linfocus",
+            "llevel",
+            "llines",
+            "lmoddep",
+            "lmodrate",
+            "lmtxdep",
+            "lmtxrate",
+            "lmute",
+            "lpre",
+            "lringamt",
+            "lsize",
+            "ltone",
+            "ltopo",
+            "lwidth",
+            "mix",
+            "moddepth",
+            "modphase",
+            "modrate",
+            "modshape",
+            "modskew",
+            "mpcents",
+            "mpmix",
+            "outceil",
+            "outgain",
+            "posthp",
+            "postlp",
+            "range",
+            "swell",
+            "tremdel",
+            "tremdepth",
+            "tremlvl",
+            "tremphase",
+            "tremrate",
+            "tremrev",
+            "tremshape",
+        ];
+
+        let params = ReverbLabParams::default();
+        let mut got: Vec<String> = params
+            .param_map()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
+        got.sort_unstable();
+        let got: Vec<&str> = got.iter().map(String::as_str).collect();
+
+        let mut want: Vec<&str> = PINNED.to_vec();
+        want.sort_unstable();
+        assert_eq!(got, want, "the parameter IDs the host is promised");
+    }
+
     /// No two plugins this crate exports may share an identity.
     ///
     /// Suite-wide, so it lives here rather than in any one front end's module: the claim is
