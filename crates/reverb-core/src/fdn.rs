@@ -415,6 +415,13 @@ impl Fdn {
             // The normalisation divides by the line count, so the vector has to be
             // rebuilt whenever that changes.
             self.recompute_input_gains();
+            // Pans are assigned per line across the active count, so growing the count
+            // leaves the new lines holding whatever pan they were last given — and
+            // `set_pan_spread`, `set_group_separation` and `set_topology` all reassign
+            // while a smaller count is active. Without this, a caller that sets the
+            // stereo field before the count resolves gets a field built for the count it
+            // no longer has (R87).
+            self.reassign_pans();
         }
     }
 
@@ -1252,6 +1259,61 @@ mod tests {
         }
         out
     }
+    /// Pans are assigned across the *active* lines, so a caller that sets the stereo field
+    /// while a smaller count is active and then grows the count was left with a field built
+    /// for the count it no longer had.
+    ///
+    /// [`crate::Settings::apply_to`] does exactly that for every topology except
+    /// `Scatter`: it resolves the density spine, sets the field, and only then overrides
+    /// the count with the ceiling. A later [`Reverb::prepare`] rebuilds every line and
+    /// hides it, which is why this survived — the plugin prepares once at `initialize` and
+    /// resolves settings every block afterwards, so it carried the stale field, and the
+    /// one measurement that would have shown it reads the engine without preparing it
+    /// (R87).
+    #[test]
+    fn a_stereo_field_set_before_the_line_count_survives_the_count_changing() {
+        fn field(rev: &mut Fdn) {
+            rev.set_topology(Topology::Rings { groups: 2 });
+            rev.set_pan_spread(0.8);
+            rev.set_group_separation(0.6);
+        }
+        fn stereo(rev: &mut Fdn, len: usize) -> (Vec<f32>, Vec<f32>) {
+            const BLOCK: usize = 64;
+            let mut input = vec![0.0f32; len];
+            input[0] = 1.0;
+            let (mut l, mut r) = (Vec::with_capacity(len), Vec::with_capacity(len));
+            let mut ol = [0.0f32; BLOCK];
+            let mut or_ = [0.0f32; BLOCK];
+            for chunk in input.chunks(BLOCK) {
+                let n = chunk.len();
+                rev.process(chunk, chunk, &mut ol[..n], &mut or_[..n]);
+                l.extend_from_slice(&ol[..n]);
+                r.extend_from_slice(&or_[..n]);
+            }
+            (l, r)
+        }
+
+        // Prepared first in both, as the plugin does: the ordering is the only difference.
+        let mut grown = Fdn::new(48_000.0);
+        grown.prepare(48_000.0, 64);
+        grown.set_t60(2.0);
+        grown.set_lines(2);
+        field(&mut grown);
+        grown.set_lines(8);
+
+        let mut direct = Fdn::new(48_000.0);
+        direct.prepare(48_000.0, 64);
+        direct.set_t60(2.0);
+        direct.set_lines(8);
+        field(&mut direct);
+
+        assert_eq!(grown.lines(), direct.lines());
+        let (gl, gr) = stereo(&mut grown, 4096);
+        let (dl, dr) = stereo(&mut direct, 4096);
+        assert_eq!(gl, dl, "left channel depends on the count it grew from");
+        assert_eq!(gr, dr, "right channel depends on the count it grew from");
+    }
+
     /// Interior taps put energy where two cross-coupled lines leave a hole.
     ///
     /// Energy, deliberately, and not density: extra reads of one line are extra teeth on

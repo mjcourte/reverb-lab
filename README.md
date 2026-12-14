@@ -451,7 +451,7 @@ not enough to get a rotating multi-tap delay, because the input used to enter ev
 line at once, so all N line delays sounded together and the circulating pattern was
 buried among them. **Input Focus** fixes that by controlling where the signal enters.
 
-Measured on 4 lines at 23.1 / 40.9 / 72.2 / 127.4 ms, diffusion off (`--bin topology`):
+Measured on 4 lines at 23.1 / 40.8 / 72.0 / 127.3 ms, diffusion off (`--bin topology`):
 
 ```
   Input Focus 0 (uniform)        Input Focus 1 (one line)

@@ -3304,3 +3304,41 @@ and loop lengths whichever count it grows from. What is left is per-line state w
 the spine's count was active and not rewritten by the `set_lines` that follows it — the
 order-dependence `apply_to`'s own header warns about. It is pre-existing, this change only
 perturbs it, and it wants its own ticket rather than a guess here.
+
+## Growing the line count left the stereo field built for the count before it (R87)
+
+Filed off the back of the ceiling change, and filed wrong. The report said two presets had
+moved although their final line count was identical, listed `Settings::apply_to` being
+idempotent and `set_lines` preserving delays as ruled out, and left the cause open. Both of
+those checks were run with a `prepare` after the settings, which is exactly what hides this,
+so neither ruled anything out.
+
+The cause is that `reassign_pans` was called by `set_pan_spread`, `set_group_separation` and
+`set_topology`, and not by `set_lines`. Pans are assigned across the *active* lines, so
+growing the count left the new lines holding whatever pan they last had.
+`Settings::apply_to` walks straight into it for every topology except `Scatter`: it resolves
+the spine, sets the stereo field, and only then overrides the count with the ceiling.
+
+Three things about this were only visible from the right angle.
+
+**A `prepare` afterwards hides it**, because `Fdn::prepare` rebuilds all sixteen lines and
+re-applies what it must. Every scratch probe that called `prepare` after the settings — the
+isolation harness, the bisect over the spine's six setters, the idempotence check — came
+back clean, and each clean result was evidence about `prepare` rather than about the bug. The
+useful move was to stop probing and compare the three orders of new / prepare / apply_to side
+by side, which separated them in one run.
+
+**The plugin has it too.** The first write-up said the shipped instrument was safe because
+the plugin prepares and the measurement bin does not. That is backwards: the plugin prepares
+once at `initialize` and then resolves settings every block, so its state is the same
+settings-after-prepare one the bin has. "The tool is wrong and the product is fine" was a
+comfortable conclusion reached by not checking the product.
+
+**Nothing guarded it.** Removing the fix fails exactly one test, the one added with it; 210
+others pass, `every_setting_survives_a_second_prepare` among them — that test asks whether
+`prepare` restores what it rebuilds, and the gap was in the setter that rebuilds without
+preparing. Three for three now on this shape: a property that holds on the default path and
+fails off it, with every existing test on the default path.
+
+Only Circulating Delay moves in the end. Tri-Stereo, the other preset named in the bad
+report, was already correct once the span law was fixed.
