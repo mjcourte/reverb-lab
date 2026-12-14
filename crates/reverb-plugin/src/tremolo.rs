@@ -292,48 +292,6 @@ pub fn create(params: Arc<TremoloParams>) -> Option<EguiEditor<TremoloApp>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ReverbLab;
-
-    /// No two plugins this crate exports may share an identity.
-    ///
-    /// The one part of a split a host will not forgive: a project saves the class ID, so a
-    /// collision loads the wrong plugin into a session that was mixed with the other, and
-    /// `nice_export_clap!` only refuses duplicate CLAP IDs — the VST3 class ID is this
-    /// test's job alone. Every front end added to the suite belongs in the lists below.
-    ///
-    /// It asserts on `VST3_CLASS_ID` rather than the `PLATFORM_VST3_CLASS_ID` a host
-    /// actually sees, which is sound because the platform form is the same bytes permuted
-    /// within the GUID's fields: a permutation is injective, so two IDs that differ here
-    /// differ there. Searching a built bundle for these as text finds nothing for the same
-    /// reason, and that is not a sign the plugin is missing — the factory carries both
-    /// names.
-    #[test]
-    fn every_exported_plugin_has_an_identity_of_its_own() {
-        let clap_ids = [
-            <ReverbLab as ClapPlugin>::CLAP_ID,
-            <ReverbLabTremolo as ClapPlugin>::CLAP_ID,
-        ];
-        let class_ids = [
-            <ReverbLab as Vst3Plugin>::VST3_CLASS_ID,
-            <ReverbLabTremolo as Vst3Plugin>::VST3_CLASS_ID,
-        ];
-        let names = [
-            <ReverbLab as Plugin>::NAME,
-            <ReverbLabTremolo as Plugin>::NAME,
-        ];
-
-        for i in 0..clap_ids.len() {
-            for j in (i + 1)..clap_ids.len() {
-                assert_ne!(clap_ids[i], clap_ids[j], "two front ends share a CLAP id");
-                assert_ne!(
-                    class_ids[i], class_ids[j],
-                    "two front ends share a VST3 class id, which loads one in place of the \
-                     other inside a saved project"
-                );
-                assert_ne!(names[i], names[j], "two front ends share a name");
-            }
-        }
-    }
 
     /// The tremolo front end carries the tremolo's parameters and none of the engine's.
     ///

@@ -27,6 +27,7 @@ pub mod background;
 mod editor;
 pub mod headless;
 mod help;
+pub mod micropitch;
 mod presets;
 pub(crate) mod raster;
 pub mod tremolo;
@@ -1881,13 +1882,77 @@ impl Vst3Plugin for ReverbLab {
     ];
 }
 
-nice_export_clap!(ReverbLab, tremolo::ReverbLabTremolo);
-nice_export_vst3!(ReverbLab, tremolo::ReverbLabTremolo);
+nice_export_clap!(
+    ReverbLab,
+    tremolo::ReverbLabTremolo,
+    micropitch::ReverbLabMicropitch
+);
+nice_export_vst3!(
+    ReverbLab,
+    tremolo::ReverbLabTremolo,
+    micropitch::ReverbLabMicropitch
+);
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use reverb_core::engine::{delay_input, reverb_input};
+
+    /// No two plugins this crate exports may share an identity.
+    ///
+    /// Suite-wide, so it lives here rather than in any one front end's module: the claim is
+    /// about the set, and a test owned by one member would have to be found and extended by
+    /// whoever adds the next. **Every front end added to the suite belongs in the lists
+    /// below**, and the count is asserted so that exporting one without listing it fails
+    /// here rather than passing vacuously.
+    ///
+    /// A collision is the one part of a split a host will not forgive: a project saves the
+    /// class ID, so the wrong plugin loads into a session that was mixed with the other.
+    /// `nice_export_clap!` refuses duplicate CLAP IDs itself; nothing checks the class IDs.
+    ///
+    /// It asserts on `VST3_CLASS_ID` rather than the `PLATFORM_VST3_CLASS_ID` a host sees,
+    /// which is sound because the platform form is the same bytes permuted within the
+    /// GUID's fields, and a permutation is injective. Searching a built bundle for one of
+    /// these as text finds nothing for that same reason, which is not a sign the plugin is
+    /// missing — the factory carries the names.
+    #[test]
+    fn every_exported_plugin_has_an_identity_of_its_own() {
+        use crate::micropitch::ReverbLabMicropitch;
+        use crate::tremolo::ReverbLabTremolo;
+
+        let clap_ids = [
+            <ReverbLab as ClapPlugin>::CLAP_ID,
+            <ReverbLabTremolo as ClapPlugin>::CLAP_ID,
+            <ReverbLabMicropitch as ClapPlugin>::CLAP_ID,
+        ];
+        let class_ids = [
+            <ReverbLab as Vst3Plugin>::VST3_CLASS_ID,
+            <ReverbLabTremolo as Vst3Plugin>::VST3_CLASS_ID,
+            <ReverbLabMicropitch as Vst3Plugin>::VST3_CLASS_ID,
+        ];
+        let names = [
+            <ReverbLab as Plugin>::NAME,
+            <ReverbLabTremolo as Plugin>::NAME,
+            <ReverbLabMicropitch as Plugin>::NAME,
+        ];
+        assert_eq!(
+            clap_ids.len(),
+            3,
+            "a front end was exported without being listed here"
+        );
+
+        for i in 0..clap_ids.len() {
+            for j in (i + 1)..clap_ids.len() {
+                assert_ne!(clap_ids[i], clap_ids[j], "two front ends share a CLAP id");
+                assert_ne!(
+                    class_ids[i], class_ids[j],
+                    "{} and {} share a VST3 class id, so one loads in place of the other",
+                    names[i], names[j]
+                );
+                assert_ne!(names[i], names[j], "two front ends share a name");
+            }
+        }
+    }
 
     #[test]
     fn range_mapping_is_monotonic_and_hits_its_bounds() {

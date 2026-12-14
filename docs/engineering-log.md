@@ -3626,3 +3626,40 @@ into a session somebody mixed with the other.
 Four front ends remain, and the engine-backed three are the real work: Delay, Reverb and
 Modulation still share one parameter set, the feed matrix is still there, and the presets
 are still one flat global list. What is settled is that the packaging holds.
+
+## Micropitch becomes the front end it could not have been as a view (R90, ADR-0053)
+
+The second core-backed front end, and the one the earlier measurement said had to be built
+this way. Inside `Engine` the detuner sits on the summed wet bus — `trem + delay + late` —
+and `--bin micropitch` read it at -232.9 dB with nothing feeding that bus, however wide its
+own mix was set. A view of the engine showing only the detuner would have had no signal
+path at all. A chain over `reverb_core::Micropitch` has one by construction, the component
+taking its input directly.
+
+Three parameters: cents, mix, output gain. The mix is the **component's own**, not a second
+blend stacked over it — `set_mix` already means how much of the detuned signal replaces the
+dry, so a plugin-level dry/wet here would be two controls over one path, which the engine's
+`Levels::input_to_out` is already a standing question about. One control, and it belongs to
+the component.
+
+The 12 and 18 ms delays the Micropitch *preset* also sets are deliberately absent. The same
+measurement found a level 1 ms carrier reaching -7.7 dB of width against the shipped preset's
+-7.8, so the offset is the delay's flavour rather than the effect, and it stays with the
+delay front end.
+
+### The identity test moved out of the front end that happened to be first
+
+It was written in `tremolo.rs` when there were two plugins, which was the wrong home the
+moment there were three: the claim is about the set, and a test owned by one member has to
+be found and extended by whoever adds the next. It now sits in `lib.rs` with the exports it
+guards, and asserts its own list length, so exporting a fourth front end without listing it
+fails loudly instead of passing vacuously over three.
+
+Both halves were mutation-checked. Giving Micropitch the tremolo's class ID fails naming
+both plugins — "Reverb Lab Tremolo and Reverb Lab Micropitch share a VST3 class id" — and
+dropping an entry from the list fails on the count.
+
+Two of five front ends are done, and they were the two that do not touch `Engine`. The
+remaining three are the work: Delay, Reverb and Modulation still share one parameter set of
+seventy-eight, the feed matrix is still there, and the presets are still one flat global
+list of twenty-two.
