@@ -3477,3 +3477,65 @@ path is a play-testing question, not one the chain settles.
 Solo went at the same time. A mute on every send and every output says what solo said — hearing
 one path alone is every other path muted — without a second control that can contradict the
 first, and `audible_halves` lost the rule about which of the two wins.
+
+## The continuum reaches a chorus but not a flange, and a clamp is why (R90, ADR-0053)
+
+ADR-0053 made the Modulation front end FDN-backed on R73's evidence, and left the Flange
+preset unplaced with a note that nobody had measured whether the network reaches a flange
+before it is re-cut or dropped. `--bin flange` is that measurement, and the answer is no.
+
+**A flange is a comb and a chorus is not**, which is what makes the two separable without
+deciding by ear. One delay summed with the dry gives `H(f) = 1 + g·e^(-j2πfτ)` — notches
+every `1/τ`, deep in proportion to `g`. Several delays at different lengths give several
+combs that do not share their notches, and the sum is ripple. So the question is whether one
+coherent comb exists, measured as how much of the log-magnitude spectrum is a sinusoid at
+period `1/τ`.
+
+```
+  setting                                    first  coherence    tau ms  depth dB
+  Flange preset (the stereo delay)            2.98      0.983      3.00      18.6
+  Chorus preset (the stereo delay)           17.96      0.777     17.96      22.5
+  Symphonic preset (the network)              7.67      0.432     12.30      13.4
+
+  network: size 0.25, density 0.00           13.83      0.697     13.87      14.2
+  network: size 0.25, density 0.05           10.48      0.551     10.49      14.6
+  network: size 0.25, density 0.15            7.67      0.383     12.30      13.7
+  network: size 0.25, density 0.35            8.31      0.375     21.91      13.9
+
+  network: one line, size 0.10 (clamped)     13.83      0.697     13.87      14.2
+  network: one line, size 0.01 (clamped)     13.83      0.697     13.87      14.2
+```
+
+The network's best case is one line at minimum size: coherence 0.697 against the preset's
+0.983, and a comb at **13.87 ms** where the flange's is at 3.00. That is 72 Hz between
+notches against 333 Hz — a resonator, not a flange, and the distance is not a tuning
+problem. `Fdn::set_size` clamps size to a floor of 0.25, which the last two rows demonstrate
+rather than assert: asking for 0.10 and for 0.01 returns the 0.25 row to the digit. There is
+no setting that makes the network shorter. Density only makes it worse, as the theory says
+it must — each line added is another comb that does not agree, and coherence falls from
+0.697 to 0.375 as the count rises.
+
+So the boundary between the two front ends is now measured from both sides. The network
+reaches a chorus, and a better one than the delay (R73: six voices and 21 cents against one
+and 12.5). It does not reach a flange, and cannot. **Chorus is a position on the density
+axis; flange is a property of a short delay**, and ADR-0028's one structure does not cover
+both.
+
+### The instrument was wrong twice, in the same direction
+
+Worth recording, because the failure is a general one and it looked like a result both
+times. The first two versions autocorrelated the log spectrum and took the largest peak.
+Neighbouring bins of any spectrum correlate, so the autocorrelation falls away monotonically
+from lag zero and its maximum is whatever lag the search starts at. Both versions read the
+Flange preset — 3 ms, a 333 Hz comb, unambiguous — as a period of tens of milliseconds,
+which was the search floor and nothing else. Detrending with a moving average moved the
+number without fixing the cause.
+
+What fixed it was projecting onto a cosine at each candidate delay instead: a smooth trend
+is orthogonal to every candidate, so there is no shoulder to beat. The check that it works
+is `the_instrument_finds_a_comb_it_was_given`, which feeds a synthetic comb and requires the
+delay back within 5 %, and `several_delays_at_once_cohere_far_less_than_one`, which requires
+five delays to score well under one. Neither existed for the first two versions, and both
+would have failed them. A measurement instrument needs a known-answer case before its
+unknown-answer output means anything — the first table above was already written out and
+read before the 85 ms figure gave it away.

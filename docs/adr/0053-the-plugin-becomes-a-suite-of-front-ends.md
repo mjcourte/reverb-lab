@@ -80,11 +80,15 @@ controls are macros over size, density, line count, ring count and modulation de
 
 That leaves three presets without an obvious home, and this record does not place them:
 
-* **Chorus** and **Flange** are stereo-delay presets, and flanging in particular is a swept
-  comb — one short delay with feedback against the dry — which is what the delay is and what
-  the network only approximates. Whether the network reaches a flange the way R73 showed it
-  reaches a chorus has not been measured, and should be before either preset is re-cut or
-  dropped.
+* **Flange stays with the delay, because the network cannot reach it.** `--bin flange`
+  measures a comb's coherence and the delay it implies. The preset scores 0.983 at 3.00 ms;
+  the network's best case — one line at minimum size — scores 0.697 at **13.87 ms**, which is
+  72 Hz between notches against 333 Hz, a resonator rather than a flange. It is not a tuning
+  problem: `Fdn::set_size` clamps size to a floor of 0.25, and asking for 0.10 or 0.01 returns
+  the same row to the digit. Density only makes it worse, each line being another comb that
+  does not agree. So the boundary is measured from both sides — chorus is a position on the
+  density axis, flange is a property of a short delay — and **Chorus** is the one of the pair
+  that has somewhere to go.
 * **Micropitch** belongs to no single front end as written. It sets `delay_ms` at 12 and 18 ms
   (the stereo delay), `micropitch_mix` at 1.0 (the component that gets its own front end) and
   a `mix` of 0.45 across the pair. It is the clearest case of why presets have to be re-cut
