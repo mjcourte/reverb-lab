@@ -55,11 +55,11 @@ objdump -d target/bundled/reverb-lab-avx2.vst3 | grep -c zmm
 ### Presets
 
 The parameter space is continuous and mostly unnamed, which is the design but makes it
-hard to explore. Twenty-one named starting points sit along the top of the editor:
+hard to explore. Twenty-two named starting points sit along the top of the editor:
 
 * **Delay** — Slapback, Ping Pong Delay, Dual Mono Delay, Tape Echo, Dotted 8th, Circulating
   Delay, Circular Delays, Dual Digital, Bucket Brigade, Lo-Fi Digital
-* **Modulation** — Micropitch, Chorus, Symphonic, Flange
+* **Modulation** — Micropitch, Chorus, Symphonic, Tri-Stereo, Flange
 * **Reverb** — Ambience, Room, Chamber, Plate, Hall, Cathedral, Cloud
 
 The reverb presets sit on the coordinates of the measured landmarks in `regions`, so
@@ -139,6 +139,13 @@ is not a straight line, which is what "no tail" looks like. The **Symphonic** pr
 point: five voices between 10 and 32 ms, the same detune as the Chorus preset gets from one
 voice a side, and nothing left behind them. Grow the size and the density and the same
 machine is a room; that is the axis, not a mode.
+
+**Tri-Stereo** places those voices across the field instead of at its edges, and that
+turned out to be a topology rather than a feature. Width alternates the lines left and
+right, so a wide chorus has its voices at the two edges with nothing between them; four
+rings at full separation give each group its own place, and the lines inside a group are
+the voices there. The first four arrivals land at +1.00, +0.50, -0.50 and -1.00 (`--bin
+chorus`, which prints the field voice by voice), which no setting of Width produces.
 
 **Mod Skew** bends the sweep. The analogue choruses worth copying are "asymmetric
 sine-ish" — a sine that rises and falls at different rates, because the circuit charging

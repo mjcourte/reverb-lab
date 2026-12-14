@@ -3083,3 +3083,33 @@ line cannot see an asymmetry by construction. Measuring the two sides separately
 of them reaching twice as far as the other at full skew, which tracks the sweep's own
 figures. The lesson is the familiar one in a new place: a metric that cannot represent the
 effect will report its absence.
+
+## Tri-stereo is a topology, not a feature (R73)
+
+The tristereo layout — voices placed across the field rather than pushed to its edges —
+looked like it needed the per-line pan override to become a real setting, since Width is
+the only pan control and `set_line_pan` is wiped by the next assignment. It needed
+neither. `--bin chorus` prints the field voice by voice, and the answer was in the second
+row:
+
+```
+  Symphonic, width 1.0 (as shipped)   7.2 +1.00  10.2 -1.00  14.5 +1.00  16.5 +0.45 ...
+  Symphonic, 4 lines, width 1.0       7.2 +1.00  14.5 +1.00  21.8 +1.00  29.0 +1.00 ...
+  Tri-Stereo preset (four rings)      7.2 +1.00   8.4 +0.50   9.4 -0.50  10.9 -1.00 ...
+```
+
+Width alternates: `pan_pattern` puts line 0 hard one way, line 1 hard the other, and the
+magnitudes shrink from there, so a wide chorus is two edges and a thinning middle. Worse at
+four lines, where the first four arrivals are one line's own repeats and all at +1.00.
+Four rings at full separation place each *group* instead — the centres are evenly spaced
+by construction — and the lines inside a group are the voices at that place. Eight lines,
+not four: a ring per line leaves each group with one voice and the field collapses back to
+the edges.
+
+So the preset is the whole change, and the thing that made it findable was a measurement
+that prints a balance per arrival rather than a width figure. The only control that had to
+exist already did: group separation, which was built for rings in a reverb.
+
+Worth noting what this says about the per-line pan override (#54's sibling in the audit):
+it is still an override nothing preserves, and it is still not needed. Two pan questions
+have now been answered by the topology instead.

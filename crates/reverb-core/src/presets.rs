@@ -394,6 +394,41 @@ pub fn all() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // The tri-stereo layout, which turns out to be a topology rather than a feature:
+        // four rings at full separation put each group at its own place across the field,
+        // and the lines inside a group are the voices there. Scatter cannot do it — with
+        // one group there is one centre, so Width spreads the voices by alternation and
+        // they land at the edges rather than across.
+        //
+        // Eight lines rather than four, because a ring per line leaves each group with a
+        // single voice and the field collapses back to the edges. R73.
+        Preset {
+            name: "Tri-Stereo",
+            family: Family::Modulation,
+            note: "Voices placed across the field, each group sweeping on its own.",
+            settings: Settings {
+                decay_secs: 0.08,
+                density: 0.15,
+                size: 0.25,
+                lines: 8,
+                topology: Topology::Rings { groups: 4 },
+                group_separation: 1.0,
+                predelay_ms: 0.0,
+                late_mod_depth: 1.5,
+                late_mod_rate: 0.8,
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.5,
+                    output_gain: 1.0,
+                },
+                tone: 0.75,
+                ..Settings::base()
+            },
+        },
         Preset {
             name: "Flange",
             family: Family::Modulation,
@@ -713,6 +748,86 @@ mod tests {
         );
         assert!(pans[1] < -0.9, "the second is not hard left: {pans:?}");
         assert!(pans[2].abs() < 0.1, "the lap does not end centre: {pans:?}");
+    }
+
+    /// What Tri-Stereo claims: voices *placed* across the field, not pushed to its edges.
+    ///
+    /// The distinction is the whole preset. Width alternates the lines left and right, so
+    /// a wide chorus has its voices at the two edges and nothing between them; four rings
+    /// at full separation give each group its own place, and the lines inside a group are
+    /// the voices there. Measured as where the first few arrivals sit: two of them hard
+    /// out, two of them halfway, which no setting of Width produces.
+    #[test]
+    fn tri_stereo_places_its_voices_across_the_field_rather_than_at_its_edges() {
+        let sr = 48_000.0;
+        let preset = all()
+            .into_iter()
+            .find(|p| p.name == "Tri-Stereo")
+            .expect("the preset is in the table");
+        let mut settings = preset.settings;
+        settings.levels.mix = 1.0;
+        // The sweep moves the arrivals a few samples either way; this test is about
+        // which side they are on.
+        settings.late_mod_depth = 0.0;
+
+        let mut engine = crate::Engine::new(sr, 256, 4.0, 0.5);
+        let routing = settings.apply_to(&mut engine);
+        let n = (sr * 0.1) as usize;
+        let mut input = vec![0.0f32; n];
+        input[0] = 0.5;
+        let silence = vec![0.0f32; n];
+        let (mut left, mut right) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let mut at = 0;
+        while at < n {
+            let take = 256.min(n - at);
+            engine.process(
+                &routing,
+                &input[at..at + take],
+                &silence[at..at + take],
+                &mut left[at..at + take],
+                &mut right[at..at + take],
+            );
+            at += take;
+        }
+
+        // Balance by energy over a window: a centred voice is two equal-power halves and
+        // reads quieter than a hard-panned one sample for sample (R82 found that).
+        let end = (12e-3 * sr) as usize;
+        let mid: Vec<f32> = (0..end).map(|k| left[k].abs() + right[k].abs()).collect();
+        let peak = mid.iter().fold(0.0f32, |m, s| m.max(*s));
+        let half = (0.5e-3 * sr) as usize;
+        let mut places = Vec::new();
+        let mut last = 0usize;
+        for k in 1..end - 1 {
+            if mid[k] < 0.1 * peak || mid[k] < mid[k - 1] || mid[k] <= mid[k + 1] {
+                continue;
+            }
+            if !places.is_empty() && k - last <= (0.4e-3 * sr) as usize {
+                continue;
+            }
+            let lo = k.saturating_sub(half);
+            let hi = (k + half).min(end - 1);
+            let l: f32 = left[lo..=hi].iter().map(|s| s * s).sum();
+            let r: f32 = right[lo..=hi].iter().map(|s| s * s).sum();
+            places.push((r - l) / (r + l));
+            last = k;
+        }
+
+        assert!(
+            places.len() >= 4,
+            "only {} voices in the first 12 ms: {places:?}",
+            places.len()
+        );
+        let out = places.iter().filter(|b| b.abs() > 0.8).count();
+        let between = places
+            .iter()
+            .filter(|b| (0.2..=0.8).contains(&b.abs()))
+            .count();
+        assert!(out >= 2, "nothing is at the edges: {places:?}");
+        assert!(
+            between >= 2,
+            "nothing is between the edges, which is what Width already does: {places:?}"
+        );
     }
 
     /// The claim the dual-digital preset makes: two delays that do not mix (R77).

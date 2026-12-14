@@ -74,6 +74,73 @@ fn run(settings: &Settings, input: &[f32]) -> Vec<f32> {
     left
 }
 
+/// Both channels, for the questions that are about the field rather than the signal.
+fn run_stereo(settings: &Settings, input: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    let mut engine = Engine::new(SR, 256, 4.0, 0.5);
+    let mut wet = *settings;
+    wet.levels.mix = 1.0;
+    let routing = wet.apply_to(&mut engine);
+
+    let warm = (SR * 0.3) as usize;
+    let mut fed = vec![0.0f32; warm];
+    fed.extend_from_slice(input);
+    let n = fed.len();
+    let silence = vec![0.0f32; n];
+    let (mut left, mut right) = (vec![0.0f32; n], vec![0.0f32; n]);
+    let mut at = 0;
+    while at < n {
+        let take = 256.min(n - at);
+        engine.process(
+            &routing,
+            &fed[at..at + take],
+            &silence[at..at + take],
+            &mut left[at..at + take],
+            &mut right[at..at + take],
+        );
+        at += take;
+    }
+    left.drain(..warm);
+    right.drain(..warm);
+    (left, right)
+}
+
+/// Where each voice sits: its arrival time and its balance, +1 being hard right.
+///
+/// Balance by energy over a window rather than by peak height, because a voice panned
+/// to the centre is two equal-power halves and reads quieter than a hard-panned one
+/// sample for sample. R82 found that the first time, measuring taps.
+fn field(settings: &Settings) -> Vec<(f32, f32)> {
+    let n = (SR * 0.2) as usize;
+    let mut impulse = vec![0.0f32; n];
+    impulse[0] = 0.5;
+    let (left, right) = run_stereo(settings, &impulse);
+    let end = (60e-3 * SR) as usize;
+    let mid: Vec<f32> = (0..end).map(|k| left[k].abs() + right[k].abs()).collect();
+    let peak = mid.iter().fold(0.0f32, |m, s| m.max(*s));
+    let floor = 0.1 * peak;
+    let guard = (0.4e-3 * SR) as usize;
+    let half = (0.5e-3 * SR) as usize;
+
+    let mut out = Vec::new();
+    let mut at = 0usize;
+    for k in 1..end - 1 {
+        if mid[k] < floor || mid[k] < mid[k - 1] || mid[k] <= mid[k + 1] {
+            continue;
+        }
+        if !out.is_empty() && k - at <= guard {
+            continue;
+        }
+        let lo = k.saturating_sub(half);
+        let hi = (k + half).min(end - 1);
+        let l: f32 = left[lo..=hi].iter().map(|s| s * s).sum();
+        let r: f32 = right[lo..=hi].iter().map(|s| s * s).sum();
+        let balance = if l + r > 0.0 { (r - l) / (r + l) } else { 0.0 };
+        out.push((k as f32 * 1e3 / SR, balance));
+        at = k;
+    }
+    out
+}
+
 /// Arrivals in the first `ms` milliseconds, as local maxima clear of a floor.
 fn voices(ir: &[f32], ms: f32) -> (usize, f32, f32) {
     let end = (ms * 1e-3 * SR) as usize;
@@ -247,6 +314,11 @@ fn main() {
         .find(|p| p.name == "Symphonic")
         .expect("the Symphonic preset");
     row("Symphonic preset (the network)", &read(&symphonic.settings));
+    let tristereo = presets::all()
+        .into_iter()
+        .find(|p| p.name == "Tri-Stereo")
+        .expect("the Tri-Stereo preset");
+    row("Tri-Stereo preset (four rings)", &read(&tristereo.settings));
 
     for depth in [0.2f32, 0.6, 1.5] {
         for density in [0.0f32, 0.15, 0.35] {
@@ -272,6 +344,45 @@ fn main() {
         "network: a small room (size 1.0, 0.8)",
         &read(&network(1.0, 0.8, 0.15, 0.7, 1.2)),
     );
+
+    // Where the voices sit. A tri-stereo chorus is three of them across the field, so
+    // the question is whether Width already puts them there.
+    println!(
+        "
+  The field at the chorus setting, voice by voice. Balance is +1 hard right.
+"
+    );
+    for (name, settings) in [
+        (
+            "Symphonic, width 0.0",
+            Settings {
+                width: 0.0,
+                ..symphonic.settings
+            },
+        ),
+        ("Symphonic, width 1.0 (as shipped)", symphonic.settings),
+        (
+            "Symphonic, 4 lines, width 1.0",
+            Settings {
+                lines: 4,
+                ..symphonic.settings
+            },
+        ),
+        ("Tri-Stereo preset (four rings)", tristereo.settings),
+        (
+            "the same at half separation",
+            Settings {
+                group_separation: 0.5,
+                ..tristereo.settings
+            },
+        ),
+    ] {
+        print!("  {name:<34}");
+        for (ms, balance) in field(&settings) {
+            print!("  {ms:5.1} ms {balance:+.2}");
+        }
+        println!();
+    }
 
     println!(
         "\n  n is arrivals in the first 60 ms, first/last their times in ms. Spread is the\n  \
