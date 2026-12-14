@@ -36,7 +36,7 @@ pub(crate) mod raster;
 pub const DEFAULT_EDITOR_SIZE: (u32, u32) = (assets::SIZE.0, assets::SIZE.1);
 
 use nice_plug::prelude::*;
-use reverb_core::{DenormalGuard, DensitySpine, Engine, GateAt, LfoShape, Routing, Topology};
+use reverb_core::{Channels, DenormalGuard, Engine, GateAt, LfoShape, Settings, Topology};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -147,29 +147,16 @@ pub enum ChannelMode {
 }
 
 impl ChannelMode {
-    /// Whether the input keeps its stereo information.
-    fn stereo_in(self) -> bool {
-        matches!(self, Self::StereoToStereo | Self::DualMono)
-    }
-
-    /// Whether the output is collapsed so both channels carry the same signal.
-    fn mono_out(self) -> bool {
-        matches!(self, Self::MonoToMono)
-    }
-
-    /// Whether the two sides must stay independent.
-    ///
-    /// Forces the delay's cross-feed off, and forces the late network's ring separation
-    /// fully on so each ring collapses onto its own side of the field. With a ring
-    /// topology selected that genuinely is two reverbs: measured bleed between the sides
-    /// is below -120 dB, and because the rings are strided rather than contiguous they
-    /// share out the delay lengths and come out matched in level to within 5 %.
-    ///
-    /// The remaining caveat is honest and narrow: under Scatter there is one group by
-    /// definition, so separation has nothing to act on and the sides still share a
-    /// mixing matrix. Dual Mono wants a ring topology to mean what it says.
-    fn isolate_sides(self) -> bool {
-        matches!(self, Self::DualMono)
+    /// The same choice as the engine understands it. The three questions this answers —
+    /// sum the input, sum the output, keep the sides apart — are the engine's business;
+    /// the names and their order in a menu are this crate's.
+    fn to_core(self) -> Channels {
+        match self {
+            Self::MonoToMono => Channels::MonoToMono,
+            Self::MonoToStereo => Channels::MonoToStereo,
+            Self::StereoToStereo => Channels::StereoToStereo,
+            Self::DualMono => Channels::DualMono,
+        }
     }
 }
 
@@ -328,6 +315,18 @@ pub enum GatePosition {
     IntoEffects,
     #[name = "Wet Output"]
     WetOutput,
+}
+
+impl GatePosition {
+    /// Where the engine should act. One enum for the menu, one for the chain, because
+    /// the menu's names and order are not the chain's business.
+    fn to_core(self) -> GateAt {
+        match self {
+            Self::Off => GateAt::Off,
+            Self::IntoEffects => GateAt::IntoEffects,
+            Self::WetOutput => GateAt::WetOutput,
+        }
+    }
 }
 
 /// Host-facing mirror of [`Topology`].
@@ -1358,178 +1357,89 @@ impl Plugin for ReverbLab {
             };
             (l, r)
         };
-        self.engine.delay_mut().set_times_ms(time_l, time_r);
-        // Offsets stay a percentage of whatever time is active, synced or not.
-        // That was the open question for sync, and a percentage is the useful
-        // answer: at 100 % sync with an offset the right side lands off the grid
-        // by a fixed proportion of the beat, which is swing. Making offsets
-        // absolute would instead drift against the tempo, which nothing wants.
-        self.engine.delay_mut().set_offsets_ms(
-            time_l * p.delay_offset_l.value(),
-            time_r * p.delay_offset_r.value(),
-        );
-        // Per-line feedback, so two sides with different times can decay over the
-        // same span: see StereoDelay::set_feedback_lr for the exponent rule.
+        // Per-line feedback, so two sides with different times can decay over the same
+        // span: see StereoDelay::set_feedback_lr for the exponent rule.
         let fb_l = p.delay_feedback.value();
         let fb_r = if p.delay_fb_link.value() {
             fb_l
         } else {
             p.delay_feedback_r.value()
         };
-        self.engine.delay_mut().set_feedback_lr(fb_l, fb_r);
-        // Dual Mono means the two sides must not talk to each other, so the cross-feed is
-        // forced off rather than merely defaulted off.
-        let mode = p.channel_mode.value();
-        let crossfeed = if mode.isolate_sides() {
-            0.0
-        } else {
-            p.delay_crossfeed.value()
-        };
-        self.engine.delay_mut().set_crossfeed(crossfeed);
-        // Mono modes sum before the network, so the mid/side placement is switched off.
-        self.engine
-            .late_mut()
-            .set_input_stereo(if mode.stereo_in() { 1.0 } else { 0.0 });
-        // Dual Mono forces full separation, for the same reason it forces the
-        // delay cross-feed off: the mode is a promise about independence.
-        let separation = if mode.isolate_sides() {
-            1.0
-        } else {
-            p.late_group_separation.value()
-        };
-        // Character: one axis of degradation, with the flavour deciding which blocks it
-        // drives. Placement is a real choice and not a refinement — in the loop every
-        // repeat passes through the blocks again, which is what makes a tail grainy
-        // rather than merely a filtered copy.
-        let character = reverb_core::character::CharacterSpine::new(
-            p.delay_flavour.value().to_core(),
-            p.delay_character.value(),
-        );
-        self.engine
-            .delay_mut()
-            .set_placement(if p.delay_char_in_loop.value() {
-                reverb_core::stereo_delay::Placement::InLoop
-            } else {
-                reverb_core::stereo_delay::Placement::Post
-            });
-        // Damping goes through the character, which scales it rather than replacing it, and
-        // folds in the bucket-brigade clock coupling where the flavour has one.
-        character.apply_to(self.engine.delay_mut(), p.delay_damping.value());
-        // Wow and flutter add to the user's own modulation instead of overriding it; the
-        // character does not set modulation itself because the shape and stereo phase are
-        // not its business.
-        self.engine.delay_mut().set_modulation(
-            p.mod_depth.value() * range.max_mod_depth_ms() + character.settings().mod_depth_ms,
-            p.mod_rate.value(),
-            p.mod_shape.value().to_core(),
-            p.mod_stereo_phase.value() / 360.0,
-        );
 
-        // Scaled by the block's swell, which is 1.0 unless the source is playing. Set
-        // here rather than per sample because `set_t60` recomputes every line's gain,
-        // and a swell is far slower than a block.
-        let decay_scale = self.engine.dynamics().decay_scale();
-        self.engine
-            .late_mut()
-            .set_t60(p.late_decay.value() * decay_scale);
-        self.engine.late_mut().set_size(p.late_size.value());
-        // Decay colour as one axis. Loop damping stays in the band that does not throb;
-        // plain brightness is the post low-pass, which is a different thing.
-        reverb_core::Tone::new(p.late_tone.value()).apply_to(self.engine.late_mut());
-        self.engine.late_mut().set_freeze(p.late_freeze.value());
-        // Everything the spine touches is applied either once per pass through an
-        // orthogonal matrix or outside the feedback loop entirely, so no position on it
-        // can destabilise the network or shift its decay time. Measured across the whole
-        // sweep, T60 stays within 1.64-1.74 s of a 2.0 s request.
-        let mut density_spine = DensitySpine::new(p.late_density.value());
-        density_spine.set_max_lines(p.late_lines.value().count());
-        density_spine.apply_to(self.engine.late_mut());
-        // After the density spine, so it overrides the macro: stereo width is not a function of
-        // density, whatever the density spine assumes.
-        self.engine.late_mut().set_pan_spread(p.late_width.value());
-        self.engine
-            .late_mut()
-            .set_ring_amount(p.late_ring_amount.value());
-        self.engine.late_mut().set_group_separation(separation);
-        self.engine
-            .late_mut()
-            .set_modulation(p.late_mod_depth.value(), p.late_mod_rate.value());
-        self.engine
-            .late_mut()
-            .set_matrix_modulation(p.late_matrix_depth.value(), p.late_matrix_rate.value());
-        let topology = p.late_topology.value().to_core();
-        self.engine.late_mut().set_topology(topology);
-        // Under a ring, the line count is the number of stops energy visits before it
-        // comes back round. That is a structural choice, not a density — so here Lines
-        // (Max) is the count and not a ceiling, which is the only way to get a
-        // circulating delay with stops in the middle rather than a two-line ping-pong.
-        // The density spine still sets diffusion, scatter and modulation.
-        if !matches!(topology, reverb_core::Topology::Scatter) {
-            self.engine
-                .late_mut()
-                .set_lines(p.late_lines.value().count());
-        }
-        // Applied after the spine deliberately: the density macro does not touch input
-        // focus, because where the signal enters is a routing choice and not a point on
-        // the delay-to-cloud journey.
-        self.engine
-            .late_mut()
-            .set_input_focus(p.late_input_focus.value());
-
-        // The gate's own position is a parameter; the engine is told where to act and
-        // does the acting. Reset when it moves, rather than resuming with a stale
+        // The gate's position is reset when it moves, rather than resuming with a stale
         // envelope and whatever was left of its hold.
         let gate_at = p.gate_position.value();
         if gate_at != self.gate_was {
             self.engine.gate_mut().reset();
             self.gate_was = gate_at;
         }
-        self.engine
-            .micropitch_mut()
-            .set_detune_cents(p.micropitch_cents.value());
-        self.engine
-            .micropitch_mut()
-            .set_mix(p.micropitch_mix.value());
-        self.engine
-            .limiter_mut()
-            .set_ceiling_db(p.output_ceiling.value());
-        self.engine
-            .dynamics_mut()
-            .set_amount_db(p.duck_amount.value());
-        self.engine
-            .dynamics_mut()
-            .set_threshold_db(p.duck_threshold.value());
-        self.engine
-            .dynamics_mut()
-            .set_release_ms(p.duck_release.value(), sr);
-        self.engine.dynamics_mut().set_swell(p.swell.value());
-        self.engine
-            .gate_mut()
-            .set_threshold_db(p.gate_threshold.value());
-        self.engine.gate_mut().set_range_db(p.gate_range.value());
-        self.engine.gate_mut().set_ratio(p.gate_ratio.value());
-        self.engine.gate_mut().set_attack_ms(p.gate_attack.value());
-        self.engine.gate_mut().set_hold_ms(p.gate_hold.value());
-        self.engine
-            .gate_mut()
-            .set_release_ms(p.gate_release.value());
 
-        // Everything that is not a level, resolved for this block. The post filter
-        // cutoffs are passed rather than applied: the engine redesigns them only when
-        // they move, so automation does not click and a still control costs nothing.
-        let routing = Routing {
-            mono_in: !mode.stereo_in(),
-            mono_out: mode.mono_out(),
-            gate_at: match gate_at {
-                GatePosition::Off => GateAt::Off,
-                GatePosition::IntoEffects => GateAt::IntoEffects,
-                GatePosition::WetOutput => GateAt::WetOutput,
-            },
-            input_focus: p.delay_input_focus.value(),
+        // Everything the engine needs, resolved: normalised times become milliseconds,
+        // divisions become milliseconds, links become two values, and the channel mode
+        // becomes what it promises. Resolving here and applying there is what lets a
+        // preset be measured through the path the plugin plays (ADR-0044) — there is one
+        // implementation of "settings to components" and both callers use it.
+        //
+        // Offsets stay a percentage of whatever time is active, synced or not. That was
+        // the open question for sync, and a percentage is the useful answer: at 100 %
+        // sync with an offset the right side lands off the grid by a fixed proportion of
+        // the beat, which is swing, where an absolute offset would drift against tempo.
+        let settings = Settings {
+            channels: p.channel_mode.value().to_core(),
+            delay_ms: (time_l, time_r),
+            delay_offset: (p.delay_offset_l.value(), p.delay_offset_r.value()),
+            feedback: (fb_l, fb_r),
+            crossfeed: p.delay_crossfeed.value(),
+            delay_damping_hz: p.delay_damping.value(),
+            character: p.delay_character.value(),
+            flavour: p.delay_flavour.value().to_core(),
+            character_in_loop: p.delay_char_in_loop.value(),
+            delay_input_focus: p.delay_input_focus.value(),
+            mod_depth_ms: p.mod_depth.value() * range.max_mod_depth_ms(),
+            mod_rate_hz: p.mod_rate.value(),
+            mod_shape: p.mod_shape.value().to_core(),
+            mod_stereo_phase_turns: p.mod_stereo_phase.value() / 360.0,
             predelay_ms: p.late_predelay.value(),
+            density: p.late_density.value(),
+            lines: p.late_lines.value().count(),
+            topology: p.late_topology.value().to_core(),
+            late_input_focus: p.late_input_focus.value(),
+            decay_secs: p.late_decay.value(),
+            size: p.late_size.value(),
+            freeze: p.late_freeze.value(),
+            tone: p.late_tone.value(),
+            late_mod_depth: p.late_mod_depth.value(),
+            late_mod_rate: p.late_mod_rate.value(),
+            matrix_depth: p.late_matrix_depth.value(),
+            matrix_rate: p.late_matrix_rate.value(),
+            width: p.late_width.value(),
+            ring_amount: p.late_ring_amount.value(),
+            group_separation: p.late_group_separation.value(),
+            micropitch_cents: p.micropitch_cents.value(),
+            micropitch_mix: p.micropitch_mix.value(),
             post_hp_hz: p.post_highpass.value(),
             post_lp_hz: p.post_lowpass.value(),
+            gate_at: gate_at.to_core(),
+            gate: reverb_core::GateSettings {
+                threshold_db: p.gate_threshold.value(),
+                range_db: p.gate_range.value(),
+                ratio: p.gate_ratio.value(),
+                attack_ms: p.gate_attack.value(),
+                hold_ms: p.gate_hold.value(),
+                release_ms: p.gate_release.value(),
+            },
+            duck: reverb_core::DuckSettings {
+                amount_db: p.duck_amount.value(),
+                threshold_db: p.duck_threshold.value(),
+                release_ms: p.duck_release.value(),
+                swell: p.swell.value(),
+            },
+            ceiling_db: p.output_ceiling.value(),
+            // Placeholders: the levels this block actually uses are the ramps below, and
+            // a host's smoothing is the whole reason they are ramps rather than numbers.
+            levels: reverb_core::Levels::default(),
         };
+        let routing = settings.apply_to(&mut self.engine);
 
         // The levels, written one per sample because the host smooths them its own way
         // and a block-linear approximation of that is audibly not the same on a moving
@@ -1673,19 +1583,19 @@ mod tests {
     fn channel_modes_agree_on_what_they_promise() {
         use ChannelMode::*;
         // Mono modes collapse the input; stereo modes do not.
-        assert!(!MonoToMono.stereo_in());
-        assert!(!MonoToStereo.stereo_in());
-        assert!(StereoToStereo.stereo_in());
-        assert!(DualMono.stereo_in());
+        assert!(!MonoToMono.to_core().stereo_in());
+        assert!(!MonoToStereo.to_core().stereo_in());
+        assert!(StereoToStereo.to_core().stereo_in());
+        assert!(DualMono.to_core().stereo_in());
         // Only the fully mono mode collapses the output.
-        assert!(MonoToMono.mono_out());
-        assert!(!MonoToStereo.mono_out());
-        assert!(!StereoToStereo.mono_out());
-        assert!(!DualMono.mono_out());
+        assert!(MonoToMono.to_core().mono_out());
+        assert!(!MonoToStereo.to_core().mono_out());
+        assert!(!StereoToStereo.to_core().mono_out());
+        assert!(!DualMono.to_core().mono_out());
         // Only Dual Mono forces the sides apart.
-        assert!(DualMono.isolate_sides());
-        assert!(!StereoToStereo.isolate_sides());
-        assert!(!MonoToMono.isolate_sides());
+        assert!(DualMono.to_core().isolate_sides());
+        assert!(!StereoToStereo.to_core().isolate_sides());
+        assert!(!MonoToMono.to_core().isolate_sides());
     }
 
     #[test]

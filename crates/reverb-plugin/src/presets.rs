@@ -581,3 +581,116 @@ pub fn all() -> Vec<Preset> {
         },
     ]
 }
+
+impl Preset {
+    /// The resolved form: what this preset means to the engine, with ranges, links and
+    /// divisions already worked out. Temporary scaffolding for the move of the table
+    /// into `reverb-core`.
+    #[cfg(test)]
+    pub fn to_settings(&self) -> reverb_core::Settings {
+        let (time_l, time_r) = if self.delay_sync {
+            let l = self.delay_div_l.time_ms(120.0);
+            let r = if self.delay_link {
+                l
+            } else {
+                self.delay_div_r.time_ms(120.0)
+            };
+            (l, r)
+        } else {
+            let r = if self.delay_link {
+                self.delay_ms_l
+            } else {
+                self.delay_ms_r
+            };
+            (self.delay_ms_l, r)
+        };
+        let fb_r = if self.delay_fb_link {
+            self.delay_feedback
+        } else {
+            self.delay_feedback_r
+        };
+        reverb_core::Settings {
+            channels: self.channel_mode.to_core(),
+            delay_ms: (time_l, time_r),
+            delay_offset: (self.delay_offset_l, self.delay_offset_r),
+            feedback: (self.delay_feedback, fb_r),
+            crossfeed: self.delay_crossfeed,
+            delay_damping_hz: self.delay_damping,
+            character: self.delay_character,
+            flavour: self.delay_flavour.to_core(),
+            character_in_loop: self.delay_char_in_loop,
+            delay_input_focus: self.delay_input_focus,
+            mod_depth_ms: self.mod_depth * self.range.max_mod_depth_ms(),
+            mod_rate_hz: self.mod_rate,
+            mod_shape: self.mod_shape.to_core(),
+            mod_stereo_phase_turns: self.mod_stereo_phase / 360.0,
+            predelay_ms: self.late_predelay,
+            density: self.late_density,
+            lines: self.late_lines.count(),
+            topology: self.late_topology.to_core(),
+            late_input_focus: self.late_input_focus,
+            decay_secs: self.late_decay,
+            size: self.late_size,
+            freeze: self.late_freeze,
+            tone: self.late_tone,
+            late_mod_depth: self.late_mod_depth,
+            late_mod_rate: self.late_mod_rate,
+            matrix_depth: self.late_matrix_depth,
+            matrix_rate: self.late_matrix_rate,
+            width: self.late_width,
+            ring_amount: self.late_ring_amount,
+            group_separation: self.late_group_separation,
+            micropitch_cents: self.micropitch_cents,
+            micropitch_mix: self.micropitch_mix,
+            post_hp_hz: self.post_highpass,
+            post_lp_hz: self.post_lowpass,
+            gate_at: self.gate_position.to_core(),
+            gate: reverb_core::GateSettings {
+                threshold_db: self.gate_threshold,
+                range_db: self.gate_range,
+                ratio: self.gate_ratio,
+                attack_ms: self.gate_attack,
+                hold_ms: self.gate_hold,
+                release_ms: self.gate_release,
+            },
+            duck: reverb_core::DuckSettings::default(),
+            ceiling_db: 0.0,
+            levels: reverb_core::Levels {
+                input_to_delay: self.input_to_delay,
+                input_to_reverb: self.input_to_reverb,
+                send: self.delay_send,
+                delay_level: self.delay_level,
+                late_level: self.late_level,
+                mix: self.mix,
+                output_gain: 1.0,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod port {
+    use super::*;
+
+    /// The table moved to `reverb-core` and this proves the move was exact.
+    ///
+    /// Temporary: it compares the parameter snapshots that used to live here against the
+    /// resolved settings that now live there, preset by preset. It goes when this table
+    /// does.
+    #[test]
+    fn the_core_table_is_this_table_resolved() {
+        let here = all();
+        let there = reverb_core::presets::all();
+        assert_eq!(here.len(), there.len(), "the tables differ in length");
+        for (mine, theirs) in here.iter().zip(there.iter()) {
+            assert_eq!(mine.name, theirs.name);
+            assert_eq!(mine.note, theirs.note);
+            assert_eq!(
+                mine.to_settings(),
+                theirs.settings,
+                "{} does not resolve to the settings in the core table",
+                mine.name
+            );
+        }
+    }
+}

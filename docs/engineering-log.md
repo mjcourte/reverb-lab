@@ -2778,3 +2778,65 @@ used to compare two hand-maintained lists now checks that the guard asks the eng
 What this does not settle: a preset is still a pile of plugin parameters rather than a config
 the measure crate can load, so the preset-note test still forbids figures. R53 stays open for
 that half, and it is also the half the application split would need.
+
+## A preset is a description of the instrument, and now it can be read back (R53)
+
+The other half of R53. A preset was a snapshot of the plugin's parameters, which is a
+snapshot of a control surface: normalised times needing a range to mean anything, divisions
+needing a host, flags saying one value is a copy of another. `reverb-measure` sees only
+`reverb-core`, so a named starting point was the one thing in the instrument that could not
+be played by a measurement — the chain had moved (ADR-0044) and the presets had not.
+
+The move turned on noticing that the control surface is not what a preset is about. Two
+settings that resolve to the same figures are the same sound however they were reached; a
+320 ms time typed into the Short range and a dotted eighth at 112 BPM differ in the editor
+and nowhere else. So a preset became `Settings`: milliseconds, hertz, seconds, a count of
+lines, the core's own enums, with `apply_to` putting it on an engine. ADR-0045.
+
+**The plugin resolves rather than applies.** `process` builds a `Settings` from its
+parameters every block and calls the same `apply_to` the measurement calls, which is the
+point: one implementation of "settings to components", not two that agree until they
+don't. Resolving in the plugin and applying in the core also puts each half where it has
+what it needs — the tempo and the ranges are up there, and the components are down here.
+
+Moving a table of eighteen presets by hand is how a figure quietly changes, so the port was
+generated: the old table printed itself as resolved settings, the printout became the new
+literals, and a temporary test compared the two tables preset by preset until the old one
+could go. It passed on the first run, which is only worth saying because the alternative —
+transcribing nineteen values apiece — would not have.
+
+### The decay control is honest at 2 kHz and runs long in the bass
+
+The first run of `--bin presets`, measuring what the names actually do:
+
+| preset | asks | 250 Hz | 500 Hz | 2 kHz | 8 kHz | mixing time |
+|---|---|---|---|---|---|---|
+| Ambience | 0.30 | 0.38 | 0.31 | 0.31 | 0.26 | 192 ms |
+| Room | 0.80 | 0.95 | 0.89 | 0.79 | 0.57 | 242 ms |
+| Chamber | 1.50 | 1.84 | 1.71 | 1.52 | 1.02 | 142 ms |
+| Plate | 2.20 | 2.32 | 2.30 | 2.15 | 1.32 | 58 ms |
+| Hall | 2.60 | 3.31 | 2.94 | 2.47 | 1.69 | 128 ms |
+| Cathedral | 6.00 | 7.76 | 6.69 | 5.48 | 4.09 | 162 ms |
+| Cloud | 14.00 | 17.36 | 15.36 | 11.82 | 7.52 | 172 ms |
+
+The 2 kHz column is the asked-for figure to within a few per cent across a fifty-fold
+range of decay times, and the 250 Hz column is a fifth to a quarter longer everywhere. That
+is what in-loop damping does — it takes energy out of the top and leaves the bottom with
+only the explicit gain — and it means the number on the control is a figure for one band
+rather than for the tail. Nothing is broken; the control is simply not labelled with the
+band it is true in, and ADR-0023 says per-band is the only honest way to quote a decay. The
+candidate fix is to calibrate the gain against a stated reference band and say which.
+
+Two measurement mistakes are worth keeping, because both read as results. Captured with the
+dry signal in, every reverb preset but one reported no echo density at all: the dry impulse
+sets the peak the analyser floors against, so every window of the tail falls under it.
+Captured for a fixed four seconds, the long presets lost their low bands entirely, because a
+straight-line fit over a decay that has not finished bending fails the r-squared guard — and
+one delay preset, whose top end is simply gone, came back with a T60 of 894.84 s at 8 kHz
+from a fit through nearly nothing. The bin now captures wet, captures for one and a half
+times the decay it is asking about, and throws away any band whose fit is not a line.
+
+What is left: the plugin still holds its old parameter snapshots, now proven equal to the
+core table by a test rather than by reading. They go when the parameter write-back is
+derived from the resolved settings plus the small annex that says which range and which
+division a preset was written in.

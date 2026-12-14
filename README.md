@@ -55,11 +55,12 @@ objdump -d target/bundled/reverb-lab-avx2.vst3 | grep -c zmm
 ### Presets
 
 The parameter space is continuous and mostly unnamed, which is the design but makes it
-hard to explore. Thirteen named starting points sit along the top of the editor:
+hard to explore. Eighteen named starting points sit along the top of the editor:
 
-* **Delay** — Slapback, Ping Pong Delay, Dual Mono Delay, Tape Echo, Circulating Delay
-* **Modulation** — Chorus, Flange
-* **Reverb** — Ambience, Room, Chamber, Plate, Hall, Cathedral
+* **Delay** — Slapback, Ping Pong Delay, Dual Mono Delay, Tape Echo, Dotted 8th, Circulating
+  Delay, Bucket Brigade, Lo-Fi Digital
+* **Modulation** — Micropitch, Chorus, Flange
+* **Reverb** — Ambience, Room, Chamber, Plate, Hall, Cathedral, Cloud
 
 The reverb presets sit on the coordinates of the measured landmarks in `regions`, so
 "Hall" here and Hall there are the same place, with each region's `suggested_t60` as the
@@ -73,6 +74,30 @@ different depending on what you tried before it. In the source each one starts f
 stays complete. A test round-trips every value through its parameter's own normalisation,
 because an out-of-range preset value does not fail loudly — it clamps, and then the preset
 sounds like something nobody chose.
+
+A preset is a description of the instrument rather than of the controls (ADR-0045), so
+every one of them can be played by a measurement:
+
+```powershell
+cargo run --release -p reverb-measure --bin presets
+```
+
+| preset | asks | 250 Hz | 500 Hz | 2 kHz | 8 kHz | mixing time |
+|---|---|---|---|---|---|---|
+| Ambience | 0.30 | 0.38 | 0.31 | 0.31 | 0.26 | 192 ms |
+| Room | 0.80 | 0.95 | 0.89 | 0.79 | 0.57 | 242 ms |
+| Chamber | 1.50 | 1.84 | 1.71 | 1.52 | 1.02 | 142 ms |
+| Plate | 2.20 | 2.32 | 2.30 | 2.15 | 1.32 | 58 ms |
+| Hall | 2.60 | 3.31 | 2.94 | 2.47 | 1.69 | 128 ms |
+| Cathedral | 6.00 | 7.76 | 6.69 | 5.48 | 4.09 | 162 ms |
+| Cloud | 14.00 | 17.36 | 15.36 | 11.82 | 7.52 | 172 ms |
+
+Decay in seconds per octave band, which is the only honest way to quote one (ADR-0023).
+The Decay control is the 2 kHz column to within a few per cent across a fifty-fold range,
+and the bass runs a fifth to a quarter longer: in-loop damping takes energy out of the top
+and leaves the bottom with only the explicit gain. The delay presets are left out of the
+table because a train of discrete repeats is not a straight-line decay, and the bin reports
+a dash rather than a number for one.
 
 ### Density: one tap to a wash
 

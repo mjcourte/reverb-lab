@@ -97,7 +97,7 @@ impl Default for Routing {
 /// The five controls that place the halves, plus mix and output gain, as one value each.
 ///
 /// For callers that do not smooth: [`Engine::set_levels`] fills every ramp with these.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Levels {
     pub input_to_delay: f32,
     pub input_to_reverb: f32,

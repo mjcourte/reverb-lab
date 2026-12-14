@@ -76,3 +76,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0042](0042-the-decay-gain-calibrates-the-mean-of-the-loops-rates.md) | The decay gain calibrates the mean of a loop's decay rates, not the one you measure | Accepted |
 | [0043](0043-a-tap-may-be-given-a-share-of-the-feedback-bus.md) | A tap may be given a share of the feedback bus, and the shares cannot exceed it | Accepted |
 | [0044](0044-the-chain-lives-with-the-components-not-with-the-plugin.md) | The chain lives with the components, not with the plugin | Accepted |
+| [0045](0045-a-preset-describes-the-instrument-not-the-controls.md) | A preset describes the instrument, not the controls | Accepted |

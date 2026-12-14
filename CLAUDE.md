@@ -29,11 +29,13 @@ cargo run --release -p reverb-measure -- --t60 2.0 --damping 6000   # IR, Schroe
 cargo run --release -p reverb-measure -- --density-sweep            # the density macro's knees
 cargo run --release -p reverb-measure -- --regions                  # all nine landmarks still distinct?
 cargo run --release -p reverb-measure --bin topology                # mixing-matrix topologies
+cargo run --release -p reverb-measure --bin presets                 # every named preset, per band
 ```
 
-`src/bin/` holds eighteen more single-purpose bins (`throb`, `ringing`, `matvec`,
+`src/bin/` holds nineteen more single-purpose bins (`throb`, `ringing`, `matvec`,
 `character`, `chain`, `diffusers`, `cents`, `lofi`, `gate`, `groupdelay`,
-`matrixmod`, `decayspread`, `plate`, `plex`, `ridge`, `ringpan`, `taps`, `zipper`).
+`matrixmod`, `decayspread`, `plate`, `plex`, `presets`, `ridge`, `ringpan`, `taps`,
+`zipper`).
 Always run these `--release`; debug-build DSP measurement is unusably slow.
 Output goes to `out/`, which is gitignored.
 
@@ -50,13 +52,15 @@ Three crates plus an xtask, with a deliberate dependency shape:
   lives here so that what a preset does can be measured (R53); everything else here stays
   a component.
 - **`crates/reverb-plugin`** — the VST3/CLAP wrapper (`nice-plug`, `nice-plug-egui`). Owns the
-  parameters, the panel and the host contract: `ReverbLab`/`ReverbLabParams` in `lib.rs` turn
-  parameters into component settings and smoothed values into the engine's level ramps. It no
-  longer decides the order of the stages.
+  parameters, the panel and the host contract: `ReverbLab`/`ReverbLabParams` in `lib.rs`
+  resolve parameters into a `reverb_core::Settings` and smoothed values into the engine's
+  level ramps. It no longer decides the order of the stages, and no longer decides what a
+  setting means to a component either (ADR-0045).
 - **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, which
   now includes the engine, so `--bin chain` measures the assembled instrument and not only its
-  parts. Presets are still not configs the measure crate can load — that is the rest of R53 —
-  so preset-level claims stay forbidden by test for now.
+  parts, and `--bin presets` plays every named preset, since a preset is a
+  `reverb_core::Settings` the measure crate can load (ADR-0045). The preset-note test still
+  forbids measured figures rather than checking them: that flip needs a note to be parsed.
 - **`xtask`** — bundler; also builds per-microarchitecture variants, and renders the
   editor to a PNG without a host (`cargo xtask render`, R48). The frame itself is drawn
   by `reverb-plugin`'s `headless` and `raster` modules, which is also what lets a test

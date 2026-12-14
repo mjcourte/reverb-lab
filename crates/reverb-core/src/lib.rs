@@ -48,7 +48,9 @@ pub mod macro_checks;
 pub mod micropitch;
 pub mod mixer;
 pub mod multitap;
+pub mod presets;
 pub mod regions;
+pub mod settings;
 pub mod stereo_delay;
 pub mod tone;
 pub mod util;
@@ -67,6 +69,7 @@ pub use lfo::{Lfo, LfoShape};
 pub use micropitch::Micropitch;
 pub use mixer::{Mixer, Topology, MAX_LINES};
 pub use regions::{by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS};
+pub use settings::{Channels, DuckSettings, GateSettings, Settings};
 pub use stereo_delay::StereoDelay;
 pub use tone::Tone;
 
