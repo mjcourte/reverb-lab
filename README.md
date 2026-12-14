@@ -55,10 +55,10 @@ objdump -d target/bundled/reverb-lab-avx2.vst3 | grep -c zmm
 ### Presets
 
 The parameter space is continuous and mostly unnamed, which is the design but makes it
-hard to explore. Nineteen named starting points sit along the top of the editor:
+hard to explore. Twenty named starting points sit along the top of the editor:
 
 * **Delay** — Slapback, Ping Pong Delay, Dual Mono Delay, Tape Echo, Dotted 8th, Circulating
-  Delay, Circular Delays, Bucket Brigade, Lo-Fi Digital
+  Delay, Circular Delays, Dual Digital, Bucket Brigade, Lo-Fi Digital
 * **Modulation** — Micropitch, Chorus, Flange
 * **Reverb** — Ambience, Room, Chamber, Plate, Hall, Cathedral, Cloud
 

@@ -76,6 +76,14 @@ impl Surface {
                 link: true,
                 ..Self::default()
             },
+            // Two free-running times, neither following the other, and a range that
+            // reaches 798 ms. Feedback is unlinked because the two tails differing is
+            // the sound.
+            "Dual Digital" => Self {
+                range: DelayRange::Long,
+                fb_link: false,
+                ..Self::default()
+            },
             // An 876 ms lap needs the range that reaches it, and both sides read the same
             // line: the figure is made by the taps, not by the two channels disagreeing.
             "Circular Delays" => Self {

@@ -2976,3 +2976,46 @@ What this does not settle is whether a modulation application has a reason to ex
 filtered preset list. R73 is that measurement — whether a multi-voice chorus is already a
 position on the density axis — and until it answers, Modulation shows the delay's controls,
 because chorus and flange live there today.
+
+## The dual-digital preset plays, and the two trains collide on purpose (R77)
+
+The ticket said to check before writing code, and the check is now one preset literal and
+one run of `--bin presets`, which is what R53 was for. It plays. 398 ms at 51 % against
+798 ms at 31 %, cross-feed at zero, mono in so both lines hear the same signal:
+
+```
+  Dual Digital (398 ms left against 798 ms right, feedback 0.51 / 0.31)
+       399.0 ms   balance -1.00    +0.00 dB
+       798.9 ms   balance +0.59    +0.11 dB
+      1199.3 ms   balance -1.00   -13.44 dB
+      1596.8 ms   balance +1.00   -12.25 dB
+      1599.6 ms   balance -1.00   -20.25 dB
+```
+
+**The ratio is 1:2.005, and that is the sound.** The short side's second repeat lands at
+796 ms and the long side's first at 798, two milliseconds apart, so the second arrival is
+not one echo but two from opposite sides — the +0.59 balance is the pair, not a leak. Four
+laps later they have drifted into separate arrivals again (1596.8 right, 1599.6 left). A
+delay set to an exact 1:2 would have the two trains in lockstep forever; two milliseconds of
+error is what makes it breathe.
+
+The sides stay independent, which was the other half of the question. Cross-feed is the only
+path between them, and a test holds the right channel silent at the left side's own repeats —
+with cross-feed turned up to 0.35 it fails, which is the check that the check works.
+
+The arrivals land about a millisecond later than the settings say, and that is the
+modulation: 2.5 ms of sweep at 0.18 Hz moves every repeat by up to that much. Which is also
+the answer to the ticket's one open question, what "TC2290 modulation" maps to. Depth,
+rate, shape and stereo phase are what exist; the 2290's is a shallow slow sweep on the delay
+time, so 2.5 ms at 0.18 Hz with the sides a quarter turn apart — about five cents of wobble
+at 398 ms, subtle enough to hear as width rather than as pitch.
+
+### The note test became a check
+
+The preset's identity is its figures, and notes were forbidden from carrying any: the ban
+was right when a preset was a pile of parameters and nothing could play one, after two notes
+quoted mixing times that reproduce under no method available (R52). A preset is a config
+now, so a note can be checked against it, and the test scans for `<number> <unit>` pairs and
+compares each against the settings in that unit, to half a unit. Measured figures stay out —
+a decay time belongs where it regenerates — because what a preset *is* and what it *does*
+are different claims. ADR-0048.

@@ -123,7 +123,12 @@ fn main() {
 fn patterns() {
     let mut any = false;
     for preset in presets::all() {
-        if preset.settings.taps <= 1 {
+        // A pattern is a tap layout or two sides that disagree: both are heard as
+        // where the arrivals land rather than as a density, and neither shows up in a
+        // table of decay times.
+        let two_sided = (preset.settings.delay_ms.0 - preset.settings.delay_ms.1).abs() > 1.0
+            && preset.settings.levels.delay_level > 0.0;
+        if preset.settings.taps <= 1 && !two_sided {
             continue;
         }
         if !any {
@@ -156,10 +161,21 @@ fn patterns() {
             at += take;
         }
 
-        println!(
-            "  {} ({} taps, spacing {:+.3})",
-            preset.name, settings.taps, settings.tap_spacing
-        );
+        if settings.taps > 1 {
+            println!(
+                "  {} ({} taps, spacing {:+.3})",
+                preset.name, settings.taps, settings.tap_spacing
+            );
+        } else {
+            println!(
+                "  {} ({:.0} ms left against {:.0} ms right, feedback {:.2} / {:.2})",
+                preset.name,
+                settings.delay_ms.0,
+                settings.delay_ms.1,
+                settings.feedback.0,
+                settings.feedback.1
+            );
+        }
         let peak = left
             .iter()
             .zip(right.iter())

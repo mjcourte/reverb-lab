@@ -2563,25 +2563,107 @@ mod tests {
     /// A bare "x" is forbidden because a ratio is a measurement: "5.7x slower" was half of
     /// what was wrong here, and checking for "x slower" alone let "2.5x denser" through.
     #[test]
-    fn no_preset_note_quotes_a_measurement() {
+    fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
+        // This used to forbid figures outright, because a preset was a pile of parameters
+        // and nothing could check one: two notes had quoted mixing times that reproduce
+        // under no method available (R52). A preset is a config now (ADR-0045), so the
+        // ban becomes a check — a note may say what the preset is set to, and may not say
+        // anything else.
+        //
+        // Only figures carrying a unit are checked, because a bare number in prose is
+        // usually a count rather than a claim: "three arrivals" is not a measurement.
         for p in presets::all() {
-            let note = p.note;
-            let chars: Vec<char> = note.chars().collect();
-            for (i, c) in chars.iter().enumerate() {
-                if !c.is_ascii_digit() {
-                    continue;
-                }
-                let rest: String = chars[i + 1..].iter().collect();
-                let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
-                let unit = tail.trim_start();
-                for bad in ["ms", "Hz", "kHz", "x", "%"] {
-                    assert!(
-                        !unit.starts_with(bad),
-                        "{}'s note quotes a measurement: {note:?}",
-                        p.name
-                    );
+            let s = &p.settings;
+            let pct = |v: f32| v * 100.0;
+            let ms: Vec<f32> = vec![
+                s.delay_ms.0,
+                s.delay_ms.1,
+                s.predelay_ms,
+                s.mod_depth_ms,
+                s.gate.attack_ms,
+                s.gate.hold_ms,
+                s.gate.release_ms,
+                s.duck.release_ms,
+            ];
+            let hz: Vec<f32> = vec![
+                s.delay_damping_hz,
+                s.post_hp_hz,
+                s.post_lp_hz,
+                s.mod_rate_hz,
+                s.late_mod_rate,
+                s.matrix_rate,
+            ];
+            let percent: Vec<f32> = vec![
+                s.feedback.0,
+                s.feedback.1,
+                s.crossfeed,
+                s.levels.mix,
+                s.levels.delay_level,
+                s.levels.late_level,
+                s.density,
+                s.tone,
+                s.width,
+                s.ring_amount,
+                s.group_separation,
+                s.character,
+                s.micropitch_mix,
+                s.tap_spread,
+            ]
+            .into_iter()
+            .map(pct)
+            .collect();
+            let times: Vec<f32> = vec![s.size, s.tap_spacing, s.delay_ms.1 / s.delay_ms.0];
+
+            for (value, unit) in figures(p.note) {
+                let against: Vec<f32> = match unit.as_str() {
+                    "ms" => ms.clone(),
+                    "Hz" => hz.clone(),
+                    "kHz" => hz.iter().map(|v| v / 1000.0).collect(),
+                    "%" => percent.clone(),
+                    "x" => times.clone(),
+                    // A unit nobody quotes settings in. Seconds are the decay, which a
+                    // note is welcome to name, and cents are the micropitch.
+                    _ => continue,
+                };
+                // Half a unit, so a note may round what it quotes and may not round it
+                // into a different figure: 797.5 ms can be written 798, and 399 cannot.
+                let near = |want: f32| (want - value).abs() <= 0.5f32.max(0.002 * value.abs());
+                assert!(
+                    against.iter().copied().any(near),
+                    "{}'s note quotes {value} {unit}, which the preset is not set to: {:?}",
+                    p.name,
+                    p.note
+                );
+            }
+        }
+    }
+
+    /// Every `<number> <unit>` in a sentence, as the pair.
+    fn figures(note: &str) -> Vec<(f32, String)> {
+        let chars: Vec<char> = note.chars().collect();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < chars.len() {
+            if !chars[i].is_ascii_digit() {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
+                i += 1;
+            }
+            let value: String = chars[start..i].iter().collect();
+            let rest: String = chars[i..].iter().collect();
+            let unit = rest.trim_start();
+            for name in ["kHz", "ms", "Hz", "%", "x", "s"] {
+                if unit.starts_with(name) {
+                    if let Ok(parsed) = value.trim_end_matches('.').parse::<f32>() {
+                        out.push((parsed, name.to_string()));
+                    }
+                    break;
                 }
             }
         }
+        out
     }
 }

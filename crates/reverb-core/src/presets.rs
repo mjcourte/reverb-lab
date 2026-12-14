@@ -262,6 +262,43 @@ pub fn all() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // Two digital delays side by side, which is the TC2290 way of using one: a long
+        // side and a short one at different feedbacks, so the two trains drift apart
+        // instead of landing together. Free-running rather than tempo-locked, because
+        // 398:798 is not a grid division and that is the point — the near-1:2 ratio puts
+        // the short side's repeats between the long side's without ever agreeing.
+        //
+        // Mono in, because a 2290 in front of one instrument is what this is for: both
+        // lines hear the same signal and the image comes from the times rather than from
+        // the source being stereo. Dual Mono would be the other reading and would leave
+        // the right side silent on a mono source.
+        Preset {
+            name: "Dual Digital",
+            family: Family::Delay,
+            note: "Two digital delays at odds: 398 ms against 798, different tails, no mixing.",
+            settings: Settings {
+                delay_ms: (398.0, 798.0),
+                feedback: (0.51, 0.31),
+                // The sides must not talk to each other, or the two trains become one
+                // train that bounces, which is Ping Pong and already has a preset.
+                crossfeed: 0.0,
+                delay_damping_hz: 16_000.0,
+                mod_depth_ms: 2.5,
+                mod_rate_hz: 0.18,
+                mod_stereo_phase_turns: 0.25,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 1.0,
+                    late_level: 0.0,
+                    mix: 0.42,
+                    output_gain: 1.0,
+                },
+                lines: 4,
+                ..Settings::base()
+            },
+        },
         // The PCM70's Circular Delays. The figure is the lap rather than the first step:
         // the base read is the *end* of the pattern and the taps fill the time before it,
         // so each repeat plays the figure again instead of smearing it (ADR-0046). Three
@@ -640,6 +677,72 @@ mod tests {
         );
         assert!(pans[1] < -0.9, "the second is not hard left: {pans:?}");
         assert!(pans[2].abs() < 0.1, "the lap does not end centre: {pans:?}");
+    }
+
+    /// The claim the dual-digital preset makes: two delays that do not mix (R77).
+    ///
+    /// Cross-feed at zero is what makes it two machines rather than one that bounces, and
+    /// nothing else in the chain carries a repeat across — so the only place the sides
+    /// meet is in time, where the short side's second repeat lands beside the long side's
+    /// first. That coincidence is the sound; signal crossing over would not be.
+    #[test]
+    fn the_dual_digital_preset_keeps_its_two_sides_apart() {
+        let sr = 48_000.0;
+        let preset = all()
+            .into_iter()
+            .find(|p| p.name == "Dual Digital")
+            .expect("the preset is in the table");
+        let mut engine = crate::Engine::new(sr, 256, 4.0, 0.5);
+        let mut settings = preset.settings;
+        settings.levels.mix = 1.0;
+        // The sweep would walk the arrivals a few samples either way, and this test is
+        // about which channel they are in rather than exactly when.
+        settings.mod_depth_ms = 0.0;
+        let routing = settings.apply_to(&mut engine);
+
+        // Long enough for the long sides second repeat, which is the arrival that is
+        // unambiguously one sides alone.
+        let n = (sr * 1.8) as usize;
+        let mut input = vec![0.0f32; n];
+        input[0] = 0.25;
+        let silence = vec![0.0f32; n];
+        let (mut left, mut right) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let mut at = 0;
+        while at < n {
+            let take = 256.min(n - at);
+            engine.process(
+                &routing,
+                &input[at..at + take],
+                &silence[at..at + take],
+                &mut left[at..at + take],
+                &mut right[at..at + take],
+            );
+            at += take;
+        }
+
+        // Energy in a 10 ms window around a time, per side.
+        let energy = |buf: &[f32], ms: f32| {
+            let centre = (ms * 1e-3 * sr) as usize;
+            let half = (5e-3 * sr) as usize;
+            let lo = centre.saturating_sub(half);
+            let hi = (centre + half).min(buf.len() - 1);
+            buf[lo..=hi].iter().map(|s| s * s).sum::<f32>()
+        };
+
+        // The short side's repeats, at times the long side has nothing: the right channel
+        // has to be silent there. Cross-feed is the only path between the sides and it is
+        // symmetric, so one direction settles both — which is just as well, because the
+        // long side has no arrival the short side is clear of. 398 x 2 is 796 against the
+        // long side's 798, so every second lap the two land together. That near-miss is
+        // the preset: a doubled hit the trains drift out of and back into, rather than
+        // two trains that ignore each other.
+        for ms in [398.0, 1194.0] {
+            let (l, r) = (energy(&left, ms), energy(&right, ms));
+            assert!(
+                r < l * 1e-4,
+                "at {ms} ms the right side hears the left side: {r:e} against {l:e}"
+            );
+        }
     }
 
     /// Arrival times in milliseconds and stereo balance, found as local maxima clear of
