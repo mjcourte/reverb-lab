@@ -1326,8 +1326,8 @@ pub(crate) fn layout(
                                 // a late one and belongs inside neither panel.
                                 section(ui, "Micropitch", Some(PANEL_WIDTH), |ui| {
                                     knobs(ui, |ui| {
-                                        knob(ui, "Cents", &p.micropitch_cents, setter);
-                                        knob(ui, "Mix", &p.micropitch_mix, setter);
+                                        knob(ui, "Cents", &p.micro.micropitch_cents, setter);
+                                        knob(ui, "Mix", &p.micro.micropitch_mix, setter);
                                     });
                                 });
 

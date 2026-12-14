@@ -555,6 +555,49 @@ pub struct ReverbLab {
     density_now: f32,
 }
 
+/// The detuner's two parameters, as a group a front end can own on its own.
+///
+/// The first of the groups ADR-0053 regroups `ReverbLabParams` into, so a front end composes
+/// what it owns rather than inheriting all seventy-eight. Held with a plain `#[nested]`,
+/// which inlines these fields without prefixing their IDs: `mpcents` and `mpmix` are what the
+/// host was already promised and what it keeps being promised, which is the whole reason this
+/// shape was chosen over a fresh struct per front end.
+#[derive(Params)]
+pub struct MicropitchGroup {
+    #[id = "mpcents"]
+    pub micropitch_cents: FloatParam,
+    #[id = "mpmix"]
+    pub micropitch_mix: FloatParam,
+}
+
+impl Default for MicropitchGroup {
+    fn default() -> Self {
+        Self {
+            // Cheap where pitch shifting is not: the splice interval is
+            // window / |1 - ratio|, so nine cents splices ~190x rarer than an octave.
+            micropitch_cents: FloatParam::new(
+                "Micropitch",
+                9.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 50.0,
+                },
+            )
+            .with_unit(" cents")
+            .with_value_to_string(formatters::v2s_f32_rounded(1)),
+
+            micropitch_mix: FloatParam::new(
+                "Micropitch Mix",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
+}
+
 #[derive(Params)]
 pub struct ReverbLabParams {
     /// No longer persisted. The framework stopped saving window size with preset state,
@@ -573,10 +616,8 @@ pub struct ReverbLabParams {
     pub output_ceiling: FloatParam,
 
     // ---- Post tone, outside every feedback loop ----
-    #[id = "mpcents"]
-    pub micropitch_cents: FloatParam,
-    #[id = "mpmix"]
-    pub micropitch_mix: FloatParam,
+    #[nested]
+    pub micro: MicropitchGroup,
     #[id = "posthp"]
     pub post_highpass: FloatParam,
     #[id = "postlp"]
@@ -882,27 +923,7 @@ impl ReverbLabParams {
             // Post tone, outside every feedback loop. These are NOT substitutes for
             // the in-loop damping controls: damping changes T60 per band, these change
             // level per band and leave every decay time alone.
-            // Cheap where pitch shifting is not: the splice interval is
-            // window / |1 - ratio|, so nine cents splices ~190x rarer than an octave.
-            micropitch_cents: FloatParam::new(
-                "Micropitch",
-                9.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 50.0,
-                },
-            )
-            .with_unit(" cents")
-            .with_value_to_string(formatters::v2s_f32_rounded(1)),
-
-            micropitch_mix: FloatParam::new(
-                "Micropitch Mix",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            micro: MicropitchGroup::default(),
 
             post_highpass: FloatParam::new(
                 "Post High-pass",
@@ -1792,8 +1813,8 @@ impl Plugin for ReverbLab {
             width: p.late_width.value(),
             ring_amount: p.late_ring_amount.value(),
             group_separation: p.late_group_separation.value(),
-            micropitch_cents: p.micropitch_cents.value(),
-            micropitch_mix: p.micropitch_mix.value(),
+            micropitch_cents: p.micro.micropitch_cents.value(),
+            micropitch_mix: p.micro.micropitch_mix.value(),
             post_hp_hz: p.post_highpass.value(),
             post_lp_hz: p.post_lowpass.value(),
             gate_at: gate_at.to_core(),

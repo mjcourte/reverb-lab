@@ -159,8 +159,8 @@ impl Preset {
         set!(&p.range, range);
         set!(&p.channel_mode, ChannelMode::from_core(s.channels));
         set!(&p.mix, s.levels.mix);
-        set!(&p.micropitch_cents, s.micropitch_cents);
-        set!(&p.micropitch_mix, s.micropitch_mix);
+        set!(&p.micro.micropitch_cents, s.micropitch_cents);
+        set!(&p.micro.micropitch_mix, s.micropitch_mix);
         set!(&p.post_highpass, s.post_hp_hz);
         set!(&p.post_lowpass, s.post_lp_hz);
         // Written even on a synced preset, so that switching sync off lands on the time
