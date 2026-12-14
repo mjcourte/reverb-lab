@@ -575,6 +575,87 @@ mod tests {
         e
     }
 
+    /// A single-line slapback is reachable, and this is the whole list of what it needs.
+    ///
+    /// Mono out does not make one line: `MonoToMono` sums the input and collapses the
+    /// output at the very end, so two sides running differently are still two delays when
+    /// they are added up (R56). What makes one line is the sides being the same signal,
+    /// which is a property of the settings rather than of the mode — so this test is the
+    /// recipe, and it fails if any part of the chain starts decorrelating the sides on
+    /// its own.
+    #[test]
+    fn a_single_line_slapback_is_what_these_settings_reach() {
+        let single = crate::Settings {
+            channels: crate::Channels::MonoToMono,
+            // Equal times and equal feedback: Link R to L, and the feedback link.
+            delay_ms: (115.0, 115.0),
+            delay_offset: (0.0, 0.0),
+            feedback: (0.25, 0.25),
+            // No sweep. A sweep is allowed, but only with the sides in phase: at the
+            // default quarter turn the two copies sweep apart and the collapse sums a
+            // comb rather than one echo.
+            mod_depth_ms: 0.0,
+            // Character's tape flavour is the one block that decorrelates the sides by
+            // design — two heads are not the same head — so a single line wants it off.
+            character: 0.0,
+            levels: crate::Levels {
+                input_to_delay: 1.0,
+                input_to_reverb: 0.0,
+                send: 0.0,
+                delay_level: 1.0,
+                late_level: 0.0,
+                mix: 1.0,
+                output_gain: 1.0,
+            },
+            ..crate::Settings::base()
+        };
+
+        // Measured with the collapse off, because collapsing is what would hide a
+        // difference between the sides.
+        let open = crate::Settings {
+            channels: crate::Channels::MonoToStereo,
+            ..single
+        };
+        let mut engine = Engine::new(SR, 256, 4.0, 0.5);
+        let routing = open.apply_to(&mut engine);
+
+        let warm = (SR * 0.3) as usize;
+        let n = warm + (SR * 0.5) as usize;
+        let mut input = vec![0.0f32; n];
+        input[warm] = 0.5;
+        let silence = vec![0.0f32; n];
+        let (mut left, mut right) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let mut at = 0;
+        while at < n {
+            let take = 256.min(n - at);
+            engine.process(
+                &routing,
+                &input[at..at + take],
+                &silence[at..at + take],
+                &mut left[at..at + take],
+                &mut right[at..at + take],
+            );
+            at += take;
+        }
+
+        let diff: f32 = left
+            .iter()
+            .zip(&right)
+            .map(|(l, r)| (l - r) * (l - r))
+            .sum();
+        let sum: f32 = left
+            .iter()
+            .zip(&right)
+            .map(|(l, r)| (l + r) * (l + r))
+            .sum();
+        assert!(sum > 0.0, "nothing came out");
+        let db = 10.0 * (diff / sum).max(1e-12).log10();
+        assert!(
+            db < -60.0,
+            "the two sides are {db:.1} dB apart, not one line"
+        );
+    }
+
     /// Feed an impulse and collect the output, a block at a time.
     fn run(e: &mut Engine, routing: &Routing, len: usize, block: usize) -> (Vec<f32>, Vec<f32>) {
         let mut input = vec![0.0f32; len];

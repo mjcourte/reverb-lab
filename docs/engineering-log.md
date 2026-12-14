@@ -3113,3 +3113,44 @@ exist already did: group separation, which was built for rings in a reverb.
 Worth noting what this says about the per-line pan override (#54's sibling in the audit):
 it is still an override nothing preserves, and it is still not needed. Two pan questions
 have now been answered by the topology instead.
+
+## A single line is a property of the settings, not of the mode (R56)
+
+R56 asked what Mono → Mono should mean to the delay. Before deciding that, it is worth
+knowing what is reachable today, so `--bin mono` measures two different claims separately:
+how many arrivals land in the summed signal, and how far the two channels are apart before
+the collapse — the energy in their difference against the energy in their sum, in dB.
+
+```
+  setting                                      n    sides  arrivals (ms)
+  Slapback, as shipped                         1    -33.1  115.0
+  Slapback, mono -> mono                       1    -33.1  115.0
+  the same, Time R unlinked (115 -> 140 ms)    2      0.0  115.0, 140.0
+  the same, Offset R at 20 % of the time       2      0.0  115.0, 138.0
+  the same, feedback unlinked (0.0 / 0.4)      2    -17.4  115.0, 230.1
+  the same, cross-feed at 0.5                  1    -33.1  115.0
+  the same, sweep 1 ms, sides a quarter apart  1      0.0  115.2
+  the same, sweep 1 ms, sides together         1   -120.0  116.0
+  the same, character off                      1   -120.0  115.0
+  the same, the network up as well             1    -13.7  115.0
+```
+
+**A true single line is reachable, and the mode is not what reaches it.** Equal times,
+equal offsets, equal feedback, no sweep or a sweep with the sides in phase, the network
+down and character off: that is -120 dB between the channels, which is the same signal
+twice. Everything in that list is a control, and none of it is Mono → Mono.
+
+Two things the ticket did not have. The Slapback preset's L and R times are equal now, so
+it already lands as one echo — but its sides are 33 dB apart, and **character is where that
+comes from**: the tape flavour decorrelates the two sides by design, because two heads are
+not the same head. It is one echo and not one line, which is a distinction worth having
+words for. And a sweep at the default quarter-turn stereo phase puts the sides fully apart
+(0.0 dB) while still reading as one arrival, so the collapse sums two differently swept
+copies — a comb, not a chorus. R56 lists Time and Offset as what the mode should override;
+stereo phase belongs on that list.
+
+Cross-feed is the one control that changes nothing here, at any value, because mixing a
+signal with itself is that signal.
+
+The recipe is now a test rather than a note: `a_single_line_slapback_is_what_these_settings_reach`
+fails at -20.9 dB with character at the preset's 0.25, and at -13.8 dB with a sweep.
