@@ -626,6 +626,8 @@ pub struct OutputGroup {
 impl Default for OutputGroup {
     fn default() -> Self {
         Self {
+            // Mono -> Stereo is both the commonest case for a reverb and exactly what the
+            // plugin did before this existed, so it is the default.
             channel_mode: EnumParam::new("Channel Mode", ChannelMode::MonoToStereo),
 
             mix: FloatParam::new("Mix", 0.35, FloatRange::Linear { min: 0.0, max: 1.0 })
@@ -1013,6 +1015,12 @@ impl Default for LateGroup {
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
 
+            // Promoted out of the macro, and the hardcoded 0.7 Hz rate with it. A static
+            // tail is heard as ringing even when it is spectrally smooth, and measurement
+            // says the tail here *is* smooth: 29.9 % late-band peakiness against 29.6 %
+            // for an ideally diffuse reference. So diffusion was never the lever;
+            // modulation is, and its effect is temporal, which no spectral measure sees.
+            // That makes it a judgement for ears, so it needs to be reachable.
             late_mod_depth: FloatParam::new(
                 "Reverb Mod Depth",
                 0.15,
@@ -1461,8 +1469,6 @@ impl ReverbLabParams {
             // applications existed, so an old session opens where it left off.
             application: Arc::new(AtomicU32::new(Application::Lab.to_u32())),
 
-            // Mono -> Stereo is both the commonest case for a reverb and exactly what the
-            // plugin did before this existed, so it is the default.
             output: OutputGroup::default(),
 
             micro: MicropitchGroup::default(),
@@ -1706,12 +1712,6 @@ impl ReverbLabParams {
             .with_value_to_string(formatters::v2s_f32_percentage(1))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            // Promoted out of the macro, and the hardcoded 0.7 Hz rate with it. A static
-            // tail is heard as ringing even when it is spectrally smooth, and measurement
-            // says the tail here *is* smooth: 29.9 % late-band peakiness against 29.6 %
-            // for an ideally diffuse reference. So diffusion was never the lever;
-            // modulation is, and its effect is temporal, which no spectral measure sees.
-            // That makes it a judgement for ears, so it needs to be reachable.
             gate: GateGroup::default(),
 
             dynamics: DynamicsGroup::default(),
