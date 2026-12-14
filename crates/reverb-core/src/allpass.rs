@@ -9,6 +9,17 @@
 
 use crate::delay::DelayLine;
 
+/// Shortest delay [`Allpass::process`] interpolates at instead of rounding to a whole
+/// sample.
+///
+/// [`DelayLine::tap_cubic`] needs a tap either side of the pair it interpolates between,
+/// so below two samples the read falls back to a rounded tap. It does so *silently* —
+/// nothing errors and no test notices — which is how the bottom of the diffusion sweep
+/// stayed quantised after ADR-0041 had unrounded the rest of it, and the bottom is where
+/// the density macro starts. A caller that sweeps a delay down towards zero must floor it
+/// here rather than at the one sample an allpass needs to be one. ADR-0049.
+pub const MIN_INTERPOLATED_DELAY: f32 = 2.0;
+
 /// A single allpass section with an owned delay line.
 #[derive(Clone, Debug)]
 pub struct Allpass {
@@ -87,12 +98,25 @@ impl Allpass {
     #[inline(always)]
     pub fn process(&mut self, x: f32) -> f32 {
         // A zero-gain allpass is not a no-op, it is a pure delay: with g = 0 the
-        // transfer function collapses to z^-M. Running it anyway would charge the
-        // signal path its full delay while smearing nothing, so bypass it. The
-        // write still happens, which keeps the history coherent if g comes back up.
+        // transfer function collapses to z^-M. So this branch returns the delayed
+        // sample, not the input — it skips the arithmetic that g = 0 annihilates and
+        // nothing else, which makes it an optimisation rather than a different filter.
+        //
+        // It used to return `x`, on the reasoning that running the stage would charge
+        // the signal path its full delay while smearing nothing. That reasoning expired
+        // when the callers began scaling the delay with the amount: a stage at g = 0 is
+        // now at its floor of a sample or two, so there is no full delay to avoid, and
+        // returning the input instead made the whole chain switch between absent and
+        // present as the amount left zero. ADR-0049.
+        //
+        // Read before write, exactly as the general path does. Writing first and then
+        // reading is the same filter one sample shorter, which would put the branch a
+        // sample away from the path it is standing in for and reintroduce a step at the
+        // boundary it exists to remove.
         if self.g == 0.0 {
+            let delayed = self.read();
             self.line.write(x);
-            return x;
+            return delayed;
         }
         let delayed = self.read();
         let v = x + self.g * delayed;
@@ -116,6 +140,48 @@ impl Allpass {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The property ADR-0049 rests on, and the one nothing guarded while the zero-gain
+    /// branch returned its input: at `g = 0` the stage is `z^-M`, so it must put out the
+    /// input delayed by its own length. A stage that returns the input instead is a
+    /// different filter, and a chain of them appears and disappears as the gain leaves
+    /// zero — which no amount of scaling the delay or smoothing the control can hide.
+    #[test]
+    fn a_zero_gain_allpass_is_a_pure_delay_and_not_a_bypass() {
+        const M: usize = 7;
+        let mut ap = Allpass::new(M, 0.0);
+        let input: Vec<f32> = (0..48).map(|i| (i as f32 * 0.37).sin()).collect();
+        let out: Vec<f32> = input.iter().map(|&x| ap.process(x)).collect();
+        for i in M..input.len() {
+            assert!(
+                (out[i] - input[i - M]).abs() < 1e-6,
+                "sample {i}: got {}, want the input {M} samples back, {}",
+                out[i],
+                input[i - M]
+            );
+        }
+    }
+
+    /// And it has to agree with the path it stands in for, or the branch is itself the
+    /// discontinuity. A gain small enough to vanish into the tolerance must give the same
+    /// output as exactly zero, which fails if the two differ by a sample.
+    #[test]
+    fn the_zero_gain_branch_agrees_with_the_general_path_beside_it() {
+        const M: usize = 11;
+        let input: Vec<f32> = (0..64).map(|i| (i as f32 * 0.41).sin()).collect();
+        let run = |g: f32| -> Vec<f32> {
+            let mut ap = Allpass::new(M, g);
+            input.iter().map(|&x| ap.process(x)).collect()
+        };
+        let zero = run(0.0);
+        let nearly = run(1e-7);
+        for (i, (a, b)) in zero.iter().zip(nearly.iter()).enumerate() {
+            assert!(
+                (a - b).abs() < 1e-5,
+                "sample {i}: g = 0 gives {a}, g = 1e-7 gives {b}"
+            );
+        }
+    }
 
     #[test]
     fn allpass_preserves_energy() {

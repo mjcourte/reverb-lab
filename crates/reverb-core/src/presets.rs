@@ -792,7 +792,14 @@ mod tests {
 
         // Balance by energy over a window: a centred voice is two equal-power halves and
         // reads quieter than a hard-panned one sample for sample (R82 found that).
-        let end = (12e-3 * sr) as usize;
+        //
+        // 14 ms, not the 12 it was: the lap's fourth voice landed at 11.96 ms, two samples
+        // inside the window, and the eight samples the diffuser floor added to every loop
+        // (ADR-0049) carried it to 12.12 ms and out. Nothing about the preset changed —
+        // every voice moved by the same eight samples and no balance moved at all — so the
+        // window wanted margin rather than the figure it was balanced on. The second lap
+        // starts at 15.4 ms, which is what this must stay clear of.
+        let end = (14e-3 * sr) as usize;
         let mid: Vec<f32> = (0..end).map(|k| left[k].abs() + right[k].abs()).collect();
         let peak = mid.iter().fold(0.0f32, |m, s| m.max(*s));
         let half = (0.5e-3 * sr) as usize;

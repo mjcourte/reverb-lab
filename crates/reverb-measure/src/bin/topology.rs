@@ -155,7 +155,11 @@ fn ring_tap_structure() {
         rev
     };
 
-    let delays: Vec<f32> = build(0.0).delays().to_vec();
+    // Loop lengths, not bare delays: a hop round the ring costs the line's delay and its
+    // diffuser chain, and the chain is travelled even at zero diffusion (ADR-0049). The
+    // two were the same number while a zero-gain chain was bypassed, so this printed a
+    // prediction that agreed with the measurement for a reason that has since changed.
+    let delays: Vec<f32> = build(0.0).loop_lengths().to_vec();
     println!("\n\nRing topology, 4 lines, no diffusion.");
     println!(
         "Line delays: {:?} ms",

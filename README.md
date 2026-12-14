@@ -418,14 +418,17 @@ moves with where the modes happen to fall, so `--regions` measures every figure 
 mode layouts and reports a pair only when it collides in most of them. The difference is
 not cosmetic: run against single layouts, the same settings flag Chamber with Plate in
 one, Room with Hall in another, and three pairs at once in a third. Averaged, one
-collision survives at a time — currently Ambience and Hall, in four layouts of five.
+collision survives at a time — currently Ambience and Hall, in three layouts of five.
 
 That looks like a landmark whose name is not earned: at equal decay the two differ by 0.072
 in early echo density, 0.020 in mid, 32 ms in mixing time and 0.023 in brightness, all
 inside the thresholds. The more likely reading is that the measure is blind, and the
 reason is that the named pair moves. It was Room with Hall until the diffuser delays became
 fractional (ADR-0041), a change aimed at zippering rather than at landmarks, after which
-Room with Hall fell to two layouts of five and Ambience with Hall rose to four. Ambience
+Room with Hall fell to two layouts of five and Ambience with Hall rose to four; giving the
+diffusers a floor they read fractionally at (ADR-0049), aimed at the same zippering, took
+Ambience with Hall back down to three. Two changes to the same control, neither of them
+about landmarks, and the flagged pair moved both times. Ambience
 and Hall are nearly an octave and a half apart in size and 0.30 apart in density, so a
 measure that calls them one region is not seeing size or density. R79 is what to do about
 it.
@@ -447,22 +450,27 @@ not enough to get a rotating multi-tap delay, because the input used to enter ev
 line at once, so all N line delays sounded together and the circulating pattern was
 buried among them. **Input Focus** fixes that by controlling where the signal enters.
 
-Measured on 4 lines at 23.0 / 40.6 / 71.9 / 127.1 ms, diffusion off:
+Measured on 4 lines at 23.1 / 40.9 / 72.2 / 127.4 ms, diffusion off (`--bin topology`):
 
 ```
   Input Focus 0 (uniform)        Input Focus 1 (one line)
-    23.0 ms   0.480  <- ring       23.0 ms   0.966  <- ring
-    40.6 ms   0.578                63.6 ms   1.000  <- ring
-    63.6 ms   0.496  <- ring      135.5 ms   0.593  <- ring
-    71.9 ms   0.416               262.6 ms   0.683  <- ring
-   112.5 ms   0.343               285.6 ms   0.354  <- lap 2
-   127.1 ms   0.624               326.2 ms   0.367  <- lap 2
-   135.5 ms   0.294  <- ring      398.1 ms   0.218  <- lap 2
+    23.3 ms   0.830  <- ring       23.3 ms   1.000  <- ring
+    41.0 ms   0.613                64.1 ms   0.634  <- ring
+    64.1 ms   0.526  <- ring      136.1 ms   0.707  <- ring
+    72.2 ms   0.829               263.4 ms   0.654  <- ring
+   113.0 ms   0.683               286.6 ms   0.367  <- lap 2
+   127.4 ms   1.000               327.4 ms   0.232  <- lap 2
+   136.1 ms   0.586  <- ring      399.4 ms   0.259  <- lap 2
 ```
 
-At full focus only the cumulative sums survive — 23.0, 63.6, 135.5, 262.6 ms, each
-at its own pan position — and the whole pattern repeats once per 262.6 ms lap. The
-bare line delays measure 0.000, 0.001 and 0.000, so nothing is leaking.
+At full focus only the cumulative sums survive — 23.3, 64.1, 136.1, 263.4 ms, each
+at its own pan position — and the whole pattern repeats once per 263.4 ms lap.
+
+The sums are of loop lengths, not of the bare line delays: a hop costs the line's
+delay and its diffuser chain, and since ADR-0049 the chain is travelled even at zero
+diffusion. The two were the same number while a zero-gain chain was bypassed, which
+is why the figures here moved by a fraction of a millisecond a hop when it stopped
+being, and why the amplitudes did not move at all.
 
 The control is continuous rather than a mode, and it is safe to sweep for the same
 reason per-line pan is: the input vector is applied once per sample on the way in,

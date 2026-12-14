@@ -78,6 +78,14 @@ const MAX_SIZE: f32 = 2.0;
 /// against this, so that `diffusion` moves the smear length as well as its depth.
 const MAX_DIFFUSION: f32 = 0.8;
 
+/// Shortest a diffuser delay is allowed to get as its amount falls to zero.
+///
+/// Taken from [`Allpass`]'s own bound rather than chosen here: it is the shortest delay
+/// the stage reads fractionally, and a floor below it leaves the bottom of the sweep
+/// quantised however well the rest of it interpolates. Both diffuser chains use it, so
+/// `zero diffusion` means the same length in each. ADR-0049.
+const DIFFUSER_FLOOR: f32 = crate::allpass::MIN_INTERPOLATED_DELAY;
+
 /// Default crossover between the damped band and the bass-multiply band.
 const DEFAULT_LF_CROSSOVER_HZ: f32 = 400.0;
 
@@ -562,11 +570,12 @@ impl Fdn {
         let g = self.input_diffusion;
         let smear = (g / INPUT_DIFFUSER_FULL_AT).clamp(0.0, 1.0);
         for i in 0..INPUT_DIFFUSERS {
-            let full = self.input_diffuser_full[i] as f32;
-            // Down to one sample, not zero: an allpass still needs a delay to be one.
-            // Kept fractional: rounding here re-landed every stage as the macro swept and
-            // was most of the input chain's share of the density zipper (R19).
-            let scaled = 1.0 + (full - 1.0) * smear;
+            let full = (self.input_diffuser_full[i] as f32).max(DIFFUSER_FLOOR);
+            // Down to the floor, not to zero: an allpass still needs a delay to be one,
+            // and the floor is where the fractional read starts working rather than one
+            // sample (ADR-0049). Kept fractional: rounding here re-landed every stage as
+            // the macro swept and was most of the input chain's share of the zipper (R19).
+            let scaled = DIFFUSER_FLOOR + (full - DIFFUSER_FLOOR) * smear;
             self.input_diffusers[i].set_delay(scaled);
             self.input_diffusers[i].set_gain(g);
             self.input_diffusers_side[i].set_delay(scaled);
@@ -977,17 +986,15 @@ impl Fdn {
             line.time = (line.base_time * size).clamp(2.0, max_time);
             let mut diffuser_total = 0.0;
             for d in 0..DIFFUSERS_PER_LINE {
-                let full = (line.base_diffuser[d] * size).max(1.0);
-                let scaled = 1.0 + (full - 1.0) * smear;
+                let full = (line.base_diffuser[d] * size).max(DIFFUSER_FLOOR);
+                let scaled = DIFFUSER_FLOOR + (full - DIFFUSER_FLOOR) * smear;
                 line.diffusers[d].set_delay(scaled);
                 line.diffusers[d].set_gain(g);
-                // A bypassed diffuser contributes no delay, so it must not be counted
-                // into the loop the decay gain is calibrated against.
-                if g > 0.0 {
-                    // The true fractional length now, so the decay calibration is reading
-                    // the loop the signal actually travels rather than a rounded one.
-                    diffuser_total += line.diffusers[d].delay();
-                }
+                // Counted at every amount, zero included: a stage at g = 0 is a pure
+                // delay of `scaled` and the signal travels it either way (ADR-0049).
+                // The true fractional length, so the decay calibration is reading the
+                // loop the signal actually travels rather than a rounded one.
+                diffuser_total += line.diffusers[d].delay();
             }
             // See the module docs: the allpasses lengthen the loop, so the decay gain
             // has to be computed from the whole loop, not just the delay.
@@ -1511,18 +1518,25 @@ mod tests {
     }
 
     #[test]
-    fn diffusion_lengthens_the_loop_and_zero_diffusion_does_not() {
+    fn diffusion_lengthens_the_loop_and_zero_diffusion_costs_only_the_floor() {
         let mut rev = Fdn::new(48_000.0);
         rev.set_lines(8);
 
-        // An allpass with g = 0 is a pure delay, so a bypassed diffuser must cost the
-        // loop nothing. Otherwise the clean end of the density spine arrives late.
+        // An allpass with g = 0 is a pure delay, and since ADR-0049 it is run as one
+        // instead of bypassed, so a diffuser at zero costs the loop its floor rather than
+        // nothing — exactly `DIFFUSERS_PER_LINE * DIFFUSER_FLOOR` and not a sample more.
+        // This asserted "nothing" until the floor arrived, and that is what let the whole
+        // chain appear and disappear as the amount left zero. The figure that matters is
+        // that it is a constant: the clean end of the spine arrives a fixed eight samples
+        // late, not the ~110 ms it would if the delays did not scale with the amount.
         rev.set_diffusion(0.0);
+        let floor = DIFFUSERS_PER_LINE as f32 * DIFFUSER_FLOOR;
         let delays = rev.delays();
         for (i, loop_length) in rev.loop_lengths().iter().enumerate() {
             assert_eq!(
-                *loop_length, delays[i],
-                "line {i}: bypassed diffuser cost delay"
+                *loop_length,
+                delays[i] + floor,
+                "line {i}: zero diffusion should cost the loop exactly the chain's floor"
             );
         }
 
@@ -1557,6 +1571,46 @@ mod tests {
                 k as f32 * 0.02
             );
             previous = total;
+        }
+    }
+
+    /// The guard the dead zone never had. A diffuser delay below the interpolating bound
+    /// is read with a rounded tap, and that happens *silently* — with the floor at one
+    /// sample the whole suite passed while the bottom of the sweep stepped by a whole
+    /// sample per stage. Nothing short of asserting the bound catches it, so this asserts
+    /// the bound, in both chains, across the whole amount. ADR-0049.
+    #[test]
+    fn no_diffuser_delay_ever_drops_below_the_interpolating_bound() {
+        use crate::allpass::MIN_INTERPOLATED_DELAY;
+
+        let mut rev = Fdn::new(48_000.0);
+        rev.prepare(48_000.0, 512);
+        rev.set_lines(MAX_LINES);
+        // Size matters here: shrinking the room shortens every diffuser, so the smallest
+        // room at the lowest amount is where a floor would be breached first.
+        for &size in &[0.25f32, 1.0, 2.0] {
+            rev.set_size(size);
+            for k in 0..=80 {
+                let g = k as f32 * MAX_DIFFUSION / 80.0;
+                rev.set_diffusion(g);
+                rev.set_input_diffusion(g);
+                for i in 0..rev.n {
+                    for (d, ap) in rev.lines[i].diffusers.iter().enumerate() {
+                        assert!(
+                            ap.delay() >= MIN_INTERPOLATED_DELAY,
+                            "size {size} line {i} diffuser {d} at g={g:.3}: {} is under the bound",
+                            ap.delay()
+                        );
+                    }
+                }
+                for (i, ap) in rev.input_diffusers.iter().enumerate() {
+                    assert!(
+                        ap.delay() >= MIN_INTERPOLATED_DELAY,
+                        "size {size} input diffuser {i} at g={g:.3}: {} is under the bound",
+                        ap.delay()
+                    );
+                }
+            }
         }
     }
 
@@ -1915,6 +1969,14 @@ mod tests {
         rev.set_pan_spread(0.0);
 
         let delays: Vec<f32> = rev.delays().to_vec();
+        // A hop round the ring costs the line's delay *and* its diffuser chain, so the
+        // cumulative taps land at cumulative loop lengths and not at cumulative delays.
+        // The two were the same number while a chain at zero diffusion was bypassed, and
+        // the difference is now eight samples a hop, which compounds: by the fourth lap
+        // the bare-delay prediction misses by more than the window below is wide. The
+        // test read the right positions for the wrong reason, which is the sort of thing
+        // that only shows up when the reason changes. ADR-0049.
+        let hops: Vec<f32> = rev.loop_lengths().to_vec();
         let ir = impulse_response(&mut rev, sr as usize);
         let peak = ir.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
         let energy_near = |centre: f32| -> f32 {
@@ -1925,7 +1987,7 @@ mod tests {
 
         // Every cumulative sum should carry a tap.
         let mut running = 0.0;
-        for (i, d) in delays.iter().enumerate() {
+        for (i, d) in hops.iter().enumerate() {
             running += d;
             let a = energy_near(running);
             println!(
@@ -2492,19 +2554,24 @@ mod tests {
         rev.prepare(48_000.0, 512);
         let nominal: f32 = rev.input_diffuser_full.iter().map(|&d| d as f32).sum();
 
-        // The step this is about is at the bottom, not the top. `Allpass::process` returns
-        // its input untouched at g = 0, so a bypassed chain already costs nothing; what it
-        // used to do was jump to its full ~30 ms for any amount above zero. Measured at the
-        // first non-zero output, the onset went 22.98 ms to 37.73 ms between g = 0 and
-        // g = 0.001. The density macro sweeps this control, so that is a 15 ms step in the
-        // onset of everything behind it.
+        // The step this is about is at the bottom, not the top. The chain used to jump to
+        // its full ~30 ms for any amount above zero: measured at the first non-zero output,
+        // the onset went 22.98 ms to 37.73 ms between g = 0 and g = 0.001. The density
+        // macro sweeps this control, so that is a 15 ms step in the onset of everything
+        // behind it.
+        //
+        // At zero the chain is its floor, one `DIFFUSER_FLOOR` per stage, and it is
+        // travelled rather than bypassed (ADR-0049). An earlier version of this comment
+        // said a bypassed chain costs nothing, which was true of `Allpass::process` then
+        // and is the assumption the zipper measurement eventually contradicted.
+        let floor = INPUT_DIFFUSERS as f32 * DIFFUSER_FLOOR;
         rev.set_input_diffusion(0.0);
         assert!(
-            (input_chain_samples(&rev) - INPUT_DIFFUSERS as f32).abs() < 1e-3,
-            "at zero the chain should be one sample per allpass, not its full length"
+            (input_chain_samples(&rev) - floor).abs() < 1e-3,
+            "at zero the chain should be its floor per allpass, not its full length"
         );
 
-        let mut previous = INPUT_DIFFUSERS as f32;
+        let mut previous = floor;
         for k in 1..=40 {
             let g = k as f32 * MAX_DIFFUSION / 40.0;
             rev.set_input_diffusion(g);

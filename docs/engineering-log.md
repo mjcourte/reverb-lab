@@ -3154,3 +3154,61 @@ signal with itself is that signal.
 
 The recipe is now a test rather than a note: `a_single_line_slapback_is_what_these_settings_reach`
 fails at -20.9 dB with character at the preset's 0.25, and at -13.8 dB with a sweep.
+
+## The instrument was measuring its own setup, and the residual was two things (R19)
+
+R19's remaining zipper turned out to be two mechanisms wearing one number, and finding that
+took fixing the thing that measures it first. Three lessons, in the order they cost time.
+
+**A bin that settles at the wrong place measures itself.** `zipper` held density at
+`FIXED_DENSITY` through its settle and then stepped to the sweep's start in the first
+measured block, and `glitch` scans from the *second* boundary — so it skipped the jump it
+had just created and measured its wake. Scatter's whole reported figure was that wake: 2.13
+to 2.33 % of RMS before, the floor after, which retracts the earlier claim that scatter
+"never leaves the floor by more than a factor of three". There was no factor of three.
+
+The expensive part is not the inflated number. The artifact does not shrink when the real
+mechanism goes, so a correct fix measures as no fix: with both quantisations below removed,
+the old bin still read 25.95 % for line diffusion and put the worst boundary 0.101 s into a
+sixteen-second sweep. Settled at the sweep's own start, the same run reads 2.04 %. The bin
+now reports where each worst boundary landed, and that column does the diagnosis on its own
+— pinned to one density at every sweep rate means structural, wandering means ordinary
+motion. Every pinned value turned out to be an exact spine crossing: `lines` at 0.142, which
+is 4 to 8 lines at 0.1423; line diffusion at 0.200, where `line_diffusion` leaves zero.
+
+**A quantisation that fails silently survives a test suite.** `tap_cubic` is valid from two
+samples up, `Allpass::read` falls through to a rounded tap below that, and `update_timing`
+floored the scaled delay at one sample. So the bottom 0.7 % of the diffusion axis was read
+with exactly the rounding ADR-0041 removed from the rest of it — and the bottom is where the
+density macro starts. Nothing errored and nothing failed; setting the floor back to one
+sample today still passes all 256 tests except the one written specifically to catch it.
+ADR-0041 fixed the rounding it could see, which is the same shape as the entry above it in
+this log: the fix for one mechanism built the next one, and the surviving half looked like
+the whole.
+
+**And a test can read the right answer for the wrong reason.** The ring test predicted
+circulating taps at cumulative *bare delays*, which equalled cumulative loop lengths only
+while a zero-gain diffuser chain was bypassed. Making the chain the pure delay it always
+was put eight samples a hop between them, and by the fourth lap the prediction missed by
+more than the test's window was wide. `--bin topology` printed the same prediction and had
+the same latent error. Both sum loop lengths now. The test did not break — it stopped being
+accidentally right, which is only visible when the accident ends.
+
+Two smaller retractions. The cost figure first quoted for running the zero-gain chain,
+1.54x, came from `measure`'s denormal benchmark, which times a single ten-second run per
+invocation; run across two builds it reports 1.39x on a configuration whose hot path is
+byte-identical, so it cannot support a cross-build throughput claim and supports the
+denormal ratio it was written for. Measured instead with both paths in one binary, the added
+work is 2.7 ns per stage per sample, linear from 4 to 64 stages, which is about 108 ns/sample
+at the most stages zero diffusion can reach. And the first version of the zero-gain branch
+wrote before reading, making it the same filter a sample shorter than the path it stands in
+for — a branch that was itself a discontinuity at the boundary it existed to remove. It
+passed every test then in the suite; the test that catches it is one of the two added here.
+
+What R19 now says: away from the knee the residual is ordinary per-block motion, scaling
+linearly with rate, and the smoother the ticket asked for does fix it — a 0.02-wide density
+jump through a 150 ms block-rate smoother falls from 144.58 % of RMS to 1.18 %, and that
+jump, not a sweep, is the case worth smoothing. The ticket's own caveat named the right
+region and the wrong mechanism, and understated it: starting a sweep above the knee at 0.21
+drops line diffusion's worst to 2.56 % on a sixteen-second sweep, where the 0.05 start it
+tried still crosses the knee and left 18.91 % standing.
