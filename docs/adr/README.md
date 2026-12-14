@@ -63,7 +63,7 @@ A title should say the decision without needing the project's vocabulary first.
 | [0029](0029-what-is-allowed-to-be-a-mode.md) | What is allowed to be a mode | Accepted |
 | [0030](0030-the-control-surface-has-three-tiers.md) | The control surface has three tiers, and promotion is a trim | Accepted |
 | [0031](0031-sixteen-lines-is-the-ceiling.md) | Sixteen lines is the ceiling, and density comes from diffusion | Accepted |
-| [0032](0032-the-background-artwork-fixes-the-editor-size.md) | The background artwork fixes the editor's size, and the layout is checked against it | Accepted |
+| [0032](0032-the-background-artwork-fixes-the-editor-size.md) | The background artwork fixes the editor's size, and the layout is checked against it | Superseded by [0052](0052-the-background-is-generated-so-the-layout-decides-the-size.md) |
 | [0033](0033-three-input-feeds-and-why-there-is-no-fourth.md) | Three feeds decide the routing, and the fourth one is refused | Accepted |
 | [0034](0034-the-knob-is-written-here-and-the-wheel-turns-it-without-a-click.md) | The knob is written here, and the wheel turns it without a click | Accepted |
 | [0035](0035-every-continuous-control-is-a-knob.md) | Every continuous control is a knob, and the panel shows only what is live | Accepted |
@@ -83,3 +83,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0049](0049-a-zero-gain-allpass-is-run-as-the-pure-delay-it-is.md) | A zero-gain allpass is run as the pure delay it is, and diffuser delays stop at two samples | Accepted |
 | [0050](0050-density-is-rate-limited-in-the-plugin.md) | Density is rate-limited, on the plugin side, by rate and not by time | Accepted |
 | [0051](0051-an-advanced-module-exposes-the-feedback-matrix.md) | An advanced module exposes the feedback matrix, normalised so it cannot diverge | Proposed |
+| [0052](0052-the-background-is-generated-so-the-layout-decides-the-size.md) | The background is generated, so the layout decides the window's size | Accepted |

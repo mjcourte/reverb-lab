@@ -1,6 +1,10 @@
 # ADR-0032: The background artwork fixes the editor's size, and the layout is checked against it
 
-**Status** Accepted · **Date** 2026-12-13 · R48
+**Status** Superseded by [ADR-0052](0052-the-background-is-generated-so-the-layout-decides-the-size.md) · **Date** 2026-12-13 · R48
+
+> ADR-0052 reverses the direction of the constraint, because the background is generated
+> now and its size is an argument. What is below was right about photographic grounds and
+> is not retracted: if one arrives, its reasoning arrives with it.
 
 ## Context
 
