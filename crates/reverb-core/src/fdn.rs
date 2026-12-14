@@ -650,6 +650,12 @@ impl Fdn {
     /// a slight gain. The mid and late windows and the mixing time improve at every count.
     /// `plate` has the numbers and the engineering log has the three experiments.
     ///
+    /// **The density macro does not drive this.** At the cloud end it measures as a wash
+    /// for twice the engine, and in the middle of the axis the same density costs less as
+    /// another pair of lines — teeth against periods at equal cost, and periods win. The
+    /// log entry has the figures. If this ever reaches the panel it belongs on the
+    /// character tier, not the density one.
+    ///
     /// **Unlike the delay's taps, these are level-normalised.** There the taps are
     /// discrete echoes and adding one should add an echo; here they are extra arrivals in
     /// one wash, and turning them up should change its texture rather than its level.

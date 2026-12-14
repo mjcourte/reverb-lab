@@ -2598,3 +2598,45 @@ eight — six cubic reads a line, scattered through a buffer far larger than the
 the figure is misses rather than multiplies. And the normalisation treats the taps as
 incoherent with the line ends, which they are not quite, so the whole response rises 0.7 to
 2.4 dB rather than staying put. Both are measured by `plate` rather than asserted here.
+
+## The spine does not drive the taps, because lines are the cheaper way to be dense
+
+Wiring `set_interior_taps` into `DensitySpine` was the obvious next step and the
+measurement talked me out of it. Three readings, all from `plate`, all averaged over seven
+mode layouts, with the cost measured at the same spine positions.
+
+*At the cloud end the taps buy nothing.* The spine at full density already reads 0.917 over
+30-100 ms and mixes in 72 ms. Full taps there read 0.949 and 116 ms — the early window
+inside the noise, the mixing time worse — for 646 ns a sample against 1402. More than twice
+the engine for a wash.
+
+*In the middle they buy a lot, at twice the price.* At density 0.40 the early window goes
+0.236 to 0.405 and the mid window 0.657 to 0.848, which is a real change and the best this
+control does anywhere. It costs 366 ns against 706.
+
+*And that is exactly what the next notch of the existing axis costs.* At density 0.60 the
+spine is at sixteen lines for 649 ns, reading 0.585 and 0.838 — denser early than eight
+lines with full taps and within noise of it in the mid window, for the same money.
+
+So the trade is not taps against nothing, it is **teeth against periods at equal cost, and
+periods win**, which is the same conclusion the previous entry reached from the other
+direction. Lines also come with everything else a line brings: another incommensurate
+period, another pan position, another place for the matrix to send energy.
+
+There is a second objection, and it would stand even if the cost comparison had gone the
+other way. A leg that is on in the middle and off at the top is not monotonic, and ADR-0005
+forbids that for a reason — but the alternative, ramping to full and holding, pays the
+cloud end's doubled cost for the wash measured above. And a leg that makes density 0.40
+measure like density 0.60 does not extend the journey, it compresses it: the spine would
+need retuning end to end rather than gaining a seventh curve.
+
+The taps stay an engine control, reachable by anyone assembling their own chain and not
+driven by the macro. If they ever reach the panel they belong on the character tier, which
+is where a texture that costs CPU and changes no measured density belongs.
+
+What the middle of the spine actually wants is cheaper. Input diffusers sit outside the
+loop and there are four of them in total, not six a line, so another four cost a handful of
+operations a sample against the hundred-odd the taps add at sixteen lines. That is R66's
+question, and this is the first measurement that says what it is worth answering for: the
+density gap in the middle of the axis is real, and the expensive fix for it has now been
+measured and declined.

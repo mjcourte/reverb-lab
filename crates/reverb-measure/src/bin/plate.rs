@@ -9,7 +9,7 @@
 //! Echo density is averaged over seven mode layouts rather than read from one capture,
 //! because the layout spread is larger than most of the differences here (ADR-0012).
 
-use reverb_core::{Fdn, Reverb, Topology};
+use reverb_core::{DensitySpine, Fdn, Reverb, Topology};
 
 /// Sizes used as independent mode layouts. Spread wide enough that no two share a
 /// comb pattern, and all within the allocated buffer.
@@ -182,6 +182,7 @@ fn main() {
     }
 
     what_fills_it(sr);
+    on_the_spine(sr);
     level_shift(sr);
     cost(sr);
 
@@ -329,4 +330,86 @@ fn what_fills_it(sr: f32) {
             }
         }
     }
+}
+
+/// Taps against more lines, at equal cost, along the density spine.
+///
+/// The question wiring the taps into the spine would have to answer: for a given number
+/// of nanoseconds, is early density cheaper to buy with pickups or with delay lines? The
+/// answer is lines, which is why the spine does not drive this control.
+fn on_the_spine(sr: f32) {
+    println!("\n  along the density spine, taps against more lines:");
+    println!("  density  lines  taps   30-100ms  100-300ms      mix    ns/sample");
+    for (density, taps) in [
+        (0.40f32, 0.0f32),
+        (0.40, 1.0),
+        (0.50, 0.0),
+        (0.50, 1.0),
+        (0.60, 0.0),
+        (0.70, 0.0),
+        (1.00, 0.0),
+        (1.00, 1.0),
+    ] {
+        let mut ned = [0.0f32; 2];
+        let mut mixes = Vec::new();
+        let mut lines = 0;
+        for &size in &LAYOUTS {
+            let mut rev = Fdn::new(sr);
+            rev.set_t60(2.0);
+            rev.set_damping_hz(6000.0);
+            DensitySpine::new(density).apply_to(&mut rev);
+            rev.set_size(size);
+            rev.set_interior_taps(taps);
+            lines = rev.lines();
+            let ir = reverb_measure::capture_ir(&mut rev, sr, 2.0, 64);
+            let profile = reverb_measure::echo_density(&ir.left, sr, 25.0, 5.0);
+            let mean = |a: f32, b: f32| reverb_measure::mean_density(&profile, a, b).unwrap_or(0.0);
+            ned[0] += mean(0.030, 0.100) / LAYOUTS.len() as f32;
+            ned[1] += mean(0.100, 0.300) / LAYOUTS.len() as f32;
+            if let Some(m) = reverb_measure::mixing_time_secs(&profile) {
+                mixes.push(m * 1e3);
+            }
+        }
+        let mix = if mixes.is_empty() {
+            "      -".to_string()
+        } else {
+            format!(
+                "{:>4.0}ms {}/{}",
+                mixes.iter().sum::<f32>() / mixes.len() as f32,
+                mixes.len(),
+                LAYOUTS.len()
+            )
+        };
+        println!(
+            "    {density:.2}  {lines:5}   {taps:.1}     {:6.3}     {:6.3}  {mix}   {:7.1}",
+            ned[0],
+            ned[1],
+            spine_cost(sr, density, taps)
+        );
+    }
+}
+
+/// Nanoseconds a sample costs at one spine position, warmed so the loop is doing work.
+fn spine_cost(sr: f32, density: f32, taps: f32) -> f64 {
+    use std::time::Instant;
+    let _guard = reverb_core::DenormalGuard::new();
+    let mut rev = Fdn::new(sr);
+    rev.set_t60(2.0);
+    rev.set_damping_hz(6000.0);
+    DensitySpine::new(density).apply_to(&mut rev);
+    rev.set_interior_taps(taps);
+    let block = vec![0.0f32; 256];
+    let (mut left, mut right) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+    let mut impulse = vec![0.0f32; 256];
+    impulse[0] = 1.0;
+    rev.process(&impulse, &impulse, &mut left, &mut right);
+    for _ in 0..200 {
+        rev.process(&block, &block, &mut left, &mut right);
+    }
+    const RUNS: usize = 2_000;
+    let start = Instant::now();
+    for _ in 0..RUNS {
+        rev.process(&block, &block, &mut left, &mut right);
+    }
+    start.elapsed().as_nanos() as f64 / (RUNS * block.len()) as f64
 }
