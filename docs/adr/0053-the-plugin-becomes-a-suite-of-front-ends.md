@@ -67,6 +67,11 @@ view. Three changes make it real:
   no test guards it, so renaming a preset in the core silently drops it to the default range
   and link flags — wrong controls, no failure. Folding the surface into the preset literal
   ends that whole class of fault.
+* **Done: a preset carries a permanent id.** `PresetId` replaced the match on display
+  names, exhaustively, so a rewording cannot change a preset's controls and adding one is a
+  compile error until its surface is decided. The surface itself stays in `reverb-plugin`,
+  because a tempo division is not a fact about the sound (ADR-0045).
+
 * **A test holds the ownership.** Each front end's presets may only set parameters that front
   end has. Without it, "belongs to" is a comment.
 

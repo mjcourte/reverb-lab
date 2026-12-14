@@ -16,7 +16,7 @@
 //! There were four, until the feed matrix made a solo redundant (R90).
 
 use nice_plug::prelude::*;
-use reverb_core::{Family, Settings};
+use reverb_core::{presets::PresetId, Family, Settings};
 
 use crate::{
     ChannelMode, DelayFlavour, DelayRange, GatePosition, LineCount, MixTopology, ModShape,
@@ -55,61 +55,72 @@ impl Default for Surface {
 }
 
 impl Surface {
-    /// The controls a named preset was written in.
+    /// The controls a preset was written in, keyed on its permanent id.
     ///
-    /// By name rather than as a field of the core table, because a range is not a fact
-    /// about the sound: a preset whose times happen to suit the Short range says nothing
-    /// to the engine by sitting there. Anything not listed was written in the defaults,
-    /// which is most of them.
-    fn for_name(name: &str) -> Self {
-        match name {
+    /// Not a field of the core table, because a range is not a fact about the sound: a
+    /// preset whose times happen to suit the Short range says nothing to the engine by
+    /// sitting there, and `reverb-core` has no business knowing what a tempo division is
+    /// (ADR-0045).
+    ///
+    /// **Exhaustive, and keyed on [`PresetId`] rather than on the display name.** It was a
+    /// match on `name` with a `_` arm, which meant a preset renamed in the core silently
+    /// arrived with the default range and link flags — wrong controls, no failure anywhere.
+    /// Ten of the twenty-two depended on that match. Keying on the id makes a rewording
+    /// harmless and, because there is no catch-all, makes adding a preset a compile error
+    /// here until somebody decides what it should look like (ADR-0053).
+    fn for_id(id: PresetId) -> Self {
+        use PresetId::*;
+        match id {
             // Modulation lives in the two short ranges, which also scale the sweep depth
             // down to something a 12 ms delay can use.
-            "Micropitch" | "Chorus" => Self {
+            Micropitch | Chorus => Self {
                 range: DelayRange::Chorus,
                 ..Self::default()
             },
-            "Flange" => Self {
+            Flange => Self {
                 range: DelayRange::Flange,
                 ..Self::default()
             },
             // One time, written once: these are not stereo delays and linking says so.
-            "Bucket Brigade" | "Lo-Fi Digital" | "Slapback" => Self {
+            BucketBrigade | LoFiDigital | Slapback => Self {
                 link: true,
                 ..Self::default()
             },
             // Two free-running times, neither following the other, and a range that
             // reaches 798 ms. Feedback is unlinked because the two tails differing is
             // the sound.
-            "Dual Digital" => Self {
+            DualDigital => Self {
                 range: DelayRange::Long,
                 fb_link: false,
                 ..Self::default()
             },
             // An 876 ms lap needs the range that reaches it, and both sides read the same
             // line: the figure is made by the taps, not by the two channels disagreeing.
-            "Circular Delays" => Self {
+            CircularDelays => Self {
                 range: DelayRange::Long,
                 link: true,
                 ..Self::default()
             },
             // Two independent sides at a quarter and a dotted eighth, which is what makes
             // it two delays rather than one wide one.
-            "Dual Mono Delay" => Self {
+            DualMonoDelay => Self {
                 sync: true,
                 div_l: TempoDivision::Quarter,
                 div_r: TempoDivision::EighthDotted,
                 fb_link: false,
                 ..Self::default()
             },
-            "Dotted 8th (sync)" => Self {
+            DottedEighthSync => Self {
                 sync: true,
                 div_l: TempoDivision::EighthDotted,
                 div_r: TempoDivision::EighthDotted,
                 link: true,
                 ..Self::default()
             },
-            _ => Self::default(),
+            // Written in the defaults. Listed rather than left to a catch-all, so that a
+            // preset added to the core arrives here as a compile error and not as a guess.
+            PingPongDelay | TapeEcho | CirculatingDelay | Symphonic | TriStereo | Ambience
+            | Room | Chamber | Plate | Hall | Cathedral | Cloud => Self::default(),
         }
     }
 }
@@ -243,7 +254,7 @@ pub fn all() -> Vec<Preset> {
             note: preset.note,
             family: preset.family,
             settings: preset.settings,
-            surface: Surface::for_name(preset.name),
+            surface: Surface::for_id(preset.id),
         })
         .collect()
 }

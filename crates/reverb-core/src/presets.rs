@@ -45,9 +45,44 @@ pub enum Family {
     Reverb,
 }
 
+/// A preset's permanent identity, separate from the name shown on screen.
+///
+/// The name is display text and may be reworded; this is what other crates key off, so a
+/// rewording cannot quietly change which controls a preset arrives with. `reverb-plugin`
+/// matches on it **exhaustively** to decide the range, divisions and link flags a resolved
+/// [`Settings`] cannot carry (ADR-0045), which is the point: adding a preset here stops that
+/// crate compiling until somebody says what it should look like. The same mapping was once
+/// a match on `name` with a `_` arm, where a rename dropped a preset to the default surface
+/// with no failure of any kind (ADR-0053).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresetId {
+    Micropitch,
+    BucketBrigade,
+    LoFiDigital,
+    Slapback,
+    PingPongDelay,
+    DualMonoDelay,
+    TapeEcho,
+    DottedEighthSync,
+    CirculatingDelay,
+    DualDigital,
+    CircularDelays,
+    Symphonic,
+    Chorus,
+    TriStereo,
+    Flange,
+    Ambience,
+    Room,
+    Chamber,
+    Plate,
+    Hall,
+    Cathedral,
+    Cloud,
+}
 /// A named point in the space, with the sentence that says what it is for.
 #[derive(Clone, Debug)]
 pub struct Preset {
+    pub id: PresetId,
     pub name: &'static str,
     pub note: &'static str,
     pub family: Family,
@@ -58,6 +93,7 @@ pub struct Preset {
 pub fn all() -> Vec<Preset> {
     vec![
         Preset {
+            id: PresetId::Micropitch,
             name: "Micropitch",
             family: Family::Modulation,
             note: "Nine cents apart, short delays, no reverb. Width from disagreement.",
@@ -79,6 +115,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::BucketBrigade,
             name: "Bucket Brigade",
             family: Family::Delay,
             note: "Analog BBD. Brightness follows the delay time, as the clock does.",
@@ -103,6 +140,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::LoFiDigital,
             name: "Lo-Fi Digital",
             family: Family::Delay,
             note: "8-bit in the loop. The grain accumulates as the repeats decay.",
@@ -126,6 +164,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Slapback,
             name: "Slapback",
             family: Family::Delay,
             note: "One short repeat, both sides together. No reverb at all.",
@@ -148,6 +187,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::PingPongDelay,
             name: "Ping Pong Delay",
             family: Family::Delay,
             note: "Input to one side, full cross-feed: repeats alternate.",
@@ -173,6 +213,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::DualMonoDelay,
             name: "Dual Mono Delay",
             family: Family::Delay,
             note: "Tempo-locked 1/4 and 1/8D, matched tails, sides never mix.",
@@ -196,6 +237,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::TapeEcho,
             name: "Tape Echo",
             family: Family::Delay,
             note: "Darker repeats with a little wobble.",
@@ -223,6 +265,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::DottedEighthSync,
             name: "Dotted 8th (sync)",
             family: Family::Delay,
             note: "Tempo-synced dotted eighth, the classic rhythmic delay.",
@@ -245,6 +288,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::CirculatingDelay,
             name: "Circulating Delay",
             family: Family::Delay,
             note: "Ring topology, one injection point: taps walk the field.",
@@ -282,6 +326,7 @@ pub fn all() -> Vec<Preset> {
         // the source being stereo. Dual Mono would be the other reading and would leave
         // the right side silent on a mono source.
         Preset {
+            id: PresetId::DualDigital,
             name: "Dual Digital",
             family: Family::Delay,
             note: "Two digital delays at odds: 398 ms against 798, different tails, no mixing.",
@@ -319,6 +364,7 @@ pub fn all() -> Vec<Preset> {
         // needs per-tap times the spine does not have; the even one is the sound and it
         // follows tempo without knowing tempo exists. At 146 BPM the lap is three beats.
         Preset {
+            id: PresetId::CircularDelays,
             name: "Circular Delays",
             family: Family::Delay,
             note: "Three arrivals that come round rather than march away. The lap is the figure.",
@@ -358,6 +404,7 @@ pub fn all() -> Vec<Preset> {
         // at 0.08 s is not an exponential at all, which is the difference between this
         // and a very small room.
         Preset {
+            id: PresetId::Symphonic,
             name: "Symphonic",
             family: Family::Modulation,
             note: "The network as a chorus: several detuned voices, no tail.",
@@ -386,6 +433,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Chorus,
             name: "Chorus",
             family: Family::Modulation,
             note: "Short modulated delay, no feedback.",
@@ -416,6 +464,7 @@ pub fn all() -> Vec<Preset> {
         // Eight lines rather than four, because a ring per line leaves each group with a
         // single voice and the field collapses back to the edges. R73.
         Preset {
+            id: PresetId::TriStereo,
             name: "Tri-Stereo",
             family: Family::Modulation,
             note: "Voices placed across the field, each group sweeping on its own.",
@@ -444,8 +493,11 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Flange,
             name: "Flange",
-            family: Family::Modulation,
+            // The network cannot reach a flange: its shortest comb is 13.87 ms against
+            // this preset's 3.00, and size is clamped at 0.25 (ADR-0053).
+            family: Family::Delay,
             note: "Very short delay, deep sweep, high feedback.",
             settings: Settings {
                 delay_ms: (3.0, 3.0),
@@ -467,6 +519,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Ambience,
             name: "Ambience",
             family: Family::Reverb,
             note: "Short and bright. Space without a tail.",
@@ -490,6 +543,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Room,
             name: "Room",
             family: Family::Reverb,
             note: "Small, neutral, unobtrusive.",
@@ -512,6 +566,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Chamber,
             name: "Chamber",
             family: Family::Reverb,
             note: "Denser and longer than a room.",
@@ -537,6 +592,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Plate,
             name: "Plate",
             family: Family::Reverb,
             note: "Very dense, small, bright. The quickest of these to become noise.",
@@ -551,6 +607,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Hall,
             name: "Hall",
             family: Family::Reverb,
             note: "Large and darker. Slower to mix than the plate.",
@@ -566,6 +623,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Cathedral,
             name: "Cathedral",
             family: Family::Reverb,
             note: "As large and dark as it goes, with a longer bottom end.",
@@ -591,6 +649,7 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Cloud,
             name: "Cloud",
             family: Family::Reverb,
             note: "Cathedral held far longer: a slow, wide, drifting wash.",
@@ -620,6 +679,66 @@ pub fn all() -> Vec<Preset> {
 
 #[cfg(test)]
 mod tests {
+
+    /// No reverb preset uses the stereo delay.
+    ///
+    /// True of all seven, and worth holding: it is what lets a Reverb front end carry no
+    /// delay controls at all rather than carrying them set to zero (ADR-0053). The
+    /// converse is **not** true and no test pretends otherwise — four delay presets use a
+    /// little of the tail, and `Circulating Delay` is entirely the network — which is why
+    /// that record says presets spanning the cut have to be re-cut rather than re-tagged.
+    #[test]
+    fn no_reverb_preset_reaches_for_the_delay() {
+        for p in all().iter().filter(|p| p.family == Family::Reverb) {
+            assert_eq!(
+                p.settings.levels.delay_level, 0.0,
+                "{} is a reverb preset but leaves the delay audible",
+                p.name
+            );
+        }
+    }
+
+    /// Every identity appears in the table exactly once.
+    ///
+    /// Two presets sharing an id would both take the first one's surface in
+    /// `reverb-plugin`, and an id in the enum that no preset uses is a surface arm nothing
+    /// reaches. The exhaustive match there cannot catch either, because both are about this
+    /// table rather than about the enum: it checks that every id is *handled*, not that
+    /// every id is *used once*.
+    #[test]
+    fn every_identity_is_spent_exactly_once() {
+        const EVERY_ID: [PresetId; 22] = [
+            PresetId::Micropitch,
+            PresetId::BucketBrigade,
+            PresetId::LoFiDigital,
+            PresetId::Slapback,
+            PresetId::PingPongDelay,
+            PresetId::DualMonoDelay,
+            PresetId::TapeEcho,
+            PresetId::DottedEighthSync,
+            PresetId::CirculatingDelay,
+            PresetId::DualDigital,
+            PresetId::CircularDelays,
+            PresetId::Symphonic,
+            PresetId::Chorus,
+            PresetId::TriStereo,
+            PresetId::Flange,
+            PresetId::Ambience,
+            PresetId::Room,
+            PresetId::Chamber,
+            PresetId::Plate,
+            PresetId::Hall,
+            PresetId::Cathedral,
+            PresetId::Cloud,
+        ];
+
+        let presets = all();
+        assert_eq!(presets.len(), EVERY_ID.len(), "presets against identities");
+        for id in EVERY_ID {
+            let held = presets.iter().filter(|p| p.id == id).count();
+            assert_eq!(held, 1, "{id:?} is used {held} times, not once");
+        }
+    }
     use super::*;
     use crate::mixer::MAX_LINES;
 

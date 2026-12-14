@@ -3663,3 +3663,63 @@ Two of five front ends are done, and they were the two that do not touch `Engine
 remaining three are the work: Delay, Reverb and Modulation still share one parameter set of
 seventy-eight, the feed matrix is still there, and the presets are still one flat global
 list of twenty-two.
+
+## A preset's identity stops being its name, and the cut is surveyed (R90, ADR-0053)
+
+ADR-0053 asked for a preset to belong to a front end rather than to a global list, and named
+`Surface::for_name` as the thing to kill first. It matched the display *name* against string
+literals with a `_` arm, so renaming a preset in the core dropped it to the default range,
+divisions and link flags — wrong controls, and no failure anywhere. Ten of the twenty-two
+depended on that match. Nothing was broken yet: every arm named a real preset and no preset
+was missing one it needed.
+
+Core presets now carry a `PresetId`, and the surface is chosen by an exhaustive match on it.
+A rewording is harmless, and because there is no catch-all, a preset added to the core stops
+`reverb-plugin` compiling until somebody decides what it looks like:
+
+```text
+error[E0004]: non-exhaustive patterns: `PresetId::Shimmer` not covered
+124 ~             PresetId::Shimmer => todo!(),
+```
+
+The twelve presets written in the defaults are listed explicitly rather than left to a
+catch-all, which is what buys that error. `every_identity_is_spent_exactly_once` covers what
+the match cannot: the match checks every id is *handled*, not that every id is *used once*,
+and two presets sharing one would both take the first one's surface.
+
+### What the cut actually looks like
+
+Before writing an ownership test, the levels were surveyed rather than assumed, and the
+result is why ADR-0053 says presets must be re-cut rather than re-tagged.
+
+```
+  preset               family        in>del   in>rev     late   delay
+  Bucket Brigade       Delay           1.00     1.00     0.18    1.00
+  Dual Mono Delay      Delay           1.00     1.00     0.45    1.00
+  Tape Echo            Delay           1.00     1.00     0.12    1.00
+  Dotted 8th (sync)    Delay           1.00     1.00     0.25    1.00
+  Circulating Delay    Delay           1.00     1.00     1.00    0.00
+  Symphonic            Modulation      0.00     1.00     1.00    0.00
+  Tri-Stereo           Modulation      0.00     1.00     1.00    0.00
+  Chorus               Modulation      1.00     1.00     0.00    1.00
+  every Reverb preset  Reverb          1.00     1.00     1.00    0.00
+```
+
+One direction is clean: **no reverb preset uses the delay**, all seven of them, which is what
+lets a Reverb front end carry no delay controls rather than carrying them set to zero.
+`no_reverb_preset_reaches_for_the_delay` holds that.
+
+The other direction is not, and no test pretends it is. Four delay presets use a little of
+the tail, and `Circulating Delay` is *entirely* the network — delay silent, late at unity —
+so by engine it belongs to the reverb front end while by name and intent it belongs to the
+delay. ADR-0053 keeps plex inside the reverb plugin, which decides it on engine grounds, but
+a preset called Circulating Delay appearing in the reverb's menu is a product question and
+is left open rather than guessed.
+
+Flange moved from Modulation to Delay, which is the one reclassification already settled:
+the network cannot reach a flange, its shortest comb being 13.87 ms against the preset's 3.00
+with size clamped at 0.25.
+
+Two of the remaining mismatches are the Modulation family splitting across both engines —
+Symphonic and Tri-Stereo on the network, Chorus on the stereo delay — which the earlier
+entries already record.
