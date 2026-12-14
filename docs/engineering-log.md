@@ -2458,3 +2458,76 @@ macro never produces together with the first. Both halves of that are ordinary m
 holding a parameter at a value the product cannot reach, and reading a correlation along
 the only axis you moved. The isolated-line reading cost one run and would have redirected
 the whole ticket.
+
+## Twenty per cent more mixing that nobody can hear
+
+R33 asked for two variations on the scatter generator: random cross-feed, and a variable
+number of cross-feeds instead of one dense coupling. Both are now measured and both are
+null, and the way they are null is worth more than either variation would have been.
+
+The generator is `exp(s*theta(n)*K/sqrt(n-1))` for one fixed skew `K` of unit entries with
+pseudo-random signs, so three things are free: the angle, the seed the signs come from, and
+which pairs `K` couples at all. The angle turns out to have nothing left in it. Searched on
+a 0.002 grid to 2.4 radians, the fan-out optimum lands on `BEST_ANGLE` to within 0.0 % at
+every line count, which is the first independent confirmation of ADR-0026's table since it
+was measured.
+
+**The seed is a genuine degree of freedom by the matrix metric.** Ranked over 1500 seeds on
+the worst fan-out share across 4, 8 and 16 lines, `GENERATOR_SEED` comes 1174th. Several
+seeds read 9.2 to 9.25 at 16 lines against the shipped 7.67 — 48 % of the `n` ceiling going
+to 58 % — and they do it at the existing table angles, with no reversal along the sweep, so
+`mixing_rises_to_a_maximum_at_full_scatter` would still pass on a straight seed swap.
+
+Then the impulse responses, diffusion off so the matrix is the only thing mixing, echo
+density averaged over seven mode layouts as ADR-0012 requires:
+
+```text
+ NED 300-800 ms, 16 lines, scatter 1.0     mean    layout spread
+ 0x5EED1234, fan-out 7.67 (shipping)       0.947       0.207
+ 0xD35D3DE0, fan-out 9.25                  0.958       0.150
+```
+
+Eleven thousandths, against a spread of two hundred. At four lines the better-mixing seeds
+measure slightly *worse*, 0.373 against 0.400. Twenty per cent more mixing by the objective
+the angle table was tuned against buys about one per cent of the quantity ADR-0028 says
+separates a delay from a reverb, and that one per cent is well inside the noise of which
+delay lengths you happened to pick.
+
+**Fewer cross-feeds mixes better and sounds worse, which is the finding.** A ring-coupled
+generator — two cross-feeds per line, line `i` feeding `i+1` only, so the matrix comes out
+circulant — reaches fan-out 3.999 at four lines against 2.729, an exact Hadamard, and 6.000
+against 4.378 at eight, monotone along the sweep in both cases. The tail disagrees flatly:
+
+```text
+ NED 300-800 ms, scatter 1.0, seven layouts    8 lines   16 lines
+ dense, as shipped                              0.805      0.947
+ ring-coupled, +37 % and -18 % fan-out          0.669      0.898
+```
+
+Consistent in direction at both counts and at both scatter settings, and at eight lines the
+mixing time stops being measurable at all. The mechanism is visible in the matrix: a
+circulant spreads every row widely and gives every line the *same* spreading pattern, one
+shift along, so the arrivals keep landing on top of each other and the tail stays periodic
+however wide each row is.
+
+So the lesson is about the objective rather than about either variant. **Fan-out is a
+within-family measure.** ADR-0026 used it correctly — one generator, one angle varying, a
+property of the matrix that the control actually moves — and it stops tracking anything
+audible the moment the family changes. Three figures in this entry are higher than the
+shipped ones on fan-out and lower on echo density, which is as clean a demonstration as the
+project is likely to get that a cheap matrix statistic is not a stand-in for the capture.
+Anything compared across *structures* rather than across settings has to be compared on echo
+density, and R27's figure-eight is exactly such a comparison.
+
+Two smaller results, recorded so nobody re-runs them. Gaussian magnitudes instead of unit
+signs are worse, mean peak fan-out 6.76 against 8.03 at 16 lines over 400 seeds, which
+confirms the reason already written beside the draw in `Mixer::new`. And sparsity buys no
+CPU whatever it does to the sound: `exp(sK)` is dense however sparse `K` is, so a cross-feed
+count is a character control and never a performance one — it would need its own measured
+angle table per count, for a character difference the capture says is a loss.
+
+The four-line corner the ticket pointed at is not a matrix problem either. Echo density
+there peaks near 0.48 at scatter 0.70 and falls above it under every generator tried,
+including the one that reaches a Hadamard. Four delay lines cannot make a diffuse tail, so
+the reversal is a property of the line count rather than of the mixing, which is what
+`mixer`'s own header already said and is now checked against three more generators.

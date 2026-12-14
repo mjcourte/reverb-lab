@@ -84,6 +84,13 @@
 //! * **Gram-Schmidt of `(1-s)I + sT`** toward a uniform `T`. Singular near `s = 0.5`
 //!   whenever `T` has an eigenvalue near -1, which a uniform `T` generally does.
 //!
+//! A fourth was measured rather than lost: **a sparse generator**, coupling each line to
+//! only a few others. The ring case is the extreme, and it mixes better than this one by
+//! fan-out while measuring worse in the tail — a circulant gives every line the same
+//! spreading pattern one shift along, so the arrivals keep coinciding however wide each
+//! row is. R33, and the log entry on why fan-out does not transfer between generator
+//! families. Sparsity would save nothing either: `exp(sK)` is dense however sparse `K` is.
+//!
 //! Geodesic interpolation works: for skew-symmetric `K`, `exp(sK)` is orthogonal for
 //! every `s`, is the identity at `s = 0`, keeps determinant +1, and passes no
 //! singularity. A Gram-Schmidt pass afterwards makes orthogonality exact regardless of
@@ -125,6 +132,11 @@ const BEST_ANGLE: [f32; MAX_LINES + 1] = [
 
 /// Seed for the generator entries. Changing it changes the character of the scatter
 /// matrix, so it is fixed deliberately rather than derived from anything.
+///
+/// Better-mixing seeds exist and are not worth having. Ranked over fifteen hundred of
+/// them this one is unremarkable, and those near the top reach the same echo density once
+/// the capture is averaged over mode layouts — the gain is in the objective rather than
+/// in the tail. R33.
 const GENERATOR_SEED: u32 = 0x5EED_1234;
 
 /// Taylor order used for the matrix exponential; ample once the argument is scaled
