@@ -3434,3 +3434,46 @@ The general shape of this is familiar from R88: a measurement taken at one opera
 confidently read as a property of the thing rather than of the point. The difference is that
 here the default operating point was the worst one available, and the first number looked
 plausible enough to write a test around.
+
+## A position enum was the wrong shape for where a module sits (R90)
+
+The tremolo arrived with a `TremAt` enum — Off, Input, IntoEffects — which is how an insert
+usually says where it is. It lasted one measurement. Asked which position pulses deeper, the
+answer was neither: it depends on the delay time, because the tremolo's period beats against
+the delay's. A sweep at 8 Hz, depth 1.0, mix 0.5, reading pulse depth off the output:
+
+```
+  periods   direct 0   direct 1
+   0.25       0.802      0.599
+   0.50       0.286      0.125   <- null
+   0.75       0.813      0.600
+   1.00       0.664      0.748
+   1.25       0.844      0.615
+   1.50       0.351      0.143   <- null
+   2.00       0.636      0.732
+```
+
+The test that asserted a position was "deeper" had to go. What replaced it asserts the null,
+which is the part that survives: at a half period the repeat arrives in the trough and cancels
+what the direct path is doing. That holds for both columns, which is the second thing the
+measurement corrected — the expectation was that with the tremolo's direct output silenced the
+figure would be flat against delay time, and it is not. The delay's feedback repeats interfere
+with *each other*, so the nulls appear whether or not the tremolo is heard directly.
+
+Two positions were never enough anyway. The enum could say the tremolo feeds the effects but
+not that it feeds the delay and not the reverb, and a third module would have needed a third
+variant and a rule for each pair. Replacing it with a feed per source-destination pair says
+every position the enum could say, plus every one it could not, and says them as continuous
+gains rather than as a switch — which is what ADR-0029 asks of anything that looks like a mode.
+The matrix is triangular, so a feed only ever runs forward, and nothing can route a loop
+between two modules that each hold delay.
+
+The cost is honest and worth recording: the dry path is outside the matrix, so `Mix` still
+blends against the raw input. The old Input position, where what you hear underneath also
+pulses, is now only reachable at Mix 1.0. `In -> Out` was added as the dry's own feed, but it
+scales the dry *before* the blend, so at Mix 1.0 the dry is still gone. Two controls over one
+path is a play-testing question, not one the chain settles.
+
+Solo went at the same time. A mute on every send and every output says what solo said — hearing
+one path alone is every other path muted — without a second control that can contradict the
+first, and `audible_halves` lost the rule about which of the two wins.

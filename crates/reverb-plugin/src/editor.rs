@@ -205,17 +205,20 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// Only the last column carries the Notes block. Every multi-row selector is one row
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
-const COLUMN_ROWS: [f32; 4] = [4.0, 3.0, 3.0, 3.0];
-const COLUMN_KNOB_ROWS: [f32; 4] = [1.0, 3.0, 2.0, 0.0];
-const COLUMN_GROUP_ROWS: [f32; 4] = [3.0, 0.0, 1.0, 3.0];
-const COLUMN_HEADINGS: [f32; 4] = [1.0, 2.0, 2.0, 2.0];
+const COLUMN_ROWS: [f32; 4] = [5.0, 5.0, 1.0, 1.0];
+const COLUMN_KNOB_ROWS: [f32; 4] = [1.0, 2.0, 3.0, 2.0];
+const COLUMN_GROUP_ROWS: [f32; 4] = [4.0, 2.0, 0.0, 0.0];
+const COLUMN_HEADINGS: [f32; 4] = [1.0, 2.0, 3.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
 #[cfg(test)]
-const BAND_HEADINGS: f32 = 3.0;
-/// The band: a heading, a captioned knob row, and the panel around them. Tone (post) is
-/// the tallest of the three, and the only one whose knobs carry a caption.
+const BAND_HEADINGS: f32 = 2.0;
+/// The band: a heading, its knob rows, and the panel around them. Signal path is the
+/// tallest of the three now that it draws the feed matrix as a triangle — one row per
+/// destination, uncaptioned — where before every band panel was a single row.
 #[cfg(test)]
-const BAND_HEIGHT: f32 = HEADING_HEIGHT + GROUP_CAPTION_HEIGHT + KNOB_CELL_HEIGHT + PANEL_CHROME;
+const SIGNAL_PATH_ROWS: f32 = 1.0;
+#[cfg(test)]
+const BAND_HEIGHT: f32 = HEADING_HEIGHT + SIGNAL_PATH_ROWS * KNOB_CELL_HEIGHT + PANEL_CHROME;
 const fn modelled(i: usize, extra: f32) -> f32 {
     column_height(
         COLUMN_ROWS[i],
@@ -737,34 +740,26 @@ fn toggle_pair(
 ///
 /// Both buttons make the full begin/set/end gesture calls, as every other primitive does,
 /// so a host records them as automation.
-fn monitor_row(
-    ui: &mut egui::Ui,
-    label: &str,
-    mute: &BoolParam,
-    solo: &BoolParam,
-    setter: &ParamSetter,
-) {
+fn monitor_row(ui: &mut egui::Ui, label: &str, mute: &BoolParam, setter: &ParamSetter) {
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([MONITOR_LABEL_WIDTH, ROW_HEIGHT], egui::Label::new(label));
-        // Sized for the signal-path cluster, which is where the pair now lives: beside
-        // the knobs rather than in a column of full-width rows.
-        let width = MONITOR_BUTTON_WIDTH;
-        for (param, text) in [(mute, "Mute"), (solo, "Solo")] {
-            let on = param.value();
-            let button = egui::Button::selectable(on, text);
-            let response = ui.add_sized([width, ROW_HEIGHT], button);
-            if response.clicked() {
-                setter.begin_set_parameter(param);
-                setter.set_parameter(param, !on);
-                setter.end_set_parameter(param);
-            }
-            explain(response, param.name());
+        // Sized for the signal-path cluster, which is where these now live: beside the
+        // knobs rather than in a column of full-width rows.
+        let on = mute.value();
+        let button = egui::Button::selectable(on, "Mute");
+        let response = ui.add_sized([MONITOR_BUTTON_WIDTH, ROW_HEIGHT], button);
+        if response.clicked() {
+            setter.begin_set_parameter(mute);
+            setter.set_parameter(mute, !on);
+            setter.end_set_parameter(mute);
         }
+        explain(response, mute.name());
     });
     row.response.on_hover_text(
-        "Mute silences this half; Solo silences the other one. Both soloed is the same as \
-         neither, and a muted half stays silent even when soloed.",
+        "Mute silences this half. Solo used to sit beside it and was removed with the feed \
+         matrix: hearing one path on its own is every other path muted, and that needs no \
+         second control able to contradict the first.",
     );
 }
 
@@ -1089,13 +1084,31 @@ pub(crate) fn layout(
                     // side (R40).
                     ui.horizontal_top(|ui| {
                         section(ui, "Signal path", None, |ui| {
+                            // The feed matrix, in one row, in signal order: the dry first
+                            // at the corner the signal enters, then each insert's feeds
+                            // followed by its own output level. Drawn as a triangle of
+                            // one row per destination it read better — the empty space
+                            // below the diagonal is the claim that no feed runs backwards
+                            // — but it cost three knob rows of band height, and the four
+                            // columns under it do not have that to give (R90).
+                            //
+                            // What the shape was saying is still true and still enforced:
+                            // a feed backwards would close a loop between two modules
+                            // that each hold delay, and nobody can guarantee the
+                            // stability of that. `no_feed_runs_backwards_through_the_chain`
+                            // is where that now lives, rather than in the arrangement.
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = ROW_SPACING;
+                                knob(ui, "In -> Out", &p.input_to_out, setter);
+                                knob(ui, "In -> Trem", &p.input_to_trem, setter);
+                                knob(ui, "Trem -> Out", &p.trem_level, setter);
                                 knob(ui, "In -> Delay", &p.input_to_delay, setter);
-                                knob(ui, "Delay Level", &p.delay_level, setter);
-                                knob(ui, "Delay -> Rev", &p.delay_send, setter);
+                                knob(ui, "Trem -> Delay", &p.trem_to_delay, setter);
+                                knob(ui, "Delay -> Out", &p.delay_level, setter);
                                 knob(ui, "In -> Reverb", &p.input_to_reverb, setter);
-                                knob(ui, "Reverb Level", &p.late_level, setter);
+                                knob(ui, "Trem -> Reverb", &p.trem_to_reverb, setter);
+                                knob(ui, "Delay -> Rev", &p.delay_send, setter);
+                                knob(ui, "Reverb -> Out", &p.late_level, setter);
 
                                 // The monitoring pair for each half, beside the levels
                                 // they act on rather than buried in the sections:
@@ -1104,27 +1117,20 @@ pub(crate) fn layout(
                                 ui.add_space(ROW_SPACING * 2.0);
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing.y = 2.0;
-                                    monitor_row(ui, "Delay", &p.delay_mute, &p.delay_solo, setter);
-                                    monitor_row(ui, "Reverb", &p.late_mute, &p.late_solo, setter);
+                                    monitor_row(ui, "Delay", &p.delay_mute, setter);
+                                    monitor_row(ui, "Reverb", &p.late_mute, setter);
                                 });
                             });
                         });
-                        section(ui, "Tone (post)", None, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                                group(ui, "Micropitch", 2, |ui| {
-                                    knob(ui, "Cents", &p.micropitch_cents, setter);
-                                    knob(ui, "Mix", &p.micropitch_mix, setter);
-                                });
-                                group(ui, "Filters", 2, |ui| {
-                                    knob(ui, "High-pass", &p.post_highpass, setter);
-                                    knob(ui, "Low-pass", &p.post_lowpass, setter);
-                                });
-                            });
-                        });
+                        // One panel, because both are the same stage: everything here
+                        // happens after the wet sum, on the way out. They were two
+                        // headings for one row each, which spent a panel's chrome on
+                        // saying that a filter is not a gain.
                         section(ui, "Output", None, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = ROW_SPACING;
+                                knob(ui, "High-pass", &p.post_highpass, setter);
+                                knob(ui, "Low-pass", &p.post_lowpass, setter);
                                 knob(ui, "Mix", &p.mix, setter);
                                 knob(ui, "Out Gain", &p.output_gain, setter);
                                 knob(ui, "Ceiling", &p.output_ceiling, setter);
@@ -1204,6 +1210,25 @@ pub(crate) fn layout(
                                         ("Char In Loop", &p.delay_char_in_loop),
                                         setter,
                                     );
+                                    // The delay's own modulation, which is what makes
+                                    // chorus, flanging and vibrato positions of this
+                                    // panel rather than effects with panels of their
+                                    // own: each is this delay at a short time with the
+                                    // LFO running, and the thing that separates them is
+                                    // Time and Mix, both already here.
+                                    knobs(ui, |ui| {
+                                        group(ui, "Mod", 2, |ui| {
+                                            knob(ui, "Depth", &p.mod_depth, setter);
+                                            knob(ui, "Rate", &p.mod_rate, setter);
+                                        });
+                                        group(ui, "Stereo", 1, |ui| {
+                                            knob(ui, "Phase", &p.mod_stereo_phase, setter);
+                                        });
+                                        group(ui, "Skew", 1, |ui| {
+                                            knob(ui, "Amount", &p.mod_skew, setter);
+                                        });
+                                    });
+                                    choice(ui, "Shape", &p.mod_shape, setter);
                                 });
                             });
 
@@ -1220,25 +1245,27 @@ pub(crate) fn layout(
                                     });
                                     region_row(ui, p);
                                     go_to_row(ui, p, setter);
-                                });
-
-                                // Its own section rather than a group under Output: it
-                                // acts on the whole wet, delay included, and it is a
-                                // dynamics process keyed on the input rather than a
-                                // level. Duck and Swell sit beside the Threshold and
-                                // Release they share, which is the panel saying what
-                                // `dynamics` says.
-                                section(ui, "Dynamics", Some(PANEL_WIDTH), |ui| {
+                                    // The reverb's own modulation, beside the decay it
+                                    // moves rather than in a panel collecting every
+                                    // modulator in the plugin. The matrix pair is the
+                                    // only modulation that reaches the mixing matrix at
+                                    // all, so there is nowhere else it could belong.
                                     knobs(ui, |ui| {
-                                        knob(ui, "Duck", &p.duck_amount, setter);
-                                        knob(ui, "Swell", &p.swell, setter);
-                                        knob(ui, "Threshold", &p.duck_threshold, setter);
-                                        knob(ui, "Release", &p.duck_release, setter);
+                                        group(ui, "Mod", 2, |ui| {
+                                            knob(ui, "Depth", &p.late_mod_depth, setter);
+                                            knob(ui, "Rate", &p.late_mod_rate, setter);
+                                        });
+                                        group(ui, "Matrix", 2, |ui| {
+                                            knob(ui, "Depth", &p.late_matrix_depth, setter);
+                                            knob(ui, "Rate", &p.late_matrix_rate, setter);
+                                        });
                                     });
                                 });
-                            });
 
-                            column(ui, shown[2], |ui| {
+                                // Every control here is a `late_*` one: this shapes the
+                                // FDN and nothing else. Under its own generic heading in
+                                // a column of its own it read as though it governed the
+                                // delay as well, which it never did.
                                 section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
                                     dropdown(ui, "Lines (Max)", &p.late_lines, setter);
                                     dropdown(ui, "Mix Topology", &p.late_topology, setter);
@@ -1255,6 +1282,50 @@ pub(crate) fn layout(
                                         });
                                     });
                                 });
+                            });
+
+                            column(ui, shown[2], |ui| {
+                                // Its own panel because it is its own module: amplitude
+                                // modulation of what enters the effects, and the one
+                                // insert that moves a gain rather than a delay time (S5).
+                                // Where it sits is the Signal path panel's business; what
+                                // is here is its shape.
+                                section(ui, "Tremolo", Some(PANEL_WIDTH), |ui| {
+                                    knobs(ui, |ui| {
+                                        knob(ui, "Depth", &p.trem_depth, setter);
+                                        knob(ui, "Rate", &p.trem_rate, setter);
+                                        knob(ui, "Phase", &p.trem_stereo_phase, setter);
+                                    });
+                                    choice(ui, "Trem Shape", &p.trem_shape, setter);
+                                });
+
+                                // A category of its own rather than a group under Tone:
+                                // it runs on the summed wet, after the gate and ahead of
+                                // the post filters, so it is neither an early effect nor
+                                // a late one and belongs inside neither panel.
+                                section(ui, "Micropitch", Some(PANEL_WIDTH), |ui| {
+                                    knobs(ui, |ui| {
+                                        knob(ui, "Cents", &p.micropitch_cents, setter);
+                                        knob(ui, "Mix", &p.micropitch_mix, setter);
+                                    });
+                                });
+
+                                // Keyed on the input and acting on the whole wet, delay
+                                // included, so it holds no position in the chain and no
+                                // parent panel can claim it. Duck and Swell sit beside
+                                // the Threshold and Release they share, which is the
+                                // panel saying what `dynamics` says.
+                                section(ui, "Dynamics", Some(PANEL_WIDTH), |ui| {
+                                    knobs(ui, |ui| {
+                                        knob(ui, "Duck", &p.duck_amount, setter);
+                                        knob(ui, "Swell", &p.swell, setter);
+                                        knob(ui, "Threshold", &p.duck_threshold, setter);
+                                        knob(ui, "Release", &p.duck_release, setter);
+                                    });
+                                });
+                            });
+
+                            column(ui, shown[3], |ui| {
                                 section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
                                     dropdown(ui, "Position", &p.gate_position, setter);
                                     knobs(ui, |ui| {
@@ -1264,51 +1335,6 @@ pub(crate) fn layout(
                                         knob(ui, "Attack", &p.gate_attack, setter);
                                         knob(ui, "Hold", &p.gate_hold, setter);
                                         knob(ui, "Release", &p.gate_release, setter);
-                                    });
-                                });
-                            });
-
-                            column(ui, shown[3], |ui| {
-                                section(ui, "Modulation", Some(PANEL_WIDTH), |ui| {
-                                    // Input first, which is the chain's own order, and the
-                                    // only one of these that moves a gain rather than a
-                                    // delay time. Its position is a choice and not a knob
-                                    // because the two places are different devices, the
-                                    // same way the gate's are (S5).
-                                    choice(ui, "Tremolo", &p.trem_position, setter);
-                                    // Each target named once, over the pair that acts on
-                                    // it, rather than six labels repeating the target
-                                    // three times and the quantity twice.
-                                    knobs(ui, |ui| {
-                                        group(ui, "Input", 3, |ui| {
-                                            knob(ui, "Depth", &p.trem_depth, setter);
-                                            knob(ui, "Rate", &p.trem_rate, setter);
-                                            knob(ui, "Phase", &p.trem_stereo_phase, setter);
-                                        });
-                                    });
-                                    choice(ui, "Trem Shape", &p.trem_shape, setter);
-                                    knobs(ui, |ui| {
-                                        group(ui, "Delay", 2, |ui| {
-                                            knob(ui, "Depth", &p.mod_depth, setter);
-                                            knob(ui, "Rate", &p.mod_rate, setter);
-                                        });
-                                        group(ui, "Reverb", 2, |ui| {
-                                            knob(ui, "Depth", &p.late_mod_depth, setter);
-                                            knob(ui, "Rate", &p.late_mod_rate, setter);
-                                        });
-                                    });
-                                    choice(ui, "Shape", &p.mod_shape, setter);
-                                    knobs(ui, |ui| {
-                                        group(ui, "Matrix", 2, |ui| {
-                                            knob(ui, "Depth", &p.late_matrix_depth, setter);
-                                            knob(ui, "Rate", &p.late_matrix_rate, setter);
-                                        });
-                                        group(ui, "Stereo", 1, |ui| {
-                                            knob(ui, "Phase", &p.mod_stereo_phase, setter);
-                                        });
-                                        group(ui, "Shape", 1, |ui| {
-                                            knob(ui, "Skew", &p.mod_skew, setter);
-                                        });
                                     });
                                 });
                                 section(ui, "Notes", Some(PANEL_WIDTH), |ui| {

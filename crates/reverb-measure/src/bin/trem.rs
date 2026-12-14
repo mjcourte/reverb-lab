@@ -11,7 +11,7 @@
 //! ordering and failed: the engine's default 50 ms delay against an 8 Hz tremolo is 0.4 of
 //! a period, which sits next to the null.
 
-use reverb_core::{DensitySpine, Engine, Levels, Routing, TremAt, Tremolo};
+use reverb_core::{DensitySpine, Engine, Levels, Routing, Tremolo};
 use std::f32::consts::TAU;
 
 const SR: f32 = 48_000.0;
@@ -66,7 +66,7 @@ fn bare(depth: f32, rate: f32, phase_turns: f32) -> (f32, f32, f32) {
     (lo, hi, worst)
 }
 
-fn chain_depth(at: TremAt, delay_ms: f32, rate: f32, late_level: f32) -> f32 {
+fn chain_depth(trem_level: f32, delay_ms: f32, rate: f32, late_level: f32) -> f32 {
     let mut e = Engine::new(SR, BLOCK, 1.0, 0.3);
     e.delay_mut().set_times_ms(delay_ms, delay_ms);
     e.delay_mut().snap_times();
@@ -75,16 +75,20 @@ fn chain_depth(at: TremAt, delay_ms: f32, rate: f32, late_level: f32) -> f32 {
     e.late_mut().set_t60(1.0);
     DensitySpine::new(0.5).apply_to(e.late_mut());
     e.set_levels(Levels {
+        input_to_trem: 1.0,
+        input_to_delay: 0.0,
+        input_to_reverb: 0.0,
+        trem_to_delay: 1.0,
+        trem_to_reverb: 1.0,
+        trem_level,
+        delay_level: 1.0,
         mix: 0.5,
         late_level,
         ..Levels::default()
     });
     e.tremolo_mut().set_rate(rate);
     e.tremolo_mut().set_depth(1.0);
-    let routing = Routing {
-        trem_at: at,
-        ..Routing::default()
-    };
+    let routing = Routing::default();
 
     let input = tone((SR * 1.0) as usize);
     let mut out = Vec::with_capacity(input.len());
@@ -123,8 +127,10 @@ fn main() {
     let rate = 8.0f32;
     let period_ms = 1_000.0 / rate;
     println!(
-        "\nWhere the positions sit, at {rate} Hz (one period = {period_ms:.1} ms), mix 0.5,\n\
-         depth 1.0. Envelope depth of the output, 0 is steady and 1 reaches silence.\n"
+        "\nThe tremolo feeding the delay, at {rate} Hz (one period = {period_ms:.1} ms),\n\
+         mix 0.5, depth 1.0. Envelope depth of the output: 0 is steady, 1 reaches silence.\n\
+         `direct` is Trem Level — whether the tremolo's own output is in the mix beside\n\
+         the repeats it caused.\n"
     );
     for &late in &[0.0f32, 1.0] {
         let what = if late == 0.0 {
@@ -133,13 +139,13 @@ fn main() {
             "delay and network"
         };
         println!("  {what}:");
-        println!("    delay      periods    Input   Send    deeper");
+        println!("    delay      periods   direct 0   direct 1");
         for mult in [0.25f32, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0] {
             let d = period_ms * mult;
-            let i = chain_depth(TremAt::Input, d, rate, late);
-            let f = chain_depth(TremAt::IntoEffects, d, rate, late);
-            let which = if i > f { "Input" } else { "Send" };
-            println!("    {d:7.2} ms  {mult:5.2}      {i:.3}   {f:.3}   {which}");
+            let sent = chain_depth(0.0, d, rate, late);
+            let both = chain_depth(1.0, d, rate, late);
+            let null = if mult.fract() == 0.5 { "  <- null" } else { "" };
+            println!("    {d:7.2} ms  {mult:5.2}      {sent:.3}      {both:.3}{null}");
         }
         println!();
     }

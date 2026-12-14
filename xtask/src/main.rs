@@ -30,6 +30,7 @@ fn main() -> nice_plug_xtask::Result<()> {
             return bundle_variants(only.as_deref());
         }
         Some("render") => return render(),
+        Some("background") => return background(),
         _ => {}
     }
     nice_plug_xtask::main()
@@ -54,6 +55,57 @@ fn parse_application(arg: &str) -> Option<reverb_plugin::Application> {
         .find(|app| app.label().to_lowercase().starts_with(&arg.to_lowercase()))
 }
 
+/// Regenerate the editor's background art into `crates/reverb-plugin/res/`.
+///
+/// `cargo xtask background [WIDTHxHEIGHT] [seed]`. The size defaults to whatever
+/// `assets::SIZE` currently claims, so running it with no arguments redraws the same
+/// window at a new seed; passing a size is how the window changes size, and the point of
+/// generating the art at all. `assets::SIZE` still has to be edited to match — it is a
+/// claim the tests check against the files, so it is deliberately not written from here.
+fn background() -> nice_plug_xtask::Result<()> {
+    let mut size = reverb_plugin::assets::SIZE;
+    let mut seed = 7u64;
+    for arg in std::env::args().skip(2) {
+        match arg.parse::<u64>() {
+            Ok(n) => seed = n,
+            Err(_) => size = parse_size(&arg)?,
+        }
+    }
+
+    let out = Path::new("crates/reverb-plugin/res");
+    for (finish, name) in [
+        (reverb_plugin::assets::Finish::Light, "bg-light.png"),
+        (reverb_plugin::assets::Finish::Dark, "bg-dark.png"),
+    ] {
+        let png = reverb_plugin::background::png(size.0, size.1, finish, seed)
+            .map_err(|e| anyhow::anyhow!("encoding {name} failed: {e}"))?;
+        let path = out.join(name);
+        std::fs::write(&path, &png)?;
+        println!(
+            "{} - {}x{}, {} KiB",
+            path.display(),
+            size.0,
+            size.1,
+            png.len() / 1024
+        );
+    }
+    if size != reverb_plugin::assets::SIZE {
+        println!(
+            "note: assets::SIZE still says {}x{}; edit it to {}x{} or the artwork will \
+             not decode",
+            reverb_plugin::assets::SIZE.0,
+            reverb_plugin::assets::SIZE.1,
+            size.0,
+            size.1
+        );
+    }
+    Ok(())
+}
+
+/// Write a picture of the editor to `target/render/editor.png`.
+///
+/// The point is that a layout change becomes something you can look at without building
+/// a bundle and opening a host (R48).
 fn render() -> nice_plug_xtask::Result<()> {
     let params = reverb_plugin::ReverbLabParams::default();
     // Either argument, in either order: a size, because the editor is resizable and the

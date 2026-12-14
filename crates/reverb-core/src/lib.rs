@@ -61,7 +61,7 @@ pub use character::Character;
 pub use delay::DelayLine;
 pub use denormal::DenormalGuard;
 pub use density::DensitySpine;
-pub use engine::{Engine, GateAt, Levels, Routing, TremAt};
+pub use engine::{Engine, GateAt, Levels, Routing};
 pub use envelope::Envelope;
 pub use fdn::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
 pub use filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};

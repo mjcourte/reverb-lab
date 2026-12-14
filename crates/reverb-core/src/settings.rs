@@ -14,14 +14,15 @@
 //! same figures are the same sound however they were reached.
 
 use crate::character::{CharacterSpine, Flavour};
-use crate::engine::{Engine, GateAt, Levels, Routing, TremAt};
+use crate::engine::{Engine, GateAt, Levels, Routing};
 use crate::multitap::{TapSpine, MAX_TAPS};
 use crate::{DensitySpine, LfoShape, Tone, Topology};
 
-/// The tremolo's numbers, which say nothing about whether it is on.
+/// The tremolo's numbers, which say nothing about where it sits or whether it is heard.
 ///
-/// [`Settings::trem_at`] decides that, the same way [`Settings::gate_at`] does for the
-/// gate, so a preset can carry a shape it does not use.
+/// The feeds in [`Levels`] decide that: `input_to_trem` is whether it is fed at all, and
+/// `trem_level` with the two sends is where what it produces goes. So a preset can carry a
+/// shape it does not use, and the shape is one question and the routing another.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TremSettings {
     pub rate_hz: f32,
@@ -192,7 +193,6 @@ pub struct Settings {
     pub post_lp_hz: f32,
     pub gate_at: GateAt,
     pub gate: GateSettings,
-    pub trem_at: TremAt,
     pub trem: TremSettings,
     pub duck: DuckSettings,
     pub ceiling_db: f32,
@@ -247,7 +247,6 @@ impl Default for Settings {
             post_lp_hz: crate::engine::POST_LP_MAX_HZ,
             gate_at: GateAt::Off,
             gate: GateSettings::default(),
-            trem_at: TremAt::Off,
             trem: TremSettings::default(),
             duck: DuckSettings::default(),
             // A little under unity, where the limiter earns its place without being
@@ -264,6 +263,7 @@ impl Default for Settings {
                 late_level: 1.0,
                 mix: 0.3,
                 output_gain: 1.0,
+                ..Levels::default()
             },
         }
     }
@@ -400,7 +400,6 @@ impl Settings {
             mono_in: !self.channels.stereo_in(),
             mono_out: self.channels.mono_out(),
             gate_at: self.gate_at,
-            trem_at: self.trem_at,
             input_focus: self.delay_input_focus,
             predelay_ms: self.predelay_ms,
             post_hp_hz: self.post_hp_hz,

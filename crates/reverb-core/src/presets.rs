@@ -72,6 +72,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.0,
                     mix: 0.45,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 micropitch_mix: 1.0,
                 ..Settings::base()
@@ -96,6 +97,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.18,
                     mix: 0.35,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 ..Settings::base()
             },
@@ -118,6 +120,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.0,
                     mix: 0.4,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 ..Settings::base()
             },
@@ -138,6 +141,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.0,
                     mix: 0.34,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 lines: 4,
                 ..Settings::base()
@@ -161,6 +165,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.0,
                     mix: 0.35,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 lines: 4,
                 topology: Topology::PingPong,
@@ -184,6 +189,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.45,
                     mix: 0.32,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 topology: Topology::Rings { groups: 2 },
                 ..Settings::base()
@@ -208,6 +214,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.12,
                     mix: 0.34,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 mod_depth_ms: 0.59999996,
                 mod_rate_hz: 0.55,
@@ -232,6 +239,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.25,
                     mix: 0.3,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 ..Settings::base()
             },
@@ -253,6 +261,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.4,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 lines: 8,
                 predelay_ms: 0.0,
@@ -294,6 +303,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.0,
                     mix: 0.42,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 lines: 4,
                 ..Settings::base()
@@ -332,6 +342,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.0,
                     mix: 0.45,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 lines: 4,
                 ..Settings::base()
@@ -368,6 +379,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.5,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 tone: 0.75,
                 ..Settings::base()
@@ -387,6 +399,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.0,
                     mix: 0.5,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 lines: 4,
                 mod_depth_ms: 1.5,
@@ -424,6 +437,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.5,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 tone: 0.75,
                 ..Settings::base()
@@ -444,6 +458,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 0.0,
                     mix: 0.5,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 lines: 4,
                 mod_depth_ms: 1.4,
@@ -466,6 +481,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.22,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 predelay_ms: 8.0,
                 size: 0.6,
@@ -488,6 +504,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.25,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 predelay_ms: 12.0,
                 size: 0.8,
@@ -509,6 +526,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.34,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 post_hp_hz: 70.0,
                 post_lp_hz: 8000.0,
@@ -562,6 +580,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.35,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 post_hp_hz: 100.0,
                 post_lp_hz: 2200.0,
@@ -586,6 +605,7 @@ pub fn all() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.5,
                     output_gain: 1.0,
+                    ..Levels::default()
                 },
                 post_hp_hz: 110.0,
                 post_lp_hz: 3500.0,

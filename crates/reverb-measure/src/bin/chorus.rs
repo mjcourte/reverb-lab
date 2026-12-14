@@ -271,6 +271,7 @@ fn network(size: f32, density: f32, depth: f32, rate: f32, t60: f32) -> Settings
             late_level: 1.0,
             mix: 1.0,
             output_gain: 1.0,
+            ..Default::default()
         },
         ..Settings::base()
     }

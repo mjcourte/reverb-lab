@@ -315,10 +315,15 @@ mod tests {
             .expect("the PNG will not decode");
         assert_eq!((info.width, info.height), (640, 480));
 
+        // The bar was 1000 while the background was a photograph. It is generated now,
+        // and two bits deep by design, so it contributes four colours instead of
+        // thousands and the whole render came to 774. The claim has not changed — a
+        // dropped texture or an empty primitive list gives one colour, or a handful —
+        // so the bar is set well above that and well below what the UI alone draws.
         let distinct: std::collections::HashSet<&[u8]> =
             buf[..info.buffer_size()].chunks_exact(4).collect();
         assert!(
-            distinct.len() > 1000,
+            distinct.len() > 400,
             "only {} distinct colours: the render is a flat field, not a picture",
             distinct.len()
         );

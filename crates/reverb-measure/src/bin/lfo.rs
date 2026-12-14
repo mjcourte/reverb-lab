@@ -138,6 +138,7 @@ fn played(shape: LfoShape, skew: f32) -> Vec<f32> {
             late_level: 0.0,
             mix: 1.0,
             output_gain: 1.0,
+            ..Default::default()
         },
         ..Settings::base()
     };

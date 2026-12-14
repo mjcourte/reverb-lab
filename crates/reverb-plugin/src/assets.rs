@@ -24,7 +24,7 @@ pub enum Finish {
 /// files rather than whatever the files happen to be. Changing the artwork to a different
 /// size is a deliberate act that has to come through here, and the layout's own computed
 /// height is checked against it in `editor`.
-pub const SIZE: (u32, u32) = (1672, 941);
+pub const SIZE: (u32, u32) = (1672, 1080);
 
 impl Finish {
     const LIGHT: &'static [u8] = include_bytes!("../res/bg-light.png");

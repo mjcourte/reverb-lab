@@ -18,7 +18,8 @@ Bundling the plugin:
 ```powershell
 cargo xtask bundle reverb-plugin --release   # target/bundled/reverb_plugin.{vst3,clap}
 cargo xtask bundle-variants                  # one bundle per instruction set
-cargo xtask render [reverb] [1672x941]       # editor.png for any application, no host
+cargo xtask render [reverb] [1672x1080]     # editor.png for any application, no host
+cargo xtask background [1672x1080] [seed]   # regenerate the 2-bit background at any size
 ```
 
 Measuring (the `reverb-measure` crate is a tool, not a library consumer — every claim about

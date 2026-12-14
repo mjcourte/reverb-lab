@@ -22,7 +22,8 @@
 //! given, a level decides what it returns, and a tail already ringing hears which one you
 //! moved.
 
-mod assets;
+pub mod assets;
+pub mod background;
 mod editor;
 pub mod headless;
 mod help;
@@ -36,9 +37,7 @@ pub(crate) mod raster;
 pub const DEFAULT_EDITOR_SIZE: (u32, u32) = (assets::SIZE.0, assets::SIZE.1);
 
 use nice_plug::prelude::*;
-use reverb_core::{
-    Channels, DenormalGuard, Engine, Family, GateAt, LfoShape, Settings, Topology, TremAt,
-};
+use reverb_core::{Channels, DenormalGuard, Engine, Family, GateAt, LfoShape, Settings, Topology};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -385,14 +384,18 @@ impl Application {
     /// The column is the unit because the window's height model is per column and a test
     /// recounts it from the source: gating a column leaves that model exact, where gating
     /// a section inside one would make every count depend on which application is open.
-    /// The cost is that the modulation column carries the network's two modulation knobs
-    /// as well as the delay's, so the delay view shows two controls it does not need.
+    ///
+    /// Which columns an application shows, now that each column is a set of modules
+    /// rather than a kind of control. Early owns its own modulation, late owns Structure
+    /// and its own, and what is left — tremolo, micropitch, dynamics — is in the third,
+    /// which is why Modulation now asks for it and for Early both: chorus is a position
+    /// of the delay, and the tremolo is not.
     pub fn columns(self) -> [bool; 4] {
         match self {
-            // Delay, late, structure, modulation.
+            // Early, late, the standalone modules, and the tail of the chain.
             Self::Lab => [true, true, true, true],
             Self::Delay => [true, false, false, true],
-            Self::Modulation => [true, false, false, true],
+            Self::Modulation => [true, false, true, true],
             Self::Reverb => [false, true, true, true],
         }
     }
@@ -452,35 +455,6 @@ impl GatePosition {
             Self::Off => GateAt::Off,
             Self::IntoEffects => GateAt::IntoEffects,
             Self::WetOutput => GateAt::WetOutput,
-        }
-    }
-}
-
-/// Host-facing mirror of [`TremAt`].
-#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TremPosition {
-    #[name = "Off"]
-    Off,
-    #[name = "Input"]
-    Input,
-    #[name = "Into Effects"]
-    IntoEffects,
-}
-
-impl TremPosition {
-    fn from_core(at: TremAt) -> Self {
-        match at {
-            TremAt::Off => Self::Off,
-            TremAt::Input => Self::Input,
-            TremAt::IntoEffects => Self::IntoEffects,
-        }
-    }
-
-    fn to_core(self) -> TremAt {
-        match self {
-            Self::Off => TremAt::Off,
-            Self::Input => TremAt::Input,
-            Self::IntoEffects => TremAt::IntoEffects,
         }
     }
 }
@@ -659,8 +633,6 @@ pub struct ReverbLabParams {
     pub delay_level: FloatParam,
     #[id = "dmute"]
     pub delay_mute: BoolParam,
-    #[id = "dsolo"]
-    pub delay_solo: BoolParam,
     #[id = "dsend"]
     pub delay_send: FloatParam,
 
@@ -674,6 +646,19 @@ pub struct ReverbLabParams {
     pub input_to_delay: FloatParam,
     #[id = "infeedr"]
     pub input_to_reverb: FloatParam,
+    // The tremolo's row of the same matrix: fed from the input, sending to the two
+    // inserts after it, with a level of its own. Forward-only, which is what keeps the
+    // three a DAG and so needs no stability argument.
+    #[id = "infeedt"]
+    pub input_to_trem: FloatParam,
+    #[id = "tremdel"]
+    pub trem_to_delay: FloatParam,
+    #[id = "tremrev"]
+    pub trem_to_reverb: FloatParam,
+    #[id = "tremlvl"]
+    pub trem_level: FloatParam,
+    #[id = "inout"]
+    pub input_to_out: FloatParam,
 
     // ---- Delay modulation (chorus / flange) ----
     #[id = "moddepth"]
@@ -689,9 +674,8 @@ pub struct ReverbLabParams {
 
     // ---- Input modulation (tremolo) ----
     // Amplitude rather than delay time, so it belongs to the input and not to the delay
-    // the block above modulates. S5.
-    #[id = "tremat"]
-    pub trem_position: EnumParam<TremPosition>,
+    // the block above modulates. Where it sits is not here: it is the feeds, with the
+    // other two inserts' (S5, R90).
     #[id = "tremrate"]
     pub trem_rate: FloatParam,
     #[id = "tremdepth"]
@@ -738,8 +722,6 @@ pub struct ReverbLabParams {
     pub late_level: FloatParam,
     #[id = "lmute"]
     pub late_mute: BoolParam,
-    #[id = "lsolo"]
-    pub late_solo: BoolParam,
 
     // ---- Gate / expander ----
     #[id = "gatepos"]
@@ -824,32 +806,18 @@ const LATE_SIZE_MIN: f32 = 0.25;
 const LATE_SIZE_MAX: f32 = 2.0;
 const POST_LP_MIN_HZ: f32 = 1_000.0;
 
-/// Which halves a mute/solo pair leaves audible, as `(early, late)`.
+/// Which halves the mutes leave audible, as `(early, late)`.
 ///
 /// A free function because the rule is the whole feature and deserves to be testable
-/// without a buffer: there are sixteen combinations and the interesting ones are where
-/// the two controls disagree.
+/// without a buffer.
 ///
-/// Solo is solo-in-place — it silences the *other* half rather than routing anywhere —
-/// and the rules are the ones a mixing desk has:
-///
-/// * A solo anywhere makes every un-soloed half silent.
-/// * Both soloed is therefore the same as neither soloed, which is what stops the pair
-///   becoming a mode you can get stuck in.
-/// * **Mute wins over solo on the same half**, as it does in Pro Tools and Reaper. The
-///   alternative, solo overriding a mute, makes a soloed-and-muted half audible, so the
-///   mute button would appear to do nothing while lit.
-fn audible_halves(
-    early_mute: bool,
-    early_solo: bool,
-    late_mute: bool,
-    late_solo: bool,
-) -> (bool, bool) {
-    let any_solo = early_solo || late_solo;
-    (
-        !early_mute && (!any_solo || early_solo),
-        !late_mute && (!any_solo || late_solo),
-    )
+/// Solo used to live here too, solo-in-place, with the desk's rule that mute wins over
+/// solo on the same half. It was removed when the signal path became a feed matrix: a
+/// mute on every send and every output says the same thing and more, since what solo was
+/// for — hearing one path on its own — is any other path muted, and the matrix makes that
+/// reachable without a second control that can contradict the first (R90).
+fn audible_halves(early_mute: bool, late_mute: bool) -> (bool, bool) {
+    (!early_mute, !late_mute)
 }
 
 impl Default for ReverbLabParams {
@@ -1122,7 +1090,7 @@ impl ReverbLabParams {
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             delay_level: FloatParam::new(
-                "Delay Level",
+                "Delay -> Out",
                 0.0,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
@@ -1135,7 +1103,6 @@ impl ReverbLabParams {
             // preset. See `audible_halves` for what a solo does, and `presets` for why
             // the preset exception is deliberate.
             delay_mute: BoolParam::new("Mute Delay", false),
-            delay_solo: BoolParam::new("Solo Delay", false),
 
             delay_send: FloatParam::new(
                 "Delay -> Reverb Send",
@@ -1175,6 +1142,62 @@ impl ReverbLabParams {
             .with_value_to_string(formatters::v2s_f32_percentage(1))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
+            // The tremolo's row of the feed matrix. Its input feed defaults to zero and
+            // the rest with it, so the chain opens as the two-insert one it was before
+            // the tremolo existed, and nothing a preset does not mention changes.
+            input_to_trem: FloatParam::new(
+                "Input -> Trem",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            trem_to_delay: FloatParam::new(
+                "Trem -> Delay",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            trem_to_reverb: FloatParam::new(
+                "Trem -> Reverb",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            trem_level: FloatParam::new(
+                "Trem -> Out",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // The dry's own level, so every path out of the matrix has one. It scales
+            // the dry before Mix blends it, which is two controls over one path: whether
+            // that reads well is a play-testing question, not one the chain settles.
+            input_to_out: FloatParam::new(
+                "In -> Out",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
             // ---- Delay modulation ----
             // Depth is a fraction of the range's own maximum, so one control stays
             // useful whether you are flanging at 1 ms or wobbling a 1 s delay.
@@ -1182,8 +1205,6 @@ impl ReverbLabParams {
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            trem_position: EnumParam::new("Tremolo", TremPosition::Off),
 
             trem_rate: FloatParam::new(
                 "Trem Rate",
@@ -1428,7 +1449,7 @@ impl ReverbLabParams {
             late_freeze: BoolParam::new("Freeze", false),
 
             late_level: FloatParam::new(
-                "Late Level",
+                "Reverb -> Out",
                 1.0,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
@@ -1438,7 +1459,6 @@ impl ReverbLabParams {
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
             late_mute: BoolParam::new("Mute Reverb", false),
-            late_solo: BoolParam::new("Solo Reverb", false),
 
             gate_position: EnumParam::new("Gate", GatePosition::Off),
 
@@ -1576,12 +1596,7 @@ impl ReverbLab {
     /// `audible_halves` read from the live parameters.
     fn audible_halves_now(&self) -> (bool, bool) {
         let p = &self.params;
-        audible_halves(
-            p.delay_mute.value(),
-            p.delay_solo.value(),
-            p.late_mute.value(),
-            p.late_solo.value(),
-        )
+        audible_halves(p.delay_mute.value(), p.late_mute.value())
     }
 }
 
@@ -1752,7 +1767,7 @@ impl Plugin for ReverbLab {
             mod_shape: p.mod_shape.value().to_core(),
             mod_skew: p.mod_skew.value(),
             mod_stereo_phase_turns: p.mod_stereo_phase.value() / 360.0,
-            trem_at: p.trem_position.value().to_core(),
+
             trem: reverb_core::TremSettings {
                 rate_hz: p.trem_rate.value(),
                 depth: p.trem_depth.value(),
@@ -1823,6 +1838,11 @@ impl Plugin for ReverbLab {
                 ramps.late_level[k] = p.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = p.mix.smoothed.next();
                 ramps.output_gain[k] = p.output_gain.smoothed.next();
+                ramps.input_to_trem[k] = p.input_to_trem.smoothed.next();
+                ramps.trem_to_delay[k] = p.trem_to_delay.smoothed.next();
+                ramps.trem_to_reverb[k] = p.trem_to_reverb.smoothed.next();
+                ramps.trem_level[k] = p.trem_level.smoothed.next();
+                ramps.input_to_out[k] = p.input_to_out.smoothed.next();
             }
         }
 
@@ -2019,13 +2039,6 @@ mod tests {
             GatePosition::WetOutput,
         ] {
             assert_eq!(GatePosition::from_core(at.to_core()), at, "{at:?}");
-        }
-        for at in [
-            TremPosition::Off,
-            TremPosition::Input,
-            TremPosition::IntoEffects,
-        ] {
-            assert_eq!(TremPosition::from_core(at.to_core()), at, "{at:?}");
         }
         for topology in [
             MixTopology::Scatter,
@@ -2439,15 +2452,12 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 76,
+            exposed, 78,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );
     }
 
-    /// All sixteen combinations, written out rather than generated, because the table
-    /// *is* the specification and a generator would only restate `audible_halves` in
-    /// other words and then agree with itself.
     /// The four routing positions R21 names, as a table.
     ///
     /// The point of the ticket is that series and parallel stop being a mode and become
@@ -2519,43 +2529,16 @@ mod tests {
     }
 
     #[test]
-    fn mute_and_solo_follow_the_desk_rules() {
-        //  em     es     lm     ls        early  late
+    fn a_mute_silences_its_own_half_and_nothing_else() {
+        //  early mute  late mute     early  late
         let cases = [
-            (false, false, false, false, true, true),
-            // A mute silences its own half and nothing else.
-            (true, false, false, false, false, true),
-            (false, false, true, false, true, false),
-            (true, false, true, false, false, false),
-            // A solo silences the other half.
-            (false, true, false, false, true, false),
-            (false, false, false, true, false, true),
-            // Both soloed is the same as neither soloed. Without this the pair is a
-            // mode you can get stuck in: two solos and nothing audible.
-            (false, true, false, true, true, true),
-            // Mute wins over solo on the same half, so a lit mute always means silence.
-            (true, true, false, false, false, false),
-            (false, false, true, true, false, false),
-            (true, true, true, true, false, false),
-            // Mute on one half, solo on the other: the solo already silences the muted
-            // half, so the mute is redundant rather than contradictory.
-            (true, false, false, true, false, true),
-            (false, true, true, false, true, false),
-            // Three or four buttons at once. Nothing new happens: each half still asks
-            // only its own mute and whether a solo anywhere excludes it. Worth writing
-            // out because the muted-and-soloed half is where an implementation that let
-            // solo override mute would disagree.
-            (true, true, false, true, false, true),
-            (false, true, true, true, true, false),
-            (true, false, true, true, false, false),
-            (true, true, true, false, false, false),
+            (false, false, true, true),
+            (true, false, false, true),
+            (false, true, true, false),
+            (true, true, false, false),
         ];
-        for (em, es, lm, ls, early, late) in cases {
-            assert_eq!(
-                audible_halves(em, es, lm, ls),
-                (early, late),
-                "mute/solo early {em}/{es}, late {lm}/{ls}"
-            );
+        for (em, lm, early, late) in cases {
+            assert_eq!(audible_halves(em, lm), (early, late), "mutes {em}/{lm}");
         }
     }
 
@@ -2565,12 +2548,7 @@ mod tests {
         // a plugin that is silent on load and looks broken rather than muted.
         let params = ReverbLabParams::default();
         assert_eq!(
-            audible_halves(
-                params.delay_mute.value(),
-                params.delay_solo.value(),
-                params.late_mute.value(),
-                params.late_solo.value(),
-            ),
+            audible_halves(params.delay_mute.value(), params.late_mute.value()),
             (true, true)
         );
     }
