@@ -337,6 +337,42 @@ pub fn all() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // A chorus made of the network rather than of the delay, which is the project's
+        // claim pointed at the modulation family: the lines are the voices, their
+        // modulation is spread evenly in phase, and at this size they land where a
+        // chorus lands. R73 measured it against the Chorus preset — the network reaches
+        // the same detune spread with several voices instead of one a side.
+        //
+        // Decay as short as the control goes, because a chorus has no tail. What is left
+        // at 0.08 s is not an exponential at all, which is the difference between this
+        // and a very small room.
+        Preset {
+            name: "Symphonic",
+            family: Family::Modulation,
+            note: "The network as a chorus: several detuned voices, no tail.",
+            settings: Settings {
+                decay_secs: 0.08,
+                density: 0.15,
+                size: 0.25,
+                lines: 8,
+                predelay_ms: 0.0,
+                late_mod_depth: 1.5,
+                late_mod_rate: 0.8,
+                // Nothing from the delay half: the voices are the network's lines, and a
+                // repeat in front of them would be an echo rather than a voice.
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.5,
+                    output_gain: 1.0,
+                },
+                tone: 0.75,
+                ..Settings::base()
+            },
+        },
         Preset {
             name: "Chorus",
             family: Family::Modulation,

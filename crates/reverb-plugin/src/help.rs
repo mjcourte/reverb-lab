@@ -131,6 +131,13 @@ pub fn help(name: &str) -> Option<&'static str> {
             "How much each line feeds the other rather than itself. With Delay Input up, \
              this is what makes the repeats alternate across the stereo field."
         }
+        "Mod Skew" => {
+            "How lopsided the sweep is. At zero it is the shape the Shape control names. \
+             Turned either way the sweep rises faster than it falls, or the reverse, \
+             which is what the analogue choruses worth copying actually do: the circuit \
+             charging the sweep is not the circuit discharging it. The ends of the sweep \
+             stay where they are, so this can be moved while a note is playing."
+        }
         "Taps" => {
             "How many places the delay is heard from, counting the one it always had. \
              Each extra tap is read from the same line and never fed back, so adding \

@@ -1292,6 +1292,9 @@ pub(crate) fn layout(
                                         group(ui, "Stereo", 1, |ui| {
                                             knob(ui, "Phase", &p.mod_stereo_phase, setter);
                                         });
+                                        group(ui, "Shape", 1, |ui| {
+                                            knob(ui, "Skew", &p.mod_skew, setter);
+                                        });
                                     });
                                 });
                                 section(ui, "Notes", Some(PANEL_WIDTH), |ui| {

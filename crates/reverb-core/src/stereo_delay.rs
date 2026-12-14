@@ -244,6 +244,15 @@ impl StereoDelay {
         self.stereo_phase_turns = stereo_phase_turns;
     }
 
+    /// How asymmetric the sweep is, `-1.0` to `1.0`, zero being the plain shape.
+    ///
+    /// Separate from [`Self::set_modulation`] because it is the one modulation setting a
+    /// preset may leave alone: the shapes that existed before it are what zero gives, so
+    /// nothing has to be said about skew for a patch to sound as it did. R78.
+    pub fn set_mod_skew(&mut self, skew: f32) {
+        self.lfo.set_skew(skew);
+    }
+
     /// Per-channel output-tap offset in milliseconds, default 0.
     ///
     /// The offset shifts where the OUTPUT is read from, while the feedback tap

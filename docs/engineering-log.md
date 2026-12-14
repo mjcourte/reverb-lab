@@ -3019,3 +3019,67 @@ now, so a note can be checked against it, and the test scans for `<number> <unit
 compares each against the settings in that unit, to half a unit. Measured figures stay out —
 a decay time belongs where it regenerates — because what a preset *is* and what it *does*
 are different claims. ADR-0048.
+
+## The continuum does reach a chorus, and the sweep's asymmetry is not lost in the noise (R73, R78)
+
+Two tickets that were waiting on each other: whether a multi-voice chorus is already a
+position on the density axis (R73), and whether the vintage chorus shapes are worth a
+control (R78, which said it was not Ready until something could measure an LFO's curve).
+
+### The region exists, at a size nobody had swept
+
+`--bin chorus` measures the three things a chorus is, rather than asserting any of them:
+how many arrivals land in the first 60 ms, how far the energy spreads either side of a
+steady carrier in cents, and what is left afterwards.
+
+```
+  setting                              n   first   last   spread      far    T60
+  Chorus preset (the stereo delay)     1    19.5   19.5     12.5     0.0%   0.01
+  network: size 0.25, density 0.15, depth 1.5   6    10.2   32.9     21.0     0.1%      -
+  network: size 0.25, density 0.15, no sweep   6    10.2   35.9      1.0     0.0%      -
+  network: a small room (size 1.0, 0.8)  58    31.9   59.8      1.0     0.0%   1.31
+```
+
+At size 0.25 the lines fall between 10 and 35 ms, which is where a chorus lives, and six of
+them with the modulation up spread a 440 Hz carrier by 21 cents — against 12.5 for the
+Chorus preset, which is the stereo delay doing it with one voice a side. Without the sweep
+the same network spreads one cent, so the spread is the modulation and not the geometry.
+The T60 dash is not a missing measurement: the decay is not a straight line, which is what
+"no tail" looks like to a Schroeder fit. Grown up to size 1.0 and density 0.8 the same
+machine reads 58 arrivals, one cent of spread and 1.31 s of tail, which is a small room.
+
+So the answer is yes, and what was in the way was nothing structural — only that nobody had
+swept the short-size end with a short decay. **Symphonic** is that point as a preset.
+
+What it does *not* get is a landmark name beside Slapback and Plex, which is what R73 said
+it would earn. `Coord` is density, size and brightness, and a chorus differs from a very
+small slapback in none of them: the distinguishing axis is detune spread, which the region
+metric does not measure. A landmark would mean a fourth axis, and that is its own decision.
+
+### Skew is one control, and it survives being played
+
+The shapes R78 wants are not entries in a table — "asymmetric sine-ish" is a sine that
+rises and falls at different rates — so skew is a warp of the phase rather than a third
+waveform, and it applies to both shapes. The warp is the smooth one,
+`p + k sin(2 pi p) / 2 pi`, chosen over the obvious piecewise version for two reasons found
+by trying it: a breakpoint at the peak moves the zero crossings, so changing skew steps the
+delay time, and a breakpoint at a zero crossing puts a corner where the slope is largest.
+The smooth warp holds both ends still, so skew can be turned while a note is playing.
+
+The null result R78 feared was that at a few samples of depth a skewed sine and a sine
+differ by less than the interpolator's noise. They do not. `--bin lfo`, at 1.5 ms and
+0.8 Hz:
+
+```
+  shape        skew   peak at       up     down    sharp    flat
+  Sine         -0.9     0.353   +23.50    -9.57     28.0    13.5
+  Sine         +0.0     0.250   +13.03   -13.16     16.0    16.0
+  Sine         +0.9     0.147    +9.51   -23.86     13.0    28.5
+```
+
+The first measurement of this said the opposite, and it was the metric's fault. Half-width
+around the carrier read 12.5 cents for every skew — a band drawn symmetrically around a
+line cannot see an asymmetry by construction. Measuring the two sides separately shows one
+of them reaching twice as far as the other at full skew, which tracks the sweep's own
+figures. The lesson is the familiar one in a new place: a metric that cannot represent the
+effect will report its absence.

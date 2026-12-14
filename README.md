@@ -55,11 +55,11 @@ objdump -d target/bundled/reverb-lab-avx2.vst3 | grep -c zmm
 ### Presets
 
 The parameter space is continuous and mostly unnamed, which is the design but makes it
-hard to explore. Twenty named starting points sit along the top of the editor:
+hard to explore. Twenty-one named starting points sit along the top of the editor:
 
 * **Delay** — Slapback, Ping Pong Delay, Dual Mono Delay, Tape Echo, Dotted 8th, Circulating
   Delay, Circular Delays, Dual Digital, Bucket Brigade, Lo-Fi Digital
-* **Modulation** — Micropitch, Chorus, Flange
+* **Modulation** — Micropitch, Chorus, Symphonic, Flange
 * **Reverb** — Ambience, Room, Chamber, Plate, Hall, Cathedral, Cloud
 
 The reverb presets sit on the coordinates of the measured landmarks in `regions`, so
@@ -115,6 +115,49 @@ off. Every control stays live, automatable and saved whichever view is open, so 
 Density up in the Delay view still walks you into a wash — the view only decides what was in
 the way while you did it. The preset menu offers that view's family, and the Lab offers all
 of them. ADR-0047, and `cargo xtask render reverb` draws any of them without a host.
+
+
+### A chorus is a position on the axis, and the sweep has a shape control
+
+The project's claim is that delay and reverb are one structure walked by one control. A
+multi-voice chorus is the same claim pointed at the modulation family: a network whose
+matrix is near identity, whose lines are at chorus lengths and whose modulation is up *is*
+a bank of detuned voices summed. It measures as one (`--bin chorus`):
+
+```
+  setting                              n   first   last   spread      far    T60
+  Chorus preset (the stereo delay)     1    19.5   19.5     12.5     0.0%   0.01
+  Symphonic preset (the network)       5    10.2   31.9     10.5     0.0%      -
+  network: size 0.25, density 0.15, depth 1.5   6    10.2   32.9     21.0     0.1%      -
+  network: size 0.25, density 0.15, no sweep   6    10.2   35.9      1.0     0.0%      -
+  network: a small room (size 1.0, 0.8)  58    31.9   59.8      1.0     0.0%   1.31
+```
+
+`n` is how many arrivals land in the first 60 ms, spread is the half-width in cents holding
+80 % of the energy around a 440 Hz carrier, and T60 is at 500 Hz — a dash meaning the decay
+is not a straight line, which is what "no tail" looks like. The **Symphonic** preset is that
+point: five voices between 10 and 32 ms, the same detune as the Chorus preset gets from one
+voice a side, and nothing left behind them. Grow the size and the density and the same
+machine is a room; that is the axis, not a mode.
+
+**Mod Skew** bends the sweep. The analogue choruses worth copying are "asymmetric
+sine-ish" — a sine that rises and falls at different rates, because the circuit charging
+the sweep is not the circuit discharging it — so this is one control over the shapes that
+exist rather than a longer list of them. Zero is exactly the shape Shape names
+(`--bin lfo`, at 1.5 ms and 0.8 Hz):
+
+```
+  shape        skew   peak at       up     down    sharp    flat
+  Sine         -0.9     0.353   +23.50    -9.57     28.0    13.5
+  Sine         +0.0     0.250   +13.03   -13.16     16.0    16.0
+  Sine         +0.9     0.147    +9.51   -23.86     13.0    28.5
+```
+
+Up and down are the extremes of detune the sweep itself produces; sharp and flat are how far
+a played 440 Hz tone's energy actually reaches each side of the carrier. At full skew one
+side of the line reaches twice as far as the other, which answers the question that made
+this worth measuring rather than assuming: at chorus depths the asymmetry is not lost in the
+interpolator.
 
 ### Taps: a train, or a figure that comes round
 

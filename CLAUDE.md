@@ -32,10 +32,10 @@ cargo run --release -p reverb-measure --bin topology                # mixing-mat
 cargo run --release -p reverb-measure --bin presets                 # every named preset, per band
 ```
 
-`src/bin/` holds nineteen more single-purpose bins (`throb`, `ringing`, `matvec`,
-`character`, `chain`, `diffusers`, `cents`, `lofi`, `gate`, `groupdelay`,
-`matrixmod`, `decayspread`, `plate`, `plex`, `presets`, `ridge`, `ringpan`, `taps`,
-`zipper`).
+`src/bin/` holds twenty-one more single-purpose bins (`throb`, `ringing`, `matvec`,
+`character`, `chain`, `chorus`, `diffusers`, `cents`, `lfo`, `lofi`, `gate`,
+`groupdelay`, `matrixmod`, `decayspread`, `plate`, `plex`, `presets`, `ridge`,
+`ringpan`, `taps`, `zipper`).
 Always run these `--release`; debug-build DSP measurement is unusably slow.
 Output goes to `out/`, which is gitignored.
 

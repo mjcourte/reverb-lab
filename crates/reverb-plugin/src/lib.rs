@@ -644,6 +644,8 @@ pub struct ReverbLabParams {
     pub mod_depth: FloatParam,
     #[id = "modrate"]
     pub mod_rate: FloatParam,
+    #[id = "modskew"]
+    pub mod_skew: FloatParam,
     #[id = "modshape"]
     pub mod_shape: EnumParam<ModShape>,
     #[id = "modphase"]
@@ -1124,6 +1126,19 @@ impl ReverbLabParams {
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
+            // One control over the shapes that exist rather than a longer list of them:
+            // the analogue choruses worth copying are a sine that rises and falls at
+            // different rates, which is not an entry in any table (R78, ADR-0029).
+            mod_skew: FloatParam::new(
+                "Mod Skew",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
             mod_shape: EnumParam::new("Mod Shape", ModShape::Sine),
 
             mod_stereo_phase: FloatParam::new(
@@ -1597,6 +1612,7 @@ impl Plugin for ReverbLab {
             mod_depth_ms: p.mod_depth.value() * range.max_mod_depth_ms(),
             mod_rate_hz: p.mod_rate.value(),
             mod_shape: p.mod_shape.value().to_core(),
+            mod_skew: p.mod_skew.value(),
             mod_stereo_phase_turns: p.mod_stereo_phase.value() / 360.0,
             predelay_ms: p.late_predelay.value(),
             density: p.late_density.value(),
@@ -2214,7 +2230,7 @@ mod tests {
         let params = ReverbLabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 70,
+            exposed, 71,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );

@@ -182,6 +182,7 @@ impl Preset {
         set!(&p.mod_depth, s.mod_depth_ms / range.max_mod_depth_ms());
         set!(&p.mod_rate, s.mod_rate_hz);
         set!(&p.mod_shape, ModShape::from_core(s.mod_shape));
+        set!(&p.mod_skew, s.mod_skew);
         set!(&p.mod_stereo_phase, s.mod_stereo_phase_turns * 360.0);
         set!(&p.late_predelay, s.predelay_ms);
         set!(&p.late_density, s.density);

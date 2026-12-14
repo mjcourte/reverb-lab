@@ -133,6 +133,9 @@ pub struct Settings {
     pub mod_depth_ms: f32,
     pub mod_rate_hz: f32,
     pub mod_shape: LfoShape,
+    /// How asymmetric the sweep is: the vintage chorus shapes are a sine that rises and
+    /// falls at different rates (R78).
+    pub mod_skew: f32,
     pub mod_stereo_phase_turns: f32,
 
     // ---- the network ----
@@ -189,6 +192,7 @@ impl Default for Settings {
             mod_depth_ms: 0.0,
             mod_rate_hz: 0.3,
             mod_shape: LfoShape::Sine,
+            mod_skew: 0.0,
             mod_stereo_phase_turns: 0.25,
             predelay_ms: 20.0,
             density: 1.0,
@@ -291,6 +295,7 @@ impl Settings {
         // Damping goes through the character, which scales it rather than replacing it,
         // and folds in the bucket-brigade clock coupling where the flavour has one.
         character.apply_to(engine.delay_mut(), self.delay_damping_hz);
+        engine.delay_mut().set_mod_skew(self.mod_skew);
         engine.delay_mut().set_modulation(
             self.mod_depth_ms + character.settings().mod_depth_ms,
             self.mod_rate_hz,
