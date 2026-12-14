@@ -117,6 +117,13 @@ fn main() {
             taps: 1.0,
         },
         Row {
+            label: "8 lines, scatter, diff 0.8, taps 1.0",
+            lines: 8,
+            topology: Topology::Scatter,
+            diffusion: 0.8,
+            taps: 1.0,
+        },
+        Row {
             label: "16 lines, scatter, diff 0.8, taps 1.0",
             lines: 16,
             topology: Topology::Scatter,
@@ -174,16 +181,18 @@ fn main() {
         );
     }
 
+    what_fills_it(sr);
     level_shift(sr);
     cost(sr);
 
-    println!("\n  The gap R27 is about is the first column. Two cross-coupled lines reach the");
-    println!("  late density of sixteen and arrive with nothing in the early window, because");
-    println!("  each line is read only at its end. Interior pickup taps fill part of it: at");
-    println!("  two lines the early window goes from 0.024 to 0.226, which is a ninefold");
-    println!("  rise and still half of what four lines give. At sixteen they cost nothing");
-    println!("  early and take a third off the mixing time. The loop is untouched either");
-    println!("  way, because a tap is heard and never recirculated (ADR-0039).");
+    println!("\n  Teeth, not periods. Extra reads of one line add arrivals in the same");
+    println!("  pattern lap after lap, because a recirculating line has one period however");
+    println!("  many places it is read. At two lines that fills a window which held nothing,");
+    println!("  0.024 to 0.226. At four it costs early density, 0.493 to 0.268, the early");
+    println!("  field there being aperiodic already. Only the line count buys incommensurate");
+    println!("  periods, and the early window is the one window that can tell. The mid and");
+    println!("  late windows and the mixing time improve at every count. The loop is");
+    println!("  untouched throughout: a tap is heard and never recirculated (ADR-0039).");
 }
 
 /// What the interior taps do to the level, which is what their normalisation is for.
@@ -264,5 +273,60 @@ fn cost(sr: f32) {
             ns[1],
             ns[1] / ns[0]
         );
+    }
+}
+
+/// The three things that could fill the early window at low line counts, measured.
+///
+/// Only one of them does anything, and not enough: extra pickups. Input diffusion moves
+/// the early window at four lines and not at all at two, which is the clue — the input
+/// chain smears what arrives, and at two lines almost nothing arrives in that window to
+/// smear. See the engineering log for the conclusion the three rows together force.
+fn what_fills_it(sr: f32) {
+    println!("\n  what fills the early window, ring topology, in-loop diffusion 0.8:");
+    println!("  lines  input diff  taps   30-100ms  100-300ms      mix");
+    for lines in [2usize, 4] {
+        for input_diffusion in [0.0f32, 0.12, 0.25] {
+            for taps in [0.0f32, 1.0] {
+                let mut ned = [0.0f32; 2];
+                let mut mixes = Vec::new();
+                for &size in &LAYOUTS {
+                    let mut rev = Fdn::new(sr);
+                    rev.set_lines(lines);
+                    rev.set_t60(2.0);
+                    rev.set_damping_hz(9000.0);
+                    rev.set_size(size);
+                    rev.set_topology(Topology::PingPong);
+                    rev.set_ring_amount(1.0);
+                    rev.set_diffusion(0.8);
+                    rev.set_input_diffusion(input_diffusion);
+                    rev.set_interior_taps(taps);
+                    let ir = reverb_measure::capture_ir(&mut rev, sr, 2.0, 64);
+                    let profile = reverb_measure::echo_density(&ir.left, sr, 25.0, 5.0);
+                    let mean = |a: f32, b: f32| {
+                        reverb_measure::mean_density(&profile, a, b).unwrap_or(0.0)
+                    };
+                    ned[0] += mean(0.030, 0.100) / LAYOUTS.len() as f32;
+                    ned[1] += mean(0.100, 0.300) / LAYOUTS.len() as f32;
+                    if let Some(m) = reverb_measure::mixing_time_secs(&profile) {
+                        mixes.push(m * 1e3);
+                    }
+                }
+                let mix = if mixes.is_empty() {
+                    "      -".to_string()
+                } else {
+                    format!(
+                        "{:>4.0}ms {}/{}",
+                        mixes.iter().sum::<f32>() / mixes.len() as f32,
+                        mixes.len(),
+                        LAYOUTS.len()
+                    )
+                };
+                println!(
+                    "  {lines:5}     {input_diffusion:.2}      {taps:.1}     {:6.3}     {:6.3}  {mix}",
+                    ned[0], ned[1]
+                );
+            }
+        }
     }
 }

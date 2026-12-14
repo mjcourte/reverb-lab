@@ -2531,3 +2531,70 @@ there peaks near 0.48 at scatter 0.70 and falls above it under every generator t
 including the one that reaches a Hadamard. Four delay lines cannot make a diffuse tail, so
 the reversal is a property of the line count rather than of the mixing, which is what
 `mixer`'s own header already said and is now checked against three more generators.
+
+## Teeth are not periods, and that is why two lines cannot be a plate
+
+R27 wants a Dattorro figure-eight, and the ticket's own framing was that it belongs beside
+`Fdn` as a sibling — the same blocks, a different structure. Measuring the baseline first
+said otherwise, and then measuring the fix said something better than either.
+
+The baseline is `plate`: two delay lines cross-coupled by the ring, heavy in-loop
+diffusion, which is the figure-eight's shape expressed in this structure. It reads 0.024
+over 30-100 ms against 0.493 at four lines and 0.532 at sixteen, while reaching 0.931 over
+300-800 ms against sixteen lines' 0.993. As dense as sixteen lines late and empty early.
+
+The reason looked structural and turned out to be arithmetic. Dattorro's tank differs from
+this network in exactly one way: he reads the loop from inside it, seven times a channel,
+where this reads each line once at its end. Everything else is already here — the two
+cross-coupled tanks are the ring at two lines, the in-loop allpasses are
+`DIFFUSERS_PER_LINE`, the input chain is `INPUT_DIFFUSERS` — and the arrangement *within* a
+line cannot matter, because the loop is linear and time-invariant, so a cascade commutes
+and only the pickup points can tell two orderings apart. ADR-0039 had already settled what
+a tap may do: an extra read position, summed to the output, never returned to the loop, so
+the loop length and the decay calibration are untouched.
+
+So `set_interior_taps` was built, and it half worked. At two lines the early window goes
+0.024 to 0.226, a ninefold rise, and every layout gets a measurable mixing time instead of
+six of seven. But four lines without any taps still read 0.493. **Three experiments then
+failed to close the rest of the gap, and together they explain it.**
+
+*More taps.* Three give 0.164, six 0.226, ten 0.245. Each one adds less than the one
+before, and the curve is heading somewhere around a quarter, not towards a half.
+
+*Pickups between the diffusers.* Dattorro reads between his allpasses, so the obvious next
+move was to sum the running value after each in-loop diffuser — free, no extra reads, and
+differently smeared at each pickup. It did nothing: 0.025 against 0.024. Obvious in
+hindsight, and worth writing down for that reason. The diffusers sit *after* the delay, so
+every pickup in that chain has already paid the whole line delay; they are differently
+smeared copies of the same late arrival, not earlier ones.
+
+*Input diffusion.* The other candidate was the input chain, which is where a plate's early
+smear is usually credited. Swept from zero to the full length of the chain it moves the
+early window at four lines, 0.376 to 0.493, and **not at all** at two, 0.027 to 0.024. That
+asymmetry is the clue that settles it: the input chain smears what arrives, and at two lines
+almost nothing arrives in that window to smear.
+
+**A recirculating line has one period however many places it is read.** Reading it at seven
+positions gives seven teeth on one comb, repeating in the same pattern lap after lap. Four
+independent lines give four incommensurate periods whose superposition is aperiodic, which
+is what echo density is measuring. Teeth are not periods, extra teeth saturate, and from
+four lines up they actively cost: loud correlated copies make an already aperiodic early
+field bursty, which is why four lines with taps reads 0.268 against 0.493 without them.
+
+The consequence for R27 is the useful part. **A figure-eight has two loops, so it is subject
+to exactly this limit**, and the ticket's claim that it is the topology behind most plate
+algorithms worth copying is not a claim about early density. Whatever a Dattorro plate is
+worth copying for — the stereo pattern its taps make, the particular colour of two long
+tanks — it is not an early field that two periods cannot produce. Anyone proposing the
+sibling network now has a number to beat and the reason it will be hard to beat.
+
+What survives is worth having and is not what it was built for. The taps improve the mid
+window, the late window and the mixing time at *every* line count: at sixteen lines the
+mixing time drops a third, 244 ms to 163 ms, with the early window unchanged. A control
+added to rescue two lines turns out to earn its place at sixteen.
+
+Two cautions for whoever uses it. The cost is 2.0x the network at two lines and 3.4x at
+eight — six cubic reads a line, scattered through a buffer far larger than the cache, so
+the figure is misses rather than multiplies. And the normalisation treats the taps as
+incoherent with the line ends, which they are not quite, so the whole response rises 0.7 to
+2.4 dB rather than staying put. Both are measured by `plate` rather than asserted here.

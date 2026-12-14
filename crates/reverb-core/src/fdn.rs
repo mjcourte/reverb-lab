@@ -15,10 +15,10 @@
 //!
 //! The per-line pan sums two things: the line's own output, and
 //! [`INTERIOR_TAPS_PER_LINE`] taps read part way along the same delay, which are heard
-//! and never returned to the loop. Those fill the early window that a network with few
-//! lines leaves empty, and they are the whole of what a figure-eight has that this does
-//! not — the rest of that topology is two cross-coupled lines, which is the ring at two
-//! lines. R27, and ADR-0039 for the rule a tap follows.
+//! and never returned to the loop. They put energy in the early window that a network
+//! with few lines leaves empty — though not density, for the reason
+//! [`Fdn::set_interior_taps`] gives, and that distinction is most of what R27 came to.
+//! ADR-0039 is the rule a tap follows.
 //!
 //! Sources: Stautner and Puckette, "Designing Multi-Channel Reverberators", Computer
 //! Music Journal, 1982, for the feedback-matrix formulation; Jot and Chaigne, "Digital
@@ -633,8 +633,22 @@ impl Fdn {
     /// extra read positions part way along the same delay, summed to the output and never
     /// returned to the loop, so the loop length, the decay calibration and the
     /// losslessness argument are all untouched — ADR-0039's rule, applied to the network
-    /// instead of the delay. That is also what makes a figure-eight a position here rather
-    /// than a mode: at 0 this is bit-exact the old behaviour, and nothing is switched.
+    /// instead of the delay. At 0 the output is bit-exact what it was, and nothing is
+    /// switched, so this is a position and not a mode.
+    ///
+    /// **What it does is add early energy, which is not the same as early density, and
+    /// the difference is the whole of what R27 turned out to be about.** Extra reads of
+    /// one line are extra teeth on one comb: a recirculating line has a single period
+    /// whatever you read it at, so the arrivals they add fall in the same pattern lap
+    /// after lap, and each extra tap adds less than the one before. Echo density needs
+    /// *incommensurate* periods, and only more lines give those.
+    ///
+    /// So the early window is the one place this can go backwards, and where it does
+    /// depends on the line count. At two lines it fills a window that held nothing. At
+    /// four it **costs** early density, an aperiodic early field already existing there
+    /// and loud correlated copies making it bursty. At eight it is a wash and at sixteen
+    /// a slight gain. The mid and late windows and the mixing time improve at every count.
+    /// `plate` has the numbers and the engineering log has the three experiments.
     ///
     /// **Unlike the delay's taps, these are level-normalised.** There the taps are
     /// discrete echoes and adding one should add an echo; here they are extra arrivals in
@@ -1219,16 +1233,15 @@ mod tests {
         }
         out
     }
-    /// Interior taps put arrivals in the window two cross-coupled lines leave empty.
+    /// Interior taps put energy where two cross-coupled lines leave a hole.
     ///
-    /// The whole reason the control exists (R27). A line read only at its end gives two
-    /// lines the late density of sixteen and almost nothing in the first 100 ms; reading
-    /// the same delay part way along adds arrivals that have travelled less far, which
-    /// land earlier. Stated as the share of the response's energy that arrives in the
-    /// first 100 ms, which rises from about a third to about two thirds, rather than as
-    /// echo density, which `reverb-measure --bin plate` owns and this crate cannot see.
+    /// Energy, deliberately, and not density: extra reads of one line are extra teeth on
+    /// one comb, and echo density needs incommensurate periods instead (R27). The share
+    /// of the response arriving in the first 100 ms is what the taps really move, from
+    /// about a third to about two thirds, and it is also the part this crate can see —
+    /// echo density belongs to `reverb-measure --bin plate`.
     #[test]
-    fn interior_taps_fill_the_early_window() {
+    fn interior_taps_put_energy_in_the_early_window() {
         let share = |level: f32| -> f32 {
             let mut rev = Fdn::new(48_000.0);
             rev.set_lines(2);
