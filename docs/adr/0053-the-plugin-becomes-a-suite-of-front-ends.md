@@ -1,6 +1,6 @@
 # ADR-0053: The plugin becomes several plugins over one engine, and a preset belongs to one of them
 
-**Status** Accepted · **Date** 2026-12-14 · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
+**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the Modulation front end is FDN-backed) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
 
 ## Context
 
@@ -72,6 +72,23 @@ view. Three changes make it real:
 
 Whether `Family` still earns its place once it is not doing the filtering is left open and
 should be decided rather than allowed to rot.
+
+**The Modulation front end is backed by the network, not by the stereo delay.** R73 measured
+the network's chorus at six voices and 21 cents against the delay's one-a-side and 12.5, so a
+front end built on the delay would ship the weaker of the two sounds it is named for. Its
+controls are macros over size, density, line count, ring count and modulation depth.
+
+That leaves three presets without an obvious home, and this record does not place them:
+
+* **Chorus** and **Flange** are stereo-delay presets, and flanging in particular is a swept
+  comb — one short delay with feedback against the dry — which is what the delay is and what
+  the network only approximates. Whether the network reaches a flange the way R73 showed it
+  reaches a chorus has not been measured, and should be before either preset is re-cut or
+  dropped.
+* **Micropitch** belongs to no single front end as written. It sets `delay_ms` at 12 and 18 ms
+  (the stereo delay), `micropitch_mix` at 1.0 (the component that gets its own front end) and
+  a `mix` of 0.45 across the pair. It is the clearest case of why presets have to be re-cut
+  rather than re-tagged: three of the proposed products each own a piece of it.
 
 ## Evidence, and what it says against the Modulation front end
 
