@@ -1936,6 +1936,31 @@ mod tests {
         assert!(total(16) > crate::util::min_total_delay_secs(4.0));
     }
 
+    /// Why the ceiling is sixteen and the spine is allowed to reach it.
+    ///
+    /// Eight lines carry about half the total delay sixteen do, so they stop satisfying
+    /// Jot's mode-density bound partway up a decay range that runs to twenty seconds. That
+    /// is the answer R88 got when it asked whether the top line-count crossing could simply
+    /// be removed by capping the spine: echo density cannot see the difference between the
+    /// two counts — it is an arrival count and does not move with T60 at all — but the
+    /// bound this crate already states does, and capping would put long decays under it.
+    #[test]
+    fn eight_lines_stop_satisfying_the_mode_density_bound_inside_the_decay_range() {
+        let total = |n: usize| {
+            let mut rev = Fdn::new(48_000.0);
+            rev.set_lines(n);
+            rev.total_delay_secs()
+        };
+        let bound = crate::util::min_total_delay_secs(4.0);
+        assert!(
+            total(8) < bound,
+            "eight lines carry {:.0} ms, bound at a 4 s tail is {:.0} ms",
+            total(8) * 1e3,
+            bound * 1e3
+        );
+        assert!(total(16) > bound);
+    }
+
     #[test]
     fn input_focus_is_exactly_off_at_zero() {
         // The default path has to be bit-exact, not approximately unity: this gain

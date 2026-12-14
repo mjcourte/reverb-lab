@@ -3342,3 +3342,53 @@ fails off it, with every existing test on the default path.
 
 Only Circulating Delay moves in the end. Tri-Stereo, the other preset named in the bad
 report, was already correct once the span law was fixed.
+
+## The top line-count crossing stays, and echo density was the wrong instrument to ask (R88)
+
+R88 asked whether the 8 -> 16 crossing at density 0.5356 could go. It is a structural click
+in the middle of the range anyone plays, and the table that prompted the question put eight
+lines and sixteen inside one standard deviation of each other on echo density, mean density
+and mixing time, averaged over six mode layouts. Removing it looked close to free.
+
+It is not, and the reason is that echo density cannot answer this question. Re-run at T60 of
+2, 4, 8 and 12 seconds, every figure in that table is the same to three decimals:
+
+```
+    T60   lines   d@50ms            mean 0.5-3s
+    2 s   8      0.896 +/- 0.084    1.001 +/- 0.005
+          16     0.920 +/- 0.050    1.005 +/- 0.008
+   12 s   8      0.897 +/- 0.085    1.005 +/- 0.004
+          16     0.921 +/- 0.051    1.006 +/- 0.004
+```
+
+Echo density is an arrival count in the time domain and does not move with decay at all. What
+line count buys a long tail is **modal** density in the frequency domain, and the crate
+already states that bound: `util::min_total_delay_secs`, Jot's 0.15 * T60. Against it,
+
+```
+      T60     bound      8 lines            16 lines
+    4.0 s   0.600 s    0.752 s ( 1.25x)    1.476 s ( 2.46x)
+    8.0 s   1.200 s    0.752 s ( 0.63x)    1.476 s ( 1.23x)
+```
+
+so eight lines fall under the bound partway up a Decay control that runs to twenty seconds,
+and capping the spine at eight would take every long decay with them. The cost it would save
+is real — 387.61 against 774.54 ns/sample, 2.00x, measured with both counts interleaved in
+one process rather than across two builds — but it is the price of the modes.
+
+Answered and not planned. The click is worth removing and the count is not the way: that is
+R80's dyadic layout, which retires all four crossings instead of one. Reaching sixteen
+earlier was the other option and is worse twice over — it moves the click into the sparse end
+where single echoes are distinct, and it doubles the cost across most of the axis.
+
+The lesson is about choosing the metric, not the line count. Six layouts, four densities and a
+standard deviation on every figure made that table look conclusive, and it was precise about
+a quantity the question did not turn on. A null result from the wrong instrument reads exactly
+like a null result.
+
+Two notes left behind. `eight_lines_stop_satisfying_the_mode_density_bound_inside_the_decay_range`
+pins the reason the ceiling is sixteen, so capping it now fails a test. And the bound is not
+in fact satisfied at the top of the Decay range by any line count — sixteen lines at the
+default size cover about ten seconds of the twenty the control offers — which ADR-0031
+anticipated when it said long decays need longer lines rather than more of them. That is its
+own ticket.
