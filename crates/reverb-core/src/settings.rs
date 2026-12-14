@@ -47,7 +47,7 @@ impl Default for GateSettings {
 }
 
 /// Ducking and swell, which are one detector with two destinations (ADR-0038).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DuckSettings {
     pub amount_db: f32,
     pub threshold_db: f32,
@@ -55,7 +55,22 @@ pub struct DuckSettings {
     pub swell: f32,
 }
 
+impl Default for DuckSettings {
+    fn default() -> Self {
+        // Off, but with a detector that would do something sensible if it were switched
+        // on: a threshold and a release of zero are not "no ducking", they are ducking
+        // set to numbers nobody would choose.
+        Self {
+            amount_db: crate::dynamics::BYPASS_AMOUNT_DB,
+            threshold_db: -30.0,
+            release_ms: 200.0,
+            swell: 0.0,
+        }
+    }
+}
+
 /// How the two sides of the host's stereo pair are to be read and written.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Channels {
     /// Sum to mono, process, send the same signal both ways.
@@ -198,7 +213,9 @@ impl Default for Settings {
             gate_at: GateAt::Off,
             gate: GateSettings::default(),
             duck: DuckSettings::default(),
-            ceiling_db: 0.0,
+            // A little under unity, where the limiter earns its place without being
+            // heard: at exactly 0 dB a true-peak overshoot leaves the plugin.
+            ceiling_db: -0.3,
             // The plugin's own starting point, which is also every preset's: dry-leaning,
             // the delay silent and the network up, so a preset that writes nothing about
             // the halves still arrives as a reverb rather than as a delay.

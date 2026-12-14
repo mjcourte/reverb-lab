@@ -869,6 +869,12 @@ impl Fdn {
     ///
     /// Safe at any value: pan lives in the output vector, which is applied once rather
     /// than every pass, so it cannot affect decay or stability.
+    ///
+    /// **It does not survive the next pan assignment.** Width, group separation, the line
+    /// count and the topology all reassign every line at once, so an override set before
+    /// one of those is gone afterwards without a word. Nothing in the chain calls this —
+    /// the instrument's pans come from Width and separation — and it is here for
+    /// measurement, where a deliberately lopsided field is the experiment.
     pub fn set_line_pan(&mut self, line: usize, pan: f32) {
         if let Some(line) = self.lines.get_mut(line) {
             line.set_pan(pan);

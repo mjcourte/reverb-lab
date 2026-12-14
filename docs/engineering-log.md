@@ -2902,3 +2902,38 @@ Measuring the arrivals needed one correction. Peak height compares a hard-panned
 against a centred one as if equal power were a level change, and reads whatever the
 interpolator left at a single instant: by that metric the first lap's three arrivals spanned
 5.4 dB. By energy over the arrival's window they span 1.5 dB, and the laps are even.
+
+### The audit the preset prompted
+
+R82 found one feature the instrument could not play, so the rest of `reverb-core`'s settings
+surface was checked the same way: every public setter against what `Settings::apply_to`
+drives, what the three spines drive, and what a parameter reaches. Four things came back.
+
+**Interior taps** (R27) are reachable only from their own tests and `--bin plate`. The
+density spine deliberately does not drive them — the measurement said lines are the cheaper
+way to be dense — and nothing else was given the job, so the level is whatever `Fdn::new`
+leaves. Filed as R84, with deleting the mechanism as a real option: the null result was
+about the macro, not about the sound, but a feature nobody can play is not a feature.
+
+**Tap sends** (ADR-0043) are zero on every path from the instrument, because the spine sends
+nothing by design and `Settings` builds its pattern from the spine. R85, and a stretch: the
+question is not a Send knob but what one axis of sending would mean for a pattern.
+
+**The preset write-back was quietly incomplete.** `Preset::apply` wrote every parameter
+except ducking, swell, the limiter ceiling and the output gain, while the module header
+claimed four exemptions and listed only the mutes and solos. Nothing was wrong yet, because
+every preset left those at base — the first preset that ducked would have been the one to
+find it. Now written, and the two defaults that disagreed with the parameters were moved to
+match: a duck threshold of 0 dB and a release of 0 ms are not "no ducking", they are ducking
+set to numbers nobody would choose.
+
+**`Fdn::set_line_pan` is an override that does not survive the next pan assignment** —
+width, separation, line count and topology all reassign every line at once. It has one
+caller, a test. Documented rather than removed, since a lopsided field is a legitimate
+experiment; what it is not is a setting.
+
+The pattern across all four is worth naming. Components are measured one at a time and the
+chain is assembled elsewhere, so nothing in a component's own tests can notice that no caller
+exists. Writing a preset is what notices, because a preset has to name every setting the
+sound needs. That makes `reverb_core::presets` a coverage check on the settings surface as a
+side effect of being a list of sounds.

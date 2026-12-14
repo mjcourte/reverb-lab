@@ -198,6 +198,15 @@ impl Preset {
         set!(&p.gate_attack, s.gate.attack_ms);
         set!(&p.gate_hold, s.gate.hold_ms);
         set!(&p.gate_release, s.gate.release_ms);
+        // The output stage and the detector, which a preset would otherwise leave at
+        // whatever the last one set: a preset carries every parameter or it is a preset
+        // that sounds different depending on what you tried before it.
+        set!(&p.output_gain, s.levels.output_gain);
+        set!(&p.output_ceiling, s.ceiling_db);
+        set!(&p.duck_amount, s.duck.amount_db);
+        set!(&p.duck_threshold, s.duck.threshold_db);
+        set!(&p.duck_release, s.duck.release_ms);
+        set!(&p.swell, s.duck.swell);
     }
 }
 
