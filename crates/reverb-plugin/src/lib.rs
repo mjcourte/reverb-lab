@@ -598,6 +598,304 @@ impl Default for MicropitchGroup {
     }
 }
 
+/// What every front end ends with: the dry/wet blend, the level, the ceiling and the post
+/// filters.
+///
+/// The one group no front end can do without, which is why it is a group rather than being
+/// left in whichever struct happened to hold it. `Mix` is the master blend; the per-stage
+/// levels live with their stages.
+#[derive(Params)]
+pub struct OutputGroup {
+    #[id = "chanmode"]
+    pub channel_mode: EnumParam<ChannelMode>,
+    #[id = "mix"]
+    pub mix: FloatParam,
+    #[id = "outgain"]
+    pub output_gain: FloatParam,
+    #[id = "outceil"]
+    pub output_ceiling: FloatParam,
+    // Post tone, outside every feedback loop. NOT substitutes for the in-loop damping
+    // controls: damping changes T60 per band, these change level per band and leave
+    // every decay time alone.
+    #[id = "posthp"]
+    pub post_highpass: FloatParam,
+    #[id = "postlp"]
+    pub post_lowpass: FloatParam,
+}
+
+impl Default for OutputGroup {
+    fn default() -> Self {
+        Self {
+            channel_mode: EnumParam::new("Channel Mode", ChannelMode::MonoToStereo),
+
+            mix: FloatParam::new("Mix", 0.35, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            output_gain: FloatParam::new(
+                "Output",
+                nice_plug::util::db_to_gain(0.0),
+                FloatRange::Skewed {
+                    min: nice_plug::util::db_to_gain(-36.0),
+                    max: nice_plug::util::db_to_gain(12.0),
+                    factor: FloatRange::gain_skew_factor(-36.0, 12.0),
+                },
+            )
+            .with_smoother(SmoothingStyle::Logarithmic(GAIN_SMOOTH_MS))
+            .with_unit(" dB")
+            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
+            .with_string_to_value(formatters::s2v_f32_gain_to_db()),
+
+            // Not smoothed: it is a threshold rather than a gain, and the limiter's own
+            // release is what stops a change in it being heard as a step.
+            output_ceiling: FloatParam::new(
+                "Ceiling",
+                -0.3,
+                FloatRange::Linear {
+                    min: -24.0,
+                    max: reverb_core::limiter::MAX_CEILING_DB,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
+
+            // ---- Delay ----
+            // Post tone, outside every feedback loop. These are NOT substitutes for
+            // the in-loop damping controls: damping changes T60 per band, these change
+            // level per band and leave every decay time alone.
+            post_highpass: FloatParam::new(
+                "Post High-pass",
+                POST_HP_MIN_HZ,
+                FloatRange::Skewed {
+                    min: POST_HP_MIN_HZ,
+                    max: POST_HP_MAX_HZ,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
+
+            post_lowpass: FloatParam::new(
+                "Post Low-pass",
+                POST_LP_MAX_HZ,
+                FloatRange::Skewed {
+                    min: POST_LP_MIN_HZ,
+                    max: POST_LP_MAX_HZ,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
+        }
+    }
+}
+
+/// The feed matrix, which ADR-0053 deletes.
+///
+/// Grouped rather than left scattered precisely because it is going: play-testing rejected
+/// the signal-path row, and a DAW chain expresses everything a triangular matrix can short
+/// of one source feeding two destinations at independent gains, which is a bus. Keeping it
+/// whole means the front ends that do not want it simply do not compose it, and when the
+/// last one stops composing it the group goes in one piece.
+#[derive(Params)]
+pub struct RoutingGroup {
+    #[id = "dsend"]
+    pub delay_send: FloatParam,
+
+    // ---- Input feeds ----
+    //
+    // The two feeds that were hardcoded to unity. With these and the send, series,
+    // parallel and the blend between them are positions on continuous controls rather
+    // than a routing enum: there was never a structural obstruction here, only two
+    // numbers nobody had exposed. ADR-0029 for the test a mode has to pass, R21.
+    #[id = "infeedd"]
+    pub input_to_delay: FloatParam,
+    #[id = "infeedr"]
+    pub input_to_reverb: FloatParam,
+    // The tremolo's row of the same matrix: fed from the input, sending to the two
+    // inserts after it, with a level of its own. Forward-only, which is what keeps the
+    // three a DAG and so needs no stability argument.
+    #[id = "infeedt"]
+    pub input_to_trem: FloatParam,
+    #[id = "tremdel"]
+    pub trem_to_delay: FloatParam,
+    #[id = "tremrev"]
+    pub trem_to_reverb: FloatParam,
+    #[id = "inout"]
+    pub input_to_out: FloatParam,
+}
+
+impl Default for RoutingGroup {
+    fn default() -> Self {
+        Self {
+            delay_send: FloatParam::new(
+                "Delay -> Reverb Send",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // Both default to unity, which is what they were before they were controls:
+            // opening this version of the plugin sounds like the last one.
+            //
+            // These are *input* feeds. The `-> Out` levels remain output levels, and the
+            // mutes act on the output side only, so the feeds, the levels and two
+            // monitoring switches decide what reaches the ear. Turning a feed down
+            // silences what a half is given; turning a level down silences what it
+            // returns, and a tail already ringing hears the difference.
+            input_to_delay: FloatParam::new(
+                "Input -> Delay",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            input_to_reverb: FloatParam::new(
+                "Input -> Reverb",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // The tremolo's row of the feed matrix. Its input feed defaults to zero and
+            // the rest with it, so the chain opens as the two-insert one it was before
+            // the tremolo existed, and nothing a preset does not mention changes.
+            input_to_trem: FloatParam::new(
+                "Input -> Trem",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            trem_to_delay: FloatParam::new(
+                "Trem -> Delay",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            trem_to_reverb: FloatParam::new(
+                "Trem -> Reverb",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // The dry's own level, so every path out of the matrix has one. It scales
+            // the dry before Mix blends it, which is two controls over one path: whether
+            // that reads well is a play-testing question, not one the chain settles.
+            input_to_out: FloatParam::new(
+                "In -> Out",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
+}
+
+/// The tremolo, which the standalone Tremolo plugin does not use.
+///
+/// Its own front end is a chain over `reverb_core::Tremolo` with six parameters of its own
+/// (ADR-0053), so this group exists for the engine-backed front ends that keep the tremolo
+/// as an insert. `trem_level` travels with it rather than with the feed matrix, matching
+/// `delay_level` and `late_level` sitting with their own stages.
+#[derive(Params)]
+pub struct TremGroup {
+    // ---- Input modulation (tremolo) ----
+    // Amplitude rather than delay time, so it belongs to the input and not to the delay
+    // the block above modulates. Where it sits is not here: it is the feeds, with the
+    // other two inserts' (S5, R90).
+    #[id = "tremrate"]
+    pub trem_rate: FloatParam,
+    #[id = "tremdepth"]
+    pub trem_depth: FloatParam,
+    #[id = "tremshape"]
+    pub trem_shape: EnumParam<ModShape>,
+    #[id = "tremphase"]
+    pub trem_stereo_phase: FloatParam,
+    #[id = "tremlvl"]
+    pub trem_level: FloatParam,
+}
+
+impl Default for TremGroup {
+    fn default() -> Self {
+        Self {
+            trem_rate: FloatParam::new(
+                "Trem Rate",
+                4.0,
+                FloatRange::Skewed {
+                    min: 0.05,
+                    max: reverb_core::tremolo::MAX_RATE_HZ,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            // Full depth reaches silence, so the top of this range is a gate with a sine
+            // on it rather than a louder tremolo.
+            trem_depth: FloatParam::new(
+                "Trem Depth",
+                0.6,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1)),
+
+            trem_shape: EnumParam::new("Trem Shape", ModShape::Sine),
+
+            // Half a turn is the two channels in opposition, which is an auto-pan and not
+            // a tremolo at all — the same control reaching a different effect, so it is
+            // one knob and not a mode (ADR-0029).
+            trem_stereo_phase: FloatParam::new(
+                "Trem Phase",
+                0.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 360.0,
+                },
+            )
+            .with_unit(" deg")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
+
+            trem_level: FloatParam::new(
+                "Trem -> Out",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
+}
+
 /// The network: everything behind the delay, which ADR-0053 gives to the Reverb front end
 /// and, in part, to the Delay one.
 ///
@@ -984,22 +1282,12 @@ pub struct ReverbLabParams {
     pub editor_state: std::sync::Arc<nice_plug_egui::EguiEditorState>,
 
     // ---- Output ----
-    #[id = "chanmode"]
-    pub channel_mode: EnumParam<ChannelMode>,
-    #[id = "mix"]
-    pub mix: FloatParam,
-    #[id = "outgain"]
-    pub output_gain: FloatParam,
-    #[id = "outceil"]
-    pub output_ceiling: FloatParam,
+    #[nested]
+    pub output: OutputGroup,
 
     // ---- Post tone, outside every feedback loop ----
     #[nested]
     pub micro: MicropitchGroup,
-    #[id = "posthp"]
-    pub post_highpass: FloatParam,
-    #[id = "postlp"]
-    pub post_lowpass: FloatParam,
 
     // ---- Delay section ----
     #[id = "range"]
@@ -1054,32 +1342,8 @@ pub struct ReverbLabParams {
     pub delay_level: FloatParam,
     #[id = "dmute"]
     pub delay_mute: BoolParam,
-    #[id = "dsend"]
-    pub delay_send: FloatParam,
-
-    // ---- Input feeds ----
-    //
-    // The two feeds that were hardcoded to unity. With these and the send, series,
-    // parallel and the blend between them are positions on continuous controls rather
-    // than a routing enum: there was never a structural obstruction here, only two
-    // numbers nobody had exposed. ADR-0029 for the test a mode has to pass, R21.
-    #[id = "infeedd"]
-    pub input_to_delay: FloatParam,
-    #[id = "infeedr"]
-    pub input_to_reverb: FloatParam,
-    // The tremolo's row of the same matrix: fed from the input, sending to the two
-    // inserts after it, with a level of its own. Forward-only, which is what keeps the
-    // three a DAG and so needs no stability argument.
-    #[id = "infeedt"]
-    pub input_to_trem: FloatParam,
-    #[id = "tremdel"]
-    pub trem_to_delay: FloatParam,
-    #[id = "tremrev"]
-    pub trem_to_reverb: FloatParam,
-    #[id = "tremlvl"]
-    pub trem_level: FloatParam,
-    #[id = "inout"]
-    pub input_to_out: FloatParam,
+    #[nested]
+    pub routing: RoutingGroup,
 
     // ---- Delay modulation (chorus / flange) ----
     #[id = "moddepth"]
@@ -1093,18 +1357,8 @@ pub struct ReverbLabParams {
     #[id = "modphase"]
     pub mod_stereo_phase: FloatParam,
 
-    // ---- Input modulation (tremolo) ----
-    // Amplitude rather than delay time, so it belongs to the input and not to the delay
-    // the block above modulates. Where it sits is not here: it is the feeds, with the
-    // other two inserts' (S5, R90).
-    #[id = "tremrate"]
-    pub trem_rate: FloatParam,
-    #[id = "tremdepth"]
-    pub trem_depth: FloatParam,
-    #[id = "tremshape"]
-    pub trem_shape: EnumParam<ModShape>,
-    #[id = "tremphase"]
-    pub trem_stereo_phase: FloatParam,
+    #[nested]
+    pub trem: TremGroup,
 
     // ---- Late reflections (FDN) ----
     #[nested]
@@ -1209,71 +1463,9 @@ impl ReverbLabParams {
 
             // Mono -> Stereo is both the commonest case for a reverb and exactly what the
             // plugin did before this existed, so it is the default.
-            channel_mode: EnumParam::new("Channel Mode", ChannelMode::MonoToStereo),
+            output: OutputGroup::default(),
 
-            mix: FloatParam::new("Mix", 0.35, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(1))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            output_gain: FloatParam::new(
-                "Output",
-                nice_plug::util::db_to_gain(0.0),
-                FloatRange::Skewed {
-                    min: nice_plug::util::db_to_gain(-36.0),
-                    max: nice_plug::util::db_to_gain(12.0),
-                    factor: FloatRange::gain_skew_factor(-36.0, 12.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(GAIN_SMOOTH_MS))
-            .with_unit(" dB")
-            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
-            .with_string_to_value(formatters::s2v_f32_gain_to_db()),
-
-            // Not smoothed: it is a threshold rather than a gain, and the limiter's own
-            // release is what stops a change in it being heard as a step.
-            output_ceiling: FloatParam::new(
-                "Ceiling",
-                -0.3,
-                FloatRange::Linear {
-                    min: -24.0,
-                    max: reverb_core::limiter::MAX_CEILING_DB,
-                },
-            )
-            .with_unit(" dB")
-            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
-            .with_string_to_value(Arc::new(parse_leading_f32)),
-
-            // ---- Delay ----
-            // Post tone, outside every feedback loop. These are NOT substitutes for
-            // the in-loop damping controls: damping changes T60 per band, these change
-            // level per band and leave every decay time alone.
             micro: MicropitchGroup::default(),
-
-            post_highpass: FloatParam::new(
-                "Post High-pass",
-                POST_HP_MIN_HZ,
-                FloatRange::Skewed {
-                    min: POST_HP_MIN_HZ,
-                    max: POST_HP_MAX_HZ,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
-
-            post_lowpass: FloatParam::new(
-                "Post Low-pass",
-                POST_LP_MAX_HZ,
-                FloatRange::Skewed {
-                    min: POST_LP_MIN_HZ,
-                    max: POST_LP_MAX_HZ,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             range: EnumParam::new("Delay Range", DelayRange::Short),
 
@@ -1453,99 +1645,8 @@ impl ReverbLabParams {
             // preset exception is deliberate.
             delay_mute: BoolParam::new("Mute Delay", false),
 
-            delay_send: FloatParam::new(
-                "Delay -> Reverb Send",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // Both default to unity, which is what they were before they were controls:
-            // opening this version of the plugin sounds like the last one.
-            //
-            // These are *input* feeds. The `-> Out` levels remain output levels, and the
-            // mutes act on the output side only, so the feeds, the levels and two
-            // monitoring switches decide what reaches the ear. Turning a feed down
-            // silences what a half is given; turning a level down silences what it
-            // returns, and a tail already ringing hears the difference.
-            input_to_delay: FloatParam::new(
-                "Input -> Delay",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            input_to_reverb: FloatParam::new(
-                "Input -> Reverb",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // The tremolo's row of the feed matrix. Its input feed defaults to zero and
-            // the rest with it, so the chain opens as the two-insert one it was before
-            // the tremolo existed, and nothing a preset does not mention changes.
-            input_to_trem: FloatParam::new(
-                "Input -> Trem",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            trem_to_delay: FloatParam::new(
-                "Trem -> Delay",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            trem_to_reverb: FloatParam::new(
-                "Trem -> Reverb",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            trem_level: FloatParam::new(
-                "Trem -> Out",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // The dry's own level, so every path out of the matrix has one. It scales
-            // the dry before Mix blends it, which is two controls over one path: whether
-            // that reads well is a play-testing question, not one the chain settles.
-            input_to_out: FloatParam::new(
-                "In -> Out",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            trem: TremGroup::default(),
+            routing: RoutingGroup::default(),
 
             // ---- Delay modulation ----
             // Depth is a fraction of the range's own maximum, so one control stays
@@ -1554,44 +1655,6 @@ impl ReverbLabParams {
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            trem_rate: FloatParam::new(
-                "Trem Rate",
-                4.0,
-                FloatRange::Skewed {
-                    min: 0.05,
-                    max: reverb_core::tremolo::MAX_RATE_HZ,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            // Full depth reaches silence, so the top of this range is a gate with a sine
-            // on it rather than a louder tremolo.
-            trem_depth: FloatParam::new(
-                "Trem Depth",
-                0.6,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1)),
-
-            trem_shape: EnumParam::new("Trem Shape", ModShape::Sine),
-
-            // Half a turn is the two channels in opposition, which is an auto-pan and not
-            // a tremolo at all — the same control reaching a different effect, so it is
-            // one knob and not a mode (ADR-0029).
-            trem_stereo_phase: FloatParam::new(
-                "Trem Phase",
-                0.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 360.0,
-                },
-            )
-            .with_unit(" deg")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             mod_rate: FloatParam::new(
                 "Mod Rate",
@@ -1829,7 +1892,7 @@ impl Plugin for ReverbLab {
         // what was playing before it (R19).
         let density = self.density_towards(p.late.late_density.value(), n);
         let settings = Settings {
-            channels: p.channel_mode.value().to_core(),
+            channels: p.output.channel_mode.value().to_core(),
             delay_ms: (time_l, time_r),
             delay_offset: (p.delay_offset_l.value(), p.delay_offset_r.value()),
             feedback: (fb_l, fb_r),
@@ -1850,10 +1913,10 @@ impl Plugin for ReverbLab {
             mod_stereo_phase_turns: p.mod_stereo_phase.value() / 360.0,
 
             trem: reverb_core::TremSettings {
-                rate_hz: p.trem_rate.value(),
-                depth: p.trem_depth.value(),
-                stereo_phase: p.trem_stereo_phase.value() / 360.0,
-                shape: p.trem_shape.value().to_core(),
+                rate_hz: p.trem.trem_rate.value(),
+                depth: p.trem.trem_depth.value(),
+                stereo_phase: p.trem.trem_stereo_phase.value() / 360.0,
+                shape: p.trem.trem_shape.value().to_core(),
             },
             predelay_ms: p.late.late_predelay.value(),
             density,
@@ -1873,8 +1936,8 @@ impl Plugin for ReverbLab {
             group_separation: p.late.late_group_separation.value(),
             micropitch_cents: p.micro.micropitch_cents.value(),
             micropitch_mix: p.micro.micropitch_mix.value(),
-            post_hp_hz: p.post_highpass.value(),
-            post_lp_hz: p.post_lowpass.value(),
+            post_hp_hz: p.output.post_highpass.value(),
+            post_lp_hz: p.output.post_lowpass.value(),
             gate_at: gate_at.to_core(),
             gate: reverb_core::GateSettings {
                 threshold_db: p.gate.gate_threshold.value(),
@@ -1890,7 +1953,7 @@ impl Plugin for ReverbLab {
                 release_ms: p.dynamics.duck_release.value(),
                 swell: p.dynamics.swell.value(),
             },
-            ceiling_db: p.output_ceiling.value(),
+            ceiling_db: p.output.output_ceiling.value(),
             // Placeholders: the levels this block actually uses are the ramps below, and
             // a host's smoothing is the whole reason they are ramps rather than numbers.
             levels: reverb_core::Levels::default(),
@@ -1912,18 +1975,18 @@ impl Plugin for ReverbLab {
             } = self;
             let ramps = engine.levels_mut();
             for k in 0..n {
-                ramps.input_to_delay[k] = p.input_to_delay.smoothed.next();
-                ramps.input_to_reverb[k] = p.input_to_reverb.smoothed.next();
-                ramps.send[k] = p.delay_send.smoothed.next();
+                ramps.input_to_delay[k] = p.routing.input_to_delay.smoothed.next();
+                ramps.input_to_reverb[k] = p.routing.input_to_reverb.smoothed.next();
+                ramps.send[k] = p.routing.delay_send.smoothed.next();
                 ramps.delay_level[k] = p.delay_level.smoothed.next() * delay_gate.next();
                 ramps.late_level[k] = p.late.late_level.smoothed.next() * late_gate.next();
-                ramps.mix[k] = p.mix.smoothed.next();
-                ramps.output_gain[k] = p.output_gain.smoothed.next();
-                ramps.input_to_trem[k] = p.input_to_trem.smoothed.next();
-                ramps.trem_to_delay[k] = p.trem_to_delay.smoothed.next();
-                ramps.trem_to_reverb[k] = p.trem_to_reverb.smoothed.next();
-                ramps.trem_level[k] = p.trem_level.smoothed.next();
-                ramps.input_to_out[k] = p.input_to_out.smoothed.next();
+                ramps.mix[k] = p.output.mix.smoothed.next();
+                ramps.output_gain[k] = p.output.output_gain.smoothed.next();
+                ramps.input_to_trem[k] = p.routing.input_to_trem.smoothed.next();
+                ramps.trem_to_delay[k] = p.routing.trem_to_delay.smoothed.next();
+                ramps.trem_to_reverb[k] = p.routing.trem_to_reverb.smoothed.next();
+                ramps.trem_level[k] = p.trem.trem_level.smoothed.next();
+                ramps.input_to_out[k] = p.routing.input_to_out.smoothed.next();
             }
         }
 
@@ -2487,17 +2550,17 @@ mod tests {
         };
         for p in presets::all() {
             let n = p.name;
-            check(n, "mix", &params.mix, p.settings.levels.mix);
+            check(n, "mix", &params.output.mix, p.settings.levels.mix);
             check(
                 n,
                 "post_highpass",
-                &params.post_highpass,
+                &params.output.post_highpass,
                 p.settings.post_hp_hz,
             );
             check(
                 n,
                 "post_lowpass",
-                &params.post_lowpass,
+                &params.output.post_lowpass,
                 p.settings.post_lp_hz,
             );
             check(
@@ -2536,17 +2599,22 @@ mod tests {
                 &params.delay_level,
                 p.settings.levels.delay_level,
             );
-            check(n, "delay_send", &params.delay_send, p.settings.levels.send);
+            check(
+                n,
+                "delay_send",
+                &params.routing.delay_send,
+                p.settings.levels.send,
+            );
             check(
                 n,
                 "input_to_delay",
-                &params.input_to_delay,
+                &params.routing.input_to_delay,
                 p.settings.levels.input_to_delay,
             );
             check(
                 n,
                 "input_to_reverb",
-                &params.input_to_reverb,
+                &params.routing.input_to_reverb,
                 p.settings.levels.input_to_reverb,
             );
             // Depth is a fraction of what the range allows, which is how it is stored and

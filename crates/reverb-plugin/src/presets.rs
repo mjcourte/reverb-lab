@@ -157,12 +157,12 @@ impl Preset {
         // The range has to be set before the times, because a time is normalised within
         // whatever range is active.
         set!(&p.range, range);
-        set!(&p.channel_mode, ChannelMode::from_core(s.channels));
-        set!(&p.mix, s.levels.mix);
+        set!(&p.output.channel_mode, ChannelMode::from_core(s.channels));
+        set!(&p.output.mix, s.levels.mix);
         set!(&p.micro.micropitch_cents, s.micropitch_cents);
         set!(&p.micro.micropitch_mix, s.micropitch_mix);
-        set!(&p.post_highpass, s.post_hp_hz);
-        set!(&p.post_lowpass, s.post_lp_hz);
+        set!(&p.output.post_highpass, s.post_hp_hz);
+        set!(&p.output.post_lowpass, s.post_lp_hz);
         // Written even on a synced preset, so that switching sync off lands on the time
         // the preset means rather than on whatever was there before.
         set!(&p.delay_time_l, range.norm_from_ms(s.delay_ms.0));
@@ -187,9 +187,9 @@ impl Preset {
         set!(&p.delay_flavour, DelayFlavour::from_core(s.flavour));
         set!(&p.delay_char_in_loop, s.character_in_loop);
         set!(&p.delay_level, s.levels.delay_level);
-        set!(&p.delay_send, s.levels.send);
-        set!(&p.input_to_delay, s.levels.input_to_delay);
-        set!(&p.input_to_reverb, s.levels.input_to_reverb);
+        set!(&p.routing.delay_send, s.levels.send);
+        set!(&p.routing.input_to_delay, s.levels.input_to_delay);
+        set!(&p.routing.input_to_reverb, s.levels.input_to_reverb);
         // Depth is a fraction of what the range allows, so it is divided by the same
         // ceiling the block rate multiplies it by.
         set!(&p.mod_depth, s.mod_depth_ms / range.max_mod_depth_ms());
@@ -197,15 +197,15 @@ impl Preset {
         set!(&p.mod_shape, ModShape::from_core(s.mod_shape));
         set!(&p.mod_skew, s.mod_skew);
         set!(&p.mod_stereo_phase, s.mod_stereo_phase_turns * 360.0);
-        set!(&p.input_to_trem, s.levels.input_to_trem);
-        set!(&p.trem_to_delay, s.levels.trem_to_delay);
-        set!(&p.trem_to_reverb, s.levels.trem_to_reverb);
-        set!(&p.trem_level, s.levels.trem_level);
-        set!(&p.input_to_out, s.levels.input_to_out);
-        set!(&p.trem_rate, s.trem.rate_hz);
-        set!(&p.trem_depth, s.trem.depth);
-        set!(&p.trem_shape, ModShape::from_core(s.trem.shape));
-        set!(&p.trem_stereo_phase, s.trem.stereo_phase * 360.0);
+        set!(&p.routing.input_to_trem, s.levels.input_to_trem);
+        set!(&p.routing.trem_to_delay, s.levels.trem_to_delay);
+        set!(&p.routing.trem_to_reverb, s.levels.trem_to_reverb);
+        set!(&p.trem.trem_level, s.levels.trem_level);
+        set!(&p.routing.input_to_out, s.levels.input_to_out);
+        set!(&p.trem.trem_rate, s.trem.rate_hz);
+        set!(&p.trem.trem_depth, s.trem.depth);
+        set!(&p.trem.trem_shape, ModShape::from_core(s.trem.shape));
+        set!(&p.trem.trem_stereo_phase, s.trem.stereo_phase * 360.0);
         set!(&p.late.late_predelay, s.predelay_ms);
         set!(&p.late.late_density, s.density);
         set!(&p.late.late_lines, LineCount::from_count(s.lines));
@@ -233,8 +233,8 @@ impl Preset {
         // The output stage and the detector, which a preset would otherwise leave at
         // whatever the last one set: a preset carries every parameter or it is a preset
         // that sounds different depending on what you tried before it.
-        set!(&p.output_gain, s.levels.output_gain);
-        set!(&p.output_ceiling, s.ceiling_db);
+        set!(&p.output.output_gain, s.levels.output_gain);
+        set!(&p.output.output_ceiling, s.ceiling_db);
         set!(&p.dynamics.duck_amount, s.duck.amount_db);
         set!(&p.dynamics.duck_threshold, s.duck.threshold_db);
         set!(&p.dynamics.duck_release, s.duck.release_ms);

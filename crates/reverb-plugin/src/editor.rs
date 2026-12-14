@@ -1057,7 +1057,7 @@ pub(crate) fn layout(
                             // chrome in the editor per control it carried.
                             ui.add_space(24.0);
                             ui.label(secondary(ui, "Channels"));
-                            dropdown_compact(ui, &p.channel_mode, setter);
+                            dropdown_compact(ui, &p.output.channel_mode, setter);
 
                             // Which application is on screen. Beside the preset menu
                             // because the two answer the same question from opposite
@@ -1120,15 +1120,15 @@ pub(crate) fn layout(
                             // is where that now lives, rather than in the arrangement.
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                                knob(ui, "In -> Out", &p.input_to_out, setter);
-                                knob(ui, "In -> Trem", &p.input_to_trem, setter);
-                                knob(ui, "Trem -> Out", &p.trem_level, setter);
-                                knob(ui, "In -> Delay", &p.input_to_delay, setter);
-                                knob(ui, "Trem -> Delay", &p.trem_to_delay, setter);
+                                knob(ui, "In -> Out", &p.routing.input_to_out, setter);
+                                knob(ui, "In -> Trem", &p.routing.input_to_trem, setter);
+                                knob(ui, "Trem -> Out", &p.trem.trem_level, setter);
+                                knob(ui, "In -> Delay", &p.routing.input_to_delay, setter);
+                                knob(ui, "Trem -> Delay", &p.routing.trem_to_delay, setter);
                                 knob(ui, "Delay -> Out", &p.delay_level, setter);
-                                knob(ui, "In -> Reverb", &p.input_to_reverb, setter);
-                                knob(ui, "Trem -> Reverb", &p.trem_to_reverb, setter);
-                                knob(ui, "Delay -> Rev", &p.delay_send, setter);
+                                knob(ui, "In -> Reverb", &p.routing.input_to_reverb, setter);
+                                knob(ui, "Trem -> Reverb", &p.routing.trem_to_reverb, setter);
+                                knob(ui, "Delay -> Rev", &p.routing.delay_send, setter);
                                 knob(ui, "Reverb -> Out", &p.late.late_level, setter);
 
                                 // The monitoring pair for each half, beside the levels
@@ -1150,11 +1150,11 @@ pub(crate) fn layout(
                         section(ui, "Output", None, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                                knob(ui, "High-pass", &p.post_highpass, setter);
-                                knob(ui, "Low-pass", &p.post_lowpass, setter);
-                                knob(ui, "Mix", &p.mix, setter);
-                                knob(ui, "Out Gain", &p.output_gain, setter);
-                                knob(ui, "Ceiling", &p.output_ceiling, setter);
+                                knob(ui, "High-pass", &p.output.post_highpass, setter);
+                                knob(ui, "Low-pass", &p.output.post_lowpass, setter);
+                                knob(ui, "Mix", &p.output.mix, setter);
+                                knob(ui, "Out Gain", &p.output.output_gain, setter);
+                                knob(ui, "Ceiling", &p.output.output_ceiling, setter);
                             });
                         });
                     });
@@ -1313,11 +1313,11 @@ pub(crate) fn layout(
                                 // is here is its shape.
                                 section(ui, "Tremolo", Some(PANEL_WIDTH), |ui| {
                                     knobs(ui, |ui| {
-                                        knob(ui, "Depth", &p.trem_depth, setter);
-                                        knob(ui, "Rate", &p.trem_rate, setter);
-                                        knob(ui, "Phase", &p.trem_stereo_phase, setter);
+                                        knob(ui, "Depth", &p.trem.trem_depth, setter);
+                                        knob(ui, "Rate", &p.trem.trem_rate, setter);
+                                        knob(ui, "Phase", &p.trem.trem_stereo_phase, setter);
                                     });
-                                    choice(ui, "Trem Shape", &p.trem_shape, setter);
+                                    choice(ui, "Trem Shape", &p.trem.trem_shape, setter);
                                 });
 
                                 // A category of its own rather than a group under Tone:
@@ -1428,7 +1428,7 @@ fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
         p.late.late_density.value(),
         p.late.late_size.value(),
         reverb_core::Tone::new(p.late.late_tone.value()).damping_hz(),
-        p.post_lowpass.value(),
+        p.output.post_lowpass.value(),
     )
 }
 
@@ -1489,7 +1489,7 @@ fn jump_to(region: &reverb_core::regions::Region, p: &ReverbLabParams, setter: &
     let controls = region.brightness_controls();
     set(&p.late.late_density, region.centre.density);
     set(&p.late.late_size, region.centre.size);
-    set(&p.post_lowpass, controls.post_lowpass_hz);
+    set(&p.output.post_lowpass, controls.post_lowpass_hz);
     if let Some(tone) = controls.tone {
         set(&p.late.late_tone, tone);
     }
