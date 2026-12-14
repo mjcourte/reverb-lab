@@ -31,10 +31,10 @@ cargo run --release -p reverb-measure -- --regions                  # all nine l
 cargo run --release -p reverb-measure --bin topology                # mixing-matrix topologies
 ```
 
-`src/bin/` holds seventeen more single-purpose bins (`throb`, `ringing`, `matvec`,
-`character`, `diffusers`, `cents`, `lofi`, `gate`, `groupdelay`, `matrixmod`,
-`decayspread`, `plate`, `plex`, `ridge`, `ringpan`, `taps`, `zipper`). Always run these
-`--release`; debug-build DSP measurement is unusably slow.
+`src/bin/` holds eighteen more single-purpose bins (`throb`, `ringing`, `matvec`,
+`character`, `chain`, `diffusers`, `cents`, `lofi`, `gate`, `groupdelay`,
+`matrixmod`, `decayspread`, `plate`, `plex`, `ridge`, `ringpan`, `taps`, `zipper`).
+Always run these `--release`; debug-build DSP measurement is unusably slow.
 Output goes to `out/`, which is gitignored.
 
 There is no CI. "Clean" for a change means: tests pass, zero warnings, `cargo doc` clean, `fmt`
@@ -44,14 +44,19 @@ clean, and whichever measurement bins the change touches re-run and reported.
 
 Three crates plus an xtask, with a deliberate dependency shape:
 
-- **`crates/reverb-core`** — all DSP components, no assembly, no dependencies at all. Every
-  component is independent; nothing here knows the signal chain.
-- **`crates/reverb-plugin`** — the VST3/CLAP wrapper (`nice-plug`, `nice-plug-egui`). **This is
-  where the chain is assembled**, in `ReverbLab`/`ReverbLabParams` in `lib.rs`, whose module
-  header carries the signal-flow diagram.
-- **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, so it can
-  measure components but *not* the assembled plugin chain. That gap is known and is why some
-  preset-level claims are forbidden by test rather than checked (R53).
+- **`crates/reverb-core`** — all DSP components, no dependencies at all. Every component is
+  independent and knows nothing about the signal chain, with **one deliberate exception**:
+  `engine.rs` *is* the chain, and its module header carries the signal-flow diagram. It
+  lives here so that what a preset does can be measured (R53); everything else here stays
+  a component.
+- **`crates/reverb-plugin`** — the VST3/CLAP wrapper (`nice-plug`, `nice-plug-egui`). Owns the
+  parameters, the panel and the host contract: `ReverbLab`/`ReverbLabParams` in `lib.rs` turn
+  parameters into component settings and smoothed values into the engine's level ramps. It no
+  longer decides the order of the stages.
+- **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, which
+  now includes the engine, so `--bin chain` measures the assembled instrument and not only its
+  parts. Presets are still not configs the measure crate can load — that is the rest of R53 —
+  so preset-level claims stay forbidden by test for now.
 - **`xtask`** — bundler; also builds per-microarchitecture variants, and renders the
   editor to a PNG without a host (`cargo xtask render`, R48). The frame itself is drawn
   by `reverb-plugin`'s `headless` and `raster` modules, which is also what lets a test

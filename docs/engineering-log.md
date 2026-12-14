@@ -2737,3 +2737,44 @@ The general lesson is the one this project keeps relearning from the other direc
 adding a mechanism, check whether the existing one reaches the target from a different
 direction — here, a tap spacing is allowed to be negative, and nothing in the module said so
 because nobody had needed it.
+
+## The instrument can be measured now, and the first reading was about decay
+
+`reverb-core` held components and no assembly, the plugin assembled them, and
+`reverb-measure` depends on the core alone. So nothing could measure the instrument — only
+its pieces, one at a time. That is R53, and the reason the test guarding preset notes has to
+*forbid* measured figures rather than check them.
+
+The chain is now `reverb_core::engine`, the one module in that crate allowed to know the
+order of the stages. The plugin kept the parameters, the panel and the host contract and
+became the adapter it should have been: resolve parameters onto the components, fill the
+level ramps, hand over the block. Settings are still made on the components through
+accessors rather than through a config struct, because a config over every parameter of
+every component is a second copy of all of them kept in step by hand — and the engine does
+not need one to be measurable. Levels are ramps the caller writes per sample, because a
+host smooths its own way and a block-linear approximation of that is audibly not the same
+on a moving fader.
+
+**The first reading says something no component measurement could.** The same network,
+asked for a 2 s decay, reads 1.72 s behind the delay alone, 2.12 s in series, and 2.52 s
+with the delay muted and the send up. The routing changes the decay of the whole. That is
+exactly the class of claim the retracted preset notes were making, and it was being made
+blind — not because anyone guessed carelessly, but because the only measurable thing was the
+network on its own, which reads 1.74 s and is the number anybody would have quoted.
+
+Four properties became tests rather than prose. That the feeds place the halves in series or
+parallel, which is R21's whole claim and was a paragraph in a module header. That Late Level
+at zero matches a bare stereo delay to within a millionth, which is what "a complete delay in
+front of the reverb" has to mean. That muting the delay does not stop it feeding the network,
+because the send is pre-fader. And that a 37-sample block sounds like a 512-sample one, which
+is what lets measurement capture at one block size while a host runs at another.
+
+The port is also where a class of bug went away rather than being fixed again. Three
+per-block buffers were once sized at construction and never resized while the guard measured
+only one of them, so a long block got past the guard and indexed off the end. One owner for
+all of those buffers makes the next omission impossible rather than caught, and the test that
+used to compare two hand-maintained lists now checks that the guard asks the engine.
+
+What this does not settle: a preset is still a pile of plugin parameters rather than a config
+the measure crate can load, so the preset-note test still forbids figures. R53 stays open for
+that half, and it is also the half the application split would need.

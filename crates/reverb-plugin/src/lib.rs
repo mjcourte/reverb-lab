@@ -7,33 +7,16 @@
 //!
 //! # Signal flow
 //!
-//! ```text
-//!                             ┌──────────────┐
-//!   in ───┬── × In→Delay ────►│ stereo delay │──┬──► × Delay Level ──┐
-//!         │                   │ fb/cross/damp│  │                    │
-//!         │                   └──────────────┘  │                    ├─► wet ─┐
-//!         │                                     × Send               │        │
-//!         │                                     │                    │        ▼
-//!         ├── × In→Reverb ──────────────────────┴─► predelay ─► FDN ─┘      Mix ──► × Out ──► out
-//!         │                                                     × Late Level        ▲
-//!         └──────────────────────────────────────────────────── dry ────────────────┘
-//! ```
+//! The chain itself is [`reverb_core::Engine`], whose header carries the diagram and the
+//! table of what the feeds reach. It lives there rather than here so that a preset can be
+//! measured through the path it describes (R53); this crate decides what the parameters
+//! are, what the panel shows, and how a host's smoothed values become the engine's level
+//! ramps.
 //!
 //! Five controls decide what you hear: the two input feeds, the send between the halves,
-//! and the two output levels. The feeds are taken after the gate, so a gate set Into
-//! Effects applies to both halves. Together they make the chain collapse cleanly, and
-//! series and parallel are positions on them rather than a routing mode (ADR-0029, R21):
-//!
-//! * **In→Reverb at 0, Send up** — the network hears only the repeats, so the two halves
-//!   are in **series**. Not reachable before R21: this sum was an implicit 1.0, and the
-//!   network was fed the dry signal whatever the send was set to.
-//! * **Both feeds up, Send at 0** — **parallel**, which is what the plugin always was.
-//! * **In→Delay at 0** — the reverb alone, without pulling an output level.
-//! * **Late Level at 0** — a pure stereo delay, with the full delay control set live.
-//! * **Delay Level at 0, Send at 1** — reverb fed through the delay, i.e. rhythmic
-//!   pre-delay with repeats feeding the tail.
-//! * **Delay Level at 0, Send at 0** — plain reverb; the delay is bypassed in all but
-//!   CPU cost.
+//! and the two output levels. Series and parallel are positions on them rather than a
+//! routing mode (ADR-0029, R21), and the positions worth knowing are in the engine's
+//! header.
 //!
 //! A feed and a level are not the same control seen twice: a feed decides what a half is
 //! given, a level decides what it returns, and a tail already ringing hears which one you
@@ -53,9 +36,7 @@ pub(crate) mod raster;
 pub const DEFAULT_EDITOR_SIZE: (u32, u32) = (assets::SIZE.0, assets::SIZE.1);
 
 use nice_plug::prelude::*;
-use reverb_core::{
-    Biquad, DelayLine, DenormalGuard, DensitySpine, Fdn, LfoShape, Reverb, StereoDelay, Topology,
-};
+use reverb_core::{DenormalGuard, DensitySpine, Engine, GateAt, LfoShape, Routing, Topology};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -407,37 +388,12 @@ pub struct ReverbLab {
     range_state: Arc<AtomicU32>,
     sample_rate: f32,
 
-    delay: StereoDelay,
-    predelay: DelayLine,
-    predelay_r: DelayLine,
-    late: Fdn,
+    /// The chain itself, which lives in `reverb-core` so that what a preset does can be
+    /// measured rather than assembled by hand from its components (R53). This crate's
+    /// job is the parameters, the panel and the host contract; the order of the stages
+    /// is not its business.
+    engine: Engine,
 
-    // Post tone. Outside the loops, so these cannot affect stability or decay.
-    post_hp: [Biquad; 2],
-    post_lp: [Biquad; 2],
-    post_hp_hz: f32,
-    post_lp_hz: f32,
-
-    // Scratch buffers, sized in `initialize`. `process` never allocates.
-    dry_l: Vec<f32>,
-    dry_r: Vec<f32>,
-    del_l: Vec<f32>,
-    del_r: Vec<f32>,
-    send: Vec<f32>,
-    send_r: Vec<f32>,
-    din_l: Vec<f32>,
-    din_r: Vec<f32>,
-    /// The dry signal as the effects hear it, which is the gated copy when the gate is
-    /// ahead of them. Separate from `dry_*` because gating what the delay is fed must
-    /// not gate what the listener hears underneath it.
-    fed_l: Vec<f32>,
-    fed_r: Vec<f32>,
-    wet_l: Vec<f32>,
-    wet_r: Vec<f32>,
-    micropitch: reverb_core::Micropitch,
-    gate: reverb_core::Gate,
-    limiter: reverb_core::limiter::Limiter,
-    dynamics: reverb_core::dynamics::Dynamics,
     /// So the gate can be reset when it moves, rather than resuming with a stale
     /// envelope and whatever was left of its hold.
     gate_was: GatePosition,
@@ -616,30 +572,12 @@ impl Default for ReverbLab {
             params: Arc::new(ReverbLabParams::new(Arc::clone(&range_state))),
             range_state,
             sample_rate: 48_000.0,
-            delay: StereoDelay::new(48_000.0, MAX_DELAY_SECS),
-            predelay: DelayLine::new((MAX_PREDELAY_MS * 1e-3 * 48_000.0) as usize + 8),
-            predelay_r: DelayLine::new((MAX_PREDELAY_MS * 1e-3 * 48_000.0) as usize + 8),
-            late: Fdn::new(48_000.0),
-            post_hp: [Biquad::highpass(POST_HP_MIN_HZ, BUTTERWORTH_Q, 48_000.0); 2],
-            post_lp: [Biquad::lowpass(POST_LP_MAX_HZ, BUTTERWORTH_Q, 48_000.0); 2],
-            post_hp_hz: POST_HP_MIN_HZ,
-            post_lp_hz: POST_LP_MAX_HZ,
-            dry_l: vec![0.0; DEFAULT_MAX_BLOCK],
-            dry_r: vec![0.0; DEFAULT_MAX_BLOCK],
-            del_l: vec![0.0; DEFAULT_MAX_BLOCK],
-            del_r: vec![0.0; DEFAULT_MAX_BLOCK],
-            send: vec![0.0; DEFAULT_MAX_BLOCK],
-            send_r: vec![0.0; DEFAULT_MAX_BLOCK],
-            din_l: vec![0.0; DEFAULT_MAX_BLOCK],
-            din_r: vec![0.0; DEFAULT_MAX_BLOCK],
-            fed_l: vec![0.0; DEFAULT_MAX_BLOCK],
-            fed_r: vec![0.0; DEFAULT_MAX_BLOCK],
-            wet_l: vec![0.0; DEFAULT_MAX_BLOCK],
-            wet_r: vec![0.0; DEFAULT_MAX_BLOCK],
-            micropitch: reverb_core::Micropitch::new(44_100.0),
-            gate: reverb_core::Gate::new(44_100.0),
-            limiter: reverb_core::limiter::Limiter::new(44_100.0),
-            dynamics: reverb_core::dynamics::Dynamics::new(44_100.0),
+            engine: Engine::new(
+                48_000.0,
+                DEFAULT_MAX_BLOCK,
+                MAX_DELAY_SECS,
+                MAX_PREDELAY_MS * 1e-3,
+            ),
             gate_was: GatePosition::Off,
             delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
@@ -652,9 +590,11 @@ impl Default for ReverbLab {
 /// keeps transcendentals out of the inner loop.
 const GAIN_SMOOTH_MS: f32 = 20.0;
 
-/// Post filter bounds. At these values the filters are bypassed outright rather than
-/// run with a near-unity response, so "off" costs nothing and colours nothing.
-const POST_HP_MIN_HZ: f32 = 20.0;
+/// Post filter bounds. The ends come from the engine, which is where the fact that a
+/// filter at its end is bypassed outright rather than run near unity actually lives; the
+/// inner bounds are this crate's own, because they are the parameter's useful range and
+/// not a property of the chain.
+use reverb_core::engine::{POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 const POST_HP_MAX_HZ: f32 = 1_000.0;
 /// Size bounds. Named because the region reachability test sweeps them, and a test
 /// carrying its own copy of a range is a test that stops meaning anything when the
@@ -662,10 +602,6 @@ const POST_HP_MAX_HZ: f32 = 1_000.0;
 const LATE_SIZE_MIN: f32 = 0.25;
 const LATE_SIZE_MAX: f32 = 2.0;
 const POST_LP_MIN_HZ: f32 = 1_000.0;
-const POST_LP_MAX_HZ: f32 = 20_000.0;
-
-/// Butterworth: maximally flat passband, -3 dB at the corner.
-const BUTTERWORTH_Q: f32 = core::f32::consts::FRAC_1_SQRT_2;
 
 /// Which halves a mute/solo pair leaves audible, as `(early, late)`.
 ///
@@ -693,31 +629,6 @@ fn audible_halves(
         !early_mute && (!any_solo || early_solo),
         !late_mute && (!any_solo || late_solo),
     )
-}
-
-/// What the delay is given, from what the gate let through.
-///
-/// `focus` collapses the pair toward mono on the left while holding the left level
-/// constant; `feed` is R21's Input -> Delay. Applying the feed to the mix rather than to
-/// each side first is presentation, not behaviour — the mix is linear in both inputs, so
-/// the two orders are arithmetically identical. It reads as a level on the delay's input,
-/// which is what it is.
-fn delay_input(fed_l: f32, fed_r: f32, focus: f32, feed: f32) -> (f32, f32) {
-    let mono = 0.5 * (fed_l + fed_r);
-    (
-        feed * ((1.0 - focus) * fed_l + focus * mono),
-        feed * ((1.0 - focus) * fed_r),
-    )
-}
-
-/// What the reverb is given, before its pre-delay.
-///
-/// The two feeds that decide where the halves sit relative to each other: `feed` is
-/// Input -> Reverb and `send` is Delay -> Reverb. A free function so the routing
-/// positions in `the_feeds_place_the_halves_in_series_or_parallel` can be stated as a
-/// table rather than inferred from the process loop. R21.
-fn reverb_input(fed: f32, delayed: f32, feed: f32, send: f32) -> f32 {
-    fed * feed + delayed * send
 }
 
 impl Default for ReverbLabParams {
@@ -1336,55 +1247,6 @@ impl ReverbLab {
             p.late_solo.value(),
         )
     }
-
-    /// Give every per-block buffer room for a whole block.
-    ///
-    /// Its own method so the invariant can be tested: `activate` needs a host context,
-    /// which a test has no way to supply, and that is how three buffers stayed out of
-    /// this list unnoticed.
-    fn size_block_buffers(&mut self, max_block: usize) {
-        for buf in [
-            &mut self.dry_l,
-            &mut self.dry_r,
-            &mut self.del_l,
-            &mut self.del_r,
-            &mut self.send,
-            &mut self.send_r,
-            &mut self.din_l,
-            &mut self.din_r,
-            &mut self.fed_l,
-            &mut self.fed_r,
-            &mut self.wet_l,
-            &mut self.wet_r,
-        ] {
-            buf.clear();
-            buf.resize(max_block, 0.0);
-        }
-    }
-
-    /// The longest block `process` can accept: the shortest of the per-block buffers.
-    ///
-    /// Computed rather than remembered. A stored figure would be whatever `activate` was
-    /// told, which is exactly the number that was already wrong.
-    fn min_block_len(&self) -> usize {
-        [
-            self.dry_l.len(),
-            self.dry_r.len(),
-            self.del_l.len(),
-            self.del_r.len(),
-            self.send.len(),
-            self.send_r.len(),
-            self.din_l.len(),
-            self.din_r.len(),
-            self.fed_l.len(),
-            self.fed_r.len(),
-            self.wet_l.len(),
-            self.wet_r.len(),
-        ]
-        .into_iter()
-        .min()
-        .unwrap_or(0)
-    }
 }
 
 impl Plugin for ReverbLab {
@@ -1425,38 +1287,13 @@ impl Plugin for ReverbLab {
         // The host owns the sample rate: 44.1, 48, 88.2, 96, 176.4 and 192 kHz all
         // arrive here. Every coefficient below is derived from it rather than
         // hardcoded, and the delay buffers are reallocated for it in prepare().
-        self.post_hp_hz = self.params.post_highpass.value();
-        self.post_lp_hz = self.params.post_lowpass.value();
-        for f in &mut self.post_hp {
-            f.set_highpass(self.post_hp_hz, BUTTERWORTH_Q, sr);
-            f.reset();
-        }
-        for f in &mut self.post_lp {
-            f.set_lowpass(self.post_lp_hz, BUTTERWORTH_Q, sr);
-            f.reset();
-        }
-
-        self.late.prepare(sr, max_block);
-        self.delay.set_sample_rate(sr, MAX_DELAY_SECS);
-        self.micropitch.prepare(sr);
-        self.gate.prepare(sr);
-        self.limiter.prepare(sr);
-        self.dynamics.prepare(sr);
-        self.predelay = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
-        self.predelay_r = DelayLine::new((MAX_PREDELAY_MS * 1e-3 * sr) as usize + 8);
-
-        self.size_block_buffers(max_block);
+        self.engine
+            .prepare(sr, max_block, MAX_DELAY_SECS, MAX_PREDELAY_MS * 1e-3);
         true
     }
 
     fn reset(&mut self) {
-        self.late.reset();
-        self.gate.reset();
-        self.limiter.reset();
-        self.dynamics.reset();
-        self.delay.clear();
-        self.predelay.clear();
-        self.predelay_r.clear();
+        self.engine.clear();
         // Jump to wherever the buttons currently say rather than ramping from the last
         // session's value: there is nothing sounding to click.
         let (early, late) = self.audible_halves_now();
@@ -1480,7 +1317,7 @@ impl Plugin for ReverbLab {
         // DEFAULT_MAX_BLOCK passed a guard that looked only at `dry_l` and then indexed
         // past the end. Asking the buffers their real length makes the next omission a
         // refused block rather than a panic on the audio thread.
-        if n > self.min_block_len() {
+        if n > self.engine.max_block() {
             return ProcessStatus::Error("block larger than the negotiated maximum");
         }
         let p = Arc::clone(&self.params);
@@ -1521,13 +1358,13 @@ impl Plugin for ReverbLab {
             };
             (l, r)
         };
-        self.delay.set_times_ms(time_l, time_r);
+        self.engine.delay_mut().set_times_ms(time_l, time_r);
         // Offsets stay a percentage of whatever time is active, synced or not.
         // That was the open question for sync, and a percentage is the useful
         // answer: at 100 % sync with an offset the right side lands off the grid
         // by a fixed proportion of the beat, which is swing. Making offsets
         // absolute would instead drift against the tempo, which nothing wants.
-        self.delay.set_offsets_ms(
+        self.engine.delay_mut().set_offsets_ms(
             time_l * p.delay_offset_l.value(),
             time_r * p.delay_offset_r.value(),
         );
@@ -1539,7 +1376,7 @@ impl Plugin for ReverbLab {
         } else {
             p.delay_feedback_r.value()
         };
-        self.delay.set_feedback_lr(fb_l, fb_r);
+        self.engine.delay_mut().set_feedback_lr(fb_l, fb_r);
         // Dual Mono means the two sides must not talk to each other, so the cross-feed is
         // forced off rather than merely defaulted off.
         let mode = p.channel_mode.value();
@@ -1548,9 +1385,10 @@ impl Plugin for ReverbLab {
         } else {
             p.delay_crossfeed.value()
         };
-        self.delay.set_crossfeed(crossfeed);
+        self.engine.delay_mut().set_crossfeed(crossfeed);
         // Mono modes sum before the network, so the mid/side placement is switched off.
-        self.late
+        self.engine
+            .late_mut()
             .set_input_stereo(if mode.stereo_in() { 1.0 } else { 0.0 });
         // Dual Mono forces full separation, for the same reason it forces the
         // delay cross-feed off: the mode is a promise about independence.
@@ -1567,18 +1405,20 @@ impl Plugin for ReverbLab {
             p.delay_flavour.value().to_core(),
             p.delay_character.value(),
         );
-        self.delay.set_placement(if p.delay_char_in_loop.value() {
-            reverb_core::stereo_delay::Placement::InLoop
-        } else {
-            reverb_core::stereo_delay::Placement::Post
-        });
+        self.engine
+            .delay_mut()
+            .set_placement(if p.delay_char_in_loop.value() {
+                reverb_core::stereo_delay::Placement::InLoop
+            } else {
+                reverb_core::stereo_delay::Placement::Post
+            });
         // Damping goes through the character, which scales it rather than replacing it, and
         // folds in the bucket-brigade clock coupling where the flavour has one.
-        character.apply_to(&mut self.delay, p.delay_damping.value());
+        character.apply_to(self.engine.delay_mut(), p.delay_damping.value());
         // Wow and flutter add to the user's own modulation instead of overriding it; the
         // character does not set modulation itself because the shape and stereo phase are
         // not its business.
-        self.delay.set_modulation(
+        self.engine.delay_mut().set_modulation(
             p.mod_depth.value() * range.max_mod_depth_ms() + character.settings().mod_depth_ms,
             p.mod_rate.value(),
             p.mod_shape.value().to_core(),
@@ -1588,273 +1428,138 @@ impl Plugin for ReverbLab {
         // Scaled by the block's swell, which is 1.0 unless the source is playing. Set
         // here rather than per sample because `set_t60` recomputes every line's gain,
         // and a swell is far slower than a block.
-        self.late
-            .set_t60(p.late_decay.value() * self.dynamics.decay_scale());
-        self.late.set_size(p.late_size.value());
+        let decay_scale = self.engine.dynamics().decay_scale();
+        self.engine
+            .late_mut()
+            .set_t60(p.late_decay.value() * decay_scale);
+        self.engine.late_mut().set_size(p.late_size.value());
         // Decay colour as one axis. Loop damping stays in the band that does not throb;
         // plain brightness is the post low-pass, which is a different thing.
-        reverb_core::Tone::new(p.late_tone.value()).apply_to(&mut self.late);
-        self.late.set_freeze(p.late_freeze.value());
+        reverb_core::Tone::new(p.late_tone.value()).apply_to(self.engine.late_mut());
+        self.engine.late_mut().set_freeze(p.late_freeze.value());
         // Everything the spine touches is applied either once per pass through an
         // orthogonal matrix or outside the feedback loop entirely, so no position on it
         // can destabilise the network or shift its decay time. Measured across the whole
         // sweep, T60 stays within 1.64-1.74 s of a 2.0 s request.
         let mut density_spine = DensitySpine::new(p.late_density.value());
         density_spine.set_max_lines(p.late_lines.value().count());
-        density_spine.apply_to(&mut self.late);
+        density_spine.apply_to(self.engine.late_mut());
         // After the density spine, so it overrides the macro: stereo width is not a function of
         // density, whatever the density spine assumes.
-        self.late.set_pan_spread(p.late_width.value());
-        self.late.set_ring_amount(p.late_ring_amount.value());
-        self.late.set_group_separation(separation);
-        self.late
+        self.engine.late_mut().set_pan_spread(p.late_width.value());
+        self.engine
+            .late_mut()
+            .set_ring_amount(p.late_ring_amount.value());
+        self.engine.late_mut().set_group_separation(separation);
+        self.engine
+            .late_mut()
             .set_modulation(p.late_mod_depth.value(), p.late_mod_rate.value());
-        self.late
+        self.engine
+            .late_mut()
             .set_matrix_modulation(p.late_matrix_depth.value(), p.late_matrix_rate.value());
         let topology = p.late_topology.value().to_core();
-        self.late.set_topology(topology);
+        self.engine.late_mut().set_topology(topology);
         // Under a ring, the line count is the number of stops energy visits before it
         // comes back round. That is a structural choice, not a density — so here Lines
         // (Max) is the count and not a ceiling, which is the only way to get a
         // circulating delay with stops in the middle rather than a two-line ping-pong.
         // The density spine still sets diffusion, scatter and modulation.
         if !matches!(topology, reverb_core::Topology::Scatter) {
-            self.late.set_lines(p.late_lines.value().count());
+            self.engine
+                .late_mut()
+                .set_lines(p.late_lines.value().count());
         }
         // Applied after the spine deliberately: the density macro does not touch input
         // focus, because where the signal enters is a routing choice and not a point on
         // the delay-to-cloud journey.
-        self.late.set_input_focus(p.late_input_focus.value());
+        self.engine
+            .late_mut()
+            .set_input_focus(p.late_input_focus.value());
 
-        // Redesign the post filters only when their cutoff actually moves, and keep
-        // their state so automation does not click.
-        let hp_hz = p.post_highpass.value();
-        let lp_hz = p.post_lowpass.value();
-        self.micropitch.set_detune_cents(p.micropitch_cents.value());
-        self.micropitch.set_mix(p.micropitch_mix.value());
-
+        // The gate's own position is a parameter; the engine is told where to act and
+        // does the acting. Reset when it moves, rather than resuming with a stale
+        // envelope and whatever was left of its hold.
         let gate_at = p.gate_position.value();
         if gate_at != self.gate_was {
-            self.gate.reset();
+            self.engine.gate_mut().reset();
             self.gate_was = gate_at;
         }
-        self.limiter.set_ceiling_db(p.output_ceiling.value());
-        self.dynamics.set_amount_db(p.duck_amount.value());
-        self.dynamics.set_threshold_db(p.duck_threshold.value());
-        self.dynamics.set_release_ms(p.duck_release.value(), sr);
-        self.dynamics.set_swell(p.swell.value());
-        self.gate.set_threshold_db(p.gate_threshold.value());
-        self.gate.set_range_db(p.gate_range.value());
-        self.gate.set_ratio(p.gate_ratio.value());
-        self.gate.set_attack_ms(p.gate_attack.value());
-        self.gate.set_hold_ms(p.gate_hold.value());
-        self.gate.set_release_ms(p.gate_release.value());
-        if hp_hz != self.post_hp_hz {
-            self.post_hp_hz = hp_hz;
-            for f in &mut self.post_hp {
-                f.set_highpass(hp_hz, BUTTERWORTH_Q, self.sample_rate);
-            }
-        }
-        if lp_hz != self.post_lp_hz {
-            self.post_lp_hz = lp_hz;
-            for f in &mut self.post_lp {
-                f.set_lowpass(lp_hz, BUTTERWORTH_Q, self.sample_rate);
-            }
-        }
-        // At the extremes the filters are bypassed outright, so "off" is truly off.
-        let hp_active = hp_hz > POST_HP_MIN_HZ * 1.001;
-        let lp_active = lp_hz < POST_LP_MAX_HZ * 0.999;
-        if !hp_active {
-            for f in &mut self.post_hp {
-                f.reset();
-            }
-        }
-        if !lp_active {
-            for f in &mut self.post_lp {
-                f.reset();
-            }
-        }
+        self.engine
+            .micropitch_mut()
+            .set_detune_cents(p.micropitch_cents.value());
+        self.engine
+            .micropitch_mut()
+            .set_mix(p.micropitch_mix.value());
+        self.engine
+            .limiter_mut()
+            .set_ceiling_db(p.output_ceiling.value());
+        self.engine
+            .dynamics_mut()
+            .set_amount_db(p.duck_amount.value());
+        self.engine
+            .dynamics_mut()
+            .set_threshold_db(p.duck_threshold.value());
+        self.engine
+            .dynamics_mut()
+            .set_release_ms(p.duck_release.value(), sr);
+        self.engine.dynamics_mut().set_swell(p.swell.value());
+        self.engine
+            .gate_mut()
+            .set_threshold_db(p.gate_threshold.value());
+        self.engine.gate_mut().set_range_db(p.gate_range.value());
+        self.engine.gate_mut().set_ratio(p.gate_ratio.value());
+        self.engine.gate_mut().set_attack_ms(p.gate_attack.value());
+        self.engine.gate_mut().set_hold_ms(p.gate_hold.value());
+        self.engine
+            .gate_mut()
+            .set_release_ms(p.gate_release.value());
 
-        let predelay_samples = ((p.late_predelay.value() * 1e-3 * self.sample_rate) as usize)
-            .clamp(1, self.predelay.max_delay() - 1);
+        // Everything that is not a level, resolved for this block. The post filter
+        // cutoffs are passed rather than applied: the engine redesigns them only when
+        // they move, so automation does not click and a still control costs nothing.
+        let routing = Routing {
+            mono_in: !mode.stereo_in(),
+            mono_out: mode.mono_out(),
+            gate_at: match gate_at {
+                GatePosition::Off => GateAt::Off,
+                GatePosition::IntoEffects => GateAt::IntoEffects,
+                GatePosition::WetOutput => GateAt::WetOutput,
+            },
+            input_focus: p.delay_input_focus.value(),
+            predelay_ms: p.late_predelay.value(),
+            post_hp_hz: p.post_highpass.value(),
+            post_lp_hz: p.post_lowpass.value(),
+        };
 
-        // ---- capture the dry signal ----
+        // The levels, written one per sample because the host smooths them its own way
+        // and a block-linear approximation of that is audibly not the same on a moving
+        // fader. Mute and solo ride on the two output levels: both act on what reaches
+        // the output and neither touches the send, which is taken from the delay ahead
+        // of its level and so is pre-fader already — muting the delay to listen to the
+        // tail must not also stop feeding the tail.
         {
-            let channels = buffer.as_slice();
-            self.dry_l[..n].copy_from_slice(&channels[0][..n]);
-            self.dry_r[..n].copy_from_slice(&channels[1][..n]);
-        }
-
-        // A mono source on a stereo track arrives as two identical channels, but the host
-        // cannot say so. In the mono modes we collapse here, before the delay or the late
-        // network see anything, so every stage downstream works from one signal.
-        if !mode.stereo_in() {
+            let Self {
+                engine,
+                delay_gate,
+                late_gate,
+                ..
+            } = self;
+            let ramps = engine.levels_mut();
             for k in 0..n {
-                let m = 0.5 * (self.dry_l[k] + self.dry_r[k]);
-                self.dry_l[k] = m;
-                self.dry_r[k] = m;
+                ramps.input_to_delay[k] = p.input_to_delay.smoothed.next();
+                ramps.input_to_reverb[k] = p.input_to_reverb.smoothed.next();
+                ramps.send[k] = p.delay_send.smoothed.next();
+                ramps.delay_level[k] = p.delay_level.smoothed.next() * delay_gate.next();
+                ramps.late_level[k] = p.late_level.smoothed.next() * late_gate.next();
+                ramps.mix[k] = p.mix.smoothed.next();
+                ramps.output_gain[k] = p.output_gain.smoothed.next();
             }
         }
 
-        // ---- gate, ahead of the effects ----
-        //
-        // Keyed on the signal it is attenuating, which is what makes this a dynamic feed:
-        // quiet playing never reaches the delay or the network. `fed_*` and not `dry_*`
-        // so the dry path the listener hears underneath is untouched.
-        {
-            let gating = gate_at == GatePosition::IntoEffects;
-            for k in 0..n {
-                if gating {
-                    let (l, r) = self.gate.process_sample(
-                        self.dry_l[k],
-                        self.dry_r[k],
-                        self.dry_l[k],
-                        self.dry_r[k],
-                    );
-                    self.fed_l[k] = l;
-                    self.fed_r[k] = r;
-                } else {
-                    self.fed_l[k] = self.dry_l[k];
-                    self.fed_r[k] = self.dry_r[k];
-                }
-            }
-        }
-
-        // ---- delay input routing ----
-        //
-        // The left level is held constant across the sweep, so turning this up does not
-        // change how loud the first repeat is.
-        //
-        // Taken from `fed` rather than `dry`, so a gate set Into Effects still applies to
-        // what the delay is given (R21). See `delay_input` for the feed.
-        {
-            let focus = p.delay_input_focus.value();
-            for k in 0..n {
-                let feed = p.input_to_delay.smoothed.next();
-                let (l, r) = delay_input(self.fed_l[k], self.fed_r[k], focus, feed);
-                self.din_l[k] = l;
-                self.din_r[k] = r;
-            }
-        }
-
-        // ---- delay stage ----
-        self.delay.process(
-            &self.din_l[..n],
-            &self.din_r[..n],
-            &mut self.del_l[..n],
-            &mut self.del_r[..n],
-        );
-
-        // ---- reverb send: dry plus a share of the delay output, then pre-delay ----
-        //
-        // Two pre-delay lines rather than one. In the mono modes both sides carry the
-        // same dry signal and the network sums them, so this is arithmetically identical
-        // to the single mono pre-delay it replaces: the pre-delay is linear and both
-        // sides use the same delay, so summing after it equals summing before. In the
-        // stereo modes it is what lets left and right reach the network as themselves.
-        //
-        // Input -> Reverb is the other feed R21 exposed, and it is the one that makes
-        // series routing reachable: with it at zero and the send up, the network hears
-        // only the repeats, which the plugin could not do at any setting while this sum
-        // was an implicit 1.0.
-        for k in 0..n {
-            let send_amount = p.delay_send.smoothed.next();
-            let feed = p.input_to_reverb.smoothed.next();
-            self.predelay.write(reverb_input(
-                self.fed_l[k],
-                self.del_l[k],
-                feed,
-                send_amount,
-            ));
-            self.predelay_r.write(reverb_input(
-                self.fed_r[k],
-                self.del_r[k],
-                feed,
-                send_amount,
-            ));
-            self.send[k] = self.predelay.tap(predelay_samples);
-            self.send_r[k] = self.predelay_r.tap(predelay_samples);
-        }
-
-        // The network sums its two inputs unless input stereo is turned up, in which case
-        // it places them across the lines by pan. Either way it is given both sides.
-        let (send, send_r) = (&self.send, &self.send_r);
-        let (wet_l, wet_r) = (&mut self.wet_l, &mut self.wet_r);
-        self.late
-            .process(&send[..n], &send_r[..n], &mut wet_l[..n], &mut wet_r[..n]);
-
-        // ---- level, width, mix, output gain ----
         let channels = buffer.as_slice();
-        // Indexed rather than iterated: the body reads six per-sample buffers and writes
-        // two channels, and `channels` is a slice of slices rather than an interleaved
-        // frame, so a zip over all of them is less legible than the index.
-        #[allow(clippy::needless_range_loop)]
-        for k in 0..n {
-            let mix = p.mix.smoothed.next();
-            let delay_level = p.delay_level.smoothed.next() * self.delay_gate.next();
-            let late_level = p.late_level.smoothed.next() * self.late_gate.next();
-            let gain = p.output_gain.smoothed.next();
-
-            let mut wet_left = self.del_l[k] * delay_level + self.wet_l[k] * late_level;
-            let mut wet_right = self.del_r[k] * delay_level + self.wet_r[k] * late_level;
-
-            // Keyed on the dry signal rather than on the tail it is cutting. Self-keying
-            // would follow the tail's own smooth decay and only shorten it; keyed on the
-            // dry, the tail is chopped when the source stops, which is the gated-reverb
-            // sound this position exists for.
-            if gate_at == GatePosition::WetOutput {
-                let (l, r) =
-                    self.gate
-                        .process_sample(wet_left, wet_right, self.dry_l[k], self.dry_r[k]);
-                wet_left = l;
-                wet_right = r;
-            }
-            // On the summed wet path, so it widens delay and reverb together, and ahead
-            // of the post filters so the detuned copy stays inside the same band.
-            let detuned = self.micropitch.process_sample(wet_left, wet_right);
-            wet_left = detuned.0;
-            wet_right = detuned.1;
-
-            // Post tone on the wet path only. Filtering the dry as well would make
-            // this an EQ on the whole track rather than a reverb tone control.
-            if hp_active {
-                wet_left = self.post_hp[0].process(wet_left);
-                wet_right = self.post_hp[1].process(wet_right);
-            }
-            if lp_active {
-                wet_left = self.post_lp[0].process(wet_left);
-                wet_right = self.post_lp[1].process(wet_right);
-            }
-
-            // Last thing on the wet, so what steps back is the whole of it — delay,
-            // reverb and post tone together — and keyed on the input, as the wet gate
-            // is, for the reason `ducker`'s header gives.
-            let ducked =
-                self.dynamics
-                    .process_sample(wet_left, wet_right, self.dry_l[k], self.dry_r[k]);
-            wet_left = ducked.0;
-            wet_right = ducked.1;
-
-            let mut left = (self.dry_l[k] * (1.0 - mix) + wet_left * mix) * gain;
-            let mut right = (self.dry_r[k] * (1.0 - mix) + wet_right * mix) * gain;
-
-            // Mono -> Mono collapses at the very end, after the wet path has been allowed
-            // to develop its stereo field. Summing earlier would waste the work; summing
-            // here is what the mode promises.
-            if mode.mono_out() {
-                let m = 0.5 * (left + right);
-                left = m;
-                right = m;
-            }
-
-            // Last of all, after the mix, the output gain and the mono collapse: it
-            // bounds what actually leaves the plugin, and anything placed after a
-            // limiter is a way to exceed its ceiling.
-            let (left, right) = self.limiter.process_sample(left, right);
-
-            channels[0][k] = left;
-            channels[1][k] = right;
-        }
+        let (left, right) = channels.split_at_mut(1);
+        self.engine
+            .process_in_place(&routing, &mut left[0][..n], &mut right[0][..n]);
 
         ProcessStatus::Normal
     }
@@ -1891,6 +1596,7 @@ nice_export_vst3!(ReverbLab);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use reverb_core::engine::{delay_input, reverb_input};
 
     #[test]
     fn range_mapping_is_monotonic_and_hits_its_bounds() {
@@ -2156,28 +1862,25 @@ mod tests {
         );
     }
 
+    /// The guard in `process` and the buffers it guards have to agree about the longest
+    /// block, and once they did not: three buffers were sized at construction and never
+    /// resized, while the guard measured only one of them, so a host negotiating a block
+    /// larger than `DEFAULT_MAX_BLOCK` got past the guard and indexed off the end. The
+    /// buffers now live in the engine, which sizes all of them together, so what is left
+    /// to check here is that the guard asks the engine rather than remembering a number.
     #[test]
-    fn every_block_buffer_is_sized_for_the_whole_block() {
-        // `send_r`, `din_l` and `din_r` were sized once at construction and never
-        // resized, while the guard in `process` only measured `dry_l`. A host that
-        // negotiated a block larger than DEFAULT_MAX_BLOCK therefore got past the guard
-        // and indexed off the end of `din_l`.
-        //
-        // The two lists this crosses — the one that resizes and the one that measures —
-        // have to agree, and that is what is actually being checked here.
+    fn the_block_guard_asks_the_engine_how_long_a_block_may_be() {
         let mut plugin = ReverbLab::default();
-        assert_eq!(
-            plugin.min_block_len(),
-            DEFAULT_MAX_BLOCK,
-            "a freshly built plugin has buffers of unequal length"
-        );
+        assert_eq!(plugin.engine.max_block(), DEFAULT_MAX_BLOCK);
         for max_block in [1usize, 64, 512, DEFAULT_MAX_BLOCK, DEFAULT_MAX_BLOCK * 2] {
-            plugin.size_block_buffers(max_block);
+            plugin
+                .engine
+                .prepare(48_000.0, max_block, MAX_DELAY_SECS, MAX_PREDELAY_MS * 1e-3);
             assert_eq!(
-                plugin.min_block_len(),
+                plugin.engine.max_block(),
                 max_block,
-                "after sizing for {max_block} the shortest buffer is {}",
-                plugin.min_block_len()
+                "after preparing for {max_block} the engine reports {}",
+                plugin.engine.max_block()
             );
         }
     }

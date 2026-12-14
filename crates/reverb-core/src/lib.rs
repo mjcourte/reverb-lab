@@ -4,6 +4,11 @@
 //!
 //! * No allocation, locking, or panicking paths inside `process`. Allocation happens
 //!   in [`Reverb::prepare`], which is called off the audio thread.
+//! * Every module here is a component that knows nothing about the signal chain, with
+//!   one exception: [`engine`] is the chain. It is here rather than in the plugin so
+//!   that what a preset does can be measured through the path it describes rather than
+//!   inferred from its parts (ADR-0044, R53). Nothing else in this crate may refer to
+//!   the order of the stages.
 //! * Block-oriented APIs are the primary ones. Per-sample APIs exist for clarity and
 //!   for reference implementations, not for the fast path.
 //! * Denormals are the caller's responsibility at the boundary: install a
@@ -31,6 +36,7 @@ pub mod delay;
 pub mod denormal;
 pub mod density;
 pub mod dynamics;
+pub mod engine;
 pub mod envelope;
 pub mod fdn;
 pub mod filter;
@@ -52,6 +58,7 @@ pub use character::Character;
 pub use delay::DelayLine;
 pub use denormal::DenormalGuard;
 pub use density::DensitySpine;
+pub use engine::{Engine, GateAt, Levels, Routing};
 pub use envelope::Envelope;
 pub use fdn::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
 pub use filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};
