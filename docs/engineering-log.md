@@ -3761,3 +3761,37 @@ What this does settle is that the Delay front end is a view of `Engine` and not 
 delay with extras. Three of the five front ends are views of the engine, two are chains over
 the core, and the line between those two kinds is now drawn by evidence in both directions
 rather than by taste.
+
+## The parameter set is factored before a front end is built on it
+
+The Delay front end needs its own parameter set, and there were three ways to get one: write
+`DelayParams` fresh, reuse `ReverbLabParams` whole, or factor it into groups each front end
+composes. The cost of the third was measured before choosing it — 346 parameter access sites,
+a 197-line resolve path, eight state fields on `ReverbLab`, `editor.rs` at 1948 lines — and
+chosen anyway, because the first silently duplicates every range, default and formatter, and
+the second hands the host 78 parameters for a plugin that uses 45.
+
+The method mattered more than the choice. A factoring that renames a parameter breaks every
+saved session and automation lane in every DAW that ever loaded the plugin, and nothing in
+the build catches it. So the first commit of the sequence was not a refactor at all: it was
+`the_host_sees_exactly_these_parameter_ids`, pinning all 78 as a literal array, landed ahead
+of the change it guards. It lists them rather than counting them, because a count cannot tell
+a rename from a reorder — and a count alone was what let `Surface::for_name` drift.
+
+`#[nested]` without `id_prefix` inlines a child's fields without prefixing their IDs, which
+is the whole reason this works; the guard proves it rather than taking the derive's word for
+it. Mutating `dtimel` to `dtimeL` inside the deepest group fails the test and names the
+parameter, and the list it prints shows the IDs flat — `dtimel`, not `early.dtimel`.
+
+Eight groups, 78 parameters, eight commits, the guard green at every step. What is left in
+`ReverbLabParams` is the editor state, the persisted application and eight nested fields.
+
+Two things went wrong and both were caught by machinery rather than by reading. The routing
+extraction swept up a line the previous group had inserted inside the range being cut, and
+failed as a missing field. And two comments were left stranded above whichever group default
+followed them — the costlier being the one carrying the 29.9 % against 29.6 % peakiness
+measurement that explains why late modulation is a parameter at all, which had come to sit
+above the gate. Line-addressed extraction moves code safely and comments carelessly: the
+code either compiles or does not, while a comment attached to the wrong control still
+compiles and now tells a lie. Worth grepping for comment blocks above a group's `default()`
+after any move of this shape.

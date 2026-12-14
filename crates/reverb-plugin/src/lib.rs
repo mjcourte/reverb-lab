@@ -598,6 +598,321 @@ impl Default for MicropitchGroup {
     }
 }
 
+/// The delay: the stereo delay in front of the network, with its taps, its character and
+/// its modulation.
+///
+/// The one group that cannot be built with `Default`, because the two time parameters
+/// format themselves against whichever range is selected and so close over the range's
+/// atomic. That is why `range` belongs here rather than with the output: the formatter and
+/// the control it reads have to be constructed together.
+#[derive(Params)]
+pub struct EarlyGroup {
+    #[id = "range"]
+    pub range: EnumParam<DelayRange>,
+    #[id = "dtimel"]
+    pub delay_time_l: FloatParam,
+    #[id = "dtimer"]
+    pub delay_time_r: FloatParam,
+    #[id = "doffl"]
+    pub delay_offset_l: FloatParam,
+    #[id = "doffr"]
+    pub delay_offset_r: FloatParam,
+    #[id = "dsync"]
+    pub delay_sync: BoolParam,
+    #[id = "ddivl"]
+    pub delay_div_l: EnumParam<TempoDivision>,
+    #[id = "ddivr"]
+    pub delay_div_r: EnumParam<TempoDivision>,
+    #[id = "dlink"]
+    pub delay_link: BoolParam,
+    #[id = "dfbr"]
+    pub delay_feedback_r: FloatParam,
+    #[id = "dfblink"]
+    pub delay_fb_link: BoolParam,
+    #[id = "dfb"]
+    pub delay_feedback: FloatParam,
+    #[id = "dinfocus"]
+    pub delay_input_focus: FloatParam,
+    #[id = "dcross"]
+    pub delay_crossfeed: FloatParam,
+    #[id = "dtaps"]
+    pub delay_taps: IntParam,
+    #[id = "dtapsp"]
+    pub delay_tap_spacing: FloatParam,
+    #[id = "dtapdk"]
+    pub delay_tap_decay: FloatParam,
+    #[id = "dtapspr"]
+    pub delay_tap_spread: FloatParam,
+    #[id = "dchar"]
+    pub delay_character: FloatParam,
+    #[id = "dflav"]
+    pub delay_flavour: EnumParam<DelayFlavour>,
+    #[id = "dcloop"]
+    pub delay_char_in_loop: BoolParam,
+    #[id = "ddamp"]
+    pub delay_damping: FloatParam,
+    #[id = "dlevel"]
+    pub delay_level: FloatParam,
+    #[id = "dmute"]
+    pub delay_mute: BoolParam,
+
+    // ---- Delay modulation (chorus / flange) ----
+    #[id = "moddepth"]
+    pub mod_depth: FloatParam,
+    #[id = "modrate"]
+    pub mod_rate: FloatParam,
+    #[id = "modskew"]
+    pub mod_skew: FloatParam,
+    #[id = "modshape"]
+    pub mod_shape: EnumParam<ModShape>,
+    #[id = "modphase"]
+    pub mod_stereo_phase: FloatParam,
+}
+
+impl EarlyGroup {
+    /// Builds the group against the shared delay range, which the two time parameters
+    /// format and parse themselves against.
+    pub fn new(range_state: Arc<AtomicU32>) -> Self {
+        let (fmt_l, parse_l) = (Arc::clone(&range_state), Arc::clone(&range_state));
+        let (fmt_r, parse_r) = (Arc::clone(&range_state), Arc::clone(&range_state));
+
+        Self {
+            range: EnumParam::new("Delay Range", DelayRange::Short),
+
+            // Normalised, with the range doing the mapping; the formatter prints the
+            // real time so the host still shows milliseconds.
+            delay_time_l: FloatParam::new(
+                "Delay Time L",
+                0.5,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_value_to_string(Arc::new(move |t| {
+                format_ms(DelayRange::from_u32(fmt_l.load(Ordering::Relaxed)).time_ms(t))
+            }))
+            .with_string_to_value(Arc::new(move |s| {
+                let range = DelayRange::from_u32(parse_l.load(Ordering::Relaxed));
+                parse_leading_f32(s).map(|ms| range.norm_from_ms(ms))
+            })),
+
+            delay_time_r: FloatParam::new(
+                "Delay Time R",
+                0.65,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_value_to_string(Arc::new(move |t| {
+                format_ms(DelayRange::from_u32(fmt_r.load(Ordering::Relaxed)).time_ms(t))
+            }))
+            .with_string_to_value(Arc::new(move |s| {
+                let range = DelayRange::from_u32(parse_r.load(Ordering::Relaxed));
+                parse_leading_f32(s).map(|ms| range.norm_from_ms(ms))
+            })),
+
+            // Offsets are a fraction of that channel's own delay time, not a
+            // time in ms, so 50 % interleaves the channels perfectly whatever
+            // the delay time or tempo. The offset sits outside the feedback
+            // loop, so the repeat spacing is unchanged: this is a ping-pong
+            // pattern with no cross-feed.
+            delay_offset_l: FloatParam::new(
+                "Delay Offset L",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" % of time")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            delay_offset_r: FloatParam::new(
+                "Delay Offset R",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" % of time")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            delay_link: BoolParam::new("Delay Link L/R", false),
+            delay_sync: BoolParam::new("Delay Sync", false),
+            delay_div_l: EnumParam::new("Delay Div L", TempoDivision::Eighth),
+            delay_div_r: EnumParam::new("Delay Div R", TempoDivision::QuarterDotted),
+
+            delay_feedback_r: FloatParam::new(
+                "Delay Feedback R",
+                0.35,
+                FloatRange::Linear { min: 0.0, max: 1.5 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // Defaults on, so every existing preset and session keeps one feedback.
+            delay_fb_link: BoolParam::new("Feedback Link R to L", true),
+
+            delay_feedback: FloatParam::new(
+                "Delay Feedback",
+                0.35,
+                // Past unity, which is only safe while something in the loop is bounding
+                // it. The engine holds anything above 0.995 back to it unless an in-loop
+                // saturator is active, so this range is reachable with Character up and
+                // Char In Loop on, and inert otherwise. At 1.5 a linear loop would reach
+                // 1e7 over six seconds of 150 ms repeats; saturated it settles at 1.34.
+                FloatRange::Linear { min: 0.0, max: 1.5 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            delay_crossfeed: FloatParam::new(
+                "Delay Cross-feed",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // The output pattern. One tap is the delay as it was before taps existed, so
+            // the defaults here are what every existing patch already sounds like.
+            delay_taps: IntParam::new("Taps", 1, IntRange::Linear { min: 1, max: 4 }),
+
+            // Signed, and the sign is the whole point: forwards the pattern fills the
+            // time after the first repeat, backwards it fills the time before it and the
+            // lap becomes the figure (ADR-0046). Far enough backwards a tap would read
+            // ahead of the input, which the line clamps rather than refuses — the usable
+            // depth is a count of taps at a time.
+            delay_tap_spacing: FloatParam::new(
+                "Tap Spacing",
+                1.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 2.0,
+                },
+            )
+            .with_unit(" x")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            delay_tap_decay: FloatParam::new(
+                "Tap Decay",
+                3.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 12.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(formatters::v2s_f32_rounded(1)),
+
+            delay_tap_spread: FloatParam::new(
+                "Tap Spread",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // One axis of degradation, per flavour. The flavour decides which blocks the
+            // axis drives, because an eight-bit bucket brigade is not a thing.
+            delay_character: FloatParam::new(
+                "Delay Character",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            delay_flavour: EnumParam::new("Character Flavour", DelayFlavour::Tape),
+
+            // In the loop each repeat passes through the blocks again, so grain and
+            // distortion build as the echo dies; measured at +3.18 dB of accumulated
+            // quantisation noise by repeat 6 against a post quantiser's +0.04 dB.
+            delay_char_in_loop: BoolParam::new("Character In Loop", true),
+
+            delay_damping: FloatParam::new(
+                "Delay Damping",
+                8_000.0,
+                FloatRange::Skewed {
+                    min: 200.0,
+                    max: 20_000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
+
+            delay_level: FloatParam::new(
+                "Delay -> Out",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // Monitoring, not sound: both default off and neither is written by a
+            // preset. See `audible_halves` for the rule, and `presets` for why the
+            // preset exception is deliberate.
+            delay_mute: BoolParam::new("Mute Delay", false),
+
+            // ---- Delay modulation ----
+            // Depth is a fraction of the range's own maximum, so one control stays
+            // useful whether you are flanging at 1 ms or wobbling a 1 s delay.
+            mod_depth: FloatParam::new("Mod Depth", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            mod_rate: FloatParam::new(
+                "Mod Rate",
+                0.3,
+                FloatRange::Skewed {
+                    min: 0.01,
+                    max: 30.0,
+                    factor: FloatRange::skew_factor(-1.5),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            // One control over the shapes that exist rather than a longer list of them:
+            // the analogue choruses worth copying are a sine that rises and falls at
+            // different rates, which is not an entry in any table (R78, ADR-0029).
+            mod_skew: FloatParam::new(
+                "Mod Skew",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            mod_shape: EnumParam::new("Mod Shape", ModShape::Sine),
+
+            mod_stereo_phase: FloatParam::new(
+                "Mod Stereo Phase",
+                90.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 180.0,
+                },
+            )
+            .with_unit(" deg")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
+
+            delay_input_focus: FloatParam::new(
+                "Delay Input",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
+}
+
 /// What every front end ends with: the dry/wet blend, the level, the ceiling and the post
 /// filters.
 ///
@@ -1298,72 +1613,15 @@ pub struct ReverbLabParams {
     pub micro: MicropitchGroup,
 
     // ---- Delay section ----
-    #[id = "range"]
-    pub range: EnumParam<DelayRange>,
-    #[id = "dtimel"]
-    pub delay_time_l: FloatParam,
-    #[id = "dtimer"]
-    pub delay_time_r: FloatParam,
-    #[id = "doffl"]
-    pub delay_offset_l: FloatParam,
-    #[id = "doffr"]
-    pub delay_offset_r: FloatParam,
-    #[id = "dsync"]
-    pub delay_sync: BoolParam,
-    #[id = "ddivl"]
-    pub delay_div_l: EnumParam<TempoDivision>,
-    #[id = "ddivr"]
-    pub delay_div_r: EnumParam<TempoDivision>,
-    #[id = "dlink"]
-    pub delay_link: BoolParam,
-    #[id = "dfbr"]
-    pub delay_feedback_r: FloatParam,
-    #[id = "dfblink"]
-    pub delay_fb_link: BoolParam,
-    #[id = "dfb"]
-    pub delay_feedback: FloatParam,
-    #[id = "dinfocus"]
-    pub delay_input_focus: FloatParam,
-    #[id = "dcross"]
-    pub delay_crossfeed: FloatParam,
+    #[nested]
+    pub early: EarlyGroup,
+
     /// Which application the editor shows. Persisted rather than automated: see
     /// [`Application`].
     #[persist = "application"]
     pub application: Arc<AtomicU32>,
-    #[id = "dtaps"]
-    pub delay_taps: IntParam,
-    #[id = "dtapsp"]
-    pub delay_tap_spacing: FloatParam,
-    #[id = "dtapdk"]
-    pub delay_tap_decay: FloatParam,
-    #[id = "dtapspr"]
-    pub delay_tap_spread: FloatParam,
-    #[id = "dchar"]
-    pub delay_character: FloatParam,
-    #[id = "dflav"]
-    pub delay_flavour: EnumParam<DelayFlavour>,
-    #[id = "dcloop"]
-    pub delay_char_in_loop: BoolParam,
-    #[id = "ddamp"]
-    pub delay_damping: FloatParam,
-    #[id = "dlevel"]
-    pub delay_level: FloatParam,
-    #[id = "dmute"]
-    pub delay_mute: BoolParam,
     #[nested]
     pub routing: RoutingGroup,
-
-    // ---- Delay modulation (chorus / flange) ----
-    #[id = "moddepth"]
-    pub mod_depth: FloatParam,
-    #[id = "modrate"]
-    pub mod_rate: FloatParam,
-    #[id = "modskew"]
-    pub mod_skew: FloatParam,
-    #[id = "modshape"]
-    pub mod_shape: EnumParam<ModShape>,
-    #[id = "modphase"]
-    pub mod_stereo_phase: FloatParam,
 
     #[nested]
     pub trem: TremGroup,
@@ -1459,9 +1717,6 @@ impl Default for ReverbLabParams {
 
 impl ReverbLabParams {
     pub fn new(range_state: Arc<AtomicU32>) -> Self {
-        let (fmt_l, parse_l) = (Arc::clone(&range_state), Arc::clone(&range_state));
-        let (fmt_r, parse_r) = (Arc::clone(&range_state), Arc::clone(&range_state));
-
         Self {
             editor_state: crate::editor::default_state(),
 
@@ -1473,244 +1728,12 @@ impl ReverbLabParams {
 
             micro: MicropitchGroup::default(),
 
-            range: EnumParam::new("Delay Range", DelayRange::Short),
-
-            // Normalised, with the range doing the mapping; the formatter prints the
-            // real time so the host still shows milliseconds.
-            delay_time_l: FloatParam::new(
-                "Delay Time L",
-                0.5,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_value_to_string(Arc::new(move |t| {
-                format_ms(DelayRange::from_u32(fmt_l.load(Ordering::Relaxed)).time_ms(t))
-            }))
-            .with_string_to_value(Arc::new(move |s| {
-                let range = DelayRange::from_u32(parse_l.load(Ordering::Relaxed));
-                parse_leading_f32(s).map(|ms| range.norm_from_ms(ms))
-            })),
-
-            delay_time_r: FloatParam::new(
-                "Delay Time R",
-                0.65,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_value_to_string(Arc::new(move |t| {
-                format_ms(DelayRange::from_u32(fmt_r.load(Ordering::Relaxed)).time_ms(t))
-            }))
-            .with_string_to_value(Arc::new(move |s| {
-                let range = DelayRange::from_u32(parse_r.load(Ordering::Relaxed));
-                parse_leading_f32(s).map(|ms| range.norm_from_ms(ms))
-            })),
-
-            // Offsets are a fraction of that channel's own delay time, not a
-            // time in ms, so 50 % interleaves the channels perfectly whatever
-            // the delay time or tempo. The offset sits outside the feedback
-            // loop, so the repeat spacing is unchanged: this is a ping-pong
-            // pattern with no cross-feed.
-            delay_offset_l: FloatParam::new(
-                "Delay Offset L",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" % of time")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            delay_offset_r: FloatParam::new(
-                "Delay Offset R",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" % of time")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            delay_link: BoolParam::new("Delay Link L/R", false),
-            delay_sync: BoolParam::new("Delay Sync", false),
-            delay_div_l: EnumParam::new("Delay Div L", TempoDivision::Eighth),
-            delay_div_r: EnumParam::new("Delay Div R", TempoDivision::QuarterDotted),
-
-            delay_feedback_r: FloatParam::new(
-                "Delay Feedback R",
-                0.35,
-                FloatRange::Linear { min: 0.0, max: 1.5 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // Defaults on, so every existing preset and session keeps one feedback.
-            delay_fb_link: BoolParam::new("Feedback Link R to L", true),
-
-            delay_feedback: FloatParam::new(
-                "Delay Feedback",
-                0.35,
-                // Past unity, which is only safe while something in the loop is bounding
-                // it. The engine holds anything above 0.995 back to it unless an in-loop
-                // saturator is active, so this range is reachable with Character up and
-                // Char In Loop on, and inert otherwise. At 1.5 a linear loop would reach
-                // 1e7 over six seconds of 150 ms repeats; saturated it settles at 1.34.
-                FloatRange::Linear { min: 0.0, max: 1.5 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            delay_crossfeed: FloatParam::new(
-                "Delay Cross-feed",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // The output pattern. One tap is the delay as it was before taps existed, so
-            // the defaults here are what every existing patch already sounds like.
-            delay_taps: IntParam::new("Taps", 1, IntRange::Linear { min: 1, max: 4 }),
-
-            // Signed, and the sign is the whole point: forwards the pattern fills the
-            // time after the first repeat, backwards it fills the time before it and the
-            // lap becomes the figure (ADR-0046). Far enough backwards a tap would read
-            // ahead of the input, which the line clamps rather than refuses — the usable
-            // depth is a count of taps at a time.
-            delay_tap_spacing: FloatParam::new(
-                "Tap Spacing",
-                1.0,
-                FloatRange::Linear {
-                    min: -1.0,
-                    max: 2.0,
-                },
-            )
-            .with_unit(" x")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            delay_tap_decay: FloatParam::new(
-                "Tap Decay",
-                3.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 12.0,
-                },
-            )
-            .with_unit(" dB")
-            .with_value_to_string(formatters::v2s_f32_rounded(1)),
-
-            delay_tap_spread: FloatParam::new(
-                "Tap Spread",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // One axis of degradation, per flavour. The flavour decides which blocks the
-            // axis drives, because an eight-bit bucket brigade is not a thing.
-            delay_character: FloatParam::new(
-                "Delay Character",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            delay_flavour: EnumParam::new("Character Flavour", DelayFlavour::Tape),
-
-            // In the loop each repeat passes through the blocks again, so grain and
-            // distortion build as the echo dies; measured at +3.18 dB of accumulated
-            // quantisation noise by repeat 6 against a post quantiser's +0.04 dB.
-            delay_char_in_loop: BoolParam::new("Character In Loop", true),
-
-            delay_damping: FloatParam::new(
-                "Delay Damping",
-                8_000.0,
-                FloatRange::Skewed {
-                    min: 200.0,
-                    max: 20_000.0,
-                    factor: FloatRange::skew_factor(-2.0),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
-
-            delay_level: FloatParam::new(
-                "Delay -> Out",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // Monitoring, not sound: both default off and neither is written by a
-            // preset. See `audible_halves` for the rule, and `presets` for why the
-            // preset exception is deliberate.
-            delay_mute: BoolParam::new("Mute Delay", false),
-
+            early: EarlyGroup::new(range_state),
             trem: TremGroup::default(),
             routing: RoutingGroup::default(),
 
-            // ---- Delay modulation ----
-            // Depth is a fraction of the range's own maximum, so one control stays
-            // useful whether you are flanging at 1 ms or wobbling a 1 s delay.
-            mod_depth: FloatParam::new("Mod Depth", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(1))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            mod_rate: FloatParam::new(
-                "Mod Rate",
-                0.3,
-                FloatRange::Skewed {
-                    min: 0.01,
-                    max: 30.0,
-                    factor: FloatRange::skew_factor(-1.5),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            // One control over the shapes that exist rather than a longer list of them:
-            // the analogue choruses worth copying are a sine that rises and falls at
-            // different rates, which is not an entry in any table (R78, ADR-0029).
-            mod_skew: FloatParam::new(
-                "Mod Skew",
-                0.0,
-                FloatRange::Linear {
-                    min: -1.0,
-                    max: 1.0,
-                },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            mod_shape: EnumParam::new("Mod Shape", ModShape::Sine),
-
-            mod_stereo_phase: FloatParam::new(
-                "Mod Stereo Phase",
-                90.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 180.0,
-                },
-            )
-            .with_unit(" deg")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
-
             // ---- Late ----
             late: LateGroup::default(),
-
-            delay_input_focus: FloatParam::new(
-                "Delay Input",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             gate: GateGroup::default(),
 
@@ -1740,7 +1763,7 @@ impl ReverbLab {
     /// `audible_halves` read from the live parameters.
     fn audible_halves_now(&self) -> (bool, bool) {
         let p = &self.params;
-        audible_halves(p.delay_mute.value(), p.late.late_mute.value())
+        audible_halves(p.early.delay_mute.value(), p.late.late_mute.value())
     }
 }
 
@@ -1823,7 +1846,7 @@ impl Plugin for ReverbLab {
 
         // ---- block-rate structural parameters ----
         // Publish the range so the time parameters' formatters can print milliseconds.
-        let range = p.range.value();
+        let range = p.early.range.value();
         self.range_state.store(range.to_u32(), Ordering::Relaxed);
 
         // The mutes, retargeted per block and ramped per sample. Both act on what reaches
@@ -1839,31 +1862,31 @@ impl Plugin for ReverbLab {
 
         // Tempo sync. The host reports tempo in quarter notes per minute, and may report
         // none at all when the transport is stopped, so there is a fallback.
-        let (time_l, time_r) = if p.delay_sync.value() {
+        let (time_l, time_r) = if p.early.delay_sync.value() {
             let bpm = context.transport().tempo.unwrap_or(120.0) as f32;
-            let l = p.delay_div_l.value().time_ms(bpm);
-            let r = if p.delay_link.value() {
+            let l = p.early.delay_div_l.value().time_ms(bpm);
+            let r = if p.early.delay_link.value() {
                 l
             } else {
-                p.delay_div_r.value().time_ms(bpm)
+                p.early.delay_div_r.value().time_ms(bpm)
             };
             (l, r)
         } else {
-            let l = range.time_ms(p.delay_time_l.value());
-            let r = if p.delay_link.value() {
+            let l = range.time_ms(p.early.delay_time_l.value());
+            let r = if p.early.delay_link.value() {
                 l
             } else {
-                range.time_ms(p.delay_time_r.value())
+                range.time_ms(p.early.delay_time_r.value())
             };
             (l, r)
         };
         // Per-line feedback, so two sides with different times can decay over the same
         // span: see StereoDelay::set_feedback_lr for the exponent rule.
-        let fb_l = p.delay_feedback.value();
-        let fb_r = if p.delay_fb_link.value() {
+        let fb_l = p.early.delay_feedback.value();
+        let fb_r = if p.early.delay_fb_link.value() {
             fb_l
         } else {
-            p.delay_feedback_r.value()
+            p.early.delay_feedback_r.value()
         };
 
         // The gate's position is reset when it moves, rather than resuming with a stale
@@ -1894,23 +1917,26 @@ impl Plugin for ReverbLab {
         let settings = Settings {
             channels: p.output.channel_mode.value().to_core(),
             delay_ms: (time_l, time_r),
-            delay_offset: (p.delay_offset_l.value(), p.delay_offset_r.value()),
+            delay_offset: (
+                p.early.delay_offset_l.value(),
+                p.early.delay_offset_r.value(),
+            ),
             feedback: (fb_l, fb_r),
-            crossfeed: p.delay_crossfeed.value(),
-            delay_damping_hz: p.delay_damping.value(),
-            character: p.delay_character.value(),
-            flavour: p.delay_flavour.value().to_core(),
-            character_in_loop: p.delay_char_in_loop.value(),
-            delay_input_focus: p.delay_input_focus.value(),
-            taps: p.delay_taps.value() as usize,
-            tap_spacing: p.delay_tap_spacing.value(),
-            tap_decay_db: p.delay_tap_decay.value(),
-            tap_spread: p.delay_tap_spread.value(),
-            mod_depth_ms: p.mod_depth.value() * range.max_mod_depth_ms(),
-            mod_rate_hz: p.mod_rate.value(),
-            mod_shape: p.mod_shape.value().to_core(),
-            mod_skew: p.mod_skew.value(),
-            mod_stereo_phase_turns: p.mod_stereo_phase.value() / 360.0,
+            crossfeed: p.early.delay_crossfeed.value(),
+            delay_damping_hz: p.early.delay_damping.value(),
+            character: p.early.delay_character.value(),
+            flavour: p.early.delay_flavour.value().to_core(),
+            character_in_loop: p.early.delay_char_in_loop.value(),
+            delay_input_focus: p.early.delay_input_focus.value(),
+            taps: p.early.delay_taps.value() as usize,
+            tap_spacing: p.early.delay_tap_spacing.value(),
+            tap_decay_db: p.early.delay_tap_decay.value(),
+            tap_spread: p.early.delay_tap_spread.value(),
+            mod_depth_ms: p.early.mod_depth.value() * range.max_mod_depth_ms(),
+            mod_rate_hz: p.early.mod_rate.value(),
+            mod_shape: p.early.mod_shape.value().to_core(),
+            mod_skew: p.early.mod_skew.value(),
+            mod_stereo_phase_turns: p.early.mod_stereo_phase.value() / 360.0,
 
             trem: reverb_core::TremSettings {
                 rate_hz: p.trem.trem_rate.value(),
@@ -1978,7 +2004,7 @@ impl Plugin for ReverbLab {
                 ramps.input_to_delay[k] = p.routing.input_to_delay.smoothed.next();
                 ramps.input_to_reverb[k] = p.routing.input_to_reverb.smoothed.next();
                 ramps.send[k] = p.routing.delay_send.smoothed.next();
-                ramps.delay_level[k] = p.delay_level.smoothed.next() * delay_gate.next();
+                ramps.delay_level[k] = p.early.delay_level.smoothed.next() * delay_gate.next();
                 ramps.late_level[k] = p.late.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = p.output.mix.smoothed.next();
                 ramps.output_gain[k] = p.output.output_gain.smoothed.next();
@@ -2566,37 +2592,37 @@ mod tests {
             check(
                 n,
                 "delay_offset_l",
-                &params.delay_offset_l,
+                &params.early.delay_offset_l,
                 p.settings.delay_offset.0,
             );
             check(
                 n,
                 "delay_offset_r",
-                &params.delay_offset_r,
+                &params.early.delay_offset_r,
                 p.settings.delay_offset.1,
             );
             check(
                 n,
                 "delay_feedback",
-                &params.delay_feedback,
+                &params.early.delay_feedback,
                 p.settings.feedback.0,
             );
             check(
                 n,
                 "delay_crossfeed",
-                &params.delay_crossfeed,
+                &params.early.delay_crossfeed,
                 p.settings.crossfeed,
             );
             check(
                 n,
                 "delay_damping",
-                &params.delay_damping,
+                &params.early.delay_damping,
                 p.settings.delay_damping_hz,
             );
             check(
                 n,
                 "delay_level",
-                &params.delay_level,
+                &params.early.delay_level,
                 p.settings.levels.delay_level,
             );
             check(
@@ -2622,14 +2648,19 @@ mod tests {
             check(
                 n,
                 "mod_depth",
-                &params.mod_depth,
+                &params.early.mod_depth,
                 p.settings.mod_depth_ms / p.surface.range.max_mod_depth_ms(),
             );
-            check(n, "mod_rate", &params.mod_rate, p.settings.mod_rate_hz);
+            check(
+                n,
+                "mod_rate",
+                &params.early.mod_rate,
+                p.settings.mod_rate_hz,
+            );
             check(
                 n,
                 "mod_stereo_phase",
-                &params.mod_stereo_phase,
+                &params.early.mod_stereo_phase,
                 p.settings.mod_stereo_phase_turns * 360.0,
             );
             check(
@@ -2879,7 +2910,10 @@ mod tests {
         // a plugin that is silent on load and looks broken rather than muted.
         let params = ReverbLabParams::default();
         assert_eq!(
-            audible_halves(params.delay_mute.value(), params.late.late_mute.value()),
+            audible_halves(
+                params.early.delay_mute.value(),
+                params.late.late_mute.value()
+            ),
             (true, true)
         );
     }

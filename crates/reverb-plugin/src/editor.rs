@@ -430,7 +430,7 @@ fn group(ui: &mut egui::Ui, title: &str, wide: usize, body: impl FnOnce(&mut egu
 /// This is not the kind of mode ADR-0029 refuses. That rule is about the signal path,
 /// where a second structure has to earn itself; here there is one structure, one live
 /// parameter, and a cell that shows which. The obstruction is real and already in the
-/// code: the `if p.delay_sync.value()` in `process` is the mode, and the editor was
+/// code: the `if p.early.delay_sync.value()` in `process` is the mode, and the editor was
 /// simply not reflecting it.
 ///
 /// A third source is coming — tap tempo (R62) — so the switch is a `bool` the caller
@@ -1125,7 +1125,7 @@ pub(crate) fn layout(
                                 knob(ui, "Trem -> Out", &p.trem.trem_level, setter);
                                 knob(ui, "In -> Delay", &p.routing.input_to_delay, setter);
                                 knob(ui, "Trem -> Delay", &p.routing.trem_to_delay, setter);
-                                knob(ui, "Delay -> Out", &p.delay_level, setter);
+                                knob(ui, "Delay -> Out", &p.early.delay_level, setter);
                                 knob(ui, "In -> Reverb", &p.routing.input_to_reverb, setter);
                                 knob(ui, "Trem -> Reverb", &p.routing.trem_to_reverb, setter);
                                 knob(ui, "Delay -> Rev", &p.routing.delay_send, setter);
@@ -1138,7 +1138,7 @@ pub(crate) fn layout(
                                 ui.add_space(ROW_SPACING * 2.0);
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing.y = 2.0;
-                                    monitor_row(ui, "Delay", &p.delay_mute, setter);
+                                    monitor_row(ui, "Delay", &p.early.delay_mute, setter);
                                     monitor_row(ui, "Reverb", &p.late.late_mute, setter);
                                 });
                             });
@@ -1164,12 +1164,12 @@ pub(crate) fn layout(
                         ui.horizontal_top(|ui| {
                             column(ui, shown[0], |ui| {
                                 section(ui, "Early Reflections (Delay)", Some(PANEL_WIDTH), |ui| {
-                                    dropdown(ui, "Range", &p.range, setter);
+                                    dropdown(ui, "Range", &p.early.range, setter);
                                     knobs(ui, |ui| {
                                         // The caption carries the mode, so the knobs stay
                                         // L and R in both: Time or Division is a fact
                                         // about the pair, not about either side of it.
-                                        let synced = p.delay_sync.value();
+                                        let synced = p.early.delay_sync.value();
                                         group(
                                             ui,
                                             if synced { "Division" } else { "Time" },
@@ -1178,57 +1178,57 @@ pub(crate) fn layout(
                                                 dual_knob(
                                                     ui,
                                                     "L",
-                                                    &p.delay_time_l,
-                                                    &p.delay_div_l,
+                                                    &p.early.delay_time_l,
+                                                    &p.early.delay_div_l,
                                                     synced,
                                                     setter,
                                                 );
                                                 dual_knob(
                                                     ui,
                                                     "R",
-                                                    &p.delay_time_r,
-                                                    &p.delay_div_r,
+                                                    &p.early.delay_time_r,
+                                                    &p.early.delay_div_r,
                                                     synced,
                                                     setter,
                                                 );
                                             },
                                         );
                                         group(ui, "Offset", 2, |ui| {
-                                            knob(ui, "L", &p.delay_offset_l, setter);
-                                            knob(ui, "R", &p.delay_offset_r, setter);
+                                            knob(ui, "L", &p.early.delay_offset_l, setter);
+                                            knob(ui, "R", &p.early.delay_offset_r, setter);
                                         });
                                     });
                                     toggle_pair(
                                         ui,
-                                        ("Link R to L", &p.delay_link),
-                                        ("Tempo Sync", &p.delay_sync),
+                                        ("Link R to L", &p.early.delay_link),
+                                        ("Tempo Sync", &p.early.delay_sync),
                                         setter,
                                     );
                                     knobs(ui, |ui| {
                                         group(ui, "Feedback", 2, |ui| {
-                                            knob(ui, "L", &p.delay_feedback, setter);
-                                            knob(ui, "R", &p.delay_feedback_r, setter);
+                                            knob(ui, "L", &p.early.delay_feedback, setter);
+                                            knob(ui, "R", &p.early.delay_feedback_r, setter);
                                         });
                                     });
                                     knobs(ui, |ui| {
-                                        knob(ui, "Delay Input", &p.delay_input_focus, setter);
-                                        knob(ui, "Cross-feed", &p.delay_crossfeed, setter);
-                                        knob(ui, "Damping", &p.delay_damping, setter);
-                                        knob(ui, "Character", &p.delay_character, setter);
+                                        knob(ui, "Delay Input", &p.early.delay_input_focus, setter);
+                                        knob(ui, "Cross-feed", &p.early.delay_crossfeed, setter);
+                                        knob(ui, "Damping", &p.early.delay_damping, setter);
+                                        knob(ui, "Character", &p.early.delay_character, setter);
                                     });
                                     knobs(ui, |ui| {
                                         group(ui, "Taps", 4, |ui| {
-                                            knob(ui, "Count", &p.delay_taps, setter);
-                                            knob(ui, "Spacing", &p.delay_tap_spacing, setter);
-                                            knob(ui, "Decay", &p.delay_tap_decay, setter);
-                                            knob(ui, "Spread", &p.delay_tap_spread, setter);
+                                            knob(ui, "Count", &p.early.delay_taps, setter);
+                                            knob(ui, "Spacing", &p.early.delay_tap_spacing, setter);
+                                            knob(ui, "Decay", &p.early.delay_tap_decay, setter);
+                                            knob(ui, "Spread", &p.early.delay_tap_spread, setter);
                                         });
                                     });
-                                    dropdown(ui, "Flavour", &p.delay_flavour, setter);
+                                    dropdown(ui, "Flavour", &p.early.delay_flavour, setter);
                                     toggle_pair(
                                         ui,
-                                        ("Feedback Link", &p.delay_fb_link),
-                                        ("Char In Loop", &p.delay_char_in_loop),
+                                        ("Feedback Link", &p.early.delay_fb_link),
+                                        ("Char In Loop", &p.early.delay_char_in_loop),
                                         setter,
                                     );
                                     // The delay's own modulation, which is what makes
@@ -1239,17 +1239,17 @@ pub(crate) fn layout(
                                     // Time and Mix, both already here.
                                     knobs(ui, |ui| {
                                         group(ui, "Mod", 2, |ui| {
-                                            knob(ui, "Depth", &p.mod_depth, setter);
-                                            knob(ui, "Rate", &p.mod_rate, setter);
+                                            knob(ui, "Depth", &p.early.mod_depth, setter);
+                                            knob(ui, "Rate", &p.early.mod_rate, setter);
                                         });
                                         group(ui, "Stereo", 1, |ui| {
-                                            knob(ui, "Phase", &p.mod_stereo_phase, setter);
+                                            knob(ui, "Phase", &p.early.mod_stereo_phase, setter);
                                         });
                                         group(ui, "Skew", 1, |ui| {
-                                            knob(ui, "Amount", &p.mod_skew, setter);
+                                            knob(ui, "Amount", &p.early.mod_skew, setter);
                                         });
                                     });
-                                    choice(ui, "Shape", &p.mod_shape, setter);
+                                    choice(ui, "Shape", &p.early.mod_shape, setter);
                                 });
                             });
 

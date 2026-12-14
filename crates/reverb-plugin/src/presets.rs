@@ -156,7 +156,7 @@ impl Preset {
 
         // The range has to be set before the times, because a time is normalised within
         // whatever range is active.
-        set!(&p.range, range);
+        set!(&p.early.range, range);
         set!(&p.output.channel_mode, ChannelMode::from_core(s.channels));
         set!(&p.output.mix, s.levels.mix);
         set!(&p.micro.micropitch_cents, s.micropitch_cents);
@@ -165,38 +165,41 @@ impl Preset {
         set!(&p.output.post_lowpass, s.post_lp_hz);
         // Written even on a synced preset, so that switching sync off lands on the time
         // the preset means rather than on whatever was there before.
-        set!(&p.delay_time_l, range.norm_from_ms(s.delay_ms.0));
-        set!(&p.delay_time_r, range.norm_from_ms(s.delay_ms.1));
-        set!(&p.delay_offset_l, s.delay_offset.0);
-        set!(&p.delay_offset_r, s.delay_offset.1);
-        set!(&p.delay_link, surface.link);
-        set!(&p.delay_sync, surface.sync);
-        set!(&p.delay_div_l, surface.div_l);
-        set!(&p.delay_div_r, surface.div_r);
-        set!(&p.delay_feedback, s.feedback.0);
-        set!(&p.delay_feedback_r, s.feedback.1);
-        set!(&p.delay_fb_link, surface.fb_link);
-        set!(&p.delay_input_focus, s.delay_input_focus);
-        set!(&p.delay_taps, s.taps as i32);
-        set!(&p.delay_tap_spacing, s.tap_spacing);
-        set!(&p.delay_tap_decay, s.tap_decay_db);
-        set!(&p.delay_tap_spread, s.tap_spread);
-        set!(&p.delay_crossfeed, s.crossfeed);
-        set!(&p.delay_damping, s.delay_damping_hz);
-        set!(&p.delay_character, s.character);
-        set!(&p.delay_flavour, DelayFlavour::from_core(s.flavour));
-        set!(&p.delay_char_in_loop, s.character_in_loop);
-        set!(&p.delay_level, s.levels.delay_level);
+        set!(&p.early.delay_time_l, range.norm_from_ms(s.delay_ms.0));
+        set!(&p.early.delay_time_r, range.norm_from_ms(s.delay_ms.1));
+        set!(&p.early.delay_offset_l, s.delay_offset.0);
+        set!(&p.early.delay_offset_r, s.delay_offset.1);
+        set!(&p.early.delay_link, surface.link);
+        set!(&p.early.delay_sync, surface.sync);
+        set!(&p.early.delay_div_l, surface.div_l);
+        set!(&p.early.delay_div_r, surface.div_r);
+        set!(&p.early.delay_feedback, s.feedback.0);
+        set!(&p.early.delay_feedback_r, s.feedback.1);
+        set!(&p.early.delay_fb_link, surface.fb_link);
+        set!(&p.early.delay_input_focus, s.delay_input_focus);
+        set!(&p.early.delay_taps, s.taps as i32);
+        set!(&p.early.delay_tap_spacing, s.tap_spacing);
+        set!(&p.early.delay_tap_decay, s.tap_decay_db);
+        set!(&p.early.delay_tap_spread, s.tap_spread);
+        set!(&p.early.delay_crossfeed, s.crossfeed);
+        set!(&p.early.delay_damping, s.delay_damping_hz);
+        set!(&p.early.delay_character, s.character);
+        set!(&p.early.delay_flavour, DelayFlavour::from_core(s.flavour));
+        set!(&p.early.delay_char_in_loop, s.character_in_loop);
+        set!(&p.early.delay_level, s.levels.delay_level);
         set!(&p.routing.delay_send, s.levels.send);
         set!(&p.routing.input_to_delay, s.levels.input_to_delay);
         set!(&p.routing.input_to_reverb, s.levels.input_to_reverb);
         // Depth is a fraction of what the range allows, so it is divided by the same
         // ceiling the block rate multiplies it by.
-        set!(&p.mod_depth, s.mod_depth_ms / range.max_mod_depth_ms());
-        set!(&p.mod_rate, s.mod_rate_hz);
-        set!(&p.mod_shape, ModShape::from_core(s.mod_shape));
-        set!(&p.mod_skew, s.mod_skew);
-        set!(&p.mod_stereo_phase, s.mod_stereo_phase_turns * 360.0);
+        set!(
+            &p.early.mod_depth,
+            s.mod_depth_ms / range.max_mod_depth_ms()
+        );
+        set!(&p.early.mod_rate, s.mod_rate_hz);
+        set!(&p.early.mod_shape, ModShape::from_core(s.mod_shape));
+        set!(&p.early.mod_skew, s.mod_skew);
+        set!(&p.early.mod_stereo_phase, s.mod_stereo_phase_turns * 360.0);
         set!(&p.routing.input_to_trem, s.levels.input_to_trem);
         set!(&p.routing.trem_to_delay, s.levels.trem_to_delay);
         set!(&p.routing.trem_to_reverb, s.levels.trem_to_reverb);
