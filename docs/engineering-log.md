@@ -2640,3 +2640,48 @@ operations a sample against the hundred-odd the taps add at sixteen lines. That 
 question, and this is the first measurement that says what it is worth answering for: the
 density gap in the middle of the axis is real, and the expensive fix for it has now been
 measured and declined.
+
+## The network keeps the image moving, and the taps stop it
+
+R72 ends on a question the delay cannot answer about itself: with the loop running, the
+delay's repeats pin — stereo balance +1.00, -0.48, -0.15, -0.15, -0.15 and never moving
+again, because this engine recirculates the base tap alone, so what goes round is a fixed
+mixture that only decays. Does the network, which re-mixes everything it circulates, do
+better at the plex end of the density axis?
+
+**It does, and the first attempt to measure it said the opposite.** That attempt took the
+stereo balance of 50 ms windows and found the image settling into a wobble of about ±0.2 at
+every setting, with and without interior taps. A 50 ms window is coarser than one arrival at
+these delay lengths, so it was averaging alternating arrivals against each other and
+reporting the mean of a bounce as a settled image. The metric has to be per arrival. `plex`
+finds arrivals as local maxima and weighs each as the signed area over a window around it,
+per channel, combined as a magnitude — `taps`'s reasoning, where the peak understates a
+fractional arrival, the energy mis-weights it, and only the area is both preserved by the
+interpolation kernel and pan-invariant.
+
+Per arrival, four lines, one ring, density 0.22, input focus 1.0, size 1.1:
+
+```
+  26ms +0.34   168ms -0.34   194ms +0.31   336ms -0.34   362ms +0.31   504ms -0.34 ...
+```
+
+It alternates and keeps alternating: 27 side changes in the first 12 arrivals across three
+mode layouts, against the delay's pinned train. That is the structural difference the ticket
+suspected and now has a number for. Every lap, the matrix re-mixes what is circulating and
+the per-line pans place it again, so the thing that goes round is re-panned on every pass —
+which is what the PCM70 gets by summing two taps into its feedback bus, reached here by
+having a network rather than by routing a second tap.
+
+**Interior taps destroy it.** Same setting, taps at full: 27 side changes become 3. Mean
+absolute balance barely moves, 0.33 to 0.38, so the image is not narrower — it has stopped
+alternating. The reason is the taps' one structural property: a tap inherits its own line's
+pan, so it lays extra arrivals between the line-end arrivals *on the side the line already
+holds*, and a run of same-side arrivals is what the detector then finds — six at +0.34 inside
+the first 17 ms, then a run of negatives.
+
+So interior taps are not free even where they add density, and the cost is in a quantity
+nothing else here measures. This is the second thing R27's taps have been found to trade
+away, after the CPU, and it is the one that would be audible at the plex end of the axis
+rather than at the cathedral end: a bouncing multi-tap train is most of what the plex region
+is for. If the taps ever reach the panel this is the measurement that says where they must
+not be on by default.

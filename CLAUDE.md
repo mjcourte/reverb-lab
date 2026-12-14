@@ -31,10 +31,10 @@ cargo run --release -p reverb-measure -- --regions                  # all nine l
 cargo run --release -p reverb-measure --bin topology                # mixing-matrix topologies
 ```
 
-`src/bin/` holds sixteen more single-purpose bins (`throb`, `ringing`, `matvec`, `character`,
-`diffusers`, `cents`, `lofi`, `gate`, `groupdelay`, `matrixmod`, `decayspread`, `plate`,
-`ridge`, `ringpan`, `taps`, `zipper`). Always run these `--release`; debug-build DSP
-measurement is unusably slow.
+`src/bin/` holds seventeen more single-purpose bins (`throb`, `ringing`, `matvec`,
+`character`, `diffusers`, `cents`, `lofi`, `gate`, `groupdelay`, `matrixmod`,
+`decayspread`, `plate`, `plex`, `ridge`, `ringpan`, `taps`, `zipper`). Always run these
+`--release`; debug-build DSP measurement is unusably slow.
 Output goes to `out/`, which is gitignored.
 
 There is no CI. "Clean" for a change means: tests pass, zero warnings, `cargo doc` clean, `fmt`
