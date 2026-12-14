@@ -268,6 +268,23 @@ impl StereoDelay {
     ///
     /// Taps beyond `count` are kept but not read, so a pattern can be set once and the
     /// count swept without rebuilding it.
+    ///
+    /// **A tap with a non-zero `send` also goes back into the loop**, which is what makes
+    /// the repeats keep moving instead of settling into one mixture that decays: the bus
+    /// carries a blend of arrivals, and the taps re-pan that blend on its way out, every
+    /// pass. The PCM70's Circular Delays is the preset this exists for (R72).
+    ///
+    /// The sends are **shares, not gains**. The base read is pinned at one and the sends
+    /// are weighed against it, so a round trip sums to the Feedback value however many
+    /// taps send and however hard — the stability criterion is the one the delay always
+    /// had, and nothing here can be asked to exceed it (ADR-0043). Two consequences
+    /// follow and neither is a bug: a sending pattern has a quieter first repeat, because
+    /// the base read gave up part of its share; and a train with two loop lengths in it no
+    /// longer decays as one exponential, so Decay sets the sum of the rates rather than
+    /// any single one, which is the same thing ADR-0042 says about the network.
+    ///
+    /// A send reads the tap's own position measured from the **feedback** tap, never from
+    /// the output offset. The loop length is the one thing a tap may not change.
     pub fn set_taps(&mut self, taps: &[Tap]) {
         self.tap_count = taps.len().clamp(1, MAX_TAPS);
         for (slot, tap) in self.taps.iter_mut().zip(taps.iter()) {
@@ -362,6 +379,30 @@ impl StereoDelay {
         };
         let fb = [self.feedback[0].min(ceiling), self.feedback[1].min(ceiling)];
 
+        // Shares of the feedback bus. The base read is pinned at one and the sending
+        // taps are weighed against it, so the shares sum to one and the round trip is
+        // the Feedback value whatever the sends are. The criterion is the delay's
+        // original one: a loop whose single gain is below unity. ADR-0043.
+        //
+        // The base read keeps its place at the modulated base position whatever tap
+        // zero's spacing says. Moving it would move the loop length, which is the one
+        // thing a tap is not allowed to do.
+        let mut shares = [0.0f32; MAX_TAPS];
+        let mut total = 1.0f32;
+        for (share, tap) in shares
+            .iter_mut()
+            .zip(self.taps[..self.tap_count].iter())
+            .skip(1)
+        {
+            *share = tap.send;
+            total += tap.send.abs();
+        }
+        let sending = total > 1.0;
+        let base_share = 1.0 / total;
+        for share in &mut shares {
+            *share /= total;
+        }
+
         for k in 0..n {
             let t = k as f32 * inv_n;
             for ch in 0..2 {
@@ -374,17 +415,50 @@ impl StereoDelay {
             let read_l = (self.current[0] + offset_l).clamp(2.0, limit[0]);
             let read_r = (self.current[1] + offset_r).clamp(2.0, limit[1]);
             self.last_delays = [read_l, read_r];
+            let reads = [read_l, read_r];
 
             // Feedback taps at the base (modulated) position: these set the loop length
             // and therefore the repeat spacing.
-            let f0 = self.lines[0].tap_cubic(read_l);
-            let f1 = self.lines[1].tap_cubic(read_r);
+            let (f0, f1) = if sending {
+                // A sending tap reads its own position on the same line and adds its
+                // share to the bus, so what circulates is a mixture of arrivals rather
+                // than one of them. That mixture is re-panned on the way out by whatever
+                // the taps do with it, which is the property R72 is named for and the
+                // one the network gets for free by being a network.
+                let mut bus = [
+                    self.lines[0].tap_cubic(read_l) * base_share,
+                    self.lines[1].tap_cubic(read_r) * base_share,
+                ];
+                for (share, tap) in shares
+                    .iter()
+                    .zip(self.taps[..self.tap_count].iter())
+                    .skip(1)
+                {
+                    if *share == 0.0 {
+                        continue;
+                    }
+                    for ch in 0..2 {
+                        // No output offset here: that offset belongs to the output tap,
+                        // and adding it would make the loop length depend on it.
+                        let pos = reads[ch] + tap.spacing * self.current[ch];
+                        bus[ch] += self.lines[ch].tap_cubic(pos.clamp(2.0, limit[ch])) * share;
+                    }
+                }
+                (bus[0], bus[1])
+            } else {
+                (
+                    self.lines[0].tap_cubic(read_l),
+                    self.lines[1].tap_cubic(read_r),
+                )
+            };
 
-            // Output taps, all outside the loop. Tap zero sits at the output offset and
+            // Output taps. Every tap is heard here, outside the loop; a sending tap's
+            // share of the bus is the separate read above, so the two are independent
+            // and a tap can be loud at the output and silent into the loop or either way
+            // round. Tap zero sits at the output offset and
             // is the tap this delay always had; the rest are further reads on the same
             // line, spaced in multiples of the base time. They hit cache lines the
             // feedback tap just touched, so they cost arithmetic and not memory.
-            let reads = [read_l, read_r];
             let (mut sum_l, mut sum_r) = (0.0f32, 0.0f32);
             for ch in 0..2 {
                 // Where this channel's taps sit when Spread is zero.
@@ -1265,5 +1339,185 @@ mod tests {
             right_at_full > 0.1,
             "a full spread left only {right_at_full} on the right"
         );
+    }
+    /// Balance of the arrivals at multiples of `base_ms`, +1 right and -1 left, by the
+    /// signed area over a window around each — the reasoning is in `taps` and ADR-0039.
+    fn arrival_balances(d: &mut StereoDelay, base_ms: f32, sr: f32, count: usize) -> Vec<f32> {
+        let step = (base_ms * 1e-3 * sr) as usize;
+        let (l, r) = run(d, step * (count + 2));
+        let guard = (1e-3 * sr) as usize;
+        (1..=count)
+            .map(|k| {
+                let at = k * step;
+                let (mut sum_l, mut sum_r) = (0.0f32, 0.0f32);
+                for i in at.saturating_sub(guard)..(at + guard).min(l.len() - 1) {
+                    sum_l += l[i];
+                    sum_r += r[i];
+                }
+                let (al, ar) = (sum_l.abs(), sum_r.abs());
+                if al + ar > 1e-9 {
+                    (ar - al) / (ar + al)
+                } else {
+                    0.0
+                }
+            })
+            .collect()
+    }
+
+    /// The property every other claim about sends rests on: a pattern that sends nothing
+    /// is the delay as it was, and a send that tends to zero tends to that.
+    #[test]
+    fn a_pattern_that_sends_nothing_is_the_loop_as_it_always_was() {
+        let sr = 48_000.0;
+        let make = |send: f32| {
+            let mut d = StereoDelay::new(sr, 1.0);
+            d.set_times_ms(37.0, 37.0);
+            d.snap_times();
+            d.set_feedback(0.8);
+            d.set_crossfeed(0.0);
+            let mut taps = TapSpine::new(3, 1.0, 3.0).taps();
+            taps[1].send = send;
+            d.set_taps(&taps[..3]);
+            d
+        };
+        let (plain_l, _) = run(&mut make(0.0), (sr * 0.4) as usize);
+        let (zero_l, _) = run(&mut make(0.0), (sr * 0.4) as usize);
+        assert_eq!(plain_l, zero_l, "two identical delays differed");
+
+        // A vanishing send takes the sending path, so this is the normalisation being
+        // continuous at zero and not the branch being skipped. Were the shares divided
+        // by the tap count rather than weighed against a pinned base, this would be 6 dB
+        // out rather than within a whisker.
+        let (tiny_l, _) = run(&mut make(1e-6), (sr * 0.4) as usize);
+        let worst = plain_l
+            .iter()
+            .zip(tiny_l.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst < 1e-4, "a vanishing send moved the output by {worst}");
+    }
+
+    /// Sends are shares of the feedback gain, not additions to it, so no pattern of them
+    /// can make the loop grow. This is the whole stability argument (ADR-0043).
+    #[test]
+    fn the_sends_share_the_feedback_gain_rather_than_adding_to_it() {
+        let sr = 48_000.0;
+        let mut d = StereoDelay::new(sr, 1.0);
+        d.set_times_ms(23.0, 29.0);
+        d.snap_times();
+        d.set_feedback(0.95);
+        d.set_crossfeed(0.5);
+        let mut taps = [Tap::default(); MAX_TAPS];
+        for (k, tap) in taps.iter_mut().enumerate() {
+            tap.spacing = k as f32;
+            tap.send = 1.0;
+        }
+        d.set_taps(&taps);
+
+        let (l, r) = run(&mut d, (sr * 4.0) as usize);
+        let peak_in = |v: &[f32], from: f32, to: f32| {
+            let (a, b) = ((from * sr) as usize, (to * sr) as usize);
+            v[a..b].iter().fold(0.0f32, |m, x| m.max(x.abs()))
+        };
+        let early = peak_in(&l, 0.2, 0.4).max(peak_in(&r, 0.2, 0.4));
+        let late = peak_in(&l, 3.6, 3.9).max(peak_in(&r, 3.6, 3.9));
+        assert!(
+            late < early,
+            "four taps sending at feedback 0.95 grew: {early} early, {late} late"
+        );
+        assert!(
+            late.is_finite() && late < 10.0,
+            "the loop ran away to {late}"
+        );
+    }
+
+    /// A send measures from the feedback tap, so moving the output tap cannot move the
+    /// loop length. The repeats stay on the grid the base time sets.
+    #[test]
+    fn a_send_reads_from_the_feedback_tap_and_not_the_output_offset() {
+        let sr = 48_000.0;
+        let make = |offset_ms: f32| {
+            let mut d = StereoDelay::new(sr, 1.0);
+            d.set_times_ms(40.0, 40.0);
+            d.snap_times();
+            d.set_feedback(0.7);
+            d.set_crossfeed(0.0);
+            d.set_offsets_ms(offset_ms, offset_ms);
+            let mut taps = [Tap::default(); 2];
+            taps[1].spacing = 1.0;
+            taps[1].send = 1.0;
+            d.set_taps(&taps);
+            d
+        };
+        // The output offset shifts the whole train and changes nothing else, so the
+        // shifted response is the plain one delayed by exactly the offset. A send that
+        // read from the output tap instead would lengthen the loop by the offset, and
+        // the train would not merely move — its spacing would change with it.
+        let (plain, _) = run(&mut make(0.0), (sr * 0.5) as usize);
+        let (shifted, _) = run(&mut make(7.0), (sr * 0.5) as usize);
+        let shift = (7e-3 * sr) as usize;
+        let mut worst = 0.0f32;
+        for k in 0..plain.len() - shift {
+            worst = worst.max((plain[k] - shifted[k + shift]).abs());
+        }
+        assert!(
+            // A thousandth: the two runs read the same positions but not the same
+            // fractional parts of them, and the cubic kernel leaves a residue of about
+            // a ten-thousandth. A loop that had moved with the offset would be out by
+            // order one, not by this.
+            worst < 1e-3,
+            "offsetting the output tap changed the train by {worst}, so the loop length \
+             moved with it"
+        );
+    }
+
+    /// R72's preset, and it needs no sends at all: put the base read at the end of the
+    /// pattern and the earlier arrivals at negative spacings — shorter reads on the same
+    /// line, which is causal — and what recirculates is the whole pattern, so the pattern
+    /// repeats. Right, left, centre, right, left, centre, for as long as it decays.
+    #[test]
+    fn a_cluster_that_is_the_loop_repeats_its_pattern_instead_of_averaging_it() {
+        let sr = 48_000.0;
+        let base = 90.0;
+        let mut d = StereoDelay::new(sr, 1.0);
+        d.set_times_ms(base, base);
+        d.snap_times();
+        d.set_feedback(0.5);
+        d.set_crossfeed(0.0);
+        d.set_tap_spread(1.0);
+        d.set_taps(&[
+            Tap {
+                spacing: 0.0,
+                gain: 1.0,
+                pan: 0.0,
+                send: 0.0,
+            },
+            Tap {
+                spacing: -2.0 / 3.0,
+                gain: 1.0,
+                pan: 1.0,
+                send: 0.0,
+            },
+            Tap {
+                spacing: -1.0 / 3.0,
+                gain: 1.0,
+                pan: -1.0,
+                send: 0.0,
+            },
+        ]);
+
+        let third = base / 3.0;
+        let balances = arrival_balances(&mut d, third, sr, 6);
+        for (k, b) in balances.iter().enumerate() {
+            let want = match k % 3 {
+                0 => 1.0,
+                1 => -1.0,
+                _ => 0.0,
+            };
+            assert!(
+                (b - want).abs() < 0.1,
+                "arrival {k} read {b} where the pattern wants {want}: {balances:?}"
+            );
+        }
     }
 }

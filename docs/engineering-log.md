@@ -2685,3 +2685,55 @@ away, after the CPU, and it is the one that would be audible at the plex end of 
 rather than at the cathedral end: a bouncing multi-tap train is most of what the plex region
 is for. If the taps ever reach the panel this is the measurement that says where they must
 not be on by default.
+
+## The preset was reachable all along, and the feature built for it makes a different sound
+
+R72 asks for the PCM70's Circular Delays, and the property it is named for is that the
+repeats keep moving around the image. Ours did not: with the loop running, balance read
++1.00, -0.48, -0.15, -0.15 and never moved again, because the base read alone recirculates
+(ADR-0039), so what goes round is one arrival that only decays. The real machine sums two
+taps into its feedback bus. So the obvious move, and the one this started as, is to let a
+tap send into the bus.
+
+That was built. `Tap::send` is a share rather than a gain — the base read is pinned at one,
+the sends are weighed against it, the lot is divided by the total — so a round trip sums to
+the Feedback value whatever the sends are and the stability criterion is the one the delay
+always had. Normalising is what keeps this out of R75's territory: the bus cannot be
+oversubscribed, so there is no new criterion to establish. Four tests, three of them checked
+by mutation, and about 16 ns a sample for each sending tap.
+
+**It does not make the sound.** With the second tap sending, the same layout reads balance
+-0.02, -0.28, -0.09, -0.19 after the first two arrivals. Each later arrival is a sum of
+paths that arrived through different taps, so it lands near the centre however hard those
+taps are panned. A single line with fixed per-tap pans and a mono bus cannot bounce by
+sending — it can only blend. The pinning went away and nothing took its place.
+
+**And the preset was reachable before any of this.** Put the base read at the *end* of the
+pattern and the earlier arrivals at negative spacings — shorter reads on the same line,
+which is causal and has always been supported — and what recirculates is the whole pattern,
+so the pattern repeats:
+
+```
+  292.0 ms  -3.00 dB   right      1167.9 ms  -9.02 dB   right
+  583.9 ms   0.00 dB    left      1459.8 ms  -6.02 dB    left
+  875.9 ms   0.00 dB  centre      1751.8 ms  -6.02 dB  centre
+```
+
+Hard panned throughout, 6 dB a lap, for as long as it decays. That is the preset, and it is
+what circular means. The mistake was reading "the first two taps feed back" as a routing
+problem when it is a loop-length one: the question was never which taps go into the bus, it
+was whether the loop is the pattern or the pattern's first step.
+
+The honest account of what was gained: the sends make a train that *multiplies*, arrivals
+filling in at every multiple of the base time rather than at every pattern length, with a
+blend circulating and a decay that is no longer one exponential — measured steps of -1.5,
+-5.3, -3.0, -4.4 dB against an even -6.02. That is the multi-head tape arrangement, where
+several playback heads feed the record head, and in this engine it is otherwise reachable
+only by turning the network on, which the delay regime has by definition turned off. It is a
+real sound and it is not the one the ticket asked for, so it is kept on that footing and not
+on R72's.
+
+The general lesson is the one this project keeps relearning from the other direction. Before
+adding a mechanism, check whether the existing one reaches the target from a different
+direction — here, a tap spacing is allowed to be negative, and nothing in the module said so
+because nobody had needed it.

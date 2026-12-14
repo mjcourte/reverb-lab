@@ -74,3 +74,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0040](0040-the-bass-shelf-stays-first-order.md) | The bass shelf stays first order | Accepted |
 | [0041](0041-diffuser-delays-are-fractional-and-interpolated-cubically.md) | Diffuser delays are fractional and interpolated cubically | Accepted |
 | [0042](0042-the-decay-gain-calibrates-the-mean-of-the-loops-rates.md) | The decay gain calibrates the mean of a loop's decay rates, not the one you measure | Accepted |
+| [0043](0043-a-tap-may-be-given-a-share-of-the-feedback-bus.md) | A tap may be given a share of the feedback bus, and the shares cannot exceed it | Accepted |

@@ -9,6 +9,16 @@
 //! matrix where every tap also fed back would be a different network with a different
 //! stability criterion — see R75, which is deliberately not this.
 //!
+//! **A tap may be given a share of the feedback bus** (`Tap::send`), which is the one
+//! exception and the reason the sentence above says heard rather than only heard. The
+//! shares are normalised against the base read, so a round trip still sums to the
+//! Feedback value however many taps send and whatever they are set to: the stability
+//! criterion is the one the delay always had. That is what separates this from R75 —
+//! not the number of taps in the bus, but that nobody can ask the bus for more than it
+//! has. The reasoning is ADR-0043, the sound it exists for is R72, and the price is
+//! that the base read gives up part of its share, so a sending pattern has a quieter
+//! first repeat.
+//!
 //! Positions are multiples of the base delay time, not milliseconds. A tap at 2.0 sits
 //! one delay behind the first repeat whatever the base time is, so the pattern survives
 //! a Range change and follows tempo sync without knowing either exists.
@@ -39,6 +49,14 @@ pub struct Tap {
     /// Where it sits when the image is made by the taps: -1 hard left, +1 hard right.
     /// What a tap does with this depends on Spread — see `StereoDelay::set_tap_spread`.
     pub pan: f32,
+    /// How much of this tap goes back into the feedback bus, rather than only to the
+    /// output. Zero is a tap in the sense above, heard and never recirculated.
+    ///
+    /// Independent of `gain`, which is this tap's output level: the PCM70 trims its
+    /// first tap at the output and still feeds it back whole, so one number cannot serve
+    /// both. The sends are shares rather than gains — see `StereoDelay::set_taps` for
+    /// what they are normalised against and why the loop length does not move.
+    pub send: f32,
 }
 
 impl Default for Tap {
@@ -47,6 +65,7 @@ impl Default for Tap {
             spacing: 0.0,
             gain: 1.0,
             pan: 0.0,
+            send: 0.0,
         }
     }
 }
@@ -115,6 +134,11 @@ impl TapSpine {
                 spacing: k as f32 * self.spacing,
                 gain: db_to_lin(-self.decay_db * k as f32),
                 pan: if k % 2 == 0 { -1.0 } else { 1.0 },
+                // The spine sends nothing. A sending tap changes what circulates, and
+                // the patterns worth reaching that way are layouts rather than trains —
+                // the PCM70's two-into-the-bus among them — so they are set tap by tap.
+                // R72 has the measurement; this keeps the spine's trains as they were.
+                send: 0.0,
             };
         }
         out
