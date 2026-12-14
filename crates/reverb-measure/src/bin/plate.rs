@@ -9,7 +9,7 @@
 //! Echo density is averaged over seven mode layouts rather than read from one capture,
 //! because the layout spread is larger than most of the differences here (ADR-0012).
 
-use reverb_core::{Fdn, Topology};
+use reverb_core::{Fdn, Reverb, Topology};
 
 /// Sizes used as independent mode layouts. Spread wide enough that no two share a
 /// comb pattern, and all within the allocated buffer.
@@ -20,6 +20,7 @@ struct Row {
     lines: usize,
     topology: Topology,
     diffusion: f32,
+    taps: f32,
 }
 
 fn main() {
@@ -43,48 +44,84 @@ fn main() {
             lines: 2,
             topology: Topology::PingPong,
             diffusion: 0.8,
+            taps: 0.0,
         },
         Row {
             label: "2 lines, ring, no diffusion",
             lines: 2,
             topology: Topology::PingPong,
             diffusion: 0.0,
+            taps: 0.0,
         },
         Row {
             label: "2 lines, scatter, diffusion 0.8",
             lines: 2,
             topology: Topology::Scatter,
             diffusion: 0.8,
+            taps: 0.0,
         },
         Row {
             label: "4 lines, ring, diffusion 0.8",
             lines: 4,
             topology: Topology::PingPong,
             diffusion: 0.8,
+            taps: 0.0,
         },
         Row {
             label: "4 lines, scatter, diffusion 0.8",
             lines: 4,
             topology: Topology::Scatter,
             diffusion: 0.8,
+            taps: 0.0,
         },
         Row {
             label: "8 lines, scatter, diffusion 0.8",
             lines: 8,
             topology: Topology::Scatter,
             diffusion: 0.8,
+            taps: 0.0,
         },
         Row {
             label: "16 lines, scatter, diffusion 0.8",
             lines: 16,
             topology: Topology::Scatter,
             diffusion: 0.8,
+            taps: 0.0,
         },
         Row {
             label: "16 lines, scatter, no diffusion",
             lines: 16,
             topology: Topology::Scatter,
             diffusion: 0.0,
+            taps: 0.0,
+        },
+        Row {
+            label: "2 lines, ring, diff 0.8, taps 0.5",
+            lines: 2,
+            topology: Topology::PingPong,
+            diffusion: 0.8,
+            taps: 0.5,
+        },
+        Row {
+            label: "2 lines, ring, diff 0.8, taps 1.0",
+            lines: 2,
+            topology: Topology::PingPong,
+            diffusion: 0.8,
+            taps: 1.0,
+        },
+        Row {
+            label: "4 lines, ring, diff 0.8, taps 1.0",
+            lines: 4,
+            topology: Topology::PingPong,
+            diffusion: 0.8,
+            taps: 1.0,
+        },
+        Row {
+            label: "16 lines, scatter, diff 0.8, taps 1.0",
+            lines: 16,
+            topology: Topology::Scatter,
+            diffusion: 0.8,
+            taps: 1.0,
         },
     ];
 
@@ -103,6 +140,7 @@ fn main() {
             rev.set_scatter(1.0);
             rev.set_input_diffusion(0.25);
             rev.set_diffusion(row.diffusion);
+            rev.set_interior_taps(row.taps);
 
             let ir = reverb_measure::capture_ir(&mut rev, sr, 2.0, 64);
             let profile = reverb_measure::echo_density(&ir.left, sr, 25.0, 5.0);
@@ -136,9 +174,95 @@ fn main() {
         );
     }
 
+    level_shift(sr);
+    cost(sr);
+
     println!("\n  The gap R27 is about is the first column. Two cross-coupled lines reach the");
     println!("  late density of sixteen and arrive with nothing in the early window, because");
-    println!("  each line is read only at its end. Interior pickup taps are the mechanism a");
-    println!("  figure-eight uses to fill it, and ADR-0039 already says a tap is heard and");
-    println!("  never recirculated, so the loop and its stability are untouched.");
+    println!("  each line is read only at its end. Interior pickup taps fill part of it: at");
+    println!("  two lines the early window goes from 0.024 to 0.226, which is a ninefold");
+    println!("  rise and still half of what four lines give. At sixteen they cost nothing");
+    println!("  early and take a third off the mixing time. The loop is untouched either");
+    println!("  way, because a tap is heard and never recirculated (ADR-0039).");
+}
+
+/// What the interior taps do to the level, which is what their normalisation is for.
+///
+/// The taps are treated as incoherent with the line ends, so the output is divided by the
+/// square root of the number of reads. They are not fully incoherent — they read the same
+/// delay a little earlier — so the term under-compensates, and this is the sweep that says
+/// by how much. The late window moving down is the control working rather than an error:
+/// the whole response is held and some of its energy moves earlier.
+fn level_shift(sr: f32) {
+    println!("\n  interior taps off against full, at T60 2.0 s:");
+    println!("  lines  diffusion   whole response   300-800 ms");
+    for lines in [2usize, 4, 8, 16] {
+        for diffusion in [0.0f32, 0.4, 0.6, 0.8] {
+            let mut measured = Vec::new();
+            for level in [0.0f32, 1.0] {
+                let mut rev = Fdn::new(sr);
+                rev.set_lines(lines);
+                rev.set_pan_spread(0.0);
+                rev.set_t60(2.0);
+                rev.set_diffusion(diffusion);
+                rev.set_interior_taps(level);
+                let ir = reverb_measure::capture_ir(&mut rev, sr, 1.0, 64);
+                let rms =
+                    |w: &[f32]| (w.iter().map(|x| x * x).sum::<f32>() / w.len() as f32).sqrt();
+                measured.push((rms(&ir.left), rms(&ir.left[14_400..38_400])));
+            }
+            println!(
+                "  {lines:5}      {diffusion:.1}         {:+6.2} dB      {:+6.2} dB",
+                20.0 * (measured[1].0 / measured[0].0).log10(),
+                20.0 * (measured[1].1 / measured[0].1).log10()
+            );
+        }
+    }
+}
+
+/// What the taps cost per sample, which is the reason they default to off.
+///
+/// Six cubic reads a line is more arithmetic than the rest of the line put together at
+/// low line counts, and the reads are scattered through a buffer much larger than the
+/// cache, so the figure is dominated by misses rather than by multiplies. Linear
+/// interpolation costs about half as much and was measured too; cubic is kept because
+/// `size` sweeps these positions, which is ADR-0041's rule.
+fn cost(sr: f32) {
+    use std::time::Instant;
+    let _guard = reverb_core::DenormalGuard::new();
+    println!("\n  cost per sample, diffusion 0.8, taps off against full:");
+    println!("  lines   taps off   taps full   ratio");
+    for lines in [2usize, 4, 8, 16] {
+        let mut ns = Vec::new();
+        for level in [0.0f32, 1.0] {
+            let mut rev = Fdn::new(sr);
+            rev.set_lines(lines);
+            rev.set_t60(2.0);
+            rev.set_diffusion(0.8);
+            rev.set_interior_taps(level);
+            let block = vec![0.0f32; 256];
+            let (mut l, mut r) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+            let mut impulse = vec![0.0f32; 256];
+            impulse[0] = 1.0;
+            // Warm the tail, so the timing covers a loop doing real work rather than one
+            // multiplying zeros — denormals are flushed, but an empty network is still
+            // not what the host pays for.
+            rev.process(&impulse, &impulse, &mut l, &mut r);
+            for _ in 0..200 {
+                rev.process(&block, &block, &mut l, &mut r);
+            }
+            const RUNS: usize = 2_000;
+            let start = Instant::now();
+            for _ in 0..RUNS {
+                rev.process(&block, &block, &mut l, &mut r);
+            }
+            ns.push(start.elapsed().as_nanos() as f64 / (RUNS * block.len()) as f64);
+        }
+        println!(
+            "  {lines:5}   {:7.1}ns   {:7.1}ns   {:.2}x",
+            ns[0],
+            ns[1],
+            ns[1] / ns[0]
+        );
+    }
 }

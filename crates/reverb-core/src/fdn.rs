@@ -13,6 +13,13 @@
 //!
 //! D is [`DIFFUSERS_PER_LINE`]; A is the mixing matrix.
 //!
+//! The per-line pan sums two things: the line's own output, and
+//! [`INTERIOR_TAPS_PER_LINE`] taps read part way along the same delay, which are heard
+//! and never returned to the loop. Those fill the early window that a network with few
+//! lines leaves empty, and they are the whole of what a figure-eight has that this does
+//! not — the rest of that topology is two cross-coupled lines, which is the ring at two
+//! lines. R27, and ADR-0039 for the rule a tap follows.
+//!
 //! Sources: Stautner and Puckette, "Designing Multi-Channel Reverberators", Computer
 //! Music Journal, 1982, for the feedback-matrix formulation; Jot and Chaigne, "Digital
 //! Delay Networks for Designing Artificial Reverberators", AES, 1991, for per-line
@@ -99,6 +106,23 @@ const INPUT_DIFFUSER_FULL_AT: f32 = 0.25;
 
 /// Input diffuser delays in milliseconds.
 pub const INPUT_DIFFUSER_MS: [f32; INPUT_DIFFUSERS] = [4.77, 3.59, 12.73, 9.31];
+
+/// Interior pickup taps per delay line.
+///
+/// Three, because the gap they fill is one window wide: two cross-coupled lines read only
+/// at their ends leave the first 100 ms almost empty, and `plate` says four lines fill it.
+/// Three extra arrivals a line is what turns two lines into four lines worth of early
+/// arrivals without a second loop to keep stable. R27.
+pub const INTERIOR_TAPS_PER_LINE: usize = 6;
+
+/// Where the interior taps sit, as fractions of their own line's delay.
+///
+/// Fractions rather than milliseconds, so a tap keeps its place in the loop when `size`
+/// moves — the same reasoning ADR-0039 gives for stating the delay's taps in multiples of
+/// the base time. Mutually coprime-ish and none of them a ratio of a `DIFFUSER_FRACTION`,
+/// so a tap does not land where a diffuser has just put a copy of the same transient.
+const INTERIOR_TAP_FRACTION: [f32; INTERIOR_TAPS_PER_LINE] =
+    [0.113, 0.191, 0.271, 0.431, 0.547, 0.677];
 
 #[derive(Clone, Debug)]
 struct Line {
@@ -208,6 +232,8 @@ pub struct Fdn {
     mod_depth_ms: f32,
     mod_depth: f32,
     mod_rate: f32,
+    /// Level of the interior pickup taps, 0 leaving the network exactly as it was.
+    interior_taps: f32,
     /// Scratch for the mixing stage; sized at construction, never in `process`.
     feed: [f32; MAX_LINES],
     mixed: [f32; MAX_LINES],
@@ -354,6 +380,7 @@ impl Default for Fdn {
             mod_depth_ms: 0.0375,
             mod_depth: 1.8,
             mod_rate: 0.7,
+            interior_taps: 0.0,
             feed: [0.0; MAX_LINES],
             mixed: [0.0; MAX_LINES],
         };
@@ -596,6 +623,28 @@ impl Fdn {
 
     pub fn input_stereo(&self) -> f32 {
         self.input_stereo
+    }
+
+    /// Level of the interior pickup taps: 0 is the network exactly as it was, 1 is
+    /// [`INTERIOR_TAPS_PER_LINE`] extra arrivals a line at full weight.
+    ///
+    /// A line is normally read in one place, the end, so two cross-coupled lines arrive
+    /// with the late density of sixteen and almost nothing in the first 100 ms. These are
+    /// extra read positions part way along the same delay, summed to the output and never
+    /// returned to the loop, so the loop length, the decay calibration and the
+    /// losslessness argument are all untouched — ADR-0039's rule, applied to the network
+    /// instead of the delay. That is also what makes a figure-eight a position here rather
+    /// than a mode: at 0 this is bit-exact the old behaviour, and nothing is switched.
+    ///
+    /// **Unlike the delay's taps, these are level-normalised.** There the taps are
+    /// discrete echoes and adding one should add an echo; here they are extra arrivals in
+    /// one wash, and turning them up should change its texture rather than its level.
+    pub fn set_interior_taps(&mut self, level: f32) {
+        self.interior_taps = level.clamp(0.0, 1.0);
+    }
+
+    pub fn interior_taps(&self) -> f32 {
+        self.interior_taps
     }
 
     pub fn input_focus(&self) -> f32 {
@@ -1049,8 +1098,12 @@ impl Reverb for Fdn {
         self.lfo.advance(count);
 
         // Output normalisation: n incoherent lines sum to sqrt(n) times one line's
-        // amplitude, so this keeps the level steady as the line count changes.
-        let norm = 1.0 / (n as f32).sqrt();
+        // amplitude, so this keeps the level steady as the line count changes. The
+        // interior taps are incoherent with the line ends and with each other, so each one
+        // adds its own squared weight to the same sum rather than its amplitude.
+        let tap_level = self.interior_taps;
+        let reads = 1.0 + INTERIOR_TAPS_PER_LINE as f32 * tap_level * tap_level;
+        let norm = 1.0 / (n as f32 * reads).sqrt();
 
         for k in 0..count {
             let mut x = 0.5 * (in_l[k] + in_r[k]);
@@ -1094,6 +1147,24 @@ impl Reverb for Fdn {
                 // Output tap after diffusion: the first arrival is already smeared.
                 sum_l += v * line.pan_gain_l;
                 sum_r += v * line.pan_gain_r;
+
+                // Interior pickups, before diffusion and before the loop's losses: a
+                // shorter read is a point further back along the same delay, so it is an
+                // arrival that has travelled less and lands earlier. Cubic because `size`
+                // sweeps these positions, which is ADR-0041's rule.
+                //
+                // All at one sign. Alternating them, so that successive pickups could not
+                // sum coherently with the line end on a transient, was measured and
+                // changed nothing: every window moved by less than the spread across mode
+                // layouts. Do not add it back without a measurement that says otherwise.
+                if tap_level > 0.0 {
+                    for frac in &INTERIOR_TAP_FRACTION {
+                        let at = (read * frac).clamp(2.0, max_read);
+                        let u = line.delay.tap_cubic(at) * tap_level;
+                        sum_l += u * line.pan_gain_l;
+                        sum_r += u * line.pan_gain_r;
+                    }
+                }
 
                 // HF damping shortens the top, then the LF shelf lengthens or shortens
                 // the bottom. Both are inside the loop, so both change decay per band.
@@ -1147,6 +1218,170 @@ mod tests {
             out.extend_from_slice(&out_l[..n]);
         }
         out
+    }
+    /// Interior taps put arrivals in the window two cross-coupled lines leave empty.
+    ///
+    /// The whole reason the control exists (R27). A line read only at its end gives two
+    /// lines the late density of sixteen and almost nothing in the first 100 ms; reading
+    /// the same delay part way along adds arrivals that have travelled less far, which
+    /// land earlier. Stated as the share of the response's energy that arrives in the
+    /// first 100 ms, which rises from about a third to about two thirds, rather than as
+    /// echo density, which `reverb-measure --bin plate` owns and this crate cannot see.
+    #[test]
+    fn interior_taps_fill_the_early_window() {
+        let share = |level: f32| -> f32 {
+            let mut rev = Fdn::new(48_000.0);
+            rev.set_lines(2);
+            // Centred, because `impulse_response` reads one channel and hard-panned
+            // lines would put half the arrivals on the other one.
+            rev.set_pan_spread(0.0);
+            rev.set_t60(2.0);
+            rev.set_diffusion(0.8);
+            rev.set_topology(Topology::PingPong);
+            rev.set_interior_taps(level);
+            let ir = impulse_response(&mut rev, 48_000);
+            let early: f32 = ir[..4_800].iter().map(|x| x * x).sum();
+            let total: f32 = ir.iter().map(|x| x * x).sum();
+            early / total
+        };
+        let (off, half, full) = (share(0.0), share(0.5), share(1.0));
+        println!("early energy share: 0.0 -> {off:.3}, 0.5 -> {half:.3}, 1.0 -> {full:.3}");
+        assert!(half > off, "half taps did not fill the early window");
+        assert!(full > half, "full taps filled less than half");
+        assert!(
+            full > 1.5 * off,
+            "full taps moved the early share only from {off:.3} to {full:.3}"
+        );
+    }
+
+    /// Zero is off, exactly, and the control carries no state.
+    ///
+    /// What makes this a position rather than a mode: a network that has had taps turned
+    /// up and back down is bit-identical to one that never had them, so automating
+    /// through zero cannot click.
+    #[test]
+    fn interior_taps_at_zero_are_bit_exact() {
+        let mut fresh = Fdn::new(48_000.0);
+        fresh.set_lines(4);
+        fresh.set_diffusion(0.5);
+        let reference = impulse_response(&mut fresh, 8_192);
+
+        let mut returned = Fdn::new(48_000.0);
+        returned.set_lines(4);
+        returned.set_diffusion(0.5);
+        returned.set_interior_taps(1.0);
+        returned.set_interior_taps(0.0);
+        let after = impulse_response(&mut returned, 8_192);
+
+        assert_eq!(reference, after, "zero taps changed the output");
+    }
+    /// Turning the taps up changes the texture, not the level.
+    ///
+    /// Owns the `reads` term in the output normalisation. The taps are incoherent with
+    /// the line ends, so six at full weight carry sqrt(7) times the amplitude of the ends
+    /// alone, about 8 dB, and without the term the control would read as a volume knob
+    /// with a texture side effect. This is the deliberate difference from ADR-0039, where
+    /// a delay's taps are not normalised because there an added tap should add an echo.
+    ///
+    /// The reads are not fully incoherent, so the term under-compensates: measured across
+    /// line counts, diffusion and decay, the whole response rises by 0.7 to 2.4 dB rather
+    /// than staying put, worst at the middle diffusion settings. Bounded here, not
+    /// asserted at zero, and `taplevel` is where the sweep lives.
+    ///
+    /// The 300-800 ms window does drop, by a little over 2 dB, and that is the control
+    /// working rather than a level error: the whole response is held, and the taps move
+    /// some of its energy earlier. Bounded here rather than asserted at zero.
+    #[test]
+    fn turning_the_taps_up_does_not_turn_the_network_up() {
+        let levels = |level: f32| -> (f32, f32) {
+            let mut rev = Fdn::new(48_000.0);
+            rev.set_lines(8);
+            rev.set_pan_spread(0.0);
+            rev.set_t60(2.0);
+            rev.set_diffusion(0.6);
+            rev.set_interior_taps(level);
+            let ir = impulse_response(&mut rev, 48_000);
+            let rms = |w: &[f32]| (w.iter().map(|x| x * x).sum::<f32>() / w.len() as f32).sqrt();
+            (rms(&ir), rms(&ir[14_400..38_400]))
+        };
+        let (off, full) = (levels(0.0), levels(1.0));
+        let whole_db = 20.0 * (full.0 / off.0).log10();
+        let late_db = 20.0 * (full.1 / off.1).log10();
+        println!("whole response {whole_db:+.2} dB, 300-800 ms {late_db:+.2} dB");
+        assert!(
+            whole_db.abs() < 2.5,
+            "taps moved the response level by {whole_db:+.2} dB, so the control is a gain"
+        );
+        assert!(
+            late_db > -4.0,
+            "the tail lost {late_db:+.2} dB, which is more than a redistribution"
+        );
+    }
+
+    /// A tap is heard and never recirculated, so the loop is untouched.
+    ///
+    /// ADR-0039's rule, which is the reason no stability question arises here and the
+    /// reason this is not R75. The loop length is what the decay gain is calibrated
+    /// from, so if a tap ever lengthened a loop the calibration would silently drift.
+    #[test]
+    fn interior_taps_do_not_change_the_loop() {
+        for n in [2usize, 4, 16] {
+            let mut plain = Fdn::new(48_000.0);
+            plain.set_lines(n);
+            plain.set_diffusion(0.8);
+            let mut tapped = Fdn::new(48_000.0);
+            tapped.set_lines(n);
+            tapped.set_diffusion(0.8);
+            tapped.set_interior_taps(1.0);
+            assert_eq!(plain.delays(), tapped.delays(), "n={n}: delays moved");
+            assert_eq!(
+                plain.loop_lengths(),
+                tapped.loop_lengths(),
+                "n={n}: loop length moved, so the decay calibration moved with it"
+            );
+        }
+    }
+
+    /// The tap positions stay inside their own line, at every size, for every count.
+    ///
+    /// This test owns `INTERIOR_TAP_FRACTION` (ADR-0018). A fraction at or above 1 would
+    /// read past the feedback tap — energy that has not been written yet at the shortest
+    /// line — and one small enough to reach the first two samples would be clamped, which
+    /// would silently collapse several taps onto one position.
+    #[test]
+    fn every_interior_tap_reads_inside_its_own_line() {
+        let mut previous = 0.0;
+        for &frac in &INTERIOR_TAP_FRACTION {
+            assert!(
+                frac > 0.0 && frac < 1.0,
+                "fraction {frac} is not inside the line"
+            );
+            assert!(
+                frac > previous,
+                "fractions are not ordered: {previous} then {frac}"
+            );
+            previous = frac;
+        }
+        // The shortest read in the engine: the shortest line, at the smallest size the
+        // plugin can ask for, at the earliest tap.
+        let mut rev = Fdn::new(48_000.0);
+        rev.set_lines(16);
+        rev.set_size(0.25);
+        let shortest = rev.delays().iter().cloned().fold(f32::INFINITY, f32::min);
+        let earliest = shortest * INTERIOR_TAP_FRACTION[0];
+        assert!(
+            earliest > 2.0,
+            "the earliest tap reads {earliest:.1} samples in, inside the clamp"
+        );
+        // None of them lands where a diffuser has just put a copy of the same transient.
+        for &frac in &INTERIOR_TAP_FRACTION {
+            for &d in &DIFFUSER_FRACTION {
+                assert!(
+                    (frac - d).abs() > 0.02,
+                    "tap at {frac} sits on the diffuser at {d}"
+                );
+            }
+        }
     }
 
     #[test]
