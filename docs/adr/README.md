@@ -84,4 +84,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0050](0050-density-is-rate-limited-in-the-plugin.md) | Density is rate-limited, on the plugin side, by rate and not by time | Accepted |
 | [0051](0051-an-advanced-module-exposes-the-feedback-matrix.md) | An advanced module exposes the feedback matrix, normalised so it cannot diverge | Proposed |
 | [0052](0052-the-background-is-generated-so-the-layout-decides-the-size.md) | The background is generated, so the layout decides the window's size | Accepted |
-| [0053](0053-the-plugin-becomes-a-suite-of-front-ends.md) | The plugin becomes several plugins over one engine, and a preset belongs to one of them | Accepted |
+| [0053](0053-the-plugin-becomes-a-suite-of-front-ends.md) | The plugin becomes several plugins over one core, and a preset belongs to one of them | Accepted |

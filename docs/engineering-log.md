@@ -3539,3 +3539,54 @@ five delays to score well under one. Neither existed for the first two versions,
 would have failed them. A measurement instrument needs a known-answer case before its
 unknown-answer output means anything — the first table above was already written out and
 read before the 85 ms figure gave it away.
+
+## A front end is a chain over the core, which is what unblocks Micropitch (R90, ADR-0053)
+
+`--bin micropitch` set out to settle which front end the preset of that name belongs to, since
+it spanned three: `delay_ms` at 12 and 18 ms, `micropitch_mix` at 1.0, and a `mix` of 0.45
+across the pair. It found an obstruction first.
+
+```
+  setting                                           width dB
+  Micropitch preset, as it ships                        -7.8
+  the same, detune off (the delays alone)               -6.1
+  the same, carrier level at 1 ms (detune alone)        -7.7
+  the same, neither (the floor)                       -152.0
+
+  the component alone, nothing feeding the wet bus    -232.9
+```
+
+`Engine::process` hands the detuner the summed wet bus — `trem + delay + late` — and the dry
+is the one path the inserts never touch, so inside the chain the component can be fed by the
+tremolo, the delay or the network and by nothing else. The last row is that as a figure: with
+nothing carrying it the output is the mono dry at -232.9 dB, however wide its own mix is set.
+A front end that was a *view of `Engine`* showing only the detuner would therefore have no
+signal path at all.
+
+The resolution is that a front end need not be a view of `Engine`. Tremolo and Micropitch
+assemble the primitives they need from `reverb-core` and nothing else, which is how `--bin
+cents` and `--bin trem` already drive those components — they take a sample pair. `Engine` is
+one particular chain, and those two are not positions in it; a view of it would carry an FDN
+that neither uses. So the suite's shared unit is the **core**, not the engine, and ADR-0053's
+title says so.
+
+With the obstruction gone the original question is just flavour, and the answer is that the
+offset is not the effect: a level 1 ms carrier reaches -7.7 dB of width against the shipped
+preset's -7.8. The detune is the preset; the 12/18 ms asymmetry is a delay's, and worth
+keeping there rather than dropping.
+
+### Two notes on method
+
+A spectral-swing column was tried alongside width and removed rather than published. It read
+within half a dB across every row *including the floor*, because the control still had a 1 ms
+carrier making a comb of its own: it measured notch depth where the difference between a 12 ms
+delay and a 1 ms one is notch spacing. A statistic that cannot separate the floor from the
+effect is not evidence.
+
+The structural test took three attempts to mutation-check, and the first two passing looked
+like a strong test when it was a masked mutation. `without_a_carrier` sets both
+`input_to_delay` and `delay_level` to zero, and either alone silences the path, so removing
+either changed nothing. Only removing both restored the carrier, and then the test failed as
+it should at -7.2 dB against a bar of -100. An over-determined precondition cannot be
+mutation-checked one line at a time, and a mutation that passes is a fact about the mutation
+until it has been shown to change the thing under test.

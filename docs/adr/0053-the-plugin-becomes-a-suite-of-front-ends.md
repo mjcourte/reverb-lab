@@ -1,6 +1,6 @@
-# ADR-0053: The plugin becomes several plugins over one engine, and a preset belongs to one of them
+# ADR-0053: The plugin becomes several plugins over one core, and a preset belongs to one of them
 
-**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the Modulation front end is FDN-backed) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
+**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the Modulation front end is FDN-backed; a front end is a chain over the core, not a view of `Engine`, which the title now reflects) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
 
 ## Context
 
@@ -73,6 +73,16 @@ view. Three changes make it real:
 Whether `Family` still earns its place once it is not doing the filtering is left open and
 should be decided rather than allowed to rot.
 
+**A front end is a chain over `reverb-core`, not necessarily a view of `Engine`.** Tremolo and
+Micropitch each assemble the primitives they need and nothing else, because `Engine` is one
+particular chain and those two are not positions in it: the detuner sits on its summed wet bus
+and the tremolo is an insert before the delay, so a view of `Engine` would carry an FDN that
+neither uses. `reverb_core::Micropitch` and `reverb_core::Tremolo` are components that take a
+sample pair, which is how `--bin cents` and `--bin trem` already drive them. Delay and Reverb
+remain views of `Engine`, because the chain is what they are. This is what makes "one engine"
+the wrong unit for the suite and `reverb-core` the right one — ADR-0045's measurability holds
+either way, since a preset is settings the measure crate can load whichever chain plays it.
+
 **The Modulation front end is backed by the network, not by the stereo delay.** R73 measured
 the network's chorus at six voices and 21 cents against the delay's one-a-side and 12.5, so a
 front end built on the delay would ship the weaker of the two sounds it is named for. Its
@@ -89,10 +99,15 @@ That leaves three presets without an obvious home, and this record does not plac
   does not agree. So the boundary is measured from both sides — chorus is a position on the
   density axis, flange is a property of a short delay — and **Chorus** is the one of the pair
   that has somewhere to go.
-* **Micropitch** belongs to no single front end as written. It sets `delay_ms` at 12 and 18 ms
-  (the stereo delay), `micropitch_mix` at 1.0 (the component that gets its own front end) and
-  a `mix` of 0.45 across the pair. It is the clearest case of why presets have to be re-cut
-  rather than re-tagged: three of the proposed products each own a piece of it.
+* **Micropitch** spanned three products as written — `delay_ms` at 12 and 18 ms, which is the
+  stereo delay; `micropitch_mix` at 1.0, the component; and a `mix` of 0.45 across the pair —
+  and is the clearest case of why presets are re-cut rather than re-tagged. `--bin micropitch`
+  settles the cut. Inside `Engine` the detuner is on the summed wet bus and cannot be fed by
+  the input at all, which the measurement shows as -232.9 dB with nothing carrying it; but a
+  front end over core primitives needs no carrier, so that stops being an obstruction. What is
+  left is the question of flavour, and the 12/18 ms offset is not the effect: a level 1 ms
+  carrier reaches -7.7 dB of width against the shipped preset's -7.8. So the detune is the
+  preset and the offset is a delay's, and the two go to their own front ends.
 
 ## Evidence, and what it says against the Modulation front end
 
