@@ -206,39 +206,39 @@ impl Preset {
         set!(&p.trem_depth, s.trem.depth);
         set!(&p.trem_shape, ModShape::from_core(s.trem.shape));
         set!(&p.trem_stereo_phase, s.trem.stereo_phase * 360.0);
-        set!(&p.late_predelay, s.predelay_ms);
-        set!(&p.late_density, s.density);
-        set!(&p.late_lines, LineCount::from_count(s.lines));
-        set!(&p.late_topology, MixTopology::from_core(s.topology));
-        set!(&p.late_input_focus, s.late_input_focus);
-        set!(&p.late_decay, s.decay_secs);
-        set!(&p.late_size, s.size);
-        set!(&p.late_freeze, s.freeze);
-        set!(&p.late_tone, s.tone);
-        set!(&p.late_mod_depth, s.late_mod_depth);
-        set!(&p.late_mod_rate, s.late_mod_rate);
-        set!(&p.late_matrix_depth, s.matrix_depth);
-        set!(&p.late_matrix_rate, s.matrix_rate);
-        set!(&p.late_width, s.width);
-        set!(&p.late_ring_amount, s.ring_amount);
-        set!(&p.late_group_separation, s.group_separation);
-        set!(&p.late_level, s.levels.late_level);
-        set!(&p.gate_position, GatePosition::from_core(s.gate_at));
-        set!(&p.gate_threshold, s.gate.threshold_db);
-        set!(&p.gate_range, s.gate.range_db);
-        set!(&p.gate_ratio, s.gate.ratio);
-        set!(&p.gate_attack, s.gate.attack_ms);
-        set!(&p.gate_hold, s.gate.hold_ms);
-        set!(&p.gate_release, s.gate.release_ms);
+        set!(&p.late.late_predelay, s.predelay_ms);
+        set!(&p.late.late_density, s.density);
+        set!(&p.late.late_lines, LineCount::from_count(s.lines));
+        set!(&p.late.late_topology, MixTopology::from_core(s.topology));
+        set!(&p.late.late_input_focus, s.late_input_focus);
+        set!(&p.late.late_decay, s.decay_secs);
+        set!(&p.late.late_size, s.size);
+        set!(&p.late.late_freeze, s.freeze);
+        set!(&p.late.late_tone, s.tone);
+        set!(&p.late.late_mod_depth, s.late_mod_depth);
+        set!(&p.late.late_mod_rate, s.late_mod_rate);
+        set!(&p.late.late_matrix_depth, s.matrix_depth);
+        set!(&p.late.late_matrix_rate, s.matrix_rate);
+        set!(&p.late.late_width, s.width);
+        set!(&p.late.late_ring_amount, s.ring_amount);
+        set!(&p.late.late_group_separation, s.group_separation);
+        set!(&p.late.late_level, s.levels.late_level);
+        set!(&p.gate.gate_position, GatePosition::from_core(s.gate_at));
+        set!(&p.gate.gate_threshold, s.gate.threshold_db);
+        set!(&p.gate.gate_range, s.gate.range_db);
+        set!(&p.gate.gate_ratio, s.gate.ratio);
+        set!(&p.gate.gate_attack, s.gate.attack_ms);
+        set!(&p.gate.gate_hold, s.gate.hold_ms);
+        set!(&p.gate.gate_release, s.gate.release_ms);
         // The output stage and the detector, which a preset would otherwise leave at
         // whatever the last one set: a preset carries every parameter or it is a preset
         // that sounds different depending on what you tried before it.
         set!(&p.output_gain, s.levels.output_gain);
         set!(&p.output_ceiling, s.ceiling_db);
-        set!(&p.duck_amount, s.duck.amount_db);
-        set!(&p.duck_threshold, s.duck.threshold_db);
-        set!(&p.duck_release, s.duck.release_ms);
-        set!(&p.swell, s.duck.swell);
+        set!(&p.dynamics.duck_amount, s.duck.amount_db);
+        set!(&p.dynamics.duck_threshold, s.duck.threshold_db);
+        set!(&p.dynamics.duck_release, s.duck.release_ms);
+        set!(&p.dynamics.swell, s.duck.swell);
     }
 }
 

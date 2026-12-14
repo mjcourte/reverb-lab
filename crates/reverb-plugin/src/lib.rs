@@ -598,6 +598,384 @@ impl Default for MicropitchGroup {
     }
 }
 
+/// The network: everything behind the delay, which ADR-0053 gives to the Reverb front end
+/// and, in part, to the Delay one.
+///
+/// The Delay front end needs `late_density`, `late_size`, `late_decay`, `late_tone` and
+/// `late_level` whatever else it does without: Density is the control that walks a delay to
+/// a cloud (ADR-0028), so a delay without it would deny the claim the project is built on,
+/// and `Circulating Delay` is a delay-family preset that runs entirely on the network.
+#[derive(Params)]
+pub struct LateGroup {
+    #[id = "lpre"]
+    pub late_predelay: FloatParam,
+    #[id = "ldensity"]
+    pub late_density: FloatParam,
+    #[id = "llines"]
+    pub late_lines: EnumParam<LineCount>,
+    #[id = "ltopo"]
+    pub late_topology: EnumParam<MixTopology>,
+    #[id = "linfocus"]
+    pub late_input_focus: FloatParam,
+    #[id = "ldecay"]
+    pub late_decay: FloatParam,
+    #[id = "lsize"]
+    pub late_size: FloatParam,
+    #[id = "ltone"]
+    pub late_tone: FloatParam,
+    #[id = "lmoddep"]
+    pub late_mod_depth: FloatParam,
+    #[id = "lmtxdep"]
+    pub late_matrix_depth: FloatParam,
+    #[id = "lmtxrate"]
+    pub late_matrix_rate: FloatParam,
+    #[id = "lmodrate"]
+    pub late_mod_rate: FloatParam,
+    #[id = "lringamt"]
+    pub late_ring_amount: FloatParam,
+    #[id = "lgsep"]
+    pub late_group_separation: FloatParam,
+    #[id = "lwidth"]
+    pub late_width: FloatParam,
+    #[id = "lfreeze"]
+    pub late_freeze: BoolParam,
+    #[id = "llevel"]
+    pub late_level: FloatParam,
+    #[id = "lmute"]
+    pub late_mute: BoolParam,
+}
+
+impl Default for LateGroup {
+    fn default() -> Self {
+        Self {
+            late_predelay: FloatParam::new(
+                "Pre-delay",
+                20.0,
+                FloatRange::Skewed {
+                    min: 0.0,
+                    max: MAX_PREDELAY_MS,
+                    factor: FloatRange::skew_factor(-1.5),
+                },
+            )
+            .with_unit(" ms")
+            .with_value_to_string(formatters::v2s_f32_rounded(1)),
+
+            // See reverb_core::density for why those six are not independent.
+            late_density: FloatParam::new(
+                "Density",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // A CPU ceiling, not a sound-design control: the spine still walks the
+            // whole journey, it just does so within this budget.
+            late_lines: EnumParam::new("Lines (Max)", LineCount::Sixteen),
+
+            late_topology: EnumParam::new("Mix Topology", MixTopology::Scatter),
+
+            // Defaults to 0, so existing sessions are unchanged.
+            late_input_focus: FloatParam::new(
+                "Input Focus",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            late_decay: FloatParam::new(
+                "Decay (T60)",
+                1.8,
+                FloatRange::Skewed {
+                    min: 0.05,
+                    max: 20.0,
+                    factor: FloatRange::skew_factor(-1.5),
+                },
+            )
+            .with_unit(" s")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            late_size: FloatParam::new(
+                "Size",
+                1.0,
+                FloatRange::Linear {
+                    min: LATE_SIZE_MIN,
+                    max: LATE_SIZE_MAX,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            // In-loop, and the only control that can make a band ring LONGER than
+            // the calibrated decay. A damping low-pass can only ever shorten.
+            late_tone: FloatParam::new("Tone", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            late_mod_depth: FloatParam::new(
+                "Reverb Mod Depth",
+                0.15,
+                FloatRange::Skewed {
+                    min: 0.0,
+                    max: 3.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" ms")
+            .with_value_to_string(formatters::v2s_f32_rounded(3)),
+
+            // Movement without pitch movement. Delay modulation resamples, so it shifts
+            // pitch — and in a feedback loop every pass shifts it again: 0.5 ms measured
+            // 59.7 cents of spread in a three-second tail against the 3.8 cents a single
+            // pass predicts. Rotating the mixing matrix resamples nothing, so the same
+            // amount of movement costs 0.55 cents instead. Lossless at every setting,
+            // measured to +0.08 dB at full depth.
+            late_matrix_depth: FloatParam::new(
+                "Matrix Mod Depth",
+                0.25,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            late_matrix_rate: FloatParam::new(
+                "Matrix Mod Rate",
+                0.11,
+                FloatRange::Skewed {
+                    min: 0.01,
+                    max: 4.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            late_mod_rate: FloatParam::new(
+                "Reverb Mod Rate",
+                0.7,
+                FloatRange::Skewed {
+                    min: 0.05,
+                    max: 5.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            // Promoted out of the density macro. The spine widened the image as
+            // density rose, which is reasonable for a reverb but wrong for a sparse
+            // circulating delay, where wide pans are the whole point: at density
+            // 0.10 the spine gave a spread of 0.300 and the taps nearly collapsed
+            // to the centre. Density and stereo width are not the same axis.
+            late_width: FloatParam::new("Width", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            late_ring_amount: FloatParam::new(
+                "Ring Amount",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            late_group_separation: FloatParam::new(
+                "Ring Separation",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // Infinite hold. Nearly free because the mixing matrix is orthogonal at
+            // every setting, so unity gains preserve the state's energy exactly.
+            late_freeze: BoolParam::new("Freeze", false),
+
+            late_level: FloatParam::new(
+                "Reverb -> Out",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            late_mute: BoolParam::new("Mute Reverb", false),
+        }
+    }
+}
+
+/// The gate and expander, which ADR-0053 gives to the Reverb front end alone, at the end.
+///
+/// One knob covers both: 1:1 is the bypass and 20:1 is indistinguishable from a hard gate,
+/// so the mode switch the hardware needs is not reproduced here (ADR-0029).
+#[derive(Params)]
+pub struct GateGroup {
+    #[id = "gatepos"]
+    pub gate_position: EnumParam<GatePosition>,
+    #[id = "gatethr"]
+    pub gate_threshold: FloatParam,
+    #[id = "gaterng"]
+    pub gate_range: FloatParam,
+    #[id = "gaterat"]
+    pub gate_ratio: FloatParam,
+    #[id = "gateatk"]
+    pub gate_attack: FloatParam,
+    #[id = "gatehld"]
+    pub gate_hold: FloatParam,
+    #[id = "gaterel"]
+    pub gate_release: FloatParam,
+}
+
+impl Default for GateGroup {
+    fn default() -> Self {
+        Self {
+            gate_position: EnumParam::new("Gate", GatePosition::Off),
+
+            gate_threshold: FloatParam::new(
+                "Gate Threshold",
+                -40.0,
+                FloatRange::Linear {
+                    min: -80.0,
+                    max: 0.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_step_size(0.1),
+
+            // A floor rather than a target: 40 dB down already reads as a gate, and
+            // cutting all the way to silence reads as a fault instead.
+            gate_range: FloatParam::new(
+                "Gate Range",
+                40.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 80.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_step_size(0.1),
+
+            // 1:1 is the bypass and 20:1 is indistinguishable from a hard gate, so this
+            // one knob covers both the gate and the expander the hardware splits into a
+            // mode switch.
+            gate_ratio: FloatParam::new(
+                "Gate Ratio",
+                20.0,
+                FloatRange::Linear {
+                    min: 1.0,
+                    max: 20.0,
+                },
+            )
+            .with_step_size(0.1),
+
+            gate_attack: FloatParam::new(
+                "Gate Attack",
+                1.0,
+                FloatRange::Skewed {
+                    min: 0.05,
+                    max: 100.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_value_to_string(Arc::new(format_ms)),
+
+            gate_hold: FloatParam::new(
+                "Gate Hold",
+                10.0,
+                FloatRange::Skewed {
+                    min: 0.0,
+                    max: 500.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_value_to_string(Arc::new(format_ms)),
+
+            gate_release: FloatParam::new(
+                "Gate Release",
+                100.0,
+                FloatRange::Skewed {
+                    min: 1.0,
+                    max: 2_000.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_value_to_string(Arc::new(format_ms)),
+        }
+    }
+}
+
+/// Ducking and swell, which key on the input and act on the whole wet.
+///
+/// ADR-0053 gives this group to both the Delay and the Reverb front ends, because it has no
+/// position in the chain to argue about: it is keyed on what comes in and applied to what
+/// goes out, so either product can carry it without carrying the other's structure.
+#[derive(Params)]
+pub struct DynamicsGroup {
+    #[id = "duckamt"]
+    pub duck_amount: FloatParam,
+    #[id = "duckthr"]
+    pub duck_threshold: FloatParam,
+    #[id = "duckrel"]
+    pub duck_release: FloatParam,
+    #[id = "swell"]
+    pub swell: FloatParam,
+}
+
+impl Default for DynamicsGroup {
+    fn default() -> Self {
+        Self {
+            duck_amount: FloatParam::new(
+                "Duck",
+                reverb_core::dynamics::BYPASS_AMOUNT_DB,
+                FloatRange::Linear {
+                    min: reverb_core::dynamics::BYPASS_AMOUNT_DB,
+                    max: 24.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
+
+            duck_threshold: FloatParam::new(
+                "Duck Thresh",
+                -30.0,
+                FloatRange::Linear {
+                    min: -60.0,
+                    max: 0.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
+
+            swell: FloatParam::new("Swell", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(1))
+                .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            duck_release: FloatParam::new(
+                "Duck Release",
+                200.0,
+                FloatRange::Skewed {
+                    min: reverb_core::dynamics::MIN_RELEASE_MS,
+                    max: 2_000.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_value_to_string(Arc::new(format_ms)),
+        }
+    }
+}
+
 #[derive(Params)]
 pub struct ReverbLabParams {
     /// No longer persisted. The framework stopped saving window size with preset state,
@@ -729,67 +1107,15 @@ pub struct ReverbLabParams {
     pub trem_stereo_phase: FloatParam,
 
     // ---- Late reflections (FDN) ----
-    #[id = "lpre"]
-    pub late_predelay: FloatParam,
-    #[id = "ldensity"]
-    pub late_density: FloatParam,
-    #[id = "llines"]
-    pub late_lines: EnumParam<LineCount>,
-    #[id = "ltopo"]
-    pub late_topology: EnumParam<MixTopology>,
-    #[id = "linfocus"]
-    pub late_input_focus: FloatParam,
-    #[id = "ldecay"]
-    pub late_decay: FloatParam,
-    #[id = "lsize"]
-    pub late_size: FloatParam,
-    #[id = "ltone"]
-    pub late_tone: FloatParam,
-    #[id = "lmoddep"]
-    pub late_mod_depth: FloatParam,
-    #[id = "lmtxdep"]
-    pub late_matrix_depth: FloatParam,
-    #[id = "lmtxrate"]
-    pub late_matrix_rate: FloatParam,
-    #[id = "lmodrate"]
-    pub late_mod_rate: FloatParam,
-    #[id = "lringamt"]
-    pub late_ring_amount: FloatParam,
-    #[id = "lgsep"]
-    pub late_group_separation: FloatParam,
-    #[id = "lwidth"]
-    pub late_width: FloatParam,
-    #[id = "lfreeze"]
-    pub late_freeze: BoolParam,
-    #[id = "llevel"]
-    pub late_level: FloatParam,
-    #[id = "lmute"]
-    pub late_mute: BoolParam,
+    #[nested]
+    pub late: LateGroup,
 
     // ---- Gate / expander ----
-    #[id = "gatepos"]
-    pub gate_position: EnumParam<GatePosition>,
-    #[id = "gatethr"]
-    pub gate_threshold: FloatParam,
-    #[id = "gaterng"]
-    pub gate_range: FloatParam,
-    #[id = "gaterat"]
-    pub gate_ratio: FloatParam,
-    #[id = "gateatk"]
-    pub gate_attack: FloatParam,
-    #[id = "gatehld"]
-    pub gate_hold: FloatParam,
-    #[id = "gaterel"]
-    pub gate_release: FloatParam,
+    #[nested]
+    pub gate: GateGroup,
 
-    #[id = "duckamt"]
-    pub duck_amount: FloatParam,
-    #[id = "duckthr"]
-    pub duck_threshold: FloatParam,
-    #[id = "duckrel"]
-    pub duck_release: FloatParam,
-    #[id = "swell"]
-    pub swell: FloatParam,
+    #[nested]
+    pub dynamics: DynamicsGroup,
 }
 
 impl Default for ReverbLab {
@@ -1306,72 +1632,7 @@ impl ReverbLabParams {
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             // ---- Late ----
-            late_predelay: FloatParam::new(
-                "Pre-delay",
-                20.0,
-                FloatRange::Skewed {
-                    min: 0.0,
-                    max: MAX_PREDELAY_MS,
-                    factor: FloatRange::skew_factor(-1.5),
-                },
-            )
-            .with_unit(" ms")
-            .with_value_to_string(formatters::v2s_f32_rounded(1)),
-
-            // See reverb_core::density for why those six are not independent.
-            late_density: FloatParam::new(
-                "Density",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // A CPU ceiling, not a sound-design control: the spine still walks the
-            // whole journey, it just does so within this budget.
-            late_lines: EnumParam::new("Lines (Max)", LineCount::Sixteen),
-
-            late_topology: EnumParam::new("Mix Topology", MixTopology::Scatter),
-
-            // Defaults to 0, so existing sessions are unchanged.
-            late_input_focus: FloatParam::new(
-                "Input Focus",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            late_decay: FloatParam::new(
-                "Decay (T60)",
-                1.8,
-                FloatRange::Skewed {
-                    min: 0.05,
-                    max: 20.0,
-                    factor: FloatRange::skew_factor(-1.5),
-                },
-            )
-            .with_unit(" s")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            late_size: FloatParam::new(
-                "Size",
-                1.0,
-                FloatRange::Linear {
-                    min: LATE_SIZE_MIN,
-                    max: LATE_SIZE_MAX,
-                },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            // In-loop, and the only control that can make a band ring LONGER than
-            // the calibrated decay. A damping low-pass can only ever shorten.
-            late_tone: FloatParam::new("Tone", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(1))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
+            late: LateGroup::default(),
 
             delay_input_focus: FloatParam::new(
                 "Delay Input",
@@ -1388,212 +1649,9 @@ impl ReverbLabParams {
             // for an ideally diffuse reference. So diffusion was never the lever;
             // modulation is, and its effect is temporal, which no spectral measure sees.
             // That makes it a judgement for ears, so it needs to be reachable.
-            late_mod_depth: FloatParam::new(
-                "Reverb Mod Depth",
-                0.15,
-                FloatRange::Skewed {
-                    min: 0.0,
-                    max: 3.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_unit(" ms")
-            .with_value_to_string(formatters::v2s_f32_rounded(3)),
+            gate: GateGroup::default(),
 
-            // Movement without pitch movement. Delay modulation resamples, so it shifts
-            // pitch — and in a feedback loop every pass shifts it again: 0.5 ms measured
-            // 59.7 cents of spread in a three-second tail against the 3.8 cents a single
-            // pass predicts. Rotating the mixing matrix resamples nothing, so the same
-            // amount of movement costs 0.55 cents instead. Lossless at every setting,
-            // measured to +0.08 dB at full depth.
-            late_matrix_depth: FloatParam::new(
-                "Matrix Mod Depth",
-                0.25,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            late_matrix_rate: FloatParam::new(
-                "Matrix Mod Rate",
-                0.11,
-                FloatRange::Skewed {
-                    min: 0.01,
-                    max: 4.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            late_mod_rate: FloatParam::new(
-                "Reverb Mod Rate",
-                0.7,
-                FloatRange::Skewed {
-                    min: 0.05,
-                    max: 5.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            // Promoted out of the density macro. The spine widened the image as
-            // density rose, which is reasonable for a reverb but wrong for a sparse
-            // circulating delay, where wide pans are the whole point: at density
-            // 0.10 the spine gave a spread of 0.300 and the taps nearly collapsed
-            // to the centre. Density and stereo width are not the same axis.
-            late_width: FloatParam::new("Width", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(1))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            late_ring_amount: FloatParam::new(
-                "Ring Amount",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            late_group_separation: FloatParam::new(
-                "Ring Separation",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // Infinite hold. Nearly free because the mixing matrix is orthogonal at
-            // every setting, so unity gains preserve the state's energy exactly.
-            late_freeze: BoolParam::new("Freeze", false),
-
-            late_level: FloatParam::new(
-                "Reverb -> Out",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            late_mute: BoolParam::new("Mute Reverb", false),
-
-            gate_position: EnumParam::new("Gate", GatePosition::Off),
-
-            gate_threshold: FloatParam::new(
-                "Gate Threshold",
-                -40.0,
-                FloatRange::Linear {
-                    min: -80.0,
-                    max: 0.0,
-                },
-            )
-            .with_unit(" dB")
-            .with_step_size(0.1),
-
-            // A floor rather than a target: 40 dB down already reads as a gate, and
-            // cutting all the way to silence reads as a fault instead.
-            gate_range: FloatParam::new(
-                "Gate Range",
-                40.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 80.0,
-                },
-            )
-            .with_unit(" dB")
-            .with_step_size(0.1),
-
-            // 1:1 is the bypass and 20:1 is indistinguishable from a hard gate, so this
-            // one knob covers both the gate and the expander the hardware splits into a
-            // mode switch.
-            gate_ratio: FloatParam::new(
-                "Gate Ratio",
-                20.0,
-                FloatRange::Linear {
-                    min: 1.0,
-                    max: 20.0,
-                },
-            )
-            .with_step_size(0.1),
-
-            gate_attack: FloatParam::new(
-                "Gate Attack",
-                1.0,
-                FloatRange::Skewed {
-                    min: 0.05,
-                    max: 100.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_value_to_string(Arc::new(format_ms)),
-
-            gate_hold: FloatParam::new(
-                "Gate Hold",
-                10.0,
-                FloatRange::Skewed {
-                    min: 0.0,
-                    max: 500.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_value_to_string(Arc::new(format_ms)),
-
-            gate_release: FloatParam::new(
-                "Gate Release",
-                100.0,
-                FloatRange::Skewed {
-                    min: 1.0,
-                    max: 2_000.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_value_to_string(Arc::new(format_ms)),
-
-            duck_amount: FloatParam::new(
-                "Duck",
-                reverb_core::dynamics::BYPASS_AMOUNT_DB,
-                FloatRange::Linear {
-                    min: reverb_core::dynamics::BYPASS_AMOUNT_DB,
-                    max: 24.0,
-                },
-            )
-            .with_unit(" dB")
-            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
-            .with_string_to_value(Arc::new(parse_leading_f32)),
-
-            duck_threshold: FloatParam::new(
-                "Duck Thresh",
-                -30.0,
-                FloatRange::Linear {
-                    min: -60.0,
-                    max: 0.0,
-                },
-            )
-            .with_unit(" dB")
-            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
-            .with_string_to_value(Arc::new(parse_leading_f32)),
-
-            swell: FloatParam::new("Swell", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(1))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            duck_release: FloatParam::new(
-                "Duck Release",
-                200.0,
-                FloatRange::Skewed {
-                    min: reverb_core::dynamics::MIN_RELEASE_MS,
-                    max: 2_000.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_value_to_string(Arc::new(format_ms)),
+            dynamics: DynamicsGroup::default(),
         }
     }
 }
@@ -1619,7 +1677,7 @@ impl ReverbLab {
     /// `audible_halves` read from the live parameters.
     fn audible_halves_now(&self) -> (bool, bool) {
         let p = &self.params;
-        audible_halves(p.delay_mute.value(), p.late_mute.value())
+        audible_halves(p.delay_mute.value(), p.late.late_mute.value())
     }
 }
 
@@ -1747,7 +1805,7 @@ impl Plugin for ReverbLab {
 
         // The gate's position is reset when it moves, rather than resuming with a stale
         // envelope and whatever was left of its hold.
-        let gate_at = p.gate_position.value();
+        let gate_at = p.gate.gate_position.value();
         if gate_at != self.gate_was {
             self.engine.gate_mut().reset();
             self.gate_was = gate_at;
@@ -1769,7 +1827,7 @@ impl Plugin for ReverbLab {
         // the spine because `DensitySpine` is a pure function of one number and should
         // stay one — a smoother in `reverb-core` would make what a preset means depend on
         // what was playing before it (R19).
-        let density = self.density_towards(p.late_density.value(), n);
+        let density = self.density_towards(p.late.late_density.value(), n);
         let settings = Settings {
             channels: p.channel_mode.value().to_core(),
             delay_ms: (time_l, time_r),
@@ -1797,40 +1855,40 @@ impl Plugin for ReverbLab {
                 stereo_phase: p.trem_stereo_phase.value() / 360.0,
                 shape: p.trem_shape.value().to_core(),
             },
-            predelay_ms: p.late_predelay.value(),
+            predelay_ms: p.late.late_predelay.value(),
             density,
-            lines: p.late_lines.value().count(),
-            topology: p.late_topology.value().to_core(),
-            late_input_focus: p.late_input_focus.value(),
-            decay_secs: p.late_decay.value(),
-            size: p.late_size.value(),
-            freeze: p.late_freeze.value(),
-            tone: p.late_tone.value(),
-            late_mod_depth: p.late_mod_depth.value(),
-            late_mod_rate: p.late_mod_rate.value(),
-            matrix_depth: p.late_matrix_depth.value(),
-            matrix_rate: p.late_matrix_rate.value(),
-            width: p.late_width.value(),
-            ring_amount: p.late_ring_amount.value(),
-            group_separation: p.late_group_separation.value(),
+            lines: p.late.late_lines.value().count(),
+            topology: p.late.late_topology.value().to_core(),
+            late_input_focus: p.late.late_input_focus.value(),
+            decay_secs: p.late.late_decay.value(),
+            size: p.late.late_size.value(),
+            freeze: p.late.late_freeze.value(),
+            tone: p.late.late_tone.value(),
+            late_mod_depth: p.late.late_mod_depth.value(),
+            late_mod_rate: p.late.late_mod_rate.value(),
+            matrix_depth: p.late.late_matrix_depth.value(),
+            matrix_rate: p.late.late_matrix_rate.value(),
+            width: p.late.late_width.value(),
+            ring_amount: p.late.late_ring_amount.value(),
+            group_separation: p.late.late_group_separation.value(),
             micropitch_cents: p.micro.micropitch_cents.value(),
             micropitch_mix: p.micro.micropitch_mix.value(),
             post_hp_hz: p.post_highpass.value(),
             post_lp_hz: p.post_lowpass.value(),
             gate_at: gate_at.to_core(),
             gate: reverb_core::GateSettings {
-                threshold_db: p.gate_threshold.value(),
-                range_db: p.gate_range.value(),
-                ratio: p.gate_ratio.value(),
-                attack_ms: p.gate_attack.value(),
-                hold_ms: p.gate_hold.value(),
-                release_ms: p.gate_release.value(),
+                threshold_db: p.gate.gate_threshold.value(),
+                range_db: p.gate.gate_range.value(),
+                ratio: p.gate.gate_ratio.value(),
+                attack_ms: p.gate.gate_attack.value(),
+                hold_ms: p.gate.gate_hold.value(),
+                release_ms: p.gate.gate_release.value(),
             },
             duck: reverb_core::DuckSettings {
-                amount_db: p.duck_amount.value(),
-                threshold_db: p.duck_threshold.value(),
-                release_ms: p.duck_release.value(),
-                swell: p.swell.value(),
+                amount_db: p.dynamics.duck_amount.value(),
+                threshold_db: p.dynamics.duck_threshold.value(),
+                release_ms: p.dynamics.duck_release.value(),
+                swell: p.dynamics.swell.value(),
             },
             ceiling_db: p.output_ceiling.value(),
             // Placeholders: the levels this block actually uses are the ramps below, and
@@ -1858,7 +1916,7 @@ impl Plugin for ReverbLab {
                 ramps.input_to_reverb[k] = p.input_to_reverb.smoothed.next();
                 ramps.send[k] = p.delay_send.smoothed.next();
                 ramps.delay_level[k] = p.delay_level.smoothed.next() * delay_gate.next();
-                ramps.late_level[k] = p.late_level.smoothed.next() * late_gate.next();
+                ramps.late_level[k] = p.late.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = p.mix.smoothed.next();
                 ramps.output_gain[k] = p.output_gain.smoothed.next();
                 ramps.input_to_trem[k] = p.input_to_trem.smoothed.next();
@@ -2509,22 +2567,32 @@ mod tests {
             check(
                 n,
                 "late_predelay",
-                &params.late_predelay,
+                &params.late.late_predelay,
                 p.settings.predelay_ms,
             );
-            check(n, "late_density", &params.late_density, p.settings.density);
+            check(
+                n,
+                "late_density",
+                &params.late.late_density,
+                p.settings.density,
+            );
             check(
                 n,
                 "late_input_focus",
-                &params.late_input_focus,
+                &params.late.late_input_focus,
                 p.settings.late_input_focus,
             );
-            check(n, "late_decay", &params.late_decay, p.settings.decay_secs);
-            check(n, "late_size", &params.late_size, p.settings.size);
+            check(
+                n,
+                "late_decay",
+                &params.late.late_decay,
+                p.settings.decay_secs,
+            );
+            check(n, "late_size", &params.late.late_size, p.settings.size);
             check(
                 n,
                 "late_level",
-                &params.late_level,
+                &params.late.late_level,
                 p.settings.levels.late_level,
             );
 
@@ -2743,7 +2811,7 @@ mod tests {
         // a plugin that is silent on load and looks broken rather than muted.
         let params = ReverbLabParams::default();
         assert_eq!(
-            audible_halves(params.delay_mute.value(), params.late_mute.value()),
+            audible_halves(params.delay_mute.value(), params.late.late_mute.value()),
             (true, true)
         );
     }

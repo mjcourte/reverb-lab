@@ -1129,7 +1129,7 @@ pub(crate) fn layout(
                                 knob(ui, "In -> Reverb", &p.input_to_reverb, setter);
                                 knob(ui, "Trem -> Reverb", &p.trem_to_reverb, setter);
                                 knob(ui, "Delay -> Rev", &p.delay_send, setter);
-                                knob(ui, "Reverb -> Out", &p.late_level, setter);
+                                knob(ui, "Reverb -> Out", &p.late.late_level, setter);
 
                                 // The monitoring pair for each half, beside the levels
                                 // they act on rather than buried in the sections:
@@ -1139,7 +1139,7 @@ pub(crate) fn layout(
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing.y = 2.0;
                                     monitor_row(ui, "Delay", &p.delay_mute, setter);
-                                    monitor_row(ui, "Reverb", &p.late_mute, setter);
+                                    monitor_row(ui, "Reverb", &p.late.late_mute, setter);
                                 });
                             });
                         });
@@ -1255,14 +1255,14 @@ pub(crate) fn layout(
 
                             column(ui, shown[1], |ui| {
                                 section(ui, "Late Reflections (Reverb)", Some(PANEL_WIDTH), |ui| {
-                                    toggle(ui, "Freeze", &p.late_freeze, setter);
+                                    toggle(ui, "Freeze", &p.late.late_freeze, setter);
                                     knobs(ui, |ui| {
-                                        knob(ui, "Density", &p.late_density, setter);
-                                        knob(ui, "Decay (T60)", &p.late_decay, setter);
-                                        knob(ui, "Size", &p.late_size, setter);
-                                        knob(ui, "Width", &p.late_width, setter);
-                                        knob(ui, "Pre-delay", &p.late_predelay, setter);
-                                        knob(ui, "Tone", &p.late_tone, setter);
+                                        knob(ui, "Density", &p.late.late_density, setter);
+                                        knob(ui, "Decay (T60)", &p.late.late_decay, setter);
+                                        knob(ui, "Size", &p.late.late_size, setter);
+                                        knob(ui, "Width", &p.late.late_width, setter);
+                                        knob(ui, "Pre-delay", &p.late.late_predelay, setter);
+                                        knob(ui, "Tone", &p.late.late_tone, setter);
                                     });
                                     region_row(ui, p);
                                     go_to_row(ui, p, setter);
@@ -1273,12 +1273,12 @@ pub(crate) fn layout(
                                     // all, so there is nowhere else it could belong.
                                     knobs(ui, |ui| {
                                         group(ui, "Mod", 2, |ui| {
-                                            knob(ui, "Depth", &p.late_mod_depth, setter);
-                                            knob(ui, "Rate", &p.late_mod_rate, setter);
+                                            knob(ui, "Depth", &p.late.late_mod_depth, setter);
+                                            knob(ui, "Rate", &p.late.late_mod_rate, setter);
                                         });
                                         group(ui, "Matrix", 2, |ui| {
-                                            knob(ui, "Depth", &p.late_matrix_depth, setter);
-                                            knob(ui, "Rate", &p.late_matrix_rate, setter);
+                                            knob(ui, "Depth", &p.late.late_matrix_depth, setter);
+                                            knob(ui, "Rate", &p.late.late_matrix_rate, setter);
                                         });
                                     });
                                 });
@@ -1288,18 +1288,18 @@ pub(crate) fn layout(
                                 // a column of its own it read as though it governed the
                                 // delay as well, which it never did.
                                 section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
-                                    dropdown(ui, "Lines (Max)", &p.late_lines, setter);
-                                    dropdown(ui, "Mix Topology", &p.late_topology, setter);
+                                    dropdown(ui, "Lines (Max)", &p.late.late_lines, setter);
+                                    dropdown(ui, "Mix Topology", &p.late.late_topology, setter);
                                     knobs(ui, |ui| {
                                         // Grouped even though it is alone: a caption
                                         // pushes its row down, so an uncaptioned knob
                                         // beside a captioned pair sits a line higher.
                                         group(ui, "Input", 1, |ui| {
-                                            knob(ui, "Focus", &p.late_input_focus, setter);
+                                            knob(ui, "Focus", &p.late.late_input_focus, setter);
                                         });
                                         group(ui, "Ring", 2, |ui| {
-                                            knob(ui, "Amount", &p.late_ring_amount, setter);
-                                            knob(ui, "Sep", &p.late_group_separation, setter);
+                                            knob(ui, "Amount", &p.late.late_ring_amount, setter);
+                                            knob(ui, "Sep", &p.late.late_group_separation, setter);
                                         });
                                     });
                                 });
@@ -1338,24 +1338,24 @@ pub(crate) fn layout(
                                 // panel saying what `dynamics` says.
                                 section(ui, "Dynamics", Some(PANEL_WIDTH), |ui| {
                                     knobs(ui, |ui| {
-                                        knob(ui, "Duck", &p.duck_amount, setter);
-                                        knob(ui, "Swell", &p.swell, setter);
-                                        knob(ui, "Threshold", &p.duck_threshold, setter);
-                                        knob(ui, "Release", &p.duck_release, setter);
+                                        knob(ui, "Duck", &p.dynamics.duck_amount, setter);
+                                        knob(ui, "Swell", &p.dynamics.swell, setter);
+                                        knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
+                                        knob(ui, "Release", &p.dynamics.duck_release, setter);
                                     });
                                 });
                             });
 
                             column(ui, shown[3], |ui| {
                                 section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
-                                    dropdown(ui, "Position", &p.gate_position, setter);
+                                    dropdown(ui, "Position", &p.gate.gate_position, setter);
                                     knobs(ui, |ui| {
-                                        knob(ui, "Threshold", &p.gate_threshold, setter);
-                                        knob(ui, "Range", &p.gate_range, setter);
-                                        knob(ui, "Ratio", &p.gate_ratio, setter);
-                                        knob(ui, "Attack", &p.gate_attack, setter);
-                                        knob(ui, "Hold", &p.gate_hold, setter);
-                                        knob(ui, "Release", &p.gate_release, setter);
+                                        knob(ui, "Threshold", &p.gate.gate_threshold, setter);
+                                        knob(ui, "Range", &p.gate.gate_range, setter);
+                                        knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+                                        knob(ui, "Attack", &p.gate.gate_attack, setter);
+                                        knob(ui, "Hold", &p.gate.gate_hold, setter);
+                                        knob(ui, "Release", &p.gate.gate_release, setter);
                                     });
                                 });
                                 section(ui, "Notes", Some(PANEL_WIDTH), |ui| {
@@ -1425,9 +1425,9 @@ impl NiceEguiApp for ReverbLabApp {
 /// copies of this would disagree the first time tone changed shape.
 fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
     reverb_core::regions::Coord::new(
-        p.late_density.value(),
-        p.late_size.value(),
-        reverb_core::Tone::new(p.late_tone.value()).damping_hz(),
+        p.late.late_density.value(),
+        p.late.late_size.value(),
+        reverb_core::Tone::new(p.late.late_tone.value()).damping_hz(),
         p.post_lowpass.value(),
     )
 }
@@ -1487,11 +1487,11 @@ fn jump_to(region: &reverb_core::regions::Region, p: &ReverbLabParams, setter: &
         setter.end_set_parameter(param);
     };
     let controls = region.brightness_controls();
-    set(&p.late_density, region.centre.density);
-    set(&p.late_size, region.centre.size);
+    set(&p.late.late_density, region.centre.density);
+    set(&p.late.late_size, region.centre.size);
     set(&p.post_lowpass, controls.post_lowpass_hz);
     if let Some(tone) = controls.tone {
-        set(&p.late_tone, tone);
+        set(&p.late.late_tone, tone);
     }
 }
 
