@@ -265,7 +265,7 @@ pub fn default_state() -> Arc<EguiEditorState> {
 /// count never has to be written down twice. A section can hold several of these, and
 /// each wraps on its own — which is what keeps a group of two from being pulled onto the
 /// end of a group of four and reading as one run of six.
-fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(ROW_SPACING, KNOB_ROW_GAP);
         // Wrapping at a stated width rather than at whatever the panel happens to be:
@@ -304,7 +304,7 @@ fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 ///   id, so two knobs cannot share one.
 ///
 /// R39.
-fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
+pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
     // A cell of exactly the size it will occupy, rather than a `vertical` that reports
     // its width only once its contents are in. `horizontal_wrapped` decides whether the
     // next widget fits before drawing it, so a container that cannot say how wide it is
@@ -620,7 +620,7 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
 /// Used only where there are **two** options, where seeing both at once beats opening a
 /// list to pick between them. Three or more go to `dropdown`: segmented buttons wrap, and
 /// a wrapped selector is what pushed a section off the bottom of the window once already.
-fn choice<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, setter: &ParamSetter)
+pub(crate) fn choice<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, setter: &ParamSetter)
 where
     T: Enum + PartialEq + Copy + 'static,
 {
@@ -825,7 +825,12 @@ where
 /// common width there would be padding rather than alignment — and a stated width would
 /// mean hand-adding the widths of five knobs, two gaps and a monitor pair, which is a sum
 /// that was wrong by 92 points the first time and would go wrong again on the next edit.
-fn section(ui: &mut egui::Ui, title: &str, width: Option<f32>, body: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn section(
+    ui: &mut egui::Ui,
+    title: &str,
+    width: Option<f32>,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     let drawn = panel(ui).show(ui, |ui| {
         // Both bounds, so a short section's panel is as wide as a tall one's rather than
         // shrinking to its widest row. Ragged panel edges down a column read as a mistake.

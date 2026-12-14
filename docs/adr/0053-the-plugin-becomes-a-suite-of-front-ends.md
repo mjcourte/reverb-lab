@@ -143,6 +143,11 @@ Two consequences of that follow immediately, and neither is obvious:
 
 ## Consequences
 
+**The export is verified, not assumed.** `nice_export_clap!(ReverbLab, ReverbLabTremolo)`
+and its VST3 twin compile, and both identities and both names are present in the built
+bundles. Tremolo is the first front end and was chosen to test the record rather than to be
+easy: it is a chain over `reverb_core::Tremolo` with six parameters and no engine at all.
+
 **Presets must be re-cut, not re-tagged.** `Chorus` sets `delay_ms`, `mix` and `late_level`
 together; those land in different products. Each front end needs its own cut of what it owns.
 

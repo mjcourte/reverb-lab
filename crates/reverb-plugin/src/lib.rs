@@ -29,6 +29,7 @@ pub mod headless;
 mod help;
 mod presets;
 pub(crate) mod raster;
+pub mod tremolo;
 
 /// The size the editor opens at, which is the size of its background artwork.
 ///
@@ -291,7 +292,7 @@ impl ModShape {
         }
     }
 
-    fn to_core(self) -> LfoShape {
+    pub(crate) fn to_core(self) -> LfoShape {
         match self {
             Self::Sine => LfoShape::Sine,
             Self::Triangle => LfoShape::Triangle,
@@ -1880,8 +1881,8 @@ impl Vst3Plugin for ReverbLab {
     ];
 }
 
-nice_export_clap!(ReverbLab);
-nice_export_vst3!(ReverbLab);
+nice_export_clap!(ReverbLab, tremolo::ReverbLabTremolo);
+nice_export_vst3!(ReverbLab, tremolo::ReverbLabTremolo);
 
 #[cfg(test)]
 mod tests {

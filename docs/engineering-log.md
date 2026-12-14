@@ -3590,3 +3590,39 @@ either changed nothing. Only removing both restored the carrier, and then the te
 it should at -7.2 dB against a bar of -100. An over-determined precondition cannot be
 mutation-checked one line at a time, and a mutation that passes is a fact about the mutation
 until it has been shown to change the thing under test.
+
+## The first front end that is not a view of the engine (R90, ADR-0053)
+
+ADR-0053's keystone was never the design, it was whether one crate can export several
+plugins at all: if it cannot, the suite is a fork per product and the record is worthless.
+It can. `nice_export_clap!(ReverbLab, tremolo::ReverbLabTremolo)` and the VST3 equivalent
+compile, and the built bundles carry both identities — `dev.reverb-lab.fdn-delay` and
+`dev.reverb-lab.tremolo`, "Reverb Lab FDN" and "Reverb Lab Tremolo" — in one 12 MB binary
+per format rather than two of them.
+
+Tremolo went first on purpose, because it proves the harder half of the record at the same
+time. It is a chain over `reverb_core::Tremolo`, a dry path and an output gain: six
+parameters, no FDN, no stereo delay, no feed matrix. A *view* of `Engine` showing only the
+tremolo would still have carried every one of the engine's parameters, since the tremolo is
+an insert in that chain rather than the whole of one, and
+`the_tremolo_front_end_owns_only_what_it_uses` is that difference as a test — it reads the
+parameter map and requires exactly the six.
+
+### Searching a bundle for a class ID finds nothing, and that is correct
+
+Worth writing down because it looks like a failed build. Both CLAP IDs and both plugin names
+are findable as text in the bundles; neither VST3 class ID is. `nice-plug` exposes
+`PLATFORM_VST3_CLASS_ID`, which on Windows is `VST3_CLASS_ID` with the bytes reversed within
+the GUID's fields, so the literal never appears. The names being present is what shows the
+factory carries both plugins.
+
+That transform also decides what the identity test may assert on. It checks the
+untransformed `VST3_CLASS_ID`, which is sound because a permutation is injective: two IDs
+that differ before it differ after it. The test exists because `nice_export_clap!` refuses
+duplicate CLAP IDs itself but nothing checks the class IDs, and a collision there is the one
+mistake a host will not forgive — a project stores the class ID, so the wrong plugin loads
+into a session somebody mixed with the other.
+
+Four front ends remain, and the engine-backed three are the real work: Delay, Reverb and
+Modulation still share one parameter set, the feed matrix is still there, and the presets
+are still one flat global list. What is settled is that the packaging holds.
