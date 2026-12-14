@@ -376,8 +376,9 @@ rate 0.8 Hz, sine, stereo phase 90°, feedback 0.
 `Density` is the one knob that matters. It walks the whole range from a clean single
 repeat to a diffuse cloud, driving line count, scatter, both diffusion stages, pan
 spread and modulation depth along a staged curve. `Lines (Max)` is a CPU ceiling
-rather than a second sound control: the density spine still makes the full journey, it just
-does so within the budget.
+rather than a second sound control: lowering it takes lines off the top of the journey and
+leaves the rest where it was, so every count still arrives at the same density it would have
+arrived at under any other ceiling.
 
 Measure what it actually does:
 

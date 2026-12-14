@@ -132,7 +132,9 @@ impl DensitySpine {
     ///
     /// This is a CPU budget, not a sound-design control: the spine still walks the whole
     /// journey, it just does so within the budget. At a ceiling of 4 the full-density end
-    /// is a 4-line reverb rather than a 16-line one.
+    /// is a 4-line reverb rather than a 16-line one, reached at the same density it would
+    /// have been reached at under any other ceiling — see [`DensitySpine::lines`].
+    ///
     /// The ceiling, floored to a power of two.
     ///
     /// Line counts are powers of two so that a ring count always divides the line count.
@@ -151,8 +153,14 @@ impl DensitySpine {
     ///
     /// The exponent below 1 front-loads this, because the step from 1 line to 4 is a far
     /// bigger perceptual change than the step from 12 to 16.
+    ///
+    /// The crossings are **absolute**: the span is [`MAX_LINES`] and not the ceiling, so a
+    /// lower ceiling truncates the top of this journey rather than stretching the sparse
+    /// end across the whole knob. Only that makes the ceiling a CPU budget rather than a
+    /// voicing control, which is what ADR-0005 claims for it. The span was the ceiling
+    /// until R19 measured what that did to the delay end.
     pub fn lines(&self) -> usize {
-        let span = self.max_lines as f32 - 1.0;
+        let span = MAX_LINES as f32 - 1.0;
         let target = 1.0 + span * self.density.powf(0.6);
         // Snapped to a power of two, and rounded in **log** space because that is where
         // the steps are even: 4 to 8 is the same kind of change as 8 to 16, so nearest
@@ -293,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn the_line_ceiling_is_respected_but_the_journey_is_not() {
+    fn the_line_ceiling_is_reached_at_full_density_whatever_it_is() {
         for ceiling in [1, 2, 4, 8, 16] {
             let mut s = DensitySpine::new(1.0);
             s.set_max_lines(ceiling);
@@ -303,6 +311,28 @@ mod tests {
             low.set_max_lines(ceiling);
             assert_eq!(low.lines(), 1);
             assert_eq!(s.scatter(), 1.0);
+        }
+    }
+
+    /// The ceiling is a CPU budget, so lowering it may only ever remove lines the spine
+    /// would have asked for — never move the density at which a count arrives. When the
+    /// span was the ceiling instead of [`MAX_LINES`], dropping it to 4 pushed the arrival
+    /// of the fourth line more than an order of magnitude up the axis, which re-voiced the
+    /// delay end of the instrument for what is meant to be a performance setting (R19).
+    #[test]
+    fn lowering_the_line_ceiling_truncates_the_count_and_never_moves_a_crossing() {
+        for ceiling in [1usize, 2, 4, 8, 16] {
+            for k in 0..=2000 {
+                let density = k as f32 / 2000.0;
+                let mut capped = DensitySpine::new(density);
+                capped.set_max_lines(ceiling);
+                let full = DensitySpine::new(density).lines();
+                assert_eq!(
+                    capped.lines(),
+                    full.min(ceiling),
+                    "density {density} at ceiling {ceiling}"
+                );
+            }
         }
     }
 

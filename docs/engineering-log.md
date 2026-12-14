@@ -3257,3 +3257,50 @@ nothing regenerates. And measuring the alternative rather than asserting it is w
 
 ADR-0049 and ADR-0050 carry the decisions. R19 closes with three changes — the instrument,
 the two quantisations, and the limiter — of which only the last is what the ticket asked for.
+
+## The line ceiling was re-voicing the axis it was supposed to be a budget for (R19)
+
+`Lines (Max)` is documented in two ADRs as a CPU budget and not a sound control — ADR-0005
+says "the spine makes its whole journey within whatever ceiling is set", ADR-0031 repeats it.
+The code took the spine's span from the *ceiling*, so the journey it made was a different
+one at every setting:
+
+```
+  before                                              after
+  ceiling  2:  1->2 at 0.2302                         1->2 at 0.0026
+  ceiling  4:  1->2 at 0.0369,  2->4 at 0.4381        0.0026, 0.0300
+  ceiling  8:  1->2 at 0.0090,  2->4 at 0.1067, ...   0.0026, 0.0300, 0.1423
+  ceiling 16:  0.0026, 0.0300, 0.1423, 0.5356         unchanged
+```
+
+Four lines arrived at density 0.030 with the ceiling at 16 and at 0.438 with it at 4 — a
+factor of fifteen. At a ceiling of 2 the instrument stayed on a single line until density
+0.230. So lowering the ceiling to save CPU stretched the sparse end of the axis across most
+of the knob, which is a voicing change and the opposite of what the documents promise. The
+span now comes from `MAX_LINES` and the existing clamp does the capping, so a lower ceiling
+truncates the top of the journey and leaves the delay end identical at every setting.
+
+Two things worth keeping about how this was found and checked.
+
+**The claim was in prose in two ADRs and in no test.** Mutating the span back to the ceiling
+fails exactly one test, the one written for it; the other ten density tests pass. Every test
+there asks about one spine at one ceiling, and nothing compared two ceilings to each other,
+which is the only question that can see this. The same shape as the sub-two-sample dead zone
+one entry ago: a property that holds at the default and fails elsewhere is invisible to tests
+that only ever use the default.
+
+**It was not reachable from the density axis either.** At the default ceiling the span is
+already `MAX_LINES`, so nothing about the instrument as shipped changes, and no measurement
+that sweeps density at the default could have found it. It took comparing ceilings, which is
+a thing the measurement bins did not do because the documents said there was nothing to see.
+
+Three presets moved, all of them ones that set a ceiling below sixteen. Symphonic is the
+intended effect: density 0.15 under a ceiling of 8 now gets eight lines, as it would under a
+ceiling of sixteen, and its echo density rises accordingly. Circulating Delay and Tri-Stereo
+moved by under one per cent although their topology overrides the count to the ceiling either
+way, so their final line count is the same before and after. That one is not explained yet.
+Ruled out so far: `Settings::apply_to` is idempotent, and `set_lines` leaves the same delays
+and loop lengths whichever count it grows from. What is left is per-line state written while
+the spine's count was active and not rewritten by the `set_lines` that follows it — the
+order-dependence `apply_to`'s own header warns about. It is pre-existing, this change only
+perturbs it, and it wants its own ticket rather than a guess here.
