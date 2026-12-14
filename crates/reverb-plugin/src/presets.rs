@@ -5,13 +5,15 @@
 //! is the other half: the handful of facts a resolved preset cannot carry, and the code
 //! that writes a preset into the parameters.
 //!
-//! **Four parameters are deliberately exempt: the two mutes and the two solos.** They are
-//! monitoring rather than sound, and the workflow they exist for is auditioning one half
-//! while moving through presets — which a preset that cleared them would break on every
-//! click. The risk the rule guards against is a preset that sounds wrong for an invisible
-//! reason, and these four are not invisible: the editor lights them, and leaving a preset
-//! silent is a state the user can see they caused. If that ever stops being true, the
-//! exemption is the thing to revisit.
+//! **Two parameters are deliberately exempt: the two mutes.** They are monitoring rather
+//! than sound, and the workflow they exist for is auditioning one half while moving
+//! through presets — which a preset that cleared them would break on every click. The risk
+//! the rule guards against is a preset that sounds wrong for an invisible reason, and these
+//! two are not invisible: the editor lights them, and leaving a preset silent is a state
+//! the user can see they caused. If that ever stops being true, the exemption is the thing
+//! to revisit.
+//!
+//! There were four, until the feed matrix made a solo redundant (R90).
 
 use nice_plug::prelude::*;
 use reverb_core::{Family, Settings};

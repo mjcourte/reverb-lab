@@ -20,9 +20,9 @@
 //! **What a preset does not say** is anything only a control surface needs: which range a
 //! time was typed into, whether a side was linked, which division a synced time came
 //! from. The plugin keeps those (see its `parameter_space`), because two settings that
-//! resolve to the same figures are the same sound however they were reached. The four
-//! monitoring controls — the two mutes and the two solos — are exempt for a different
-//! reason, which that module gives.
+//! resolve to the same figures are the same sound however they were reached. The two
+//! monitoring controls — the mutes — are exempt for a different reason, which that module
+//! gives.
 
 use crate::character::Flavour;
 use crate::engine::Levels;

@@ -540,7 +540,7 @@ pub struct ReverbLab {
     /// So the gate can be reset when it moves, rather than resuming with a stale
     /// envelope and whatever was left of its hold.
     gate_was: GatePosition,
-    /// Mute and solo as a smoothed gain rather than a branch. A `BoolParam` carries no
+    /// A mute as a smoothed gain rather than a branch. A `BoolParam` carries no
     /// smoother, and switching a level between 0 and 1 in one sample is a click on
     /// anything already sounding — which a tail always is, since that is when the button
     /// gets used. Same ramp as the levels, so a mute and a level drag sound alike.
@@ -1100,8 +1100,8 @@ impl ReverbLabParams {
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
             // Monitoring, not sound: both default off and neither is written by a
-            // preset. See `audible_halves` for what a solo does, and `presets` for why
-            // the preset exception is deliberate.
+            // preset. See `audible_halves` for the rule, and `presets` for why the
+            // preset exception is deliberate.
             delay_mute: BoolParam::new("Mute Delay", false),
 
             delay_send: FloatParam::new(
@@ -1117,9 +1117,9 @@ impl ReverbLabParams {
             // Both default to unity, which is what they were before they were controls:
             // opening this version of the plugin sounds like the last one.
             //
-            // These are *input* feeds. Delay Level and Late Level remain output levels,
-            // and the mutes and solos act on the output side only, so five controls and
-            // two monitoring switches decide what reaches the ear. Turning a feed down
+            // These are *input* feeds. The `-> Out` levels remain output levels, and the
+            // mutes act on the output side only, so the feeds, the levels and two
+            // monitoring switches decide what reaches the ear. Turning a feed down
             // silences what a half is given; turning a level down silences what it
             // returns, and a tail already ringing hears the difference.
             input_to_delay: FloatParam::new(
@@ -1682,10 +1682,10 @@ impl Plugin for ReverbLab {
         let range = p.range.value();
         self.range_state.store(range.to_u32(), Ordering::Relaxed);
 
-        // Mute and solo, retargeted per block and ramped per sample. Both act on what
-        // reaches the output and neither touches the send, which is taken from the delay
-        // ahead of its level and so is pre-fader already: muting the delay to listen to
-        // the tail must not also stop feeding the tail.
+        // The mutes, retargeted per block and ramped per sample. Both act on what reaches
+        // the output and neither touches the send, which is taken from the delay ahead of
+        // its level and so is pre-fader already: muting the delay to listen to the tail
+        // must not also stop feeding the tail.
         let (early_audible, late_audible) = self.audible_halves_now();
         let sr = self.sample_rate;
         self.delay_gate
@@ -1818,10 +1818,10 @@ impl Plugin for ReverbLab {
 
         // The levels, written one per sample because the host smooths them its own way
         // and a block-linear approximation of that is audibly not the same on a moving
-        // fader. Mute and solo ride on the two output levels: both act on what reaches
-        // the output and neither touches the send, which is taken from the delay ahead
-        // of its level and so is pre-fader already — muting the delay to listen to the
-        // tail must not also stop feeding the tail.
+        // fader. The mutes ride on the two output levels: both act on what reaches the
+        // output and neither touches the send, which is taken from the delay ahead of its
+        // level and so is pre-fader already — muting the delay to listen to the tail must
+        // not also stop feeding the tail.
         {
             let Self {
                 engine,

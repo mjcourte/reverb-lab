@@ -183,10 +183,6 @@ pub fn help(name: &str) -> Option<&'static str> {
              send is unaffected, so the reverb carries on being fed by repeats you can \
              no longer hear."
         }
-        "Solo Delay" => {
-            "Silences the reverb instead. Soloing both halves is the same as soloing \
-             neither, and a muted half stays silent even when soloed."
-        }
         "Delay -> Reverb Send" => {
             "How much of the delay's output is fed into the reverb, so the repeats are \
              themselves reverberated. At zero the two run side by side."
@@ -323,10 +319,6 @@ pub fn help(name: &str) -> Option<&'static str> {
             "Silences the reverb in the output while leaving its level where it was. The \
              tail carries on decaying underneath, so unmuting rejoins it part-way rather \
              than restarting it."
-        }
-        "Solo Reverb" => {
-            "Silences the delay instead. Soloing both halves is the same as soloing \
-             neither, and a muted half stays silent even when soloed."
         }
 
         // ---- Gate / expander ----

@@ -117,7 +117,7 @@ const PANEL_CHROME_X: f32 = 2.0 * (PANEL_MARGIN + PANEL_STROKE);
 /// `every_section_panel_is_the_same_width` is what notices when a new value outgrows it.
 const PANEL_WIDTH: f32 = 378.0;
 
-/// The three columns side by side, which is how wide the editor really is. The region map
+/// The four columns side by side, which is how wide the editor really is. The region map
 /// is capped to it so the whole thing reads as one block rather than a wide strip under a
 /// narrow one.
 const COLUMNS: f32 = 4.0;
@@ -127,7 +127,7 @@ const COLUMNS_WIDTH: f32 = COLUMNS * COLUMN_WIDTH + (COLUMNS - 1.0) * ROW_SPACIN
 /// same measurement seen from the two sides of the panel margin.
 const COLUMN_WIDTH: f32 = PANEL_WIDTH + 2.0 * (PANEL_MARGIN + PANEL_STROKE);
 
-/// What the layout needs: three columns, the margin now that it is real, and an allowance
+/// What the layout needs: the columns, the margin now that it is real, and an allowance
 /// for the two separators and a scrollbar. That allowance was 80 while it also stood in
 /// for a margin that was never applied, so this figure is unchanged.
 ///
@@ -142,9 +142,11 @@ const CONTENT_WIDTH: u32 = (COLUMNS_WIDTH + 2.0 * WINDOW_MARGIN as f32) as u32;
 
 /// The window, which is the background artwork at one pixel per point.
 ///
-/// A picture cannot be resized without either softening it or leaving the window partly
-/// uncovered, so the artwork decides the size and the layout is checked against it rather
-/// than the other way round. ADR-0032.
+/// ADR-0032 made the artwork decide this, because a photograph cannot be resized without
+/// either softening it or leaving the window partly uncovered. ADR-0052 turns that back
+/// around: the background is generated, so its size is an argument and the layout asks for
+/// the height it needs. `assets::SIZE` is still what the window is — `cargo xtask
+/// background` is how it changes, and the two have to be edited together.
 const WIDTH: u32 = crate::assets::SIZE.0;
 const HEIGHT: u32 = crate::assets::SIZE.1;
 
@@ -212,9 +214,9 @@ const COLUMN_HEADINGS: [f32; 4] = [1.0, 2.0, 3.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
 #[cfg(test)]
 const BAND_HEADINGS: f32 = 2.0;
-/// The band: a heading, its knob rows, and the panel around them. Signal path is the
-/// tallest of the three now that it draws the feed matrix as a triangle — one row per
-/// destination, uncaptioned — where before every band panel was a single row.
+/// The band: a heading, its knob rows, and the panel around them. One row, because the
+/// feed matrix is drawn as a single run of knobs; it was briefly three, one per
+/// destination, and the columns could not afford the height (R90).
 #[cfg(test)]
 const SIGNAL_PATH_ROWS: f32 = 1.0;
 #[cfg(test)]
@@ -730,13 +732,17 @@ fn toggle_pair(
     });
 }
 
-/// A mute and a solo for one half, as two lit buttons on one row.
+/// A mute for one half, as a lit button on a row of its own.
 ///
-/// A fifth primitive rather than two `toggle` rows, for two reasons. Two rows would make
-/// monitoring the tallest thing in the section, which is backwards — these are momentary
-/// controls you reach for and undo. And a switch is the wrong affordance: on a desk, mute
-/// and solo are buttons that light, and lighting is how you see at a glance that a half
-/// is silent for a reason rather than because a level is down.
+/// It was a mute and a solo until the signal path became a feed matrix. A mute on every
+/// send and every output says what solo said — hearing one path alone is every other path
+/// muted — without a second control able to contradict the first, so the pair went and the
+/// primitive kept its shape (R90).
+///
+/// Still a primitive of its own rather than a `toggle` row, for the reason it always was:
+/// a switch is the wrong affordance. On a desk a mute is a button that lights, and lighting
+/// is how you see at a glance that a half is silent for a reason rather than because a
+/// level is down.
 ///
 /// Both buttons make the full begin/set/end gesture calls, as every other primitive does,
 /// so a host records them as automation.
@@ -799,11 +805,15 @@ where
 
 /// A titled group of rows, on a panel of its own.
 ///
-/// The panel is not decoration. The background is a photographic ground with a lot of
-/// local contrast, and a label drawn straight onto it loses wherever it crosses a bright
-/// patch — which is R68, found by looking at the first render. A translucent panel puts a
-/// known, even tone behind the text while still letting the ground read through it, and a
-/// shadow separates the two so the panel looks like it is in front rather than painted on.
+/// The panel is not decoration. The background has a lot of local contrast, and a label
+/// drawn straight onto it loses wherever it crosses a bright patch — which is R68, found
+/// by looking at the first render. A translucent panel puts a known, even tone behind the
+/// text while still letting the ground read through it, and a shadow separates the two so
+/// the panel looks like it is in front rather than painted on.
+///
+/// The ground was a photograph when that was found and is generated noise now (ADR-0052),
+/// which changes nothing here: four grey levels scattered pixel by pixel give a label just
+/// as much to lose itself against as a photograph did.
 ///
 /// Translucent rather than opaque on purpose: at `PANEL_ALPHA` the ground is still visible
 /// through the panel, so the finish survives. Raising it to 255 would solve legibility by
@@ -1433,7 +1443,7 @@ fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
 ///
 /// Sets the three axes a region names and nothing else, which is the restraint
 /// `Region::apply_to` already shows about decay. One of the three reaches outside this
-/// section — the post low-pass is in Tone (post) — so the hover text says so, since a
+/// section — the post low-pass is in Output — so the hover text says so, since a
 /// control that silently moves another column's slider is worse than no control.
 fn go_to_row(ui: &mut egui::Ui, p: &ReverbLabParams, setter: &ParamSetter) {
     let row = ui.horizontal(|ui| {
@@ -1458,7 +1468,7 @@ fn go_to_row(ui: &mut egui::Ui, p: &ReverbLabParams, setter: &ParamSetter) {
             });
     });
     row.response.on_hover_text(
-        "Moves Density, Size and the post low-pass — which is in the Tone (post) column — \
+        "Moves Density, Size and the post low-pass — which is in the Output panel — \
          to a landmark's centre. Tone moves only when the loop has to open to reach it, \
          because below 7 kHz the post filter sets the top on its own and tone also \
          carries the bass character. Decay, width and pre-delay are left alone.",
@@ -1794,16 +1804,6 @@ mod tests {
         );
     }
 
-    /// The layout fits the artwork across, and leaves a usable scroll area down.
-    ///
-    /// The two axes are not the same claim, because the layout does not treat them the
-    /// same. Across, nothing scrolls and nothing may be cut: the columns have to fit.
-    /// Down, the columns are in a `ScrollArea` and the furniture around them is not —
-    /// the chrome at the top and the region map pinned to the bottom are always drawn,
-    /// so what matters is that they leave enough behind to scroll in. The columns
-    /// currently want about 50 points more than the window has, which is a scroll of
-    /// about one row and is the layout working as designed rather than a fault.
-    ///
     /// The layout fits the artwork, across and down, measured rather than modelled.
     ///
     /// It used to assert `TALLEST_COLUMN`, the arithmetic model's figure, and that is how
