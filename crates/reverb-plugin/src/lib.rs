@@ -31,6 +31,7 @@ mod help;
 pub mod micropitch;
 mod presets;
 pub(crate) mod raster;
+pub mod reverb;
 pub mod tremolo;
 
 /// The vendor every front end in the suite reports to the host.
@@ -814,8 +815,8 @@ impl EngineState {
             for k in 0..n {
                 ramps.input_to_delay[k] = ep.routing.input_to_delay.smoothed.next();
                 ramps.input_to_reverb[k] = ep.routing.input_to_reverb.smoothed.next();
-                ramps.send[k] = ep.early.delay_send.smoothed.next();
-                ramps.delay_level[k] = ep.early.delay_level.smoothed.next() * delay_gate.next();
+                ramps.send[k] = ep.early_mix.delay_send.smoothed.next();
+                ramps.delay_level[k] = ep.early_mix.delay_level.smoothed.next() * delay_gate.next();
                 ramps.late_level[k] = ep.continuum.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = ep.output.mix.smoothed.next();
                 ramps.output_gain[k] = ep.output.output_gain.smoothed.next();
@@ -937,17 +938,8 @@ pub struct EarlyGroup {
     pub delay_char_in_loop: BoolParam,
     #[id = "ddamp"]
     pub delay_damping: FloatParam,
-    #[id = "dlevel"]
-    pub delay_level: FloatParam,
     #[id = "dmute"]
     pub delay_mute: BoolParam,
-    // Taken from the delay ahead of its level, so it is pre-fader: muting the delay to
-    // listen to the tail must not also stop feeding the tail. It belongs to the delay
-    // rather than to the feed matrix it was drawn beside, which is why it outlives the
-    // matrix ADR-0053 deletes — a DAW chain can express the matrix, but not a send taken
-    // from inside a stage.
-    #[id = "dsend"]
-    pub delay_send: FloatParam,
 
     // ---- Delay modulation (chorus / flange) ----
     #[id = "moddepth"]
@@ -960,6 +952,58 @@ pub struct EarlyGroup {
     pub mod_shape: EnumParam<ModShape>,
     #[id = "modphase"]
     pub mod_stereo_phase: FloatParam,
+}
+
+/// How much of the early stage is heard, and how much of it feeds the tail.
+///
+/// Split out of [`EarlyGroup`] so the Reverb front end can own these two without owning
+/// the delay. They are not delay controls: they are the *amount* of a stage, and a panel
+/// with no times, taps or feedback on it still has an opinion about how much early
+/// reflection is in the sound and how hard it drives the tail.
+///
+/// Unlike the `TailGroup` split, no preset forced this one. The reverb presets were
+/// checked first and every one of them leaves both at the base value — `Settings::default`
+/// already has the early stage silent and the network up, "so a preset that writes nothing
+/// about the halves still arrives as a reverb rather than as a delay". The boundary moved
+/// for the control surface alone, which is the thinner reason of the two and is recorded
+/// as such.
+#[derive(Params)]
+pub struct EarlyMixGroup {
+    #[id = "dlevel"]
+    pub delay_level: FloatParam,
+    // Taken from the delay ahead of its level, so it is pre-fader: muting the delay to
+    // listen to the tail must not also stop feeding the tail. It belongs to the delay
+    // rather than to the feed matrix it was drawn beside, which is why it outlives the
+    // matrix ADR-0053 deletes — a DAW chain can express the matrix, but not a send taken
+    // from inside a stage.
+    #[id = "dsend"]
+    pub delay_send: FloatParam,
+}
+
+impl Default for EarlyMixGroup {
+    fn default() -> Self {
+        Self {
+            delay_level: FloatParam::new(
+                "Delay -> Out",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            delay_send: FloatParam::new(
+                "Delay -> Reverb Send",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
 }
 
 impl EarlyGroup {
@@ -1133,30 +1177,10 @@ impl EarlyGroup {
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
-            delay_level: FloatParam::new(
-                "Delay -> Out",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
             // Monitoring, not sound: both default off and neither is written by a
             // preset. See `audible_halves` for the rule, and `presets` for why the
             // preset exception is deliberate.
             delay_mute: BoolParam::new("Mute Delay", false),
-
-            delay_send: FloatParam::new(
-                "Delay -> Reverb Send",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             // ---- Delay modulation ----
             // Depth is a fraction of the range's own maximum, so one control stays
@@ -1977,6 +2001,8 @@ pub struct ReverbLabParams {
     // ---- Delay section ----
     #[nested]
     pub early: EarlyGroup,
+    #[nested]
+    pub early_mix: EarlyMixGroup,
 
     /// Which application the editor shows. Persisted rather than automated: see
     /// [`Application`].
@@ -2086,6 +2112,7 @@ impl ReverbLabParams {
             micro: MicropitchGroup::default(),
 
             early: EarlyGroup::new(range_state),
+            early_mix: EarlyMixGroup::default(),
             trem: TremGroup::default(),
             routing: RoutingGroup::default(),
 
@@ -2116,6 +2143,7 @@ impl ReverbLabParams {
 /// decided by `late_level`, which is a continuum control and so always on the panel.
 pub(crate) struct EngineParams<'a> {
     pub early: &'a EarlyGroup,
+    pub early_mix: &'a EarlyMixGroup,
     pub continuum: &'a ContinuumGroup,
     pub tail: &'a TailGroup,
     pub late: &'a LateGroup,
@@ -2132,6 +2160,7 @@ impl ReverbLabParams {
     pub(crate) fn engine_params(&self) -> EngineParams<'_> {
         EngineParams {
             early: &self.early,
+            early_mix: &self.early_mix,
             continuum: &self.continuum,
             tail: &self.tail,
             late: &self.late,
@@ -2241,13 +2270,15 @@ nice_export_clap!(
     ReverbLab,
     delay::ReverbLabDelay,
     tremolo::ReverbLabTremolo,
-    micropitch::ReverbLabMicropitch
+    micropitch::ReverbLabMicropitch,
+    reverb::BitShopReverb
 );
 nice_export_vst3!(
     ReverbLab,
     delay::ReverbLabDelay,
     tremolo::ReverbLabTremolo,
-    micropitch::ReverbLabMicropitch
+    micropitch::ReverbLabMicropitch,
+    reverb::BitShopReverb
 );
 
 #[cfg(test)]
@@ -2384,6 +2415,7 @@ mod tests {
     fn every_exported_plugin_has_an_identity_of_its_own() {
         use crate::delay::ReverbLabDelay;
         use crate::micropitch::ReverbLabMicropitch;
+        use crate::reverb::BitShopReverb;
         use crate::tremolo::ReverbLabTremolo;
 
         let clap_ids = [
@@ -2391,18 +2423,21 @@ mod tests {
             <ReverbLabDelay as ClapPlugin>::CLAP_ID,
             <ReverbLabTremolo as ClapPlugin>::CLAP_ID,
             <ReverbLabMicropitch as ClapPlugin>::CLAP_ID,
+            <BitShopReverb as ClapPlugin>::CLAP_ID,
         ];
         let class_ids = [
             <ReverbLab as Vst3Plugin>::VST3_CLASS_ID,
             <ReverbLabDelay as Vst3Plugin>::VST3_CLASS_ID,
             <ReverbLabTremolo as Vst3Plugin>::VST3_CLASS_ID,
             <ReverbLabMicropitch as Vst3Plugin>::VST3_CLASS_ID,
+            <BitShopReverb as Vst3Plugin>::VST3_CLASS_ID,
         ];
         let names = [
             <ReverbLab as Plugin>::NAME,
             <ReverbLabDelay as Plugin>::NAME,
             <ReverbLabTremolo as Plugin>::NAME,
             <ReverbLabMicropitch as Plugin>::NAME,
+            <BitShopReverb as Plugin>::NAME,
         ];
         // Guards shrinkage only, and says so rather than reading as more than it is: the
         // length of a literal array is a compile-time fact, so this cannot notice a front
@@ -2410,7 +2445,7 @@ mod tests {
         // — the macro takes types and exposes no list to compare against. What it does
         // catch is an entry deleted from the lists, which would silently stop checking a
         // plugin that is still shipping.
-        assert_eq!(clap_ids.len(), 4, "a front end stopped being checked here");
+        assert_eq!(clap_ids.len(), 5, "a front end stopped being checked here");
 
         for i in 0..clap_ids.len() {
             for j in (i + 1)..clap_ids.len() {
@@ -2817,13 +2852,13 @@ mod tests {
             check(
                 n,
                 "delay_level",
-                &params.early.delay_level,
+                &params.early_mix.delay_level,
                 p.settings.levels.delay_level,
             );
             check(
                 n,
                 "delay_send",
-                &params.early.delay_send,
+                &params.early_mix.delay_send,
                 p.settings.levels.send,
             );
             check(

@@ -19,9 +19,9 @@ use nice_plug::prelude::*;
 use reverb_core::{presets::PresetId, Family, Settings};
 
 use crate::{
-    ChannelMode, ContinuumGroup, DelayFlavour, DelayRange, DynamicsGroup, EarlyGroup, GateGroup,
-    GatePosition, LateGroup, LineCount, MicropitchGroup, MixTopology, ModShape, OutputGroup,
-    ReverbLabParams, RoutingGroup, TailGroup, TempoDivision, TremGroup,
+    ChannelMode, ContinuumGroup, DelayFlavour, DelayRange, DynamicsGroup, EarlyGroup,
+    EarlyMixGroup, GateGroup, GatePosition, LateGroup, LineCount, MicropitchGroup, MixTopology,
+    ModShape, OutputGroup, ReverbLabParams, RoutingGroup, TailGroup, TempoDivision, TremGroup,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -168,6 +168,7 @@ impl Preset {
     /// somebody remembers.
     pub fn apply(&self, p: &ReverbLabParams, setter: &ParamSetter) {
         self.apply_early(&p.early, setter);
+        self.apply_early_mix(&p.early_mix, setter);
         self.apply_continuum(&p.continuum, setter);
         self.apply_tail(&p.tail, setter);
         self.apply_late(&p.late, setter);
@@ -177,6 +178,16 @@ impl Preset {
         self.apply_gate(&p.gate, setter);
         self.apply_micro(&p.micro, setter);
         self.apply_dynamics(&p.dynamics, setter);
+    }
+
+    /// How loud the early stage is and how hard it drives the tail.
+    ///
+    /// Apart from the rest of the delay because a front end can want these without wanting
+    /// the delay: the Reverb panel shows both and none of the controls that make them.
+    pub fn apply_early_mix(&self, g: &EarlyMixGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.delay_level, s.levels.delay_level);
+        set!(setter, &g.delay_send, s.levels.send);
     }
 
     /// The delay, its taps, its character and its modulation.
@@ -211,8 +222,6 @@ impl Preset {
         set!(setter, &g.delay_character, s.character);
         set!(setter, &g.delay_flavour, DelayFlavour::from_core(s.flavour));
         set!(setter, &g.delay_char_in_loop, s.character_in_loop);
-        set!(setter, &g.delay_level, s.levels.delay_level);
-        set!(setter, &g.delay_send, s.levels.send);
         // Depth is a fraction of what the range allows, so it is divided by the same
         // ceiling the block rate multiplies it by.
         set!(

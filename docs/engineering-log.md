@@ -3989,3 +3989,37 @@ What survived the change is the question the big measuring room raises: the pane
 with room to spare and then the window is cut to what it came to, so does it still lay out
 the same way at that tighter size? `every_computed_window_is_a_fixed_point` asks exactly
 that, and shrinking the computed width by sixty points makes all three fail.
+
+## The Reverb front end, and a prediction that did not survive contact
+
+The fifth plugin is the Delay from the other end of the axis: same network, same resolve,
+same engine, opened dense instead of at the identity. Thirty-seven parameters over seven
+groups, with the delay's controls, the tremolo, the feed matrix and the detuner held. The
+brief was "focus on late reflections, not full delay controls, low density might just do
+it", and low density does do it — walking density down *is* a pattern of discrete early
+reflections, which is ADR-0028's claim being spent rather than worked around.
+
+The part worth recording is the part I got wrong. Building the Delay taught that the way to
+find a group boundary is to ask the presets, so I asked them first this time, and predicted
+that the reverb presets would force `delay_level` out of `EarlyGroup`: five of the seven set
+it explicitly, so a panel that could not write it would load them wrong. I wrote that
+reasoning into the module header, the group's doc comment and the test's, and then
+mutation-checked the test by adding `delay_level` to the hidden-group sweep — and it passed.
+
+`Settings::default` already sets `delay_level: 0.0`, with the comment beside it saying
+exactly why: "the delay silent and the network up, so a preset that writes nothing about the
+halves still arrives as a reverb rather than as a delay". The presets restate the base
+rather than change it. Every claim I had written was false, and the mutation is the only
+thing that caught it — the test itself passed either way, which is precisely what a test
+that passes for the wrong reason looks like.
+
+So `EarlyMixGroup` stays, because a reverb with no say in how much early reflection it has
+is missing a control, but it stays on a design argument rather than on evidence. That is a
+thinner reason than `TailGroup`'s and it is now written down as thinner, in the ADR and in
+the code. The rule from before is untouched; what is new is that a boundary moved without
+being pushed, and the difference between the two cases is worth being able to see.
+
+Two smaller things. `base()` is `default()`, so "base" and "the plugin's starting point" are
+one value — worth knowing before reading any preset as a diff. And the five reverb presets
+that spell out levels they do not change are not wrong, but they read as though they are
+changing something; that is how the wrong prediction got made in the first place.

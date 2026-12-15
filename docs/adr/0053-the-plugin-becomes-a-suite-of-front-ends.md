@@ -1,6 +1,6 @@
 # ADR-0053: The plugin becomes several plugins over one core, and a preset belongs to one of them
 
-**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the Modulation front end is FDN-backed; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
+**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the Modulation front end is FDN-backed; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups; the Reverb front end is built, at thirty-seven over seven, and the suite is renamed BitShop) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
 
 ## Context
 
@@ -231,3 +231,30 @@ feeding two destinations at independent gains, which is a bus.
 the network, so the reverb front end reaches it the way it always did, and there is no
 play-testing saying its controls are wrong the way there is for chorus. It earns a front end
 when that evidence exists, and not before.
+
+## Done: the Reverb front end, and a group boundary that moved without being pushed
+
+The Reverb is the Delay seen from the other end of the one axis: same network, same resolve,
+same engine, opened dense instead of at the identity. Thirty-seven parameters over seven
+groups — the continuum's seven, the tail's five, the network's six, the gate's seven, the
+dynamics' four, the output's six and the early stage's two — with the delay's own controls,
+the tremolo, the feed matrix and the detuner held.
+
+"No full delay controls" means no times, divisions, taps, feedback or character. The early
+reflections are the network's, which is what walking density down gives you, and that is the
+central claim of ADR-0028 being cashed in rather than worked around.
+
+What it does keep is `EarlyMixGroup`: how loud the early stage is and how hard it drives the
+tail. Those two were split out of `EarlyGroup` for this panel, and the honest record is that
+the split was **not** forced the way `TailGroup`'s was. The reverb presets were checked
+first, on the expectation that they would demand it, and they do not: `Settings::default`
+already has the early stage silent and the network up, so every reverb preset restates those
+two rather than changing them, and a Reverb panel that hid them would have loaded all seven
+correctly.
+
+So `EarlyMixGroup` exists for the control surface alone — a reverb with no say in how much
+early reflection it has is missing a control — and that is a thinner reason than a failing
+test. It is recorded as thinner. The general rule from the `TailGroup` split still holds and
+is unaffected: a group no front end can own in part is doing half the job of being a group.
+This is the first time that boundary has moved on a design argument rather than on evidence,
+and the distinction is worth keeping visible, because the two are not equally strong.

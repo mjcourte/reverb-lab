@@ -39,9 +39,9 @@ use crate::assets;
 use crate::editor::{choice, chrome, knob, knobs, monitor_row, section, title, toggle};
 use crate::VENDOR_NAME;
 use crate::{
-    audible_halves, presets, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EngineParams,
-    EngineState, GateGroup, LateGroup, MicropitchGroup, OutputGroup, RoutingGroup, TailGroup,
-    TremGroup,
+    audible_halves, presets, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EarlyMixGroup,
+    EngineParams, EngineState, GateGroup, LateGroup, MicropitchGroup, OutputGroup, RoutingGroup,
+    TailGroup, TremGroup,
 };
 use reverb_core::{DenormalGuard, Family};
 
@@ -64,6 +64,8 @@ pub struct DelayParams {
     // ---- Shown ----
     #[nested]
     pub early: EarlyGroup,
+    #[nested]
+    pub early_mix: EarlyMixGroup,
 
     #[nested]
     pub continuum: ContinuumGroup,
@@ -96,6 +98,7 @@ impl DelayParams {
             editor_state: default_state(),
 
             early: EarlyGroup::new(range_state),
+            early_mix: EarlyMixGroup::default(),
             // The identity end of the axis with the network silent, which is what makes
             // this open as a delay. See `ContinuumGroup::for_delay`.
             continuum: ContinuumGroup::for_delay(),
@@ -115,6 +118,7 @@ impl DelayParams {
     pub(crate) fn engine_params(&self) -> EngineParams<'_> {
         EngineParams {
             early: &self.early,
+            early_mix: &self.early_mix,
             continuum: &self.continuum,
             tail: &self.tail,
             late: &self.late,
@@ -333,7 +337,7 @@ pub fn panel(
                     toggle(ui, "Link Feedback", &p.early.delay_fb_link, setter);
                     knobs(ui, |ui| {
                         knob(ui, "Delay In", &p.early.delay_input_focus, setter);
-                        knob(ui, "Delay Out", &p.early.delay_level, setter);
+                        knob(ui, "Delay Out", &p.early_mix.delay_level, setter);
                     });
                     monitor_row(ui, "Delay", &p.early.delay_mute, setter);
                 });

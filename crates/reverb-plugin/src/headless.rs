@@ -191,17 +191,24 @@ pub fn render_png(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrontEnd {
     Delay,
+    Reverb,
     Tremolo,
     Micropitch,
 }
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 3] = [FrontEnd::Delay, FrontEnd::Tremolo, FrontEnd::Micropitch];
+    pub const ALL: [FrontEnd; 4] = [
+        FrontEnd::Delay,
+        FrontEnd::Reverb,
+        FrontEnd::Tremolo,
+        FrontEnd::Micropitch,
+    ];
 
     /// What to type on the command line, and what the test calls it when it fails.
     pub fn label(self) -> &'static str {
         match self {
             FrontEnd::Delay => "delay",
+            FrontEnd::Reverb => "reverb",
             FrontEnd::Tremolo => "tremolo",
             FrontEnd::Micropitch => "micropitch",
         }
@@ -226,7 +233,8 @@ impl FrontEnd {
     /// would have been for. Laid out once per process behind a `OnceLock`, with the ground
     /// skipped, and rounded up so a window is never a fraction of a point short.
     pub fn measured_size(self) -> (u32, u32) {
-        static MEASURED: [std::sync::OnceLock<(u32, u32)>; 3] = [
+        static MEASURED: [std::sync::OnceLock<(u32, u32)>; 4] = [
+            std::sync::OnceLock::new(),
             std::sync::OnceLock::new(),
             std::sync::OnceLock::new(),
             std::sync::OnceLock::new(),
@@ -271,6 +279,22 @@ impl FrontEnd {
                     .collect();
                 frame_with(size, |ui, setter| {
                     content.set(crate::delay::panel(
+                        ui,
+                        &params,
+                        &presets,
+                        setter,
+                        &mut background,
+                    ));
+                })
+            }
+            FrontEnd::Reverb => {
+                let params = crate::reverb::ReverbParams::default();
+                let presets: Vec<_> = presets::all()
+                    .into_iter()
+                    .filter(|preset| preset.family == reverb_core::Family::Reverb)
+                    .collect();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::reverb::panel(
                         ui,
                         &params,
                         &presets,
@@ -330,6 +354,17 @@ impl FrontEnd {
                 // source reaches them.
                 for preset in presets::all() {
                     if preset.family == reverb_core::Family::Delay {
+                        out.push(preset.name.to_string());
+                        out.push(preset.note.to_string());
+                    }
+                }
+            }
+            FrontEnd::Reverb => {
+                let params = crate::reverb::ReverbParams::default();
+                out.extend(param_text(&params));
+                out.extend(literals(include_str!("reverb.rs")));
+                for preset in presets::all() {
+                    if preset.family == reverb_core::Family::Reverb {
                         out.push(preset.name.to_string());
                         out.push(preset.note.to_string());
                     }

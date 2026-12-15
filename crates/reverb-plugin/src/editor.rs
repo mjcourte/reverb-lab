@@ -1199,10 +1199,10 @@ pub(crate) fn layout(
                         knob(ui, "Trem -> Out", &p.trem.trem_level, setter);
                         knob(ui, "In -> Delay", &p.routing.input_to_delay, setter);
                         knob(ui, "Trem -> Delay", &p.routing.trem_to_delay, setter);
-                        knob(ui, "Delay -> Out", &p.early.delay_level, setter);
+                        knob(ui, "Delay -> Out", &p.early_mix.delay_level, setter);
                         knob(ui, "In -> Reverb", &p.routing.input_to_reverb, setter);
                         knob(ui, "Trem -> Reverb", &p.routing.trem_to_reverb, setter);
-                        knob(ui, "Delay -> Rev", &p.early.delay_send, setter);
+                        knob(ui, "Delay -> Rev", &p.early_mix.delay_send, setter);
                         knob(ui, "Reverb -> Out", &p.continuum.late_level, setter);
 
                         // The monitoring pair for each half, beside the levels
