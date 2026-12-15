@@ -10,8 +10,8 @@
 //!   the moment the signal stops, so the observed figure includes the detector's own
 //!   fall.
 
-use reverb_core::gate::{Gate, HYSTERESIS_DB};
-use reverb_core::util::{db_to_lin, lin_to_db};
+use dsp_core::dynamics::gate::{Gate, HYSTERESIS_DB};
+use dsp_core::util::{db_to_lin, lin_to_db};
 
 const SR: f32 = 48_000.0;
 

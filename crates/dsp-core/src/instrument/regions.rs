@@ -27,8 +27,8 @@
 //! in **octaves**, and every axis is divided by its own extent before the distances are
 //! combined. A distance of 1.0 means "on the surface of this region"; 0 means dead centre.
 
-use crate::density::DensitySpine;
-use crate::fdn::Fdn;
+use crate::controls::density::DensitySpine;
+use crate::fdn::network::Fdn;
 
 /// A point in the space a region is defined over.
 ///
@@ -54,7 +54,7 @@ impl Coord {
     ///
     /// Brightness is the lower of the two. Reading the in-loop cutoff alone is what left
     /// Hall and Cathedral unreachable: the loop will not darken below
-    /// [`DAMPING_WARM_HZ`](crate::tone::DAMPING_WARM_HZ), so a landmark darker than that
+    /// [`DAMPING_WARM_HZ`](crate::controls::tone::DAMPING_WARM_HZ), so a landmark darker than that
     /// can only be met outside the loop.
     pub fn new(density: f32, size: f32, in_loop_hz: f32, post_lowpass_hz: f32) -> Self {
         Self {
@@ -163,7 +163,8 @@ impl Region {
             // Only above the floor does the loop need opening. Below it the loop is
             // already brighter than the target whatever the tone, so the post filter is
             // the lower of the two and sets the top on its own.
-            tone: (hz > crate::tone::DAMPING_WARM_HZ).then(|| crate::tone::tone_for_damping_hz(hz)),
+            tone: (hz > crate::controls::tone::DAMPING_WARM_HZ)
+                .then(|| crate::controls::tone::tone_for_damping_hz(hz)),
         }
     }
 
@@ -174,7 +175,7 @@ impl Region {
     ///
     /// Returns the post low-pass cutoff the caller has to apply **outside** the loop. An
     /// `Fdn` cannot hold a region's brightness on its own: the loop will not darken below
-    /// [`DAMPING_WARM_HZ`](crate::tone::DAMPING_WARM_HZ), so the rest has to happen after
+    /// [`DAMPING_WARM_HZ`](crate::controls::tone::DAMPING_WARM_HZ), so the rest has to happen after
     /// it. Dropping the return value leaves every dark landmark too bright, which is the
     /// bug ADR-0024 is about, so it is `must_use`.
     #[must_use]
@@ -185,10 +186,10 @@ impl Region {
         // Set unconditionally rather than branched: when the landmark is brighter than
         // the band, the post filter sits at or above the loop's cutoff, so the lower of
         // the two is still exactly `brightness_hz`.
-        fdn.set_damping_hz(
-            c.brightness_hz
-                .clamp(crate::tone::DAMPING_WARM_HZ, crate::tone::DAMPING_EVEN_HZ),
-        );
+        fdn.set_damping_hz(c.brightness_hz.clamp(
+            crate::controls::tone::DAMPING_WARM_HZ,
+            crate::controls::tone::DAMPING_EVEN_HZ,
+        ));
         DensitySpine::new(c.density).apply_to(fdn);
         c.brightness_hz
     }
@@ -622,7 +623,7 @@ mod tests {
             let moved = region.brightness_controls().tone.is_some();
             assert_eq!(
                 moved,
-                hz > crate::tone::DAMPING_WARM_HZ,
+                hz > crate::controls::tone::DAMPING_WARM_HZ,
                 "{} at {hz:.0} Hz: tone moved {moved}",
                 region.name
             );

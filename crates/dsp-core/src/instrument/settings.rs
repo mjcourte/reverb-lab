@@ -13,9 +13,9 @@
 //! came from — those stay with the parameters, because two settings that resolve to the
 //! same figures are the same sound however they were reached.
 
-use crate::character::{CharacterSpine, Flavour};
-use crate::engine::{Engine, GateAt, Levels, Routing};
-use crate::multitap::{TapSpine, MAX_TAPS};
+use crate::controls::character::{CharacterSpine, Flavour};
+use crate::instrument::engine::{Engine, GateAt, Levels, Routing};
+use crate::primitives::multitap::{TapSpine, MAX_TAPS};
 use crate::{DensitySpine, LfoShape, Tone, Topology};
 
 /// The tremolo's numbers, which say nothing about where it sits or whether it is heard.
@@ -91,7 +91,7 @@ impl Default for DuckSettings {
         // on: a threshold and a release of zero are not "no ducking", they are ducking
         // set to numbers nobody would choose.
         Self {
-            amount_db: crate::dynamics::BYPASS_AMOUNT_DB,
+            amount_db: crate::dynamics::follower::BYPASS_AMOUNT_DB,
             threshold_db: -30.0,
             release_ms: 200.0,
             swell: 0.0,
@@ -243,8 +243,8 @@ impl Default for Settings {
             group_separation: 0.0,
             micropitch_cents: 9.0,
             micropitch_mix: 0.0,
-            post_hp_hz: crate::engine::POST_HP_MIN_HZ,
-            post_lp_hz: crate::engine::POST_LP_MAX_HZ,
+            post_hp_hz: crate::instrument::engine::POST_HP_MIN_HZ,
+            post_lp_hz: crate::instrument::engine::POST_LP_MAX_HZ,
             gate_at: GateAt::Off,
             gate: GateSettings::default(),
             trem: TremSettings::default(),
@@ -311,9 +311,9 @@ impl Settings {
             delay.set_feedback_lr(self.feedback.0, self.feedback.1);
             delay.set_crossfeed(if isolate { 0.0 } else { self.crossfeed });
             delay.set_placement(if self.character_in_loop {
-                crate::stereo_delay::Placement::InLoop
+                crate::effects::stereo_delay::Placement::InLoop
             } else {
-                crate::stereo_delay::Placement::Post
+                crate::effects::stereo_delay::Placement::Post
             });
         }
         {

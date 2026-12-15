@@ -11,7 +11,7 @@
 //! fluctuates on its own — without the reference there is no way to tell an excessive
 //! wobble from the irreducible one.
 
-use reverb_core::{DensitySpine, Fdn, Reverb};
+use dsp_core::{DensitySpine, Fdn, Reverb};
 use reverb_measure::capture_ir;
 
 const WINDOW_MS: f32 = 20.0;
@@ -220,7 +220,7 @@ fn landmarks_before_and_after() {
             throb(&sig, sr, 0.2, t60 * 0.7 + 0.2)
         };
         let before = run(old_damp, 20_000.0, 1.0, 400.0);
-        let t = reverb_core::Tone::new(tone);
+        let t = dsp_core::Tone::new(tone);
         let after = run(
             t.damping_hz(),
             new_lp,

@@ -21,7 +21,7 @@
 //! buy transparency and cost reported latency on a plugin that today has none; that is a
 //! separate decision and R59 records it as one.
 
-use crate::envelope::coefficient;
+use crate::primitives::envelope::coefficient;
 use crate::util::db_to_lin;
 
 /// How fast the gain walks back to unity once the peak has passed.

@@ -7,7 +7,7 @@
 //! delays is how you turn a sparse set of echoes into the dense early section a listener
 //! hears as a room rather than as a set of slapbacks.
 
-use crate::delay::DelayLine;
+use crate::primitives::delay::DelayLine;
 
 /// Shortest delay [`Allpass::process`] interpolates at instead of rounding to a whole
 /// sample.

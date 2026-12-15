@@ -15,7 +15,7 @@
 //! `taps`, where the peak understates a fractional arrival and the energy mis-weights it,
 //! and only the area is both preserved by the interpolation kernel and pan-invariant.
 
-use reverb_core::{DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
 
 const SR: f32 = 48_000.0;
 

@@ -1,12 +1,12 @@
 //! The Micropitch front end: the detuner and nothing else (ADR-0053).
 //!
-//! The second front end that is a chain over `reverb-core` rather than a view of
+//! The second front end that is a chain over `dsp-core` rather than a view of
 //! [`crate::ReverbLab`], and the one that could not have been a view at all. `--bin
 //! micropitch` measured why: inside `Engine` the detuner sits on the summed wet bus —
 //! `trem + delay + late` — and the dry is the one path the inserts never touch, so with
 //! nothing feeding that bus it reads -232.9 dB however wide its own mix is set. A view of
 //! the engine showing only the detuner would have had no signal path. A chain over
-//! [`reverb_core::Micropitch`] has one by construction, because the component takes its
+//! [`dsp_core::Micropitch`] has one by construction, because the component takes its
 //! input directly.
 //!
 //! **Three parameters, and the mix is the component's own.** The detuner already blends the
@@ -32,7 +32,8 @@ use std::sync::Arc;
 use crate::assets;
 use crate::editor::{chrome, knob, knobs, section, title};
 use crate::VENDOR_NAME;
-use reverb_core::{micropitch::MAX_CENTS, DenormalGuard, Micropitch};
+use dsp_core::effects::micropitch::MAX_CENTS;
+use dsp_core::{DenormalGuard, Micropitch};
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Micropitch";
@@ -114,7 +115,7 @@ pub struct ReverbLabMicropitch {
     micropitch: Micropitch,
     /// The input, copied so the component can read it while writing the host's buffer.
     /// `Micropitch::process` is not in-place, and allocating here rather than on the audio
-    /// thread is `reverb-core`'s contract holding in this crate's buffers too.
+    /// thread is `dsp-core`'s contract holding in this crate's buffers too.
     scratch: (Vec<f32>, Vec<f32>),
     sample_rate: f32,
 }

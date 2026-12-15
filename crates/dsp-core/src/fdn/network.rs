@@ -51,11 +51,11 @@
 //! this arithmetic, and compensating here would trade a right mean for a right fit.
 //! ADR-0042; `decayspread` is the measurement.
 
-use crate::allpass::Allpass;
-use crate::delay::DelayLine;
-use crate::filter::{DcBlocker, LowShelf, OnePoleLp};
-use crate::lfo::Lfo;
-use crate::mixer::{Mixer, Topology, MAX_LINES};
+use crate::fdn::mixer::{Mixer, Topology, MAX_LINES};
+use crate::primitives::allpass::Allpass;
+use crate::primitives::delay::DelayLine;
+use crate::primitives::filter::{DcBlocker, LowShelf, OnePoleLp};
+use crate::primitives::lfo::Lfo;
 use crate::util::{feedback_gain, is_prime, prime_avoiding};
 use crate::Reverb;
 
@@ -84,7 +84,7 @@ const MAX_DIFFUSION: f32 = 0.8;
 /// the stage reads fractionally, and a floor below it leaves the bottom of the sweep
 /// quantised however well the rest of it interpolates. Both diffuser chains use it, so
 /// `zero diffusion` means the same length in each. ADR-0049.
-const DIFFUSER_FLOOR: f32 = crate::allpass::MIN_INTERPOLATED_DELAY;
+const DIFFUSER_FLOOR: f32 = crate::primitives::allpass::MIN_INTERPOLATED_DELAY;
 
 /// Default crossover between the damped band and the bass-multiply band.
 const DEFAULT_LF_CROSSOVER_HZ: f32 = 400.0;
@@ -1643,7 +1643,7 @@ mod tests {
     /// the bound, in both chains, across the whole amount. ADR-0049.
     #[test]
     fn no_diffuser_delay_ever_drops_below_the_interpolating_bound() {
-        use crate::allpass::MIN_INTERPOLATED_DELAY;
+        use crate::primitives::allpass::MIN_INTERPOLATED_DELAY;
 
         let mut rev = Fdn::new(48_000.0);
         rev.prepare(48_000.0, 512);
@@ -2725,7 +2725,7 @@ mod ring_pan_balance {
             for requested in 1..=4usize {
                 for &ceiling in &[2usize, 4, 8, 16] {
                     let mut rev = Fdn::new(48_000.0);
-                    let mut spine = crate::density::DensitySpine::new(density);
+                    let mut spine = crate::controls::density::DensitySpine::new(density);
                     spine.set_max_lines(ceiling);
                     spine.apply_to(&mut rev);
                     rev.set_topology(Topology::Rings { groups: requested });

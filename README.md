@@ -489,7 +489,7 @@ cargo run --release -p reverb-measure --bin topology
 
 ## Licensing
 
-`reverb-core`, `reverb-measure` and `xtask` are MIT OR Apache-2.0. The plugin crate is
+`dsp-core`, `reverb-measure` and `xtask` are MIT OR Apache-2.0. The plugin crate is
 **GPL-3.0-or-later**, and not by choice: `nice-plug` is ISC, as `nih-plug` was, but its
 VST3 export path links Steinberg's GPL-licensed VST3 interfaces, so anything built through
 it inherits that. The CLAP build links none of it and carries no such restriction, which is

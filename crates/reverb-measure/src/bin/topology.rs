@@ -139,7 +139,7 @@ fn main() {
 
 /// Uniform versus focused injection into the ring.
 fn ring_tap_structure() {
-    use reverb_core::{DensitySpine, Fdn, Topology};
+    use dsp_core::{DensitySpine, Fdn, Topology};
 
     let sr = 48_000.0;
     let build = |focus: f32| {
@@ -221,7 +221,7 @@ fn ring_tap_structure() {
 /// The prediction the backlog recorded: more rings means fewer distinct paths, so the
 /// tail should be less dense and mix more slowly at the same line count.
 fn rings_vs_density() {
-    use reverb_core::{DensitySpine, Fdn, Reverb, Topology};
+    use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
     use reverb_measure::{capture_ir, echo_density, mean_density, mixing_time_secs};
 
     let sr = 48_000.0;

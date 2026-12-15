@@ -18,8 +18,8 @@
 //! validation below is what says whether it is good enough here, rather than an appeal to
 //! it being standard.
 
+use dsp_core::Micropitch;
 use realfft::RealFftPlanner;
-use reverb_core::Micropitch;
 
 const SR: f32 = 48_000.0;
 const FFT: usize = 8192;

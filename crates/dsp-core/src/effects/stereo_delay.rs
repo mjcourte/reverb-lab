@@ -8,11 +8,11 @@
 //! 1 for any cross-feed `c` in `0..=1`, so the loop is stable whenever `feedback < 1`
 //! regardless of how the cross-feed is set.
 
-use crate::character::{bbd_cutoff_hz, Character};
-use crate::delay::DelayLine;
-use crate::filter::OnePoleLp;
-use crate::lfo::{Lfo, LfoShape};
-use crate::multitap::{pan_gains, Tap, MAX_TAPS};
+use crate::controls::character::{bbd_cutoff_hz, Character};
+use crate::primitives::delay::DelayLine;
+use crate::primitives::filter::OnePoleLp;
+use crate::primitives::lfo::{Lfo, LfoShape};
+use crate::primitives::multitap::{pan_gains, Tap, MAX_TAPS};
 
 /// Glide applied to delay-time changes, in seconds. Without this, moving a delay-time
 /// knob steps the read pointer and the interpolator turns each step into a click.
@@ -512,7 +512,7 @@ impl StereoDelay {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::multitap::TapSpine;
+    use crate::primitives::multitap::TapSpine;
 
     fn run(d: &mut StereoDelay, len: usize) -> (Vec<f32>, Vec<f32>) {
         let mut input = vec![0.0f32; len];

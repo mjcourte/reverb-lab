@@ -10,7 +10,7 @@
 //! the gate opens. And ratio is continuous rather than a gate/expander mode switch, since
 //! by 20:1 the curve is already a hard gate.
 
-use crate::envelope::{coefficient, Envelope};
+use crate::primitives::envelope::{coefficient, Envelope};
 use crate::util::{db_to_lin, lin_to_db};
 
 /// How far below the opening threshold the gate has to fall before it closes.

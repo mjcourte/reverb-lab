@@ -1,6 +1,6 @@
-//! Impulse-response capture and WAV output.
+//! Impulse-response and noise capture, and WAV output.
 
-use reverb_core::{DenormalGuard, Reverb};
+use dsp_core::{DenormalGuard, Engine, Reverb, Routing};
 use std::path::Path;
 
 /// A captured stereo impulse response.
@@ -79,4 +79,59 @@ pub fn write_wav(path: impl AsRef<Path>, ir: &Ir) -> Result<(), hound::Error> {
         writer.write_sample(r)?;
     }
     writer.finalize()
+}
+
+/// xorshift64*, so a capture is the same burst on every run and between settings.
+struct Rng(u64);
+
+impl Rng {
+    fn next_f32(&mut self) -> f32 {
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        let v = x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40;
+        v as f32 / (1u32 << 24) as f32 * 2.0 - 1.0
+    }
+}
+
+/// Drive `engine` with `secs` of the same noise in both channels and capture the output.
+///
+/// An impulse says what a network does to one arrival. Some questions are about what it
+/// does to a signal that keeps arriving — anything whose answer is a steady state, such as
+/// how wide a detuner opens a summed bus — and those need something to detune for longer
+/// than an impulse lasts. The noise is deterministic, so two settings are compared over the
+/// same burst and not over two draws.
+pub fn capture_noise(
+    engine: &mut Engine,
+    routing: &Routing,
+    sample_rate: f32,
+    secs: f32,
+    block: usize,
+) -> Ir {
+    let len = (secs * sample_rate) as usize;
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    let fed: Vec<f32> = (0..len).map(|_| rng.next_f32() * 0.25).collect();
+
+    let (mut left, mut right) = (vec![0.0f32; len], vec![0.0f32; len]);
+    let _guard = DenormalGuard::new();
+    let mut at = 0;
+    while at < len {
+        let take = block.min(len - at);
+        engine.process(
+            routing,
+            &fed[at..at + take],
+            &fed[at..at + take],
+            &mut left[at..at + take],
+            &mut right[at..at + take],
+        );
+        at += take;
+    }
+
+    Ir {
+        left,
+        right,
+        sample_rate,
+    }
 }

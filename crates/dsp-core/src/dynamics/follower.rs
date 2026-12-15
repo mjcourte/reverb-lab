@@ -40,7 +40,7 @@
 //! Release is the musical control: it sets whether the reverb blooms between words or
 //! stays down across a phrase.
 
-use crate::envelope::Envelope;
+use crate::primitives::envelope::Envelope;
 use crate::util::{db_to_lin, lin_to_db};
 
 /// The shortest release on offer, in milliseconds.

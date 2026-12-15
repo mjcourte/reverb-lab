@@ -20,7 +20,7 @@
 //! per band, then the smooth frequency tilt from the damping filter divided out with a
 //! running median. What is left is peakiness, and its spread is the number that matters.
 
-use reverb_core::{Biquad, DensitySpine, Fdn, Reverb};
+use dsp_core::{Biquad, DensitySpine, Fdn, Reverb};
 use reverb_measure::capture_ir;
 
 const Q: f32 = 30.0;

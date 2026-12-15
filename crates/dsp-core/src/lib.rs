@@ -1,14 +1,19 @@
-//! Real-time reverb building blocks.
+//! Real-time audio components, and one instrument assembled from them.
 //!
 //! Design rules for everything in this crate:
 //!
 //! * No allocation, locking, or panicking paths inside `process`. Allocation happens
 //!   in [`Reverb::prepare`], which is called off the audio thread.
-//! * Every module here is a component that knows nothing about the signal chain, with
-//!   one exception: [`engine`] is the chain. It is here rather than in the plugin so
-//!   that what a preset does can be measured through the path it describes rather than
-//!   inferred from its parts (ADR-0044, R53). Nothing else in this crate may refer to
-//!   the order of the stages.
+//! * A component knows nothing about the signal chain, with one exception:
+//!   [`instrument::engine`] is the chain. It is here rather than in the plugin so that
+//!   what a preset does can be measured through the path it describes rather than
+//!   inferred from its parts (ADR-0044, R53). Nothing outside [`instrument`] may refer
+//!   to the order of the stages.
+//! * The layout is that distinction made visible. [`primitives`] knows nothing above it,
+//!   [`effects`], [`dynamics`] and [`fdn`] are whole processors built from primitives,
+//!   [`controls`] drives many settings from one axis, and [`instrument`] is the only tier
+//!   that names a particular instrument. A dependency pointing down the list is expected;
+//!   one pointing up wants an ADR. See `README.md`.
 //! * Block-oriented APIs are the primary ones. Per-sample APIs exist for clarity and
 //!   for reference implementations, not for the fast path.
 //! * Denormals are the caller's responsibility at the boundary: install a
@@ -30,51 +35,39 @@
 //!   nothing keeping it honest. Trimmed reasoning goes to `docs/adr/`, so a comment that
 //!   would have been a paragraph becomes a sentence and an ADR number. See ADR-0011.
 
-pub mod allpass;
-pub mod character;
-pub mod delay;
+pub mod controls;
 pub mod denormal;
-pub mod density;
 pub mod dynamics;
-pub mod engine;
-pub mod envelope;
+pub mod effects;
 pub mod fdn;
-pub mod filter;
-pub mod gate;
-pub mod lfo;
-pub mod limiter;
-#[cfg(test)]
-pub mod macro_checks;
-pub mod micropitch;
-pub mod mixer;
-pub mod multitap;
-pub mod presets;
-pub mod regions;
-pub mod settings;
-pub mod stereo_delay;
-pub mod tone;
-pub mod tremolo;
+pub mod instrument;
+pub mod primitives;
 pub mod util;
 
-pub use allpass::Allpass;
-pub use character::Character;
-pub use delay::DelayLine;
+pub use controls::character::Character;
+pub use controls::density::DensitySpine;
+pub use controls::tone::Tone;
 pub use denormal::DenormalGuard;
-pub use density::DensitySpine;
-pub use engine::{Engine, GateAt, Levels, Routing};
-pub use envelope::Envelope;
-pub use fdn::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
-pub use filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};
-pub use gate::Gate;
-pub use lfo::{Lfo, LfoShape};
-pub use micropitch::Micropitch;
-pub use mixer::{Mixer, Topology, MAX_LINES};
-pub use presets::Family;
-pub use regions::{by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS};
-pub use settings::{Channels, DuckSettings, GateSettings, Settings, TremSettings};
-pub use stereo_delay::StereoDelay;
-pub use tone::Tone;
-pub use tremolo::Tremolo;
+pub use dynamics::follower::Dynamics;
+pub use dynamics::gate::Gate;
+pub use dynamics::limiter::Limiter;
+pub use effects::micropitch::Micropitch;
+pub use effects::stereo_delay::StereoDelay;
+pub use effects::tremolo::Tremolo;
+pub use fdn::mixer::{Mixer, Topology, MAX_LINES};
+pub use fdn::network::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
+pub use instrument::engine::{Engine, GateAt, Levels, Routing};
+pub use instrument::presets::Family;
+pub use instrument::regions::{
+    by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS,
+};
+pub use instrument::settings::{Channels, DuckSettings, GateSettings, Settings, TremSettings};
+pub use primitives::allpass::Allpass;
+pub use primitives::delay::DelayLine;
+pub use primitives::envelope::Envelope;
+pub use primitives::filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};
+pub use primitives::lfo::{Lfo, LfoShape};
+pub use primitives::multitap::{Tap, TapSpine, MAX_TAPS};
 
 /// A stereo reverb processor.
 ///

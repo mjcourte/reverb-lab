@@ -16,7 +16,7 @@
 /// Sets FTZ+DAZ on construction and restores the previous MXCSR on drop.
 ///
 /// ```no_run
-/// # use reverb_core::DenormalGuard;
+/// # use dsp_core::DenormalGuard;
 /// let _guard = DenormalGuard::new();
 /// // ... audio processing ...
 /// ```

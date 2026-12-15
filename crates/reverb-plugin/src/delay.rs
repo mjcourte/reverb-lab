@@ -1,7 +1,7 @@
 //! The Delay front end: the stereo delay, and as much of the network as a delay is owed
 //! (ADR-0053).
 //!
-//! A view of [`reverb_core::Engine`] rather than a chain over the core, which is what
+//! A view of [`dsp_core::Engine`] rather than a chain over the core, which is what
 //! separates it from the Tremolo and Micropitch front ends. The evidence for that is the
 //! `Circulating Delay` preset: it is a delay-family preset that runs *entirely* on the FDN,
 //! at eight lines and a ping-pong ring with the stereo delay silent. A front end built on
@@ -43,7 +43,7 @@ use crate::{
     EngineParams, EngineState, GateGroup, LateGroup, MicropitchGroup, OutputGroup, RoutingGroup,
     TailGroup, TremGroup,
 };
-use reverb_core::{DenormalGuard, Family};
+use dsp_core::{DenormalGuard, Family};
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Delay";
@@ -519,7 +519,7 @@ mod tests {
     /// fails when a preset changes, not when the panel does.
     #[test]
     fn no_delay_preset_needs_a_group_the_panel_hides() {
-        let base = reverb_core::Settings::base();
+        let base = dsp_core::Settings::base();
         let mut wrong: Vec<String> = Vec::new();
 
         for preset in presets::all()

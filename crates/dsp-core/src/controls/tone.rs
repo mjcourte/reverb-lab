@@ -146,7 +146,7 @@ mod tests {
     }
     /// Every output of the macro, named, in one place: both checks below read it, so a
     /// new leg is covered by both the moment it is added here.
-    fn legs(amount: f32) -> crate::macro_checks::Legs {
+    fn legs(amount: f32) -> crate::controls::checks::Legs {
         let t = Tone::new(amount);
         vec![
             ("damping_hz", t.damping_hz()),
@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn every_leg_is_monotonic() {
         // A macro whose parts double back is unusable: moving it has to mean one thing.
-        use crate::macro_checks::{each_leg_moves_as_declared, Dir};
+        use crate::controls::checks::{each_leg_moves_as_declared, Dir};
         each_leg_moves_as_declared(
             "tone",
             100,
@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn every_value_stays_inside_the_engine_s_limits() {
         // The ranges Fdn and the plugin accept.
-        crate::macro_checks::every_leg_stays_within(
+        crate::controls::checks::every_leg_stays_within(
             "tone",
             100,
             &[

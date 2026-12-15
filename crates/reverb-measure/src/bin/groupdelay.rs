@@ -24,8 +24,8 @@
 //! every frequency, so that is the first thing here, and the error it reports is the
 //! tool's own error floor.
 
+use dsp_core::{Allpass, DensitySpine, Fdn, Reverb, Topology};
 use realfft::RealFftPlanner;
-use reverb_core::{Allpass, DensitySpine, Fdn, Reverb, Topology};
 
 const SR: f32 = 48_000.0;
 

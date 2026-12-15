@@ -19,7 +19,7 @@ one line-count band measure 99 % to 285 % of output RMS at the boundary they lan
 parameter by at most `DENSITY_SLEW_PER_SEC` — one full axis a second — each block.
 `reset` discards it so the next block takes the parameter whole.
 
-It lives in `reverb-plugin`, not in `reverb-core`. `DensitySpine` is a pure function of
+It lives in `reverb-plugin`, not in `dsp-core`. `DensitySpine` is a pure function of
 one number and has to stay one: a smoother inside it would make what a preset *means*
 depend on what was playing before it, and `--bin presets` could no longer play a preset by
 resolving its `Settings` (ADR-0045). R19 said this too, for the same reason.

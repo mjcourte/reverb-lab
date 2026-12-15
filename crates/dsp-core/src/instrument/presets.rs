@@ -12,7 +12,7 @@
 //!
 //! Each literal is [`Settings::base`] plus what it overrides, so the source stays short
 //! while the result stays complete. The reverb presets sit on the coordinates of the
-//! measured landmarks in [`crate::regions`], so "Hall" here and Hall there are the same
+//! measured landmarks in [`crate::instrument::regions`], so "Hall" here and Hall there are the same
 //! place; their decay times come from each region's `suggested_t60`, which the region
 //! metric deliberately excludes, since decay is independent of where you are on the
 //! spine.
@@ -24,9 +24,9 @@
 //! monitoring controls — the mutes — are exempt for a different reason, which that module
 //! gives.
 
-use crate::character::Flavour;
-use crate::engine::Levels;
-use crate::settings::Channels;
+use crate::controls::character::Flavour;
+use crate::instrument::engine::Levels;
+use crate::instrument::settings::Channels;
 use crate::{Settings, Topology};
 
 /// Which kind of effect a preset is, for a list that has to be read rather than scrolled.
@@ -849,7 +849,7 @@ mod tests {
         }
     }
     use super::*;
-    use crate::mixer::MAX_LINES;
+    use crate::fdn::mixer::MAX_LINES;
 
     #[test]
     fn every_preset_is_named_described_and_distinct() {

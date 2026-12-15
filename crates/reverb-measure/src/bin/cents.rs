@@ -9,7 +9,7 @@
 //! The reason it matters: at nine cents the detune *is* the effect. A pitch shifter that
 //! is out by a cent is out by eleven per cent of what it was asked for.
 
-use reverb_core::Micropitch;
+use dsp_core::Micropitch;
 
 const SR: f32 = 48_000.0;
 

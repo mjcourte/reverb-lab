@@ -33,7 +33,7 @@
 //! and then diverge, and sharing one phase would trade accuracy below for a tidiness
 //! nobody can hear.
 
-use crate::delay::DelayLine;
+use crate::primitives::delay::DelayLine;
 
 /// Window length. Long enough that a few cents splices every several seconds, short
 /// enough that the delay it imposes is not heard as an echo.

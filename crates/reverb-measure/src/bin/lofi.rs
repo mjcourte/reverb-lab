@@ -13,9 +13,9 @@
 //! near that corner. A peak above unity inside a feedback loop is not a filter, it is an
 //! oscillator.
 
+use dsp_core::controls::character::{CharacterSpine, Flavour};
+use dsp_core::effects::stereo_delay::{Placement, StereoDelay};
 use realfft::RealFftPlanner;
-use reverb_core::character::{CharacterSpine, Flavour};
-use reverb_core::stereo_delay::{Placement, StereoDelay};
 
 const SR: f32 = 48_000.0;
 

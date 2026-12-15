@@ -5,7 +5,7 @@
 //! Prints measured T60 per octave band against the requested value, writes the IR as a
 //! WAV you can drop into any editor, and dumps the broadband EDC as CSV for plotting.
 
-use reverb_core::{util, DenormalGuard, Fdn, Reverb};
+use dsp_core::{util, DenormalGuard, Fdn, Reverb};
 use reverb_measure::analysis::{decay, octave_band, schroeder_edc, OCTAVE_CENTERS};
 use reverb_measure::ir::{capture_ir, write_wav};
 use std::time::Instant;
@@ -295,7 +295,7 @@ fn density_sweep(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     let mut stalls = 0;
     for step in 0..STEPS {
         let density = step as f32 / (STEPS - 1) as f32;
-        let mut density_spine = reverb_core::DensitySpine::new(density);
+        let mut density_spine = dsp_core::DensitySpine::new(density);
         density_spine.set_max_lines(args.lines);
 
         let mut rev = Fdn::new(args.sample_rate);
@@ -383,7 +383,7 @@ fn spread(values: &[f32]) -> (f32, f32) {
 }
 
 /// One region, one mode layout.
-fn signature_at(region: &reverb_core::Region, args: &Args, size_scale: f32) -> Signature {
+fn signature_at(region: &dsp_core::Region, args: &Args, size_scale: f32) -> Signature {
     let mut rev = Fdn::new(args.sample_rate);
     // Decay first, then the region: apply_to deliberately leaves it alone.
     rev.set_t60(args.t60);
@@ -469,13 +469,13 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     let mut layouts: Vec<Vec<Signature>> = Vec::new();
     for scale in LAYOUT_SPREAD {
         let mut row = Vec::new();
-        for region in reverb_core::REGIONS {
+        for region in dsp_core::REGIONS {
             row.push(signature_at(region, args, 1.0 + scale));
         }
         layouts.push(row);
     }
 
-    for (r, region) in reverb_core::REGIONS.iter().enumerate() {
+    for (r, region) in dsp_core::REGIONS.iter().enumerate() {
         let c = region.centre;
         let pick = |f: fn(&Signature) -> f32| -> (f32, f32) {
             let v: Vec<f32> = layouts.iter().map(|l| f(&l[r])).collect();
@@ -519,7 +519,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         "\n  distinctness at equal decay (echo density AND mixing time AND brightness all \
          match, in most layouts):"
     );
-    let n = reverb_core::REGIONS.len();
+    let n = dsp_core::REGIONS.len();
     let mut flagged = 0;
     let majority = LAYOUT_SPREAD.len() / 2 + 1;
     for i in 0..n {
@@ -528,8 +528,8 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
             if hits >= majority {
                 println!(
                     "    {} and {} are too close: they collide in {hits} of {} layouts",
-                    reverb_core::REGIONS[i].name,
-                    reverb_core::REGIONS[j].name,
+                    dsp_core::REGIONS[i].name,
+                    dsp_core::REGIONS[j].name,
                     LAYOUT_SPREAD.len()
                 );
                 flagged += 1;
@@ -537,8 +537,8 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
                 println!(
                     "    ({} and {} collide in {hits} of {} layouts, which is not most of \
                      them: not flagged)",
-                    reverb_core::REGIONS[i].name,
-                    reverb_core::REGIONS[j].name,
+                    dsp_core::REGIONS[i].name,
+                    dsp_core::REGIONS[j].name,
                     LAYOUT_SPREAD.len()
                 );
             }
@@ -551,16 +551,16 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     // The notation, which is the point of naming regions at all: every position in the
     // space gets a description, including the positions between landmarks.
     println!("\n  notation examples:");
-    let show = |label: &str, c: reverb_core::Coord| {
-        println!("    {label:<34} {}", reverb_core::notate(c));
+    let show = |label: &str, c: dsp_core::Coord| {
+        println!("    {label:<34} {}", dsp_core::notate(c));
     };
     for region in ["Plate", "Hall", "Plex"] {
-        let r = reverb_core::by_name(region).unwrap();
+        let r = dsp_core::by_name(region).unwrap();
         show(&format!("{region} centre"), r.centre);
     }
     show(
         "halfway Chamber to Hall",
-        reverb_core::Coord {
+        dsp_core::Coord {
             density: 0.825,
             size: 1.33,
             brightness_hz: 4472.0,
@@ -568,7 +568,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     );
     show(
         "hall-sized but plate-bright",
-        reverb_core::Coord {
+        dsp_core::Coord {
             density: 0.90,
             size: 1.6,
             brightness_hz: 9500.0,
@@ -576,7 +576,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     );
     show(
         "dense, small, bright",
-        reverb_core::Coord {
+        dsp_core::Coord {
             density: 0.95,
             size: 0.4,
             brightness_hz: 7000.0,
@@ -584,7 +584,7 @@ fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     );
     show(
         "nowhere in particular",
-        reverb_core::Coord {
+        dsp_core::Coord {
             density: 0.5,
             size: 0.3,
             brightness_hz: 15000.0,

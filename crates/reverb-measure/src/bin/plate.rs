@@ -9,7 +9,7 @@
 //! Echo density is averaged over seven mode layouts rather than read from one capture,
 //! because the layout spread is larger than most of the differences here (ADR-0012).
 
-use reverb_core::{DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
 
 /// Sizes used as independent mode layouts. Spread wide enough that no two share a
 /// comb pattern, and all within the allocated buffer.
@@ -239,7 +239,7 @@ fn level_shift(sr: f32) {
 /// `size` sweeps these positions, which is ADR-0041's rule.
 fn cost(sr: f32) {
     use std::time::Instant;
-    let _guard = reverb_core::DenormalGuard::new();
+    let _guard = dsp_core::DenormalGuard::new();
     println!("\n  cost per sample, diffusion 0.8, taps off against full:");
     println!("  lines   taps off   taps full   ratio");
     for lines in [2usize, 4, 8, 16] {
@@ -392,7 +392,7 @@ fn on_the_spine(sr: f32) {
 /// Nanoseconds a sample costs at one spine position, warmed so the loop is doing work.
 fn spine_cost(sr: f32, density: f32, taps: f32) -> f64 {
     use std::time::Instant;
-    let _guard = reverb_core::DenormalGuard::new();
+    let _guard = dsp_core::DenormalGuard::new();
     let mut rev = Fdn::new(sr);
     rev.set_t60(2.0);
     rev.set_damping_hz(6000.0);

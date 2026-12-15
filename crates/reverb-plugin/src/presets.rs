@@ -1,6 +1,6 @@
 //! Named starting points, as this plugin's controls.
 //!
-//! The presets themselves are in [`reverb_core::presets`], because a preset is a
+//! The presets themselves are in [`dsp_core::instrument::presets`], because a preset is a
 //! description of the instrument rather than of a control surface (ADR-0045). What is here
 //! is the other half: the handful of facts a resolved preset cannot carry, and the code
 //! that writes a preset into the parameters.
@@ -15,8 +15,9 @@
 //!
 //! There were four, until the feed matrix made a solo redundant (R90).
 
+use dsp_core::instrument::presets::PresetId;
+use dsp_core::{Family, Settings};
 use nice_plug::prelude::*;
-use reverb_core::{presets::PresetId, Family, Settings};
 
 use crate::{
     ChannelMode, ContinuumGroup, DelayFlavour, DelayRange, DynamicsGroup, EarlyGroup,
@@ -71,7 +72,7 @@ impl Surface {
     ///
     /// Not a field of the core table, because a range is not a fact about the sound: a
     /// preset whose times happen to suit the Short range says nothing to the engine by
-    /// sitting there, and `reverb-core` has no business knowing what a tempo division is
+    /// sitting there, and `dsp-core` has no business knowing what a tempo division is
     /// (ADR-0045).
     ///
     /// **Exhaustive, and keyed on [`PresetId`] rather than on the display name.** It was a
@@ -350,7 +351,7 @@ impl Preset {
 /// Built once and handed to the editor as its user state, rather than rebuilt on every
 /// frame of an immediate-mode GUI.
 pub fn all() -> Vec<Preset> {
-    reverb_core::presets::all()
+    dsp_core::instrument::presets::all()
         .into_iter()
         .map(|preset| Preset {
             name: preset.name,

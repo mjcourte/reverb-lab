@@ -46,7 +46,7 @@ parameter set of its own.
 
 ## Decision
 
-**One crate exports several plugins over one `reverb-core`.** Delay, Reverb, Tremolo,
+**One crate exports several plugins over one `dsp-core`.** Delay, Reverb, Tremolo,
 Micropitch and Modulation, each a front end with its own parameter set, its own identity and
 its own editor. Not forks: one engine, one measure crate, one bundle.
 
@@ -59,7 +59,7 @@ feed matrix and the signal-path row go, along with the tremolo feeds and `send`.
 product — ADR-0047 made it so, and ADR-0028 is why. Ownership is then a filter applied at the
 view. Three changes make it real:
 
-* **The front end owns a list, not a filter.** Presets stay in `reverb-core`, grouped per
+* **The front end owns a list, not a filter.** Presets stay in `dsp-core`, grouped per
   front end, because ADR-0045's reason for putting them there was that `--bin presets` can
   load and play one. Measurability is worth keeping whatever the packaging is, so ownership
   becomes a module per front end rather than a tag read at the view.
@@ -78,14 +78,14 @@ view. Three changes make it real:
 Whether `Family` still earns its place once it is not doing the filtering is left open and
 should be decided rather than allowed to rot.
 
-**A front end is a chain over `reverb-core`, not necessarily a view of `Engine`.** Tremolo and
+**A front end is a chain over `dsp-core`, not necessarily a view of `Engine`.** Tremolo and
 Micropitch each assemble the primitives they need and nothing else, because `Engine` is one
 particular chain and those two are not positions in it: the detuner sits on its summed wet bus
 and the tremolo is an insert before the delay, so a view of `Engine` would carry an FDN that
-neither uses. `reverb_core::Micropitch` and `reverb_core::Tremolo` are components that take a
+neither uses. `dsp_core::Micropitch` and `dsp_core::Tremolo` are components that take a
 sample pair, which is how `--bin cents` and `--bin trem` already drive them. Delay and Reverb
 remain views of `Engine`, because the chain is what they are. This is what makes "one engine"
-the wrong unit for the suite and `reverb-core` the right one — ADR-0045's measurability holds
+the wrong unit for the suite and `dsp-core` the right one — ADR-0045's measurability holds
 either way, since a preset is settings the measure crate can load whichever chain plays it.
 
 **The Modulation front end is backed by the network, not by the stereo delay.** R73 measured
@@ -184,7 +184,7 @@ assumed.
 **The export is verified, not assumed.** `nice_export_clap!(ReverbLab, ReverbLabTremolo)`
 and its VST3 twin compile, and both identities and both names are present in the built
 bundles. Tremolo is the first front end and was chosen to test the record rather than to be
-easy: it is a chain over `reverb_core::Tremolo` with six parameters and no engine at all.
+easy: it is a chain over `dsp_core::Tremolo` with six parameters and no engine at all.
 
 **Circulating Delay stays with the delay, on intent rather than engine.** It runs entirely on
 the network, so the Delay front end must expose the controls it varies — density, size,
@@ -220,7 +220,7 @@ depth, voices and spread. That is the argument that moved, and nothing else in A
 been shown wrong.
 
 **Separate crates per plugin.** Rejected because the export macros already take several plugin
-types from one library, so this would buy nothing and cost a shared `reverb-core` version, a
+types from one library, so this would buy nothing and cost a shared `dsp-core` version, a
 shared measure crate and one bundle.
 
 **Keep the feed matrix alongside the suite.** Rejected: it is the thing the play-testing

@@ -3,7 +3,7 @@
 //! This is the bin two retracted notes needed and could not have: the chain used to be
 //! assembled in the plugin crate, so nothing here could play a preset, and the figures
 //! in those notes were assembled by hand from measurements of components. A preset is
-//! now `reverb_core::Settings`, and `Settings::apply_to` is the same code the plugin's
+//! now `dsp_core::Settings`, and `Settings::apply_to` is the same code the plugin's
 //! `process` calls, so a figure below is a figure about the instrument.
 //!
 //! Decay is quoted per octave band, never broadband (ADR-0023). The three density
@@ -11,8 +11,8 @@
 //! inside the capture, which for a delay-leaning preset is the honest answer rather than
 //! a missing measurement.
 
-use reverb_core::presets;
-use reverb_core::Engine;
+use dsp_core::instrument::presets;
+use dsp_core::Engine;
 
 const SR: f32 = 48_000.0;
 /// Below this the fit is not a straight line and its T60 is not a decay time.

@@ -10,7 +10,7 @@
 //! 4. the shipped density spine — what a player actually gets;
 //! 5. the loop's pole radii — the mechanism, and why the mean is already right.
 
-use reverb_core::{DenormalGuard, DensitySpine, Fdn};
+use dsp_core::{DenormalGuard, DensitySpine, Fdn};
 use reverb_measure::analysis::{decay, decay_from_edc, octave_band, schroeder_edc};
 use reverb_measure::ir::capture_ir;
 

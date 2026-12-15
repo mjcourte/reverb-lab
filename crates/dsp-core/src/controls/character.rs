@@ -27,7 +27,7 @@
 //! shortcut of frequency-dependent saturation is a waveshaper in costume with no
 //! measurable claim the drive block does not already make.
 
-use crate::filter::Biquad;
+use crate::primitives::filter::Biquad;
 
 /// Stages that run inside the delay's feedback loop, per channel.
 ///
@@ -607,7 +607,7 @@ mod character_spine_tests {
     }
 
     /// Every output of the spine, named, in one place: both checks below read it.
-    fn legs(flavour: Flavour, amount: f32) -> crate::macro_checks::Legs {
+    fn legs(flavour: Flavour, amount: f32) -> crate::controls::checks::Legs {
         let s = CharacterSpine::new(flavour, amount).settings();
         vec![
             ("drive", s.drive),
@@ -621,7 +621,7 @@ mod character_spine_tests {
 
     #[test]
     fn every_leg_is_monotonic_in_the_amount() {
-        use crate::macro_checks::{each_leg_moves_as_declared, Dir};
+        use crate::controls::checks::{each_leg_moves_as_declared, Dir};
         for flavour in [Flavour::Analog, Flavour::Tape, Flavour::Digital] {
             each_leg_moves_as_declared(
                 &format!("character/{flavour:?}"),
@@ -642,7 +642,7 @@ mod character_spine_tests {
     #[test]
     fn nothing_the_character_spine_asks_for_is_outside_the_blocks_limits() {
         for flavour in [Flavour::Analog, Flavour::Tape, Flavour::Digital] {
-            crate::macro_checks::every_leg_stays_within(
+            crate::controls::checks::every_leg_stays_within(
                 &format!("character/{flavour:?}"),
                 50,
                 &[
@@ -688,7 +688,11 @@ impl CharacterSpine {
     /// Modulation is deliberately not set here. It needs a shape and a stereo phase that
     /// are the caller's business, not the spine's, so the extra depth is reported by
     /// [`CharacterSettings::mod_depth_ms`] for the caller to add to its own figure.
-    pub fn apply_to(&self, delay: &mut crate::stereo_delay::StereoDelay, base_damping_hz: f32) {
+    pub fn apply_to(
+        &self,
+        delay: &mut crate::effects::stereo_delay::StereoDelay,
+        base_damping_hz: f32,
+    ) {
         let s = self.settings();
         let c = delay.character_mut();
         c.set_drive(s.drive);

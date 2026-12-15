@@ -11,7 +11,7 @@
 //! ordering and failed: the engine's default 50 ms delay against an 8 Hz tremolo is 0.4 of
 //! a period, which sits next to the null.
 
-use reverb_core::{DensitySpine, Engine, Levels, Routing, Tremolo};
+use dsp_core::{DensitySpine, Engine, Levels, Routing, Tremolo};
 use std::f32::consts::TAU;
 
 const SR: f32 = 48_000.0;

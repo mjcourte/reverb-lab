@@ -21,8 +21,9 @@
 //! the network: it is what the project already calls a chorus, so it is the figure the
 //! network has to reach.
 
+use dsp_core::{Engine, Levels, Settings};
 use realfft::RealFftPlanner;
-use reverb_core::{presets, Engine, Levels, Settings};
+use reverb_measure::preset;
 
 const SR: f32 = 48_000.0;
 const CARRIER: f32 = 440.0;
@@ -305,21 +306,12 @@ fn main() {
         "", "", "", "", "", "", ""
     );
 
-    let chorus = presets::all()
-        .into_iter()
-        .find(|p| p.name == "Chorus")
-        .expect("the Chorus preset");
-    row("Chorus preset (the stereo delay)", &read(&chorus.settings));
-    let symphonic = presets::all()
-        .into_iter()
-        .find(|p| p.name == "Symphonic")
-        .expect("the Symphonic preset");
-    row("Symphonic preset (the network)", &read(&symphonic.settings));
-    let tristereo = presets::all()
-        .into_iter()
-        .find(|p| p.name == "Tri-Stereo")
-        .expect("the Tri-Stereo preset");
-    row("Tri-Stereo preset (four rings)", &read(&tristereo.settings));
+    let chorus = preset("Chorus");
+    row("Chorus preset (the stereo delay)", &read(&chorus));
+    let symphonic = preset("Symphonic");
+    row("Symphonic preset (the network)", &read(&symphonic));
+    let tristereo = preset("Tri-Stereo");
+    row("Tri-Stereo preset (four rings)", &read(&tristereo));
 
     for depth in [0.2f32, 0.6, 1.5] {
         for density in [0.0f32, 0.15, 0.35] {
@@ -358,23 +350,23 @@ fn main() {
             "Symphonic, width 0.0",
             Settings {
                 width: 0.0,
-                ..symphonic.settings
+                ..symphonic
             },
         ),
-        ("Symphonic, width 1.0 (as shipped)", symphonic.settings),
+        ("Symphonic, width 1.0 (as shipped)", symphonic),
         (
             "Symphonic, 4 lines, width 1.0",
             Settings {
                 lines: 4,
-                ..symphonic.settings
+                ..symphonic
             },
         ),
-        ("Tri-Stereo preset (four rings)", tristereo.settings),
+        ("Tri-Stereo preset (four rings)", tristereo),
         (
             "the same at half separation",
             Settings {
                 group_separation: 0.5,
-                ..tristereo.settings
+                ..tristereo
             },
         ),
     ] {

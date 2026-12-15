@@ -6,7 +6,7 @@ embodies it**: when a module is rewritten, the rejected alternatives and the mea
 that ruled them out are exactly what the next person needs and exactly what a diff
 destroys.
 
-This archive exists because `reverb-core`'s design rules cap what a comment may carry —
+This archive exists because `dsp-core`'s design rules cap what a comment may carry —
 what the code cannot say, and no more. That rule only works if the trimmed reasoning has
 somewhere to go. It goes here, and the comment points at the number.
 
@@ -85,3 +85,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0051](0051-an-advanced-module-exposes-the-feedback-matrix.md) | An advanced module exposes the feedback matrix, normalised so it cannot diverge | Proposed |
 | [0052](0052-the-background-is-generated-so-the-layout-decides-the-size.md) | The background is generated, so the layout decides the window's size | Accepted |
 | [0053](0053-the-plugin-becomes-a-suite-of-front-ends.md) | The plugin becomes several plugins over one core, and a preset belongs to one of them | Accepted |
+| [0054](0054-the-component-crate-is-named-for-what-it-is-and-its-folders-are-a-dependency-order.md) | The component crate is named for what it is, and its folders are a dependency order | Accepted |

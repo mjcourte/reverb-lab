@@ -9,7 +9,7 @@
 //! count puts more lines at position 0, all of them at +1, all of them near the input.
 //! This renders the actual impulse response and measures the stereo balance over time.
 
-use reverb_core::{DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
 
 const SR: f32 = 48_000.0;
 

@@ -15,7 +15,7 @@ homepage = "https://github.com/mattjc/reverb-lab"
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
-reverb-core = { path = "../reverb-core" }
+dsp-core = { path = "../dsp-core" }
 nice-plug = "0.4"
 nice-plug-egui = "0.6"
 # The adapter no longer re-exports egui at its root, so the editor needs it directly.

@@ -1,7 +1,7 @@
 //! The density spine: one control from a clean delay to a lush cloud.
 //!
-//! Named for what it drives, because it is not the only spine: [`crate::character`] has
-//! one and [`crate::tone`] is a macro of the same shape.
+//! Named for what it drives, because it is not the only spine: [`crate::controls::character`] has
+//! one and [`crate::controls::tone`] is a macro of the same shape.
 //!
 //! The network has six structural controls — line count, scatter, per-line diffusion,
 //! input diffusion, pan spread and modulation depth — and they are not independent in any
@@ -36,8 +36,8 @@
 //! makes to own the sound. Tone especially — a bright cloud and a dark cloud are equally
 //! dense, so putting damping here would darken the reverb for no stated reason.
 
-use crate::fdn::Fdn;
-use crate::mixer::MAX_LINES;
+use crate::fdn::mixer::MAX_LINES;
+use crate::fdn::network::Fdn;
 
 /// Clamped linear ramp: 0 below `start`, 1 above `end`.
 #[inline]
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn every_output_is_monotonic_in_density() {
         // A macro control that goes backwards anywhere is worse than no macro at all.
-        use crate::macro_checks::{each_leg_moves_as_declared, Dir};
+        use crate::controls::checks::{each_leg_moves_as_declared, Dir};
         each_leg_moves_as_declared(
             "density",
             400,
@@ -380,7 +380,7 @@ mod tests {
 #[cfg(test)]
 mod power_of_two_lines {
     use super::*;
-    use crate::mixer::Mixer;
+    use crate::fdn::mixer::Mixer;
 
     /// The point of powers of two, stated as the property it buys.
     ///
@@ -405,7 +405,7 @@ mod power_of_two_lines {
                         continue;
                     }
                     let mut m = Mixer::new(n);
-                    m.set_topology(crate::mixer::Topology::Rings { groups });
+                    m.set_topology(crate::fdn::mixer::Topology::Rings { groups });
                     assert_eq!(
                         m.groups(),
                         groups,

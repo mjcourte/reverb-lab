@@ -4,9 +4,9 @@
 //! each medium has blocks the others do not. So each gets its own measurement, and none
 //! of the three would show up in the others' table.
 
-use reverb_core::character::{CharacterSpine, Flavour};
-use reverb_core::stereo_delay::{Placement, StereoDelay};
-use reverb_core::Character;
+use dsp_core::controls::character::{CharacterSpine, Flavour};
+use dsp_core::effects::stereo_delay::{Placement, StereoDelay};
+use dsp_core::Character;
 
 const SR: f32 = 48_000.0;
 
@@ -96,7 +96,7 @@ fn analog_brightness_follows_the_delay_time() {
         let on = run(delay_with(Flavour::Analog, 1.0, ms, 0.7, 9_000.0), &input);
         println!(
             "    {ms:5.0} ms   {:9.0} Hz        {:.4}   {:.4}",
-            reverb_core::character::bbd_cutoff_hz(9_000.0, ms, 1.0),
+            dsp_core::controls::character::bbd_cutoff_hz(9_000.0, ms, 1.0),
             centroid(&off[from..]),
             centroid(&on[from..])
         );

@@ -24,7 +24,7 @@
 //! that did not, since the artifact stays the same size once the real mechanism is gone —
 //! which is why the worst boundary's position is now reported next to its height.
 
-use reverb_core::{DensitySpine, Fdn, Reverb};
+use dsp_core::{DensitySpine, Fdn, Reverb};
 
 const SR: f32 = 48_000.0;
 const BLOCK: usize = 64;

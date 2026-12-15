@@ -16,7 +16,8 @@
 //! The second is measured with the collapse turned off, because collapsing hides exactly
 //! what is being asked about.
 
-use reverb_core::{presets, Channels, Engine, Settings};
+use dsp_core::{Channels, Engine, Settings};
+use reverb_measure::preset;
 
 const SR: f32 = 48_000.0;
 
@@ -118,11 +119,7 @@ fn main() {
     );
     println!("  {:-<42} {:-<3}  {:-<7}  {:-<20}", "", "", "", "");
 
-    let slapback = presets::all()
-        .into_iter()
-        .find(|p| p.name == "Slapback")
-        .expect("the Slapback preset")
-        .settings;
+    let slapback = preset("Slapback");
 
     row("Slapback, as shipped", &slapback);
     row(
@@ -204,7 +201,7 @@ fn main() {
     row(
         "the same, the network up as well",
         &Settings {
-            levels: reverb_core::Levels {
+            levels: dsp_core::Levels {
                 late_level: 0.5,
                 ..mono.levels
             },

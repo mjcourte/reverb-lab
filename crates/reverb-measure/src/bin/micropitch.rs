@@ -12,7 +12,7 @@
 //! nothing else: there is no In→detune route. The last row below is that claim as a figure
 //! rather than an assertion.
 //!
-//! That is a fact about `Engine` and not about `reverb-core`. [`reverb_core::Micropitch`]
+//! That is a fact about `Engine` and not about `dsp-core`. [`dsp_core::Micropitch`]
 //! is a component like any other and takes a sample pair directly, which is how `--bin
 //! cents` drives it. ADR-0053 settles the consequence: a Micropitch front end is its own
 //! short chain over core primitives rather than a view of `Engine`, so it needs no carrier
@@ -41,85 +41,16 @@
 //! delay and a 1 ms one is notch *spacing*. A statistic that cannot separate the floor from
 //! the effect is not evidence, and quoting it would have been worse than quoting nothing.
 
-use reverb_core::{presets, Settings};
+use dsp_core::Settings;
+use reverb_measure::{preset, width_of, without_a_carrier};
 
 const SR: f32 = 48_000.0;
 /// Two seconds. The detune has to be given time to disagree — see the module note — and at
 /// nine cents the sides walk a full cycle apart in well under this.
 const SECONDS: f32 = 2.0;
 
-/// xorshift64*, so the noise is the same burst on every run and between rows.
-struct Rng(u64);
-
-impl Rng {
-    fn next_f32(&mut self) -> f32 {
-        let mut x = self.0;
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        self.0 = x;
-        let v = x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40;
-        v as f32 / (1u32 << 24) as f32 * 2.0 - 1.0
-    }
-}
-
-/// Width in dB over a given span: the energy in the difference against that in the sum.
-fn width_over(settings: &Settings, seconds: f32) -> f32 {
-    let mut engine = reverb_core::Engine::new(SR, 256, 4.0, 0.5);
-    let routing = settings.apply_to(&mut engine);
-
-    let n = (SR * seconds) as usize;
-    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let fed: Vec<f32> = (0..n).map(|_| rng.next_f32() * 0.25).collect();
-
-    let (mut left, mut right) = (vec![0.0f32; n], vec![0.0f32; n]);
-    let mut at = 0;
-    while at < n {
-        let take = 256.min(n - at);
-        engine.process(
-            &routing,
-            &fed[at..at + take],
-            &fed[at..at + take],
-            &mut left[at..at + take],
-            &mut right[at..at + take],
-        );
-        at += take;
-    }
-
-    // The first fifth is the delay's glide and the detune's first window, neither of which
-    // is the steady state being asked about.
-    let skip = n / 5;
-    let energy = |f: fn(f32, f32) -> f32| -> f32 {
-        left[skip..]
-            .iter()
-            .zip(&right[skip..])
-            .map(|(l, r)| f(*l, *r) * f(*l, *r))
-            .sum()
-    };
-    10.0 * ((energy(|l, r| l - r) + 1e-20) / (energy(|l, r| l + r) + 1e-20)).log10()
-}
-
 fn width(settings: &Settings) -> f32 {
-    width_over(settings, SECONDS)
-}
-
-fn micropitch_preset() -> Settings {
-    presets::all()
-        .into_iter()
-        .find(|p| p.name == "Micropitch")
-        .expect("the Micropitch preset")
-        .settings
-}
-
-/// The preset with nothing feeding the wet bus, which is what a component-only front end
-/// would be.
-fn without_a_carrier(preset: &Settings) -> Settings {
-    let mut s = *preset;
-    s.levels.input_to_delay = 0.0;
-    s.levels.input_to_trem = 0.0;
-    s.levels.delay_level = 0.0;
-    s.levels.late_level = 0.0;
-    s
+    width_of(settings, SR, SECONDS)
 }
 
 fn main() {
@@ -127,7 +58,7 @@ fn main() {
     println!("  {:<48} {:>9}", "setting", "width dB");
     println!("  {:-<48} {:-<9}", "", "");
 
-    let preset = micropitch_preset();
+    let preset = preset("Micropitch");
     let row = |name: &str, s: &Settings| println!("  {:<48} {:>9.1}", name, width(s));
 
     row("Micropitch preset, as it ships", &preset);
@@ -152,53 +83,4 @@ fn main() {
         "the component alone, nothing feeding the wet bus",
         &without_a_carrier(&preset),
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The detuner cannot be heard with nothing in front of it, which is the whole reason a
-    /// Micropitch front end cannot be the component on its own.
-    ///
-    /// It sits on the summed wet bus — `trem + delay + late` — and the dry bypasses every
-    /// insert, so silencing the three sources silences it however high its own mix is set.
-    #[test]
-    fn the_detuner_cannot_be_heard_without_something_feeding_it() {
-        let preset = micropitch_preset();
-        assert_eq!(
-            preset.micropitch_mix, 1.0,
-            "the preset should run it wide open"
-        );
-
-        let carried = width_over(&preset, 0.8);
-        let alone = width_over(&without_a_carrier(&preset), 0.8);
-        assert!(
-            alone < -100.0,
-            "with nothing feeding the wet bus the output should be the mono dry, but the \
-             sides measured {alone} dB"
-        );
-        assert!(
-            carried > alone + 50.0,
-            "a carrier should be the difference between an effect and none, but carried \
-             measured {carried} dB against {alone} dB alone"
-        );
-    }
-
-    /// The 12 and 18 ms offset is a flavour, not the effect: a level carrier reaches the
-    /// same width. This is what lets the preset be re-cut for a front end that does not own
-    /// the stereo delay's controls.
-    #[test]
-    fn a_level_carrier_reaches_the_same_width_as_the_offset_one() {
-        let preset = micropitch_preset();
-        let mut level = preset;
-        level.delay_ms = (1.0, 1.0);
-
-        let (shipped, flat) = (width_over(&preset, 0.8), width_over(&level, 0.8));
-        assert!(
-            (shipped - flat).abs() < 1.5,
-            "the offset carrier measured {shipped} dB and the level one {flat} dB: the \
-             offset is doing more than flavouring"
-        );
-    }
 }

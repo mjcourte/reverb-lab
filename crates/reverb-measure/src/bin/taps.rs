@@ -12,9 +12,9 @@
 //! and never recirculated, so the layout is a pattern rather than a feature: this bin is
 //! how we find out whether the numbers come out where they were asked for.
 
-use reverb_core::multitap::{Tap, TapSpine};
-use reverb_core::stereo_delay::StereoDelay;
-use reverb_core::util::lin_to_db;
+use dsp_core::effects::stereo_delay::StereoDelay;
+use dsp_core::primitives::multitap::{Tap, TapSpine};
+use dsp_core::util::lin_to_db;
 
 const SR: f32 = 48_000.0;
 
@@ -187,7 +187,7 @@ fn main() {
     let pcm70 = [
         Tap {
             spacing: 0.0,
-            gain: reverb_core::util::db_to_lin(-3.0),
+            gain: dsp_core::util::db_to_lin(-3.0),
             pan: 1.0,
             send: 0.0,
         },
@@ -248,7 +248,7 @@ fn main() {
         },
         Tap {
             spacing: -2.0 / 3.0,
-            gain: reverb_core::util::db_to_lin(-3.0),
+            gain: dsp_core::util::db_to_lin(-3.0),
             pan: 1.0,
             send: 0.0,
         },
@@ -294,7 +294,7 @@ fn main() {
 /// Measured rather than counted because the reads land on cache lines the feedback tap
 /// has just touched, so the arithmetic is the price and the memory is not.
 fn cost() {
-    use reverb_core::DenormalGuard;
+    use dsp_core::DenormalGuard;
     use std::time::Instant;
     let _guard = DenormalGuard::new();
     println!("\nCost of a send, nanoseconds a sample:");

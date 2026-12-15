@@ -52,8 +52,8 @@
 //! caller writes a value per sample into [`Engine::levels_mut`] and this reads them.
 //! Measurement fills them with a constant through [`Engine::set_levels`].
 
-use crate::dynamics::Dynamics;
-use crate::limiter::Limiter;
+use crate::dynamics::follower::Dynamics;
+use crate::dynamics::limiter::Limiter;
 use crate::{Biquad, DelayLine, Fdn, Gate, Micropitch, Reverb, StereoDelay, Tremolo};
 
 /// Lowest frequency the post high-pass can be set to, and the value at which it is off.

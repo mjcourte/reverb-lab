@@ -13,12 +13,12 @@
 //! **The gain is ramped across the block, not held for it.** The rest of this crate holds
 //! modulation offsets for a block on purpose — at a sample or two of delay depth and
 //! sub-hertz rates the per-block step is below the interpolator's noise floor
-//! ([`crate::fdn`] says so where it does it). That argument does not transfer to an
+//! ([`crate::fdn::network`] says so where it does it). That argument does not transfer to an
 //! amplitude control: at full depth and a few hertz the LFO moves a few per cent of full
 //! scale across one block, and a few per cent of gain applied as a step at the block edge
 //! is an audible click. R19 is the ticket about exactly that class of fault.
 
-use crate::lfo::{Lfo, LfoShape};
+use crate::primitives::lfo::{Lfo, LfoShape};
 
 /// Fastest rate the control offers. Past this a tremolo stops being an amplitude envelope
 /// and starts adding sidebands, which is ring modulation and a different block.

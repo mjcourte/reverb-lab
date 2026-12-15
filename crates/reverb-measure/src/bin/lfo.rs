@@ -11,8 +11,8 @@
 //! going up than coming down, so it detunes further one way than the other, and that
 //! asymmetry is what "asymmetric sine-ish" means to a listener.
 
+use dsp_core::{Engine, Levels, Lfo, LfoShape, Settings};
 use realfft::RealFftPlanner;
-use reverb_core::{Engine, Levels, Lfo, LfoShape, Settings};
 
 const SR: f32 = 48_000.0;
 const CARRIER: f32 = 440.0;

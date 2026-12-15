@@ -1,6 +1,6 @@
 //! The whole instrument, not its parts (R53).
 //!
-//! Until the chain lived in `reverb-core` this bin could not exist: this crate depends on
+//! Until the chain lived in `dsp-core` this bin could not exist: this crate depends on
 //! the core alone, the assembly was in the plugin, and so every figure about the
 //! instrument had to be assembled by hand from measurements of its components. Two notes
 //! once quoted mixing times that reproduce under no method available, which is what that
@@ -10,7 +10,7 @@
 //! the claims most likely to rot: a chain that collapses cleanly is a property of five
 //! controls interacting, and nothing below the engine can see it.
 
-use reverb_core::{DensitySpine, Engine, Levels, Routing};
+use dsp_core::{DensitySpine, Engine, Levels, Routing};
 
 const SR: f32 = 48_000.0;
 

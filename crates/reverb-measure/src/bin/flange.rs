@@ -33,8 +33,9 @@
 //! The reference is the Flange preset: 3 ms, feedback 0.5, mix 0.5, the network silent. It is
 //! what the project already calls a flange, so it is the figure the network has to reach.
 
-use realfft::RealFftPlanner;
-use reverb_core::{presets, Engine, Levels, Settings};
+use dsp_core::{Engine, Levels, Settings};
+use reverb_measure::analysis::{comb, log_spectrum};
+use reverb_measure::preset;
 
 const SR: f32 = 48_000.0;
 /// 341 ms at 48 kHz: one bin is 2.9 Hz, so even a 10 ms delay's 100 Hz comb spacing is
@@ -104,86 +105,12 @@ fn first_arrival_ms(ir: &[f32]) -> f32 {
         .unwrap_or(f32::NAN)
 }
 
-/// The log-magnitude spectrum over [`BAND_HZ`], mean removed.
-fn log_spectrum(ir: &[f32]) -> Vec<f32> {
-    let mut planner = RealFftPlanner::<f32>::new();
-    let fft = planner.plan_fft_forward(WINDOW);
-    let mut input = ir.to_vec();
-    input.resize(WINDOW, 0.0);
-    let mut spectrum = fft.make_output_vec();
-    fft.process(&mut input, &mut spectrum).expect("fft");
-
-    let bin_hz = SR / WINDOW as f32;
-    let lo = (BAND_HZ.0 / bin_hz) as usize;
-    let hi = ((BAND_HZ.1 / bin_hz) as usize).min(spectrum.len() - 1);
-
-    let mut db: Vec<f32> = spectrum[lo..hi]
-        .iter()
-        .map(|c| 20.0 * (c.norm() + 1e-12).log10())
-        .collect();
-    let mean = db.iter().sum::<f32>() / db.len() as f32;
-    for v in &mut db {
-        *v -= mean;
-    }
-    db
-}
-/// How strongly the spectrum combs, and at what delay, as (coherence 0..1, delay in ms).
-///
-/// A comb makes `log|H(f)|` periodic in `f` with period `1/τ`, so the question is how much
-/// of the log spectrum is a sinusoid at that period. This projects it onto one, for each
-/// candidate delay, and reports the best — a cepstrum evaluated where the answer could be
-/// rather than everywhere. Normalised against a unit cosine, so a spectrum that is purely
-/// one comb scores 1 whatever its depth, and coherence and depth stay separate figures.
-///
-/// **Two earlier versions of this were wrong, in the same direction.** Both autocorrelated
-/// the spectrum and took the largest peak. Neighbouring bins of any spectrum correlate, so
-/// the autocorrelation falls away monotonically from lag zero and its maximum is whatever
-/// lag the search starts at; detrending it with a moving average moved the figure without
-/// fixing it. Each version read the Flange preset — a 3 ms delay, whose comb is 333 Hz —
-/// as a period of tens of milliseconds, which was the search floor and nothing else. A
-/// sinusoidal projection has no such shoulder: a smooth trend is orthogonal to every
-/// candidate, so it cannot win. `the_instrument_finds_a_comb_it_was_given` is the check
-/// that the answer comes back as the delay that was put in.
-fn comb(db: &[f32]) -> (f32, f32) {
-    let energy: f32 = db.iter().map(|v| v * v).sum();
-    if energy <= 0.0 {
-        return (0.0, f32::NAN);
-    }
-    let bin_hz = SR / WINDOW as f32;
-    // The frequency each bin of `db` stands at: it starts at the bottom of the band.
-    let f0 = BAND_HZ.0;
-    // A unit cosine over this many samples projects to `sqrt(N/2)`, so dividing by it puts
-    // a pure comb at 1.0.
-    let unit = (0.5 * db.len() as f32 * energy).sqrt();
-
-    let (mut best, mut at) = (0.0f32, f32::NAN);
-    // 0.2 to 40 ms, a flange at one end and a slapback at the other, swept finely enough
-    // that the peak is not missed between steps.
-    let mut tau_ms = 0.2f32;
-    while tau_ms <= 40.0 {
-        let tau = tau_ms / 1000.0;
-        let (mut re, mut im) = (0.0f32, 0.0f32);
-        for (k, v) in db.iter().enumerate() {
-            let phase = std::f32::consts::TAU * (f0 + k as f32 * bin_hz) * tau;
-            re += v * phase.cos();
-            im += v * phase.sin();
-        }
-        let score = (re * re + im * im).sqrt() / unit;
-        if score > best {
-            best = score;
-            at = tau_ms;
-        }
-        tau_ms *= 1.01;
-    }
-    (best, at)
-}
-
 fn read(settings: &Settings) -> Reading {
     let ir = impulse(settings);
-    let db = log_spectrum(&ir);
+    let db = log_spectrum(&ir, SR, WINDOW, BAND_HZ);
     let (coherence, tau_ms) = comb(&db);
 
-    let mut sorted = db.clone();
+    let mut sorted = db.db.clone();
     sorted.sort_by(|a, b| a.partial_cmp(b).expect("no NaN in the spectrum"));
     let pct = |p: f32| sorted[((sorted.len() - 1) as f32 * p) as usize];
 
@@ -223,14 +150,6 @@ fn row(name: &str, r: &Reading) {
         "  {:<40} {:>7.2} {:>10.3} {:>9.2} {:>9.1}",
         name, r.first_ms, r.coherence, r.tau_ms, r.depth_db
     );
-}
-
-fn preset(name: &str) -> Settings {
-    presets::all()
-        .into_iter()
-        .find(|p| p.name == name)
-        .unwrap_or_else(|| panic!("the {name} preset"))
-        .settings
 }
 
 fn main() {
@@ -285,60 +204,5 @@ fn main() {
     for t60 in [0.05f32, 0.3, 1.0] {
         let s = network(0.25, 0.0, t60);
         row(&format!("network: one line, decay {t60} s"), &read(&s));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The instrument finds a comb it was given, which is the only reason to believe it
-    /// about one it was not.
-    ///
-    /// Two earlier versions of [`comb`] would have failed this, both reporting the search
-    /// floor rather than the delay in the signal, which is why it exists.
-    #[test]
-    fn the_instrument_finds_a_comb_it_was_given() {
-        for want_ms in [1.0f32, 3.0, 8.0, 20.0] {
-            let delay = (want_ms / 1000.0 * SR).round() as usize;
-            // The textbook comb: a signal plus one delayed copy of itself.
-            let mut ir = vec![0.0f32; WINDOW];
-            ir[0] = 1.0;
-            ir[delay] = 0.9;
-
-            let (coherence, got_ms) = comb(&log_spectrum(&ir));
-            assert!(
-                (got_ms - want_ms).abs() < want_ms * 0.05,
-                "a {want_ms} ms comb was read as {got_ms} ms"
-            );
-            assert!(
-                coherence > 0.5,
-                "a textbook comb at {want_ms} ms scored only {coherence}"
-            );
-        }
-    }
-
-    /// Several delays at once are not a comb, which is the distinction the whole bin rests
-    /// on: if this scored as highly as the single comb above, coherence would be measuring
-    /// nothing and every figure in the table would be meaningless.
-    #[test]
-    fn several_delays_at_once_cohere_far_less_than_one() {
-        let mut one = vec![0.0f32; WINDOW];
-        one[0] = 1.0;
-        one[(0.003 * SR) as usize] = 0.9;
-
-        let mut many = vec![0.0f32; WINDOW];
-        many[0] = 1.0;
-        for ms in [2.6f32, 3.0, 3.7, 4.4, 5.3] {
-            many[(ms / 1000.0 * SR) as usize] = 0.9 / 5.0;
-        }
-
-        let (single, _) = comb(&log_spectrum(&one));
-        let (several, _) = comb(&log_spectrum(&many));
-        assert!(
-            single > several * 1.5,
-            "one delay scored {single} and five scored {several}: the metric does not \
-             separate a flange from a chorus"
-        );
     }
 }

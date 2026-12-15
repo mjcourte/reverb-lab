@@ -2,12 +2,12 @@
 
 ## Status
 
-Accepted. Relaxes the rule in `reverb-core`'s header that nothing there knows the signal
+Accepted. Relaxes the rule in `dsp-core`'s header that nothing there knows the signal
 chain, and does so for exactly one module.
 
 ## Context
 
-`reverb-core` held components and no assembly; the plugin crate assembled them; and
+`dsp-core` held components and no assembly; the plugin crate assembled them; and
 `reverb-measure` depends on the core alone. The consequence was that nothing could measure
 what the instrument does — only what its pieces do, one at a time. Every finding about the
 whole was assembled by hand from measurements of parts, two preset notes once quoted mixing
@@ -21,7 +21,7 @@ of assertions about the assembled chain that nothing could test.
 
 ## Decision
 
-`reverb_core::engine` is the chain: the delay, the two pre-delay lines, the network, and the
+`dsp_core::engine` is the chain: the delay, the two pre-delay lines, the network, and the
 shared output stage — micropitch, post filters, ducking, limiter — in that order, over plain
 slices. It is the one module in the crate allowed to know the order of the stages, and the
 crate header says so. The plugin keeps the parameters, the panel and the host contract, and

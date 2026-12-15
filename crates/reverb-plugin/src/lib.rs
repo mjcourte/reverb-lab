@@ -7,7 +7,7 @@
 //!
 //! # Signal flow
 //!
-//! The chain itself is [`reverb_core::Engine`], whose header carries the diagram and the
+//! The chain itself is [`dsp_core::Engine`], whose header carries the diagram and the
 //! table of what the feeds reach. It lives there rather than here so that a preset can be
 //! measured through the path it describes (R53); this crate decides what the parameters
 //! are, what the panel shows, and how a host's smoothed values become the engine's level
@@ -51,8 +51,8 @@ pub const TITLE: &str = "BitShop Lab";
 /// guessing the editor size is a build tool that goes stale.
 pub const DEFAULT_EDITOR_SIZE: (u32, u32) = (assets::SIZE.0, assets::SIZE.1);
 
+use dsp_core::{Channels, DenormalGuard, Engine, Family, GateAt, LfoShape, Settings, Topology};
 use nice_plug::prelude::*;
-use reverb_core::{Channels, DenormalGuard, Engine, Family, GateAt, LfoShape, Settings, Topology};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -193,7 +193,7 @@ impl ChannelMode {
 /// A choice rather than a position on the character axis, because the three differ in
 /// kind and not in degree: a bucket brigade has no quantiser, a digital rack has no
 /// clock-coupled filter, tape has neither and has wow that neither has. See
-/// `reverb_core::character::Flavour`.
+/// `dsp_core::controls::character::Flavour`.
 #[derive(Enum, Debug, PartialEq, Eq, Clone, Copy)]
 pub enum DelayFlavour {
     #[name = "Analog (BBD)"]
@@ -205,8 +205,8 @@ pub enum DelayFlavour {
 }
 
 impl DelayFlavour {
-    fn from_core(flavour: reverb_core::character::Flavour) -> Self {
-        use reverb_core::character::Flavour;
+    fn from_core(flavour: dsp_core::controls::character::Flavour) -> Self {
+        use dsp_core::controls::character::Flavour;
         match flavour {
             Flavour::Analog => Self::Analog,
             Flavour::Tape => Self::Tape,
@@ -214,11 +214,11 @@ impl DelayFlavour {
         }
     }
 
-    fn to_core(self) -> reverb_core::character::Flavour {
+    fn to_core(self) -> dsp_core::controls::character::Flavour {
         match self {
-            DelayFlavour::Analog => reverb_core::character::Flavour::Analog,
-            DelayFlavour::Tape => reverb_core::character::Flavour::Tape,
-            DelayFlavour::Digital => reverb_core::character::Flavour::Digital,
+            DelayFlavour::Analog => dsp_core::controls::character::Flavour::Analog,
+            DelayFlavour::Tape => dsp_core::controls::character::Flavour::Tape,
+            DelayFlavour::Digital => dsp_core::controls::character::Flavour::Digital,
         }
     }
 }
@@ -289,7 +289,7 @@ impl TempoDivision {
     }
 }
 
-/// Host-facing mirror of [`LfoShape`], so `reverb-core` stays free of plugin deps.
+/// Host-facing mirror of [`LfoShape`], so `dsp-core` stays free of plugin deps.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModShape {
     #[name = "Sine"]
@@ -550,7 +550,7 @@ pub(crate) struct EngineState {
     pub range_state: Arc<AtomicU32>,
     pub sample_rate: f32,
 
-    /// The chain itself, which lives in `reverb-core` so that what a preset does can be
+    /// The chain itself, which lives in `dsp-core` so that what a preset does can be
     /// measured rather than assembled by hand from its components (R53). This crate's
     /// job is the parameters, the panel and the host contract; the order of the stages
     /// is not its business.
@@ -723,7 +723,7 @@ impl EngineState {
         // Density is the one setting here that is not read straight from its parameter:
         // see `density_towards` and DENSITY_SLEW_PER_SEC. It is limited on this side of
         // the spine because `DensitySpine` is a pure function of one number and should
-        // stay one — a smoother in `reverb-core` would make what a preset means depend on
+        // stay one — a smoother in `dsp-core` would make what a preset means depend on
         // what was playing before it (R19).
         let density = self.density_towards(ep.continuum.late_density.value(), n);
         let settings = Settings {
@@ -750,7 +750,7 @@ impl EngineState {
             mod_skew: ep.early.mod_skew.value(),
             mod_stereo_phase_turns: ep.early.mod_stereo_phase.value() / 360.0,
 
-            trem: reverb_core::TremSettings {
+            trem: dsp_core::TremSettings {
                 rate_hz: ep.trem.trem_rate.value(),
                 depth: ep.trem.trem_depth.value(),
                 stereo_phase: ep.trem.trem_stereo_phase.value() / 360.0,
@@ -777,7 +777,7 @@ impl EngineState {
             post_hp_hz: ep.output.post_highpass.value(),
             post_lp_hz: ep.output.post_lowpass.value(),
             gate_at: gate_at.to_core(),
-            gate: reverb_core::GateSettings {
+            gate: dsp_core::GateSettings {
                 threshold_db: ep.gate.gate_threshold.value(),
                 range_db: ep.gate.gate_range.value(),
                 ratio: ep.gate.gate_ratio.value(),
@@ -785,7 +785,7 @@ impl EngineState {
                 hold_ms: ep.gate.gate_hold.value(),
                 release_ms: ep.gate.gate_release.value(),
             },
-            duck: reverb_core::DuckSettings {
+            duck: dsp_core::DuckSettings {
                 amount_db: ep.dynamics.duck_amount.value(),
                 threshold_db: ep.dynamics.duck_threshold.value(),
                 release_ms: ep.dynamics.duck_release.value(),
@@ -794,7 +794,7 @@ impl EngineState {
             ceiling_db: ep.output.output_ceiling.value(),
             // Placeholders: the levels this block actually uses are the ramps below, and
             // a host's smoothing is the whole reason they are ramps rather than numbers.
-            levels: reverb_core::Levels::default(),
+            levels: dsp_core::Levels::default(),
         };
         let routing = settings.apply_to(&mut self.engine);
 
@@ -1299,7 +1299,7 @@ impl Default for OutputGroup {
                 -0.3,
                 FloatRange::Linear {
                     min: -24.0,
-                    max: reverb_core::limiter::MAX_CEILING_DB,
+                    max: dsp_core::dynamics::limiter::MAX_CEILING_DB,
                 },
             )
             .with_unit(" dB")
@@ -1451,7 +1451,7 @@ impl Default for RoutingGroup {
 
 /// The tremolo, which the standalone Tremolo plugin does not use.
 ///
-/// Its own front end is a chain over `reverb_core::Tremolo` with six parameters of its own
+/// Its own front end is a chain over `dsp_core::Tremolo` with six parameters of its own
 /// (ADR-0053), so this group exists for the engine-backed front ends that keep the tremolo
 /// as an insert. `trem_level` travels with it rather than with the feed matrix, matching
 /// `delay_level` and `late_level` sitting with their own stages.
@@ -1481,7 +1481,7 @@ impl Default for TremGroup {
                 4.0,
                 FloatRange::Skewed {
                     min: 0.05,
-                    max: reverb_core::tremolo::MAX_RATE_HZ,
+                    max: dsp_core::effects::tremolo::MAX_RATE_HZ,
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
@@ -1568,7 +1568,7 @@ impl ContinuumGroup {
     /// where a front end starts on it is not.
     fn with_defaults(density: f32, level: f32) -> Self {
         Self {
-            // See reverb_core::density for why those six are not independent.
+            // See dsp_core::controls::density for why those six are not independent.
             late_density: FloatParam::new(
                 "Density",
                 density,
@@ -1942,9 +1942,9 @@ impl Default for DynamicsGroup {
         Self {
             duck_amount: FloatParam::new(
                 "Duck",
-                reverb_core::dynamics::BYPASS_AMOUNT_DB,
+                dsp_core::dynamics::follower::BYPASS_AMOUNT_DB,
                 FloatRange::Linear {
-                    min: reverb_core::dynamics::BYPASS_AMOUNT_DB,
+                    min: dsp_core::dynamics::follower::BYPASS_AMOUNT_DB,
                     max: 24.0,
                 },
             )
@@ -1973,7 +1973,7 @@ impl Default for DynamicsGroup {
                 "Duck Release",
                 200.0,
                 FloatRange::Skewed {
-                    min: reverb_core::dynamics::MIN_RELEASE_MS,
+                    min: dsp_core::dynamics::follower::MIN_RELEASE_MS,
                     max: 2_000.0,
                     factor: FloatRange::skew_factor(-1.0),
                 },
@@ -2069,7 +2069,7 @@ const DENSITY_SLEW_PER_SEC: f32 = 1.0;
 /// filter at its end is bypassed outright rather than run near unity actually lives; the
 /// inner bounds are this crate's own, because they are the parameter's useful range and
 /// not a property of the chain.
-use reverb_core::engine::{POST_HP_MIN_HZ, POST_LP_MAX_HZ};
+use dsp_core::instrument::engine::{POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 const POST_HP_MAX_HZ: f32 = 1_000.0;
 /// Size bounds. Named because the region reachability test sweeps them, and a test
 /// carrying its own copy of a range is a test that stops meaning anything when the
@@ -2284,7 +2284,7 @@ nice_export_vst3!(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reverb_core::engine::{delay_input, reverb_input};
+    use dsp_core::instrument::engine::{delay_input, reverb_input};
 
     /// The exact set of parameter IDs the host sees, pinned.
     ///
@@ -3286,12 +3286,12 @@ mod tests {
     /// you can get to one.
     #[test]
     fn every_region_is_reachable_with_the_controls() {
-        use reverb_core::regions::{Coord, REGIONS};
+        use dsp_core::instrument::regions::{Coord, REGIONS};
 
         // Coarse on purpose: the question is whether a landmark is inside the controls'
         // reach at all, and the half-widths are far wider than these steps.
         let (nd, ns, nt, np) = (20, 20, 10, 20);
-        let closest = |r: &reverb_core::regions::Region| {
+        let closest = |r: &dsp_core::instrument::regions::Region| {
             let mut best = f32::INFINITY;
             for di in 0..=nd {
                 for si in 0..=ns {
@@ -3305,7 +3305,7 @@ mod tests {
                             let at = Coord::new(
                                 di as f32 / nd as f32,
                                 size,
-                                reverb_core::Tone::new(ti as f32 / nt as f32).damping_hz(),
+                                dsp_core::Tone::new(ti as f32 / nt as f32).damping_hz(),
                                 post,
                             );
                             best = best.min(r.distance(at));
@@ -3337,7 +3337,7 @@ mod tests {
     /// with the button that had just been pressed.
     #[test]
     fn every_region_jump_fits_the_post_lowpass_range() {
-        for region in reverb_core::regions::REGIONS {
+        for region in dsp_core::instrument::regions::REGIONS {
             let hz = region.brightness_controls().post_lowpass_hz;
             assert!(
                 (POST_LP_MIN_HZ..=POST_LP_MAX_HZ).contains(&hz),
