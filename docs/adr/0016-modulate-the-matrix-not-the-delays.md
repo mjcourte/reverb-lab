@@ -39,7 +39,7 @@ right for pitch, which is a different statement and the one the figures support.
 
 ## Evidence
 
-`reverb-measure --bin matrixmod`.
+`dsp-measure --bin matrixmod`.
 
 **A crash came out of it.** Centring a symmetric swing of `depth` inside a 0..=1 axis needs
 `clamp(depth, 1 - depth)`, whose bounds invert above 0.5 and panicked the audio thread at

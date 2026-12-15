@@ -43,7 +43,7 @@ the argument above.
 
 ## Evidence
 
-`reverb-measure --bin cents` measures detune to within 0.053 cents from 1 to 50 cents.
+`dsp-measure --bin cents` measures detune to within 0.053 cents from 1 to 50 cents.
 The `ridge` bin exists because zero crossings are the wrong instrument for a two-tap
 shifter — the tap-phase gap moves where the summed waveform crosses zero without moving
 where its energy sits.

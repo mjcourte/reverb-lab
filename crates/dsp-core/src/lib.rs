@@ -30,7 +30,7 @@
 //!   code cannot contain its own source. Write all three so they cannot rot — name the
 //!   constant rather than its value, and the identity rather than the number it produces.
 //!
-//!   Measured figures are the opposite case: they belong in `reverb-measure` and the
+//!   Measured figures are the opposite case: they belong in `dsp-measure` and the
 //!   README, which regenerate them. A table pasted into a doc comment is a number with
 //!   nothing keeping it honest. Trimmed reasoning goes to `docs/adr/`, so a comment that
 //!   would have been a paragraph becomes a sentence and an ADR number. See ADR-0011.

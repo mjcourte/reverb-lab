@@ -44,7 +44,7 @@ rather than the only route. The PCM70 layout is why: it wants two hard taps and 
 one, and a trim on the first, which is exactly what a three-parameter spine does not
 produce. The spine is the common case, not the reachable set.
 
-The measurement is `reverb-measure --bin taps`, and getting its metric right took three
+The measurement is `dsp-measure --bin taps`, and getting its metric right took three
 attempts worth recording. The peak sample understates a tap by a decibel or two depending
 only on where it fell between samples; the windowed energy understates it too, because
 the cubic interpolation kernel sums to one but its squares do not; the signed area over a

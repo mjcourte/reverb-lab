@@ -40,7 +40,7 @@
 //! line's feedback path lengthens the loop by the sum of their delays. The decay gain
 //! must therefore be computed from `time + sum(diffuser delays)`, not from `time`.
 //! Without the correction, diffused lines decay noticeably faster than requested — and
-//! `reverb-measure` reports exactly that as a measured-vs-requested T60 error.
+//! `dsp-measure` reports exactly that as a measured-vs-requested T60 error.
 //!
 //! **The word "mean" there is load-bearing, and it is the whole of R51.** With the
 //! correction a diffused line's poles have exactly the calibrated geometric mean radius,
@@ -1320,7 +1320,7 @@ mod tests {
     /// one comb, and echo density needs incommensurate periods instead (R27). The share
     /// of the response arriving in the first 100 ms is what the taps really move, from
     /// about a third to about two thirds, and it is also the part this crate can see —
-    /// echo density belongs to `reverb-measure --bin plate`.
+    /// echo density belongs to `dsp-measure --bin plate`.
     #[test]
     fn interior_taps_put_energy_in_the_early_window() {
         let share = |level: f32| -> f32 {

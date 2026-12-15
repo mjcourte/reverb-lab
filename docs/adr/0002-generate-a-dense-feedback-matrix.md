@@ -30,4 +30,4 @@ perfectly".
 
 ## Evidence
 
-`reverb-measure --bin matvec`.
+`dsp-measure --bin matvec`.

@@ -79,7 +79,7 @@ A preset is a description of the instrument rather than of the controls (ADR-004
 every one of them can be played by a measurement:
 
 ```powershell
-cargo run --release -p reverb-measure --bin presets
+cargo run --release -p dsp-measure --bin presets
 ```
 
 | preset | asks | 250 Hz | 500 Hz | 2 kHz | 8 kHz | mixing time |
@@ -383,7 +383,7 @@ arrived at under any other ceiling.
 Measure what it actually does:
 
 ```powershell
-cargo run --release -p reverb-measure -- --density-sweep --t60 2.0
+cargo run --release -p dsp-measure -- --density-sweep --t60 2.0
 ```
 
 That prints echo density, mixing time and T60 at eleven points along the axis. The
@@ -394,13 +394,13 @@ Explore the mixing-matrix topologies, including which ring routings are continuo
 reachable and which can only be modes:
 
 ```powershell
-cargo run --release -p reverb-measure --bin topology
+cargo run --release -p dsp-measure --bin topology
 ```
 
 Map the named regions and check that each name is earned:
 
 ```powershell
-cargo run --release -p reverb-measure -- --regions
+cargo run --release -p dsp-measure -- --regions
 ```
 
 Nine landmarks — Slapback, Plex, Bloom, Ambience, Room, Chamber, Plate, Hall, Cathedral —
@@ -484,12 +484,12 @@ Density does not drive it: where the signal enters is a routing choice, not a po
 on the delay-to-cloud journey. See it for yourself with:
 
 ```powershell
-cargo run --release -p reverb-measure --bin topology
+cargo run --release -p dsp-measure --bin topology
 ```
 
 ## Licensing
 
-`dsp-core`, `reverb-measure` and `xtask` are MIT OR Apache-2.0. The plugin crate is
+`dsp-core`, `dsp-measure` and `xtask` are MIT OR Apache-2.0. The plugin crate is
 **GPL-3.0-or-later**, and not by choice: `nice-plug` is ISC, as `nih-plug` was, but its
 VST3 export path links Steinberg's GPL-licensed VST3 interfaces, so anything built through
 it inherits that. The CLAP build links none of it and carries no such restriction, which is

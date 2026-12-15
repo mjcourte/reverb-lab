@@ -90,7 +90,7 @@ A test now sweeps the controls and asserts every landmark is inside their reach.
 ## Evidence
 
 `cargo test -p reverb-plugin every_region_is_reachable_with_the_controls` sweeps density,
-size, tone and the post low-pass. `reverb-measure --bin measure -- --regions` reports the
-brightness column and the distinctness check. `reverb-measure --bin throb` measures
+size, tone and the post low-pass. `dsp-measure --bin measure -- --regions` reports the
+brightness column and the distinctness check. `dsp-measure --bin throb` measures
 envelope fluctuation against modulation depth, modulation rate and in-loop damping, and
 compares darkness taken inside the loop against outside it.

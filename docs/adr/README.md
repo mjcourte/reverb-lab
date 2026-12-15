@@ -23,7 +23,7 @@ Status, Date, Supersedes / Superseded by
 ## Evidence     — the bin, test or measurement that holds it up
 ```
 
-Measured figures belong in `reverb-measure` and the README, which regenerate them. An ADR
+Measured figures belong in `dsp-measure` and the README, which regenerate them. An ADR
 quotes a figure only where the code that produced it is gone, and says so.
 
 ## Index

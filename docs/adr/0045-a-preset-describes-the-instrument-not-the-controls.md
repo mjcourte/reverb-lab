@@ -9,7 +9,7 @@ behind.
 
 A preset was a snapshot of the plugin's parameters: normalised times that mean nothing
 without a range, tempo divisions that mean nothing without a host, link flags saying one
-value is a copy of another, and eight enums that were `nice_plug` derives. `reverb-measure`
+value is a copy of another, and eight enums that were `nice_plug` derives. `dsp-measure`
 depends on `dsp-core` alone, so none of that was reachable from a measurement. The chain
 moving into the core (ADR-0044) made the instrument measurable while its named starting
 points stayed unmeasurable, which is the half of R53 that was left.
@@ -45,7 +45,7 @@ them alongside, as the annex that lets a preset write parameters back.
 
 ## Consequences
 
-`cargo run --release -p reverb-measure --bin presets` plays every named preset and reports
+`cargo run --release -p dsp-measure --bin presets` plays every named preset and reports
 its decay per band, its density and its mixing time. The first run of it found the decay
 control to be honest in the 2 kHz band and long by a fifth to a quarter in the bass, which
 is a property of the instrument that no measurement of a component could have shown.

@@ -43,7 +43,7 @@ fixed nothing observable. A test that bypasses the real path proves nothing abou
 
 ## Consequences
 
-`reverb-measure` keeps methods that have been superseded, because the agreement between
+`dsp-measure` keeps methods that have been superseded, because the agreement between
 two is the evidence. M2's instantaneous-frequency ridge was built rather than declaring
 M3's zero-crossing count sufficient, and it earned that by overturning M3's reading of the
 110 Hz case: the mean pitch was right and the tap gap was biasing the crossing count. M3

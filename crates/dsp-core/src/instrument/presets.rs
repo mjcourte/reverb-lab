@@ -7,7 +7,7 @@
 //! They live here rather than in the plugin because a preset is a description of the
 //! instrument, not of a control surface, and because a description that cannot be
 //! measured is how two notes came to quote mixing times that reproduce under no method
-//! available (R52, R53). `reverb-measure --bin presets` plays every one of these through
+//! available (R52, R53). `dsp-measure --bin presets` plays every one of these through
 //! the engine the plugin plays.
 //!
 //! Each literal is [`Settings::base`] plus what it overrides, so the source stays short

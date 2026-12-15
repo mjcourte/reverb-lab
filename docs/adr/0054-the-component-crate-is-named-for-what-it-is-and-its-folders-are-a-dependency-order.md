@@ -1,6 +1,6 @@
 # ADR-0054: The component crate is named for what it is, and its folders are a dependency order
 
-**Status** Accepted · **Date** 2026-12-14
+**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the measure crate follows: `dsp-measure`, with `analysis` holding what any reverb could be measured by and `instrument` holding what only this one can, so the title's "component crate" is now both of them)
 
 ## Context
 
@@ -34,6 +34,15 @@ with a location rather than a matter of taste.
 `lib.rs` keeps re-exporting the public types flat. `dsp_core::Fdn` is the path call sites
 use, so the tiers are a reading order for this crate and not a tax on the crates above it.
 
+`dsp-measure` takes the same two decisions for the same two reasons. Its name said reverb
+while it measures whatever the core assembles, and its lib put figures and the instrument
+they are taken from in one flat directory: `analysis` now takes buffers and returns numbers
+and knows nothing above that, `ir` drives a thing and records it, and `instrument` is the
+part that names presets and builds the engine. The tool's own question — "would this serve a
+different reverb unchanged?" — became a question about which module something is in. One
+`SAMPLE_RATE` and one `engine_for` replace twenty and eight copies, so a figure's sample rate
+and engine recipe are each a fact with one home rather than a convention held by repetition.
+
 ## Alternatives
 
 **Keep the name and reorganise only.** Rejected: the name is what a reader meets first, and
@@ -46,7 +55,7 @@ its cost, and a folder that can be lifted out whole is how that gets tested. Spl
 would have fixed the boundary before anything proved where it goes.
 
 **Path-based imports in the crates above.** Rejected. It would have made every tier visible
-at every call site in `reverb-plugin` and `reverb-measure`, at the price of rewriting several
+at every call site in `reverb-plugin` and `dsp-measure`, at the price of rewriting several
 hundred imports to encode a layout this record expects to revise.
 
 ## Consequences

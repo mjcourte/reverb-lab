@@ -4,7 +4,7 @@
 //! times that mean nothing without a range, tempo divisions that mean nothing without a
 //! host, and link flags that mean one value is a copy of another. Those are resolved into
 //! the figures below, and **everything downstream reads only the resolved form** — the
-//! plugin's `process` builds one of these per block and applies it, and `reverb-measure`
+//! plugin's `process` builds one of these per block and applies it, and `dsp-measure`
 //! builds one and applies it, so a measured preset goes through the path the plugin plays
 //! (ADR-0044, R53).
 //!

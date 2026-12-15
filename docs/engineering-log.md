@@ -21,14 +21,14 @@ Everything below is an application of one of them.
    pretending a knob covers it. A spring is the clearest case of that, and it is why a
    spring is still a stretch goal rather than a setting.
 2. **Measure, don't assert.** Every claim about decay, density or cost gets a number from
-   `reverb-measure`. "Sounds about right" is not a decay time.
+   `dsp-measure`. "Sounds about right" is not a decay time.
 3. **One structure where one structure will do.** Delay, multi-tap and reverb are the same
    machine at different settings (ADR-0028). Duplicated signal paths are a last resort.
 
 ## Measuring
 
 ```
-cargo run --release -p reverb-measure -- --t60 2.0 --damping 6000
+cargo run --release -p dsp-measure -- --t60 2.0 --damping 6000
 ```
 
 Captures the impulse response, runs Schroeder backward integration, and fits T60 per
@@ -1544,18 +1544,18 @@ measure can judge it, that call belongs to ears, so it has to be reachable. Run 
 measurement with:
 
 ```powershell
-cargo run --release -p reverb-measure --bin ringing
-cargo run --release -p reverb-measure --bin throb
-cargo run --release -p reverb-measure --bin matrixmod
-cargo run --release -p reverb-measure --bin character
-cargo run --release -p reverb-measure --bin cents
-cargo run --release -p reverb-measure --bin groupdelay
-cargo run --release -p reverb-measure --bin ridge
-cargo run --release -p reverb-measure --bin ringpan
-cargo run --release -p reverb-measure --bin lofi
-cargo run --release -p reverb-measure --bin diffusers
-cargo run --release -p reverb-measure --bin gate
-cargo run --release -p reverb-measure --bin matvec
+cargo run --release -p dsp-measure --bin ringing
+cargo run --release -p dsp-measure --bin throb
+cargo run --release -p dsp-measure --bin matrixmod
+cargo run --release -p dsp-measure --bin character
+cargo run --release -p dsp-measure --bin cents
+cargo run --release -p dsp-measure --bin groupdelay
+cargo run --release -p dsp-measure --bin ridge
+cargo run --release -p dsp-measure --bin ringpan
+cargo run --release -p dsp-measure --bin lofi
+cargo run --release -p dsp-measure --bin diffusers
+cargo run --release -p dsp-measure --bin gate
+cargo run --release -p dsp-measure --bin matvec
 ```
 
 
@@ -1566,7 +1566,7 @@ the three defects it exposed are the argument for building the echo-density esti
 *before* drawing the curve rather than after. Regenerated on the way in, because the
 document's copy had gone stale — its line counts were the pre-R11 even numbers and its
 mixing times were up to three times the current ones. Regenerate with
-`cargo run --release -p reverb-measure -- --density-sweep --t60 2.0`. NED is normalised
+`cargo run --release -p dsp-measure -- --density-sweep --t60 2.0`. NED is normalised
 echo density, where 1.0 is statistically indistinguishable from noise.
 
 ```
@@ -1943,7 +1943,7 @@ sums in `process` and asking what each term's coefficient *is*, out loud, found 
 them in one pass.
 
 The second thing worth recording is what to do when the claim cannot be measured.
-`reverb-measure` depends on `dsp-core` only and cannot capture the assembled plugin
+`dsp-measure` depends on `dsp-core` only and cannot capture the assembled plugin
 chain — the R53 gap — so there is no number to put against "the halves are now in series".
 Three dishonest options were available: assert it in a comment, measure something adjacent
 in `dsp-core` and imply it covers the chain, or call listening a measurement. What was
@@ -2741,7 +2741,7 @@ because nobody had needed it.
 ## The instrument can be measured now, and the first reading was about decay
 
 `dsp-core` held components and no assembly, the plugin assembled them, and
-`reverb-measure` depends on the core alone. So nothing could measure the instrument — only
+`dsp-measure` depends on the core alone. So nothing could measure the instrument — only
 its pieces, one at a time. That is R53, and the reason the test guarding preset notes has to
 *forbid* measured figures rather than check them.
 
@@ -2783,7 +2783,7 @@ that half, and it is also the half the application split would need.
 
 The other half of R53. A preset was a snapshot of the plugin's parameters, which is a
 snapshot of a control surface: normalised times needing a range to mean anything, divisions
-needing a host, flags saying one value is a copy of another. `reverb-measure` sees only
+needing a host, flags saying one value is a copy of another. `dsp-measure` sees only
 `dsp-core`, so a named starting point was the one thing in the instrument that could not
 be played by a measurement — the chain had moved (ADR-0044) and the presets had not.
 

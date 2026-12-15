@@ -35,7 +35,7 @@ the output. It was replaced by a test of the image itself, now 70-77 dB down.
 
 ## Evidence
 
-`reverb-measure --bin lofi`.
+`dsp-measure --bin lofi`.
 
 ```
   peak above 4 kHz     before      after

@@ -39,6 +39,6 @@ rather than a thin reverb.
 
 ## Evidence
 
-`reverb-measure -- --density-sweep` prints the staging and is what the header diagram is
+`dsp-measure -- --density-sweep` prints the staging and is what the header diagram is
 drawn from — twice now, after R11 and R16 left that diagram showing line counts and a
 modulation depth the code no longer produces.

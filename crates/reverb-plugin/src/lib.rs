@@ -3353,7 +3353,7 @@ mod tests {
     /// can be reproduced now — the landmark centres read 52 and 102 ms, and the settings
     /// rebuilt over `Fdn` and the density spine read 48 and 118. Neither is the chain a
     /// preset actually describes, which is assembled here in `ReverbLab` and so cannot be
-    /// reached from `reverb-measure` at all. See R53.
+    /// reached from `dsp-measure` at all. See R53.
     ///
     /// A figure in a note is user-visible, has no test behind it and ages silently, which
     /// is the whole argument for keeping it out. Relative claims are fine and the other

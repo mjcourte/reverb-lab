@@ -41,4 +41,4 @@ reaches.
 
 ## Evidence
 
-`reverb-measure --bin topology` computes the reachability table.
+`dsp-measure --bin topology` computes the reachability table.

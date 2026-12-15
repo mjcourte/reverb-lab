@@ -44,4 +44,4 @@ preset does can be measured through the path it describes instead of inferred fr
 In the module they test, in a `#[cfg(test)] mod tests`, and there is no `tests/` directory.
 A test name is a sentence and carries part of the documentation. Tests own the tables they
 check (ADR-0018). Nothing here measures its own decay: every figure about the DSP comes from
-`reverb-measure`, which drives this crate as a consumer.
+`dsp-measure`, which drives this crate as a consumer.

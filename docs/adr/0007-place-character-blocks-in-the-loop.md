@@ -44,4 +44,4 @@ well as anti-aliasing before it.
 ## Evidence
 
 `grain_in_the_loop_cannot_be_faked_outside_it` for the quantiser argument;
-`the_hold_rate_image_is_reconstructed_away` and `reverb-measure --bin lofi` for the images.
+`the_hold_rate_image_is_reconstructed_away` and `dsp-measure --bin lofi` for the images.

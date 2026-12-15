@@ -42,6 +42,6 @@ against 0.596 at eight.
 
 ## Evidence
 
-`reverb-measure --bin ringpan` and the cross-feed eigenvalue tests in `stereo_delay.rs`,
+`dsp-measure --bin ringpan` and the cross-feed eigenvalue tests in `stereo_delay.rs`,
 which carry the mid/side argument: mid is untouched by cross-feed at any amount, side is
 destroyed at exactly 0.5, and at 1.0 the matrix is a permutation and so orthogonal again.

@@ -34,7 +34,7 @@ The tolerance is half a unit, so a note may round what it quotes and may not rou
 a different figure: 797.5 ms may be written 798, and 399 fails.
 
 **Measured figures are still not allowed**, and the rule has not moved: a decay time, a
-mixing time or an echo density belongs in `reverb-measure` and `README.md`, which
+mixing time or an echo density belongs in `dsp-measure` and `README.md`, which
 regenerate them. The distinction this draws is between what a preset *is* — its settings,
 which are facts about the configuration — and what it *does*, which is a measurement and
 changes when the engine does.

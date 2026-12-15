@@ -167,7 +167,7 @@ pub enum Topology {
     /// A shift-by-`k` permutation has `gcd(k, n)` disjoint cycles and determinant
     /// `(-1)^(n - gcd(k, n))`, so unlike the single ring, **half of these are reachable
     /// continuously from the identity**: on 16 lines, 2, 4 and 8 groups all have
-    /// determinant +1. See `reverb-measure --bin topology`.
+    /// determinant +1. See `dsp-measure --bin topology`.
     Rings { groups: usize },
 }
 

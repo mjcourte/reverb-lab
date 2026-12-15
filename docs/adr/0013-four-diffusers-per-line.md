@@ -38,7 +38,7 @@ quoted T60 range still carried the pre-R16 numbers.
 
 ## Evidence
 
-`reverb-measure --bin diffusers`.
+`dsp-measure --bin diffusers`.
 
 ```
   count   mixing time, 16 lines, full density   density at 50 ms

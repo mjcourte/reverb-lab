@@ -530,6 +530,15 @@ name = "dsp-core"
 version = "0.1.0"
 
 [[package]]
+name = "dsp-measure"
+version = "0.1.0"
+dependencies = [
+ "dsp-core",
+ "hound",
+ "realfft",
+]
+
+[[package]]
 name = "ecolor"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1857,15 +1866,6 @@ dependencies = [
  "libc",
  "rustix 1.1.6",
  "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "reverb-measure"
-version = "0.1.0"
-dependencies = [
- "dsp-core",
- "hound",
- "realfft",
 ]
 
 [[package]]

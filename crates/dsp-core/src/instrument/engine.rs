@@ -5,7 +5,7 @@
 //! the plugin crate, nothing could measure what a preset sounds like, only what its
 //! pieces do one at a time, and two notes once quoted mixing times that reproduced under
 //! no method available (R53, R52). An engine over plain slices is what lets
-//! `reverb-measure` drive the instrument rather than its parts.
+//! `dsp-measure` drive the instrument rather than its parts.
 //!
 //! ```text
 //!              ┌──────────┐
@@ -1109,7 +1109,7 @@ mod tests {
     }
 
     /// Nothing in the chain depends on where a block boundary falls, which is what lets
-    /// `reverb-measure` capture at one block size and a host run at another.
+    /// `dsp-measure` capture at one block size and a host run at another.
     #[test]
     fn a_block_boundary_cannot_be_heard() {
         let routing = Routing {
