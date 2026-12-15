@@ -3816,3 +3816,50 @@ The Delay front end therefore lists forty-six parameters: the delay's twenty-nin
 output's six, the dynamics' four and these seven. A group that no front end can own in part
 is doing half the job of being a group, which is the general lesson — the boundary has to be
 drawn by what composes it, not by what the signal chain happens to call a stage.
+
+## The Delay front end is built, and its own test moved the group boundary twice
+
+The plan was four groups: the delay, the continuum, the dynamics and the output, forty-six
+parameters. The front end's own check refused it before it ever ran in a host.
+
+`no_delay_preset_needs_a_group_the_panel_hides` compares every Delay-family preset against
+`Settings::base()` for each setting the held groups cover, because a front end may only write
+parameters the host registered — `GuiContext::raw_set_parameter_normalized` matches the
+pointer against the registered set and its `None` arm is a debug assertion, which was checked
+in the wrapper rather than assumed. Five mismatches across three presets:
+
+```
+  Dual Mono Delay    group separation 1.0 against 0.0
+  Tape Echo          send 0.25 against 0.0
+  Circulating Delay  predelay 0 against 20 ms
+  Circulating Delay  late input focus 1.0 against 0.0
+  Circulating Delay  late mod depth 0.0 against 0.15
+```
+
+Every one of those would have loaded quietly wrong: the preset would appear to apply, and
+four or five of its settings would silently keep the Lab's defaults. Nothing in a host would
+say so, and nothing in a build either.
+
+What the list says is that the boundary was still drawn in the wrong place, for the second
+time. `delay_send` is not part of the feed matrix ADR-0053 deletes — it is taken from the
+delay ahead of its own level, so a DAW chain cannot express it, and it belongs to the delay.
+The other four are not the network's interior either: pre-delay, injection point, the
+modulation pair and ring separation are *how a delay places and feeds a tail*. So `TailGroup`
+splits out of `LateGroup`, which keeps the six that really are interior — the two matrix
+controls, ring amount, width, freeze and the mute.
+
+The Delay front end is therefore five groups and fifty-two parameters, not four and
+forty-six. It holds the other twenty-six at their defaults and shows none of them.
+
+Two things worth keeping from how this went. First, the useful form of that test collects
+every mismatch and reports them together: the first version asserted field by field and
+stopped at Circulating Delay's pre-delay, which would have led to one more round of this for
+each of the remaining four. Second, the first mutation check of the identity test passed —
+the Delay was given the class ID `ReverbLabFDN0001`, which is not the Lab's. The Lab's is
+`RvbLabFdn4Delay1`. A mutation has to be the mistake you are actually guarding against, and
+a plausible-looking wrong value is not it; with the real one the guard failed and named both
+plugins.
+
+`cargo xtask bundle` writes `reverb-plugin.clap` and `reverb-plugin.vst3`, not
+`reverb_plugin.*` as CLAUDE.md and README both said. Four CLAP ids and four names are present
+in both binaries: one crate, one build, four plugins.

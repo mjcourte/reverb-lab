@@ -657,7 +657,7 @@ where
 /// Painted rather than assembled from widgets because egui has no switch, but the
 /// gesture plumbing is the same as everywhere else: begin, set, end, so the host records
 /// the change as automation.
-fn toggle(ui: &mut egui::Ui, label: &str, param: &BoolParam, setter: &ParamSetter) {
+pub(crate) fn toggle(ui: &mut egui::Ui, label: &str, param: &BoolParam, setter: &ParamSetter) {
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new(label));
@@ -746,7 +746,7 @@ fn toggle_pair(
 ///
 /// Both buttons make the full begin/set/end gesture calls, as every other primitive does,
 /// so a host records them as automation.
-fn monitor_row(ui: &mut egui::Ui, label: &str, mute: &BoolParam, setter: &ParamSetter) {
+pub(crate) fn monitor_row(ui: &mut egui::Ui, label: &str, mute: &BoolParam, setter: &ParamSetter) {
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([MONITOR_LABEL_WIDTH, ROW_HEIGHT], egui::Label::new(label));
@@ -1128,7 +1128,7 @@ pub(crate) fn layout(
                                 knob(ui, "Delay -> Out", &p.early.delay_level, setter);
                                 knob(ui, "In -> Reverb", &p.routing.input_to_reverb, setter);
                                 knob(ui, "Trem -> Reverb", &p.routing.trem_to_reverb, setter);
-                                knob(ui, "Delay -> Rev", &p.routing.delay_send, setter);
+                                knob(ui, "Delay -> Rev", &p.early.delay_send, setter);
                                 knob(ui, "Reverb -> Out", &p.continuum.late_level, setter);
 
                                 // The monitoring pair for each half, beside the levels
@@ -1261,7 +1261,7 @@ pub(crate) fn layout(
                                         knob(ui, "Decay (T60)", &p.continuum.late_decay, setter);
                                         knob(ui, "Size", &p.continuum.late_size, setter);
                                         knob(ui, "Width", &p.late.late_width, setter);
-                                        knob(ui, "Pre-delay", &p.late.late_predelay, setter);
+                                        knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
                                         knob(ui, "Tone", &p.continuum.late_tone, setter);
                                     });
                                     region_row(ui, p);
@@ -1273,8 +1273,8 @@ pub(crate) fn layout(
                                     // all, so there is nowhere else it could belong.
                                     knobs(ui, |ui| {
                                         group(ui, "Mod", 2, |ui| {
-                                            knob(ui, "Depth", &p.late.late_mod_depth, setter);
-                                            knob(ui, "Rate", &p.late.late_mod_rate, setter);
+                                            knob(ui, "Depth", &p.tail.late_mod_depth, setter);
+                                            knob(ui, "Rate", &p.tail.late_mod_rate, setter);
                                         });
                                         group(ui, "Matrix", 2, |ui| {
                                             knob(ui, "Depth", &p.late.late_matrix_depth, setter);
@@ -1300,11 +1300,11 @@ pub(crate) fn layout(
                                         // pushes its row down, so an uncaptioned knob
                                         // beside a captioned pair sits a line higher.
                                         group(ui, "Input", 1, |ui| {
-                                            knob(ui, "Focus", &p.late.late_input_focus, setter);
+                                            knob(ui, "Focus", &p.tail.late_input_focus, setter);
                                         });
                                         group(ui, "Ring", 2, |ui| {
                                             knob(ui, "Amount", &p.late.late_ring_amount, setter);
-                                            knob(ui, "Sep", &p.late.late_group_separation, setter);
+                                            knob(ui, "Sep", &p.tail.late_group_separation, setter);
                                         });
                                     });
                                 });

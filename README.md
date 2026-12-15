@@ -27,7 +27,7 @@ Build the bundles and copy one into place:
 cargo xtask bundle reverb-plugin --release
 ```
 
-That writes `target/bundled/reverb_plugin.vst3` and `.clap`. VST3 goes in
+That writes `target/bundled/reverb-plugin.vst3` and `.clap`. VST3 goes in
 `%COMMONPROGRAMFILES%\VST3` on Windows or `~/.vst3` on Linux; CLAP goes in
 `%COMMONPROGRAMFILES%\CLAP` or `~/.clap`. The CLAP build is the one with no licensing
 restriction — see [Licensing](#licensing).

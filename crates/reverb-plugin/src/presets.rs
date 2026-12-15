@@ -21,7 +21,7 @@ use reverb_core::{presets::PresetId, Family, Settings};
 use crate::{
     ChannelMode, ContinuumGroup, DelayFlavour, DelayRange, DynamicsGroup, EarlyGroup, GateGroup,
     GatePosition, LateGroup, LineCount, MicropitchGroup, MixTopology, ModShape, OutputGroup,
-    ReverbLabParams, RoutingGroup, TempoDivision, TremGroup,
+    ReverbLabParams, RoutingGroup, TailGroup, TempoDivision, TremGroup,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -169,6 +169,7 @@ impl Preset {
     pub fn apply(&self, p: &ReverbLabParams, setter: &ParamSetter) {
         self.apply_early(&p.early, setter);
         self.apply_continuum(&p.continuum, setter);
+        self.apply_tail(&p.tail, setter);
         self.apply_late(&p.late, setter);
         self.apply_trem(&p.trem, setter);
         self.apply_routing(&p.routing, setter);
@@ -211,6 +212,7 @@ impl Preset {
         set!(setter, &g.delay_flavour, DelayFlavour::from_core(s.flavour));
         set!(setter, &g.delay_char_in_loop, s.character_in_loop);
         set!(setter, &g.delay_level, s.levels.delay_level);
+        set!(setter, &g.delay_send, s.levels.send);
         // Depth is a fraction of what the range allows, so it is divided by the same
         // ceiling the block rate multiplies it by.
         set!(
@@ -241,18 +243,24 @@ impl Preset {
     }
 
     /// The network's own detail, which only the Reverb front end shows.
-    pub fn apply_late(&self, g: &LateGroup, setter: &ParamSetter) {
+    /// Where the tail starts, where it is fed, and whether it moves.
+    pub fn apply_tail(&self, g: &TailGroup, setter: &ParamSetter) {
         let s = &self.settings;
         set!(setter, &g.late_predelay, s.predelay_ms);
         set!(setter, &g.late_input_focus, s.late_input_focus);
-        set!(setter, &g.late_freeze, s.freeze);
         set!(setter, &g.late_mod_depth, s.late_mod_depth);
         set!(setter, &g.late_mod_rate, s.late_mod_rate);
+        set!(setter, &g.late_group_separation, s.group_separation);
+    }
+
+    /// The network interior, which only the Reverb front end shows.
+    pub fn apply_late(&self, g: &LateGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.late_freeze, s.freeze);
         set!(setter, &g.late_matrix_depth, s.matrix_depth);
         set!(setter, &g.late_matrix_rate, s.matrix_rate);
         set!(setter, &g.late_width, s.width);
         set!(setter, &g.late_ring_amount, s.ring_amount);
-        set!(setter, &g.late_group_separation, s.group_separation);
     }
 
     /// The tremolo insert.
@@ -268,7 +276,7 @@ impl Preset {
     /// The feed matrix, for as long as there is one.
     pub fn apply_routing(&self, g: &RoutingGroup, setter: &ParamSetter) {
         let s = &self.settings;
-        set!(setter, &g.delay_send, s.levels.send);
+
         set!(setter, &g.input_to_delay, s.levels.input_to_delay);
         set!(setter, &g.input_to_reverb, s.levels.input_to_reverb);
         set!(setter, &g.input_to_trem, s.levels.input_to_trem);

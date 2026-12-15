@@ -1,6 +1,6 @@
 # ADR-0053: The plugin becomes several plugins over one core, and a preset belongs to one of them
 
-**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the Modulation front end is FDN-backed; a front end is a chain over the core, not a view of `Engine`, which the title now reflects) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
+**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the Modulation front end is FDN-backed; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
 
 ## Context
 
@@ -145,6 +145,39 @@ Two consequences of that follow immediately, and neither is obvious:
 * "Tri-stereo needs three lines" is not what the measurement found. Three groups are not
   reachable at all — rings are 1, 2, 4 or 8 and the group count must divide the line count —
   and the shipped answer is four rings over eight lines.
+
+## Done: the Delay front end, and what building it moved
+
+Built, exported and checked: `dev.reverb-lab.delay`, fifty-two parameters over five groups —
+the delay's thirty, the continuum's seven, the tail's five, the dynamics' four and the
+output's six. It holds the other twenty-six at their defaults and shows none of them.
+
+It is a **view of `Engine`**, not a chain over the core, and `Circulating Delay` is why: that
+preset runs entirely on the FDN at eight lines and a ping-pong ring with the stereo delay
+silent, so a front end built on `StereoDelay` could not play it. Three of the four shipped
+front ends are now views of the engine and two are chains over the core, each placed by
+evidence rather than by taste.
+
+Building it moved the group boundary twice, both times because a preset said so rather than
+because the design did. `no_delay_preset_needs_a_group_the_panel_hides` found five settings
+that Delay-family presets need from groups the first plan hid — `Dual Mono Delay` wants ring
+separation, `Tape Echo` wants the send, and `Circulating Delay` wants no pre-delay, one
+injection point and no modulation. Each would have loaded quietly wrong. So the send went to
+the delay, where it belongs — it is taken from the delay ahead of its own level, which is the
+one row of the matrix a DAW chain cannot express, and it therefore outlives the matrix this
+record deletes — and `TailGroup` split out of `LateGroup`, leaving six genuinely interior
+controls behind.
+
+The general rule that fell out: **a group no front end can own in part is doing half the job
+of being a group**, and the boundary belongs where composition puts it, not where the signal
+chain does. `LateGroup` was drawn around "everything behind the delay", which is a fact about
+the chain, and it had to be cut twice before it matched what anything actually composes.
+
+A front end may only write parameters the host registered, so `Preset::apply` is split per
+group and each front end calls the writers for the groups it composes. That is not a
+precaution: `GuiContext::raw_set_parameter_normalized` matches the pointer against the
+registered set and its `None` arm is a debug assertion, checked in the wrapper rather than
+assumed.
 
 ## Consequences
 
