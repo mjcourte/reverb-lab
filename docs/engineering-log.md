@@ -4147,3 +4147,86 @@ Nothing in the other modules changed its imports, which was the design of it: th
 **Dead code was looked for and not found.** A crate re-exporting everything flat gets no help from `dead_code`, so the probe was to narrow the public surface to what `xtask` actually imports and let the compiler report what nothing reaches. It reported nothing, on every target. The two `#[allow(dead_code)]` constants in `editor` are the layout model, read only by the test that checks it fits the artwork, and documented as such.
 
 What was found instead is a record ahead of its code. ADR-0053 says the feed matrix, the tremolo feeds, `send` and the signal-path row are deleted. They are not: `RoutingGroup` still carries the four feeds, `params.rs` still calls the group "the feed matrix, which ADR-0053 deletes", and the Lab's editor still draws a Signal path section. Removing registered parameters moves the pinned id list, which is a host-contract change owing a record of its own, so this is noted rather than done. The lesson is narrower than it looks: an ADR written in the past tense about work in progress reads, a week later, exactly like an ADR about work that happened.
+
+## The Tremolo front end grows an oscillator, an amplifier and a second offset (#71, ADR-0059)
+
+The Tremolo panel was six parameters and two sections: the oldest front end in the suite and
+the one that had learned least from the ones built after it. Three things came over from the
+Modulation work — the whole oscillator rather than three waveforms, a character block with
+no feedback for it to be inside, and a scope drawn from the component's own code — and one
+thing came up that the Modulation work had not had to answer.
+
+**Three claims were written down before they were measured, and all three moved.**
+
+*The first.* `Tremolo::set_bias` was documented as moving the baseline "without leaving the
+excursion", and the test written for it asserted that a biased cycle still reaches both
+unity and silence. It does not. The normalisation that keeps the excursion from widening
+divides the cycle by its own peak, so the far end comes in by whatever the near end was
+overshooting by: biased open the cycle keeps unity and gives up silence, biased shut it does
+the reverse. The test is now that asymmetry rather than its opposite, and the corrected
+reading is the valuable one — a tremolo biased open that still went fully silent would be
+the one with the bug in it.
+
+*The second.* The scope draws a reference line across its box at the average gain, and it
+was put there on the belief that Shape, Skew and Bias all move it. A square costs exactly
+what a sine does, to six figures, and so does a skew of 0.9. The reason is symmetry rather
+than coincidence: every shape on the axis is odd about its zero crossings and the skew warp
+is odd about the same two points, so the oscillator averages zero at any shape and any skew,
+and the gain law is affine in it. **Bias is the only control in that group that is not an odd
+operation, and it is the only one that moves the line.** The test was rewritten as the
+exactness claim — the mean is `1 - depth/2`, whatever Shape and Skew are set to — which is a
+stronger thing than the guess it replaced.
+
+*The third.* The amplifier was placed in front of the oscillator rather than behind it,
+deliberately, so that the loud half of each cycle is driven harder than the quiet half. The
+cost of that was written as "a saturator flattens the loud half, so the depth that arrives is
+less than the depth that was asked for", and at full depth that is simply false. The trough
+is silence; a saturator cannot lift silence off zero; the ratio of peak to trough is
+therefore whatever it was. What it does do is lift the middle of the travel, so a cycle short
+of full depth arrives shallower — and of the five media only the valve does it by an amount
+worth naming.
+
+**A fourth figure needed its question restated rather than its answer corrected.** A bucket
+brigade's clock coupling and its register's wobble both live on a delay line, and this chain
+has none, so the Analog flavour arrives with two of its four facts missing. Whether what is
+left is still a sound of its own was made a test — every pair of media must measure apart —
+and the first run had the transistor amplifier within 0.004 of Clean, under the bound. The
+flavour had not collapsed. Every stage in a `Character` block is normalised to pass a quiet
+signal unchanged, so the test was asking a clipper to prove itself on a signal it had no
+reason to clip. **How much any medium does is a fact about the level reaching it**, which is
+now three tables in `--bin trem` rather than one, and the front end's claim names a level
+because it has to.
+
+### A harmonic tremolo turned out not to be a second effect
+
+The question asked was whether a harmonic tremolo could fit, since it needs a band split and
+a band split is a second signal path. The answer is that it is one more offset on the
+oscillator that was already there: `lp(x)·g(t) + hp(x)·g(t + band)`, with the split
+complementary so the halves reconstruct the input exactly. A band offset of zero is then the
+plain tremolo it was *bit for bit* at any crossover, which is what let it be a knob instead
+of a mode. ADR-0059 carries the argument, including what exact reconstruction gives up — the
+real circuit's filters are not complementary and the phase error between them is part of its
+sound.
+
+The panel it lands on has a shape it half had already. **Stereo** is the offset between the
+two sides and **Bands** is the offset between the two halves of the spectrum; each is a plain
+tremolo at zero and a different named effect at half a turn. Four reads of one oscillator,
+and the scope draws one curve per read that actually *differs* — one when the sides are
+together and there is one band, four when neither is.
+
+### Two notes on method
+
+**The alignment of a panel is measurable, so it is a test and not a number.** The Shape
+section's width is its picture's, and the row of sections above it is four sections of knobs;
+nothing makes those agree except choosing the scope's width so they do.
+`editor::section`'s own comment is the standing warning against hand-adding a row — "a sum
+that was wrong by 92 points the first time and would go wrong again on the next edit" — so
+the panel is laid out headlessly, the recorded widths are compared, and the failure message
+says which way to move the constant and by how much. It said 209.1875 and was right.
+
+**Two sessions in one checkout is a hazard worth naming.** This work and the reverb tank work
+ran against the same working tree, and for a stretch `dsp-plugins` would not compile because
+`Settings` had grown two fields that `engine.rs` had not yet been given. Nothing was lost,
+because the overlap was one file and additive on both sides, but the useful habit was to
+build the crate that was actually being changed — `dsp-core` compiles on its own, and so does
+`dsp-measure` — rather than reading someone else's half-finished error as one's own.

@@ -26,7 +26,7 @@ renaming anything else here cannot touch one.
 | Lab | `dev.bitshop.lab` | `Engine`, every column | all of them |
 | Delay | `dev.bitshop.delay` | `Engine`, opened at the identity end | 52 over 5 groups |
 | Reverb | `dev.bitshop.reverb` | `Engine`, opened dense | 37 over 7 groups |
-| Tremolo | `dev.bitshop.tremolo` | `dsp_core::Tremolo` and a dry path | 6 |
+| Tremolo | `dev.bitshop.tremolo` | `dsp_core::Tremolo`, a `Character` block and a dry path | 13 |
 | Micropitch | `dev.bitshop.micropitch` | `dsp_core::Micropitch` on a summed bus | 3 |
 | Modulation | `dev.bitshop.modulation` | `dsp_core::StereoDelay` then `dsp_core::Phaser` | 18 |
 

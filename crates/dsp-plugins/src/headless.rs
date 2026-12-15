@@ -293,7 +293,7 @@ impl FrontEnd {
             FrontEnd::Tremolo => {
                 let params = crate::front::tremolo::TremoloParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::tremolo::panel(ui, &params, setter));
+                    content.set(crate::front::tremolo::panel(ui, &params, setter, &mut None));
                 })
             }
             FrontEnd::Micropitch => {
@@ -368,7 +368,13 @@ impl FrontEnd {
             }
             FrontEnd::Tremolo => {
                 out.extend(param_text(&crate::front::tremolo::TremoloParams::default()));
-                out.extend(literals(include_str!("front/tremolo.rs")));
+                out.extend(literals(include_str!("front/tremolo/mod.rs")));
+                out.extend(literals(include_str!("front/tremolo/cycle.rs")));
+                out.extend(literals(include_str!("front/tremolo/presets.rs")));
+                for preset in crate::front::tremolo::PRESETS {
+                    out.push(preset.name.to_string());
+                    out.push(preset.note.to_string());
+                }
             }
             FrontEnd::Micropitch => {
                 out.extend(param_text(

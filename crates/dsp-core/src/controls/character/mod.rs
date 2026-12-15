@@ -330,8 +330,28 @@ impl CharacterSpine {
         delay: &mut crate::effects::stereo_delay::StereoDelay,
         base_damping_hz: f32,
     ) {
+        let s = self.apply_to_block(delay.character_mut());
+        delay.set_bbd(s.bbd);
+        delay.set_damping_hz(base_damping_hz * s.damping_scale);
+    }
+
+    /// Apply to a bare block, and report what was left over.
+    ///
+    /// For a chain with no delay line in it. Three of a medium's facts are not stages of
+    /// the block and have nowhere to go here: `bbd` is the clock coupling, which is a
+    /// filter on a register's output; `mod_depth_ms` is a transport slipping; and
+    /// `damping_scale` is a loss the signal takes on its way through. The first two need a
+    /// line to be on and are simply absent from such a chain â a bucket brigade with no
+    /// bucket brigade in it is the drive and the compander and nothing else, which is
+    /// `--bin character` territory and the reason a front end here should check its
+    /// flavours still measure apart. The third needs only a filter, and the caller is
+    /// expected to own one, so it is returned rather than dropped.
+    ///
+    /// Returning the whole settings rather than that one figure keeps the caller from
+    /// asking [`Self::settings`] a second time and getting a second answer, which is
+    /// cheap but is also two places deciding what a flavour is.
+    pub fn apply_to_block(&self, c: &mut Character) -> CharacterSettings {
         let s = self.settings();
-        let c = delay.character_mut();
         c.set_drive(s.drive);
         c.set_bits(s.bits);
         c.set_downsample(s.downsample);
@@ -343,8 +363,7 @@ impl CharacterSpine {
         // A kind is meaningless at zero drive, and `set_valve` is the only way to set
         // either, so the bypassed case names one and asks for nothing.
         c.set_valve(s.valve_kind.unwrap_or(ValveKind::Tube), s.valve);
-        delay.set_bbd(s.bbd);
-        delay.set_damping_hz(base_damping_hz * s.damping_scale);
+        s
     }
 }
 
@@ -691,5 +710,57 @@ mod tests {
             corr.abs() < 0.02,
             "neighbouring samples correlate at {corr:.4}"
         );
+    }
+    /// The two ways in leave the block in the same state.
+    ///
+    /// `apply_to` is `apply_to_block` with a line's own two facts added, and this is what
+    /// keeps that true: a stage added to one and forgotten in the other would be a front
+    /// end with no delay quietly missing part of a medium.
+    #[test]
+    fn a_delay_and_a_bare_block_are_set_the_same_way() {
+        for flavour in Flavour::ALL {
+            for amount in [0.0f32, 0.3, 0.7, 1.0] {
+                let spine = CharacterSpine::new(flavour, amount);
+                let mut delay = crate::effects::stereo_delay::StereoDelay::new(48_000.0, 0.1);
+                spine.apply_to(&mut delay, 20_000.0);
+                let mut bare = Character::with_sample_rate(48_000.0);
+                let s = spine.apply_to_block(&mut bare);
+
+                let d = delay.character();
+                let at = format!("{flavour:?} at {amount}");
+                assert_eq!(d.drive(), bare.drive(), "{at}");
+                assert_eq!(d.bits(), bare.bits(), "{at}");
+                assert_eq!(d.downsample(), bare.downsample(), "{at}");
+                assert_eq!(d.rounding(), bare.rounding(), "{at}");
+                assert_eq!(d.dither(), bare.dither(), "{at}");
+                assert_eq!(d.antialias(), bare.antialias(), "{at}");
+                assert_eq!(d.hysteresis(), bare.hysteresis(), "{at}");
+                assert_eq!(d.companding(), bare.companding(), "{at}");
+                assert_eq!(d.valve_drive(), bare.valve_drive(), "{at}");
+                assert_eq!(d.valve_kind(), bare.valve_kind(), "{at}");
+                assert_eq!(d.is_bypassed(), bare.is_bypassed(), "{at}");
+                // And the one fact a bare block cannot hold comes back out.
+                assert_eq!(s.damping_scale, spine.settings().damping_scale, "{at}");
+            }
+        }
+    }
+
+    /// Which flavours survive having no delay line to live on.
+    ///
+    /// Not every one does, and the honest place to say so is here rather than in a front
+    /// end's comment. A flavour whose block is still a wire at full amount has nothing
+    /// left once the line is taken away, and offering it would be a button that does
+    /// nothing. Every flavour currently passes; the test exists so that adding one whose
+    /// signature is entirely the line's cannot go unnoticed.
+    #[test]
+    fn every_flavour_still_has_a_block_of_its_own_without_a_line() {
+        for flavour in Flavour::ALL {
+            let mut bare = Character::with_sample_rate(48_000.0);
+            CharacterSpine::new(flavour, 1.0).apply_to_block(&mut bare);
+            assert!(
+                !bare.is_bypassed(),
+                "{flavour:?} is nothing but its delay line"
+            );
+        }
     }
 }

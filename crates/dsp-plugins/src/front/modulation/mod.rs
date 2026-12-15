@@ -924,6 +924,7 @@ pub fn panel(
                         (trace.low_ms, trace.high_ms),
                         trace.centre_ms,
                         trace.cycle_ms,
+                        " ms",
                     );
                     // The picture is a box with a border; the knobs need to be clear of
                     // it rather than hard against its bottom edge.

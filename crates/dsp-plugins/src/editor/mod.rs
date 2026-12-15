@@ -88,7 +88,7 @@ const ROW_SPACING: f32 = 6.0;
 const PANEL_MARGIN: f32 = 8.0;
 const PANEL_RADIUS: u8 = 6;
 const PANEL_ALPHA: u8 = 150;
-const PANEL_GAP: f32 = 10.0;
+pub(crate) const PANEL_GAP: f32 = 10.0;
 
 /// Between a panel title and whatever shares its row.
 ///
@@ -615,6 +615,23 @@ fn record_panel(_title: &str, _asked: Option<f32>, _got: f32) {}
 thread_local! {
     static PANEL_WIDTHS: std::cell::RefCell<Vec<(String, Option<f32>, f32)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Forget what the last layout recorded, so a test measures its own.
+#[cfg(test)]
+pub(crate) fn clear_panel_widths() {
+    PANEL_WIDTHS.with(|w| w.borrow_mut().clear());
+}
+
+/// How wide each section's panel came out, in the order they were laid out.
+///
+/// A test cannot ask egui what a past frame laid out, and reading panel edges back out of
+/// the rendered picture breaks the first time the finish changes. This is how a panel that
+/// has to line up with another one is held to it — measured rather than modelled, which is
+/// the rule `the_layout_fits_the_window` was rewritten to follow.
+#[cfg(test)]
+pub(crate) fn panel_widths() -> Vec<(String, Option<f32>, f32)> {
+    PANEL_WIDTHS.with(|w| w.borrow().clone())
 }
 
 /// The frame every section sits in.

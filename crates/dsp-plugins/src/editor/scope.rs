@@ -24,6 +24,11 @@ pub(crate) struct Trace<'a> {
 ///
 /// The window is the caller's too. A box that auto-ranged to its own contents would hide
 /// the one thing a depth control is for, since every depth would fill it equally.
+///
+/// `y_unit` is written after both of the y ends, and `baseline` is a reference line drawn
+/// across the box when it falls inside them. What either means is the caller's: one panel
+/// here draws a delay in milliseconds against the time it rests at, another a gain against
+/// the average of its own cycle. Both are a value against time, which is all this knows.
 pub(crate) fn scope(
     ui: &mut egui::Ui,
     size: egui::Vec2,
@@ -31,6 +36,7 @@ pub(crate) fn scope(
     y_range: (f32, f32),
     baseline: f32,
     x_span: f32,
+    y_unit: &str,
 ) {
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
@@ -51,8 +57,10 @@ pub(crate) fn scope(
     }
     let y_at = |v: f32| rect.bottom() - (v - lo) / span * rect.height();
 
-    // Where the delay sits with the sweep stopped. The asymmetry a clock-space sweep has
-    // is only visible against this, so it is drawn even though it is not a trace.
+    // The caller's reference line: where the delay sits with the sweep stopped, or what a
+    // gain averages over its cycle. The asymmetry a clock-space sweep has, and the level a
+    // biased tremolo costs, are each only visible against one, so it is drawn even though
+    // it is not a trace.
     if (lo..=hi).contains(&baseline) {
         painter.hline(
             rect.x_range(),
@@ -109,12 +117,12 @@ pub(crate) fn scope(
     corner(
         rect.left_top() + egui::vec2(pad, pad),
         egui::Align2::LEFT_TOP,
-        format!("{hi:.1} ms"),
+        format!("{hi:.1}{y_unit}"),
     );
     corner(
         rect.left_bottom() + egui::vec2(pad, -pad),
         egui::Align2::LEFT_BOTTOM,
-        format!("{lo:.1} ms"),
+        format!("{lo:.1}{y_unit}"),
     );
     corner(
         rect.right_bottom() + egui::vec2(-pad, -pad),
