@@ -24,6 +24,11 @@
 //!        └──────────────────────────────────────────────────────── dry ──────────────────┘
 //! ```
 //!
+//! The `FDN` box has two stages of its own that the art has no room for: a driver on the
+//! way in and a recovery stage on the way out, so the reverb path is `predelay ─► driver
+//! ─► FDN ─► recovery ─► × Late Level`. They are one block in two positions and that is
+//! the whole of the difference between them; ADR-0060 says why it makes two effects.
+//!
 //! **Three inserts in a fixed order, and the feeds between them are a triangle.** Each may
 //! be fed from the input and from any insert before it, never after, and each has an
 //! output level of its own: nine controls, and [`Levels`] draws the matrix. Forward-only is
@@ -54,6 +59,7 @@
 
 use crate::dynamics::follower::Dynamics;
 use crate::dynamics::limiter::Limiter;
+use crate::instrument::tank::TankAmps;
 use crate::{Biquad, DelayLine, Fdn, Gate, Micropitch, Reverb, StereoDelay, Tremolo};
 
 /// Lowest frequency the post high-pass can be set to, and the value at which it is off.
@@ -226,6 +232,8 @@ pub struct Engine {
     delay: StereoDelay,
     predelay: [DelayLine; 2],
     late: Fdn,
+    /// The driver and recovery stages the network sits between (ADR-0060).
+    tank: TankAmps,
     micropitch: Micropitch,
     tremolo: Tremolo,
     gate: Gate,
@@ -273,6 +281,7 @@ impl Engine {
                 DelayLine::new(predelay_samples),
             ],
             late: Fdn::new(sample_rate),
+            tank: TankAmps::new(sample_rate),
             micropitch: Micropitch::new(sample_rate),
             tremolo: Tremolo::new(sample_rate),
             gate: Gate::new(sample_rate),
@@ -327,6 +336,7 @@ impl Engine {
         self.sample_rate = sample_rate;
         self.max_block = max_block;
         self.late.prepare(sample_rate, max_block);
+        self.tank.set_sample_rate(sample_rate);
         self.delay.set_sample_rate(sample_rate, max_delay_secs);
         self.micropitch.prepare(sample_rate);
         self.tremolo.prepare(sample_rate);
@@ -394,6 +404,16 @@ impl Engine {
 
     pub fn late_mut(&mut self) -> &mut Fdn {
         &mut self.late
+    }
+
+    /// The amplifier stages around the network. The chain drives both from one setting;
+    /// the per-stage setters are the bench's (ADR-0060).
+    pub fn tank(&self) -> &TankAmps {
+        &self.tank
+    }
+
+    pub fn tank_mut(&mut self) -> &mut TankAmps {
+        &mut self.tank
     }
 
     pub fn micropitch_mut(&mut self) -> &mut Micropitch {
@@ -467,6 +487,7 @@ impl Engine {
             line.clear();
         }
         self.late.reset();
+        self.tank.reset();
         self.tremolo.reset();
         self.gate.reset();
         self.dynamics.reset();
@@ -617,7 +638,11 @@ impl Engine {
                 let source = reverb_input(self.fed[ch][k], self.del[ch][k], feed, send)
                     + self.trm[ch][k] * from_trem;
                 self.predelay[ch].write(source);
-                self.send[ch][k] = self.predelay[ch].tap(predelay_samples);
+                // The driver: the last thing before the network, so what the springs are
+                // given is already clipped and what comes back is a reverb of a
+                // distortion rather than a distortion of the reverb (ADR-0060).
+                let tapped = self.predelay[ch].tap(predelay_samples);
+                self.send[ch][k] = self.tank.drive_in(ch, tapped);
             }
         }
 
@@ -629,6 +654,18 @@ impl Engine {
             &mut wet_l[0][..n],
             &mut wet_r[0][..n],
         );
+
+        // The recovery stage: the first thing out of the network and ahead of Late Level,
+        // because the stage reading the pickup feeds the reverb pot and not the reverse.
+        // Guarded rather than written through unconditionally: at zero drive the block is
+        // a wire and a pass over the buffer is all it would cost.
+        if !self.tank.is_bypassed() {
+            for k in 0..n {
+                for ch in 0..2 {
+                    self.wet[ch][k] = self.tank.recover(ch, self.wet[ch][k]);
+                }
+            }
+        }
 
         for k in 0..n {
             let delay_level = self.ramps[3][k];
@@ -700,6 +737,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::character::ValveKind;
     use crate::DensitySpine;
 
     const SR: f32 = 48_000.0;
@@ -715,6 +753,211 @@ mod tests {
         e
     }
 
+    /// A reverb with the wet path alone audible, for the two tank-amplifier tests.
+    fn tank_bench() -> crate::Settings {
+        crate::Settings {
+            decay_secs: 1.5,
+            density: 1.0,
+            predelay_ms: 0.0,
+            late_mod_depth: 0.0,
+            matrix_depth: 0.0,
+            micropitch_mix: 0.0,
+            levels: crate::Levels {
+                input_to_delay: 0.0,
+                input_to_reverb: 1.0,
+                send: 0.0,
+                delay_level: 0.0,
+                // Well under the limiter, which is the last thing in the chain and whose
+                // ceiling stops at 0 dBFS: at unity this bench measures the limiter too.
+                late_level: 0.25,
+                input_to_out: 0.0,
+                mix: 1.0,
+                output_gain: 1.0,
+                ..crate::Levels::default()
+            },
+            ..crate::Settings::base()
+        }
+    }
+
+    /// Renders a burst and its tail with the two stages driven as asked.
+    fn through_the_tank(kind: ValveKind, driver: f32, recovery: f32) -> Vec<f32> {
+        let settings = tank_bench();
+        let mut engine = Engine::new(SR, 256, 1.0, 0.1);
+        let routing = settings.apply_to(&mut engine);
+        engine.tank_mut().set_kind(kind);
+        engine.tank_mut().set_driver_drive(driver);
+        engine.tank_mut().set_recovery_drive(recovery);
+
+        let total = (SR * 0.5) as usize;
+        let burst = (SR * 0.2) as usize;
+        let mut out = Vec::with_capacity(total);
+        let (mut il, mut ir) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+        let (mut ol, mut or_) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+        let mut k = 0usize;
+        while k < total {
+            let n = 256.min(total - k);
+            for j in 0..n {
+                let i = k + j;
+                let v = if i < burst {
+                    0.8 * (std::f32::consts::TAU * 400.0 * i as f32 / SR).sin()
+                } else {
+                    0.0
+                };
+                il[j] = v;
+                ir[j] = v;
+            }
+            engine.process(&routing, &il[..n], &ir[..n], &mut ol[..n], &mut or_[..n]);
+            out.extend_from_slice(&ol[..n]);
+            k += n;
+        }
+        out
+    }
+    /// One setting reaches both stages and the device reaches both too.
+    ///
+    /// `Settings` is the only path a preset or a host parameter takes, so a field that
+    /// resolves to nothing is a control that silently does not exist. The two bench
+    /// setters the other tests use go round this, which is why it is checked on its own.
+    #[test]
+    fn one_setting_reaches_both_stages_of_the_pair() {
+        let settings = crate::Settings {
+            tank_amp: ValveKind::SolidState,
+            tank_drive: 0.8,
+            ..crate::Settings::base()
+        };
+        let mut engine = Engine::new(SR, 256, 1.0, 0.1);
+        settings.apply_to(&mut engine);
+        assert_eq!(engine.tank().driver_drive(), 0.8, "the driver");
+        assert_eq!(engine.tank().recovery_drive(), 0.8, "the recovery stage");
+        assert_eq!(engine.tank().kind(), ValveKind::SolidState, "the device");
+        assert!(!engine.tank().is_bypassed());
+    }
+
+    /// Clearing the engine clears the pair's operating points with every other tail.
+    ///
+    /// A charged coupling capacitor is not a tail anyone thinks of, but it is state, and a
+    /// transport that stops and starts would otherwise hand the next bar the last one's
+    /// loud passage as a reduced gain.
+    #[test]
+    fn clearing_the_engine_clears_the_pair() {
+        let probe: Vec<f32> = (0..3000)
+            .map(|k| 0.9 * (std::f32::consts::TAU * 300.0 * k as f32 / SR).sin())
+            .collect();
+        let loud: Vec<f32> = (0..3000)
+            .map(|k| 0.99 * (std::f32::consts::TAU * 90.0 * k as f32 / SR).sin())
+            .collect();
+        let through = |amps: &mut TankAmps, input: &[f32]| -> Vec<f32> {
+            input
+                .iter()
+                .map(|&x| {
+                    let driven = amps.drive_in(0, x);
+                    amps.recover(0, driven)
+                })
+                .collect()
+        };
+
+        let mut fresh = TankAmps::new(SR);
+        fresh.set_drive(1.0);
+        let want = through(&mut fresh, &probe);
+
+        let mut engine = Engine::new(SR, 256, 1.0, 0.1);
+        engine.tank_mut().set_drive(1.0);
+        through(engine.tank_mut(), &loud);
+        engine.clear();
+        assert_eq!(
+            through(engine.tank_mut(), &probe),
+            want,
+            "the pair kept an operating point the engine was told to clear"
+        );
+    }
+
+    /// A host changing sample rate re-rates the tank's two stages with everything else.
+    ///
+    /// Their envelopes and coupling capacitors are in seconds, so a pair left at the old
+    /// rate blocks for the wrong length of time — audible only as a slightly different
+    /// amplifier, which is exactly the kind of fault that survives a listen. Compared
+    /// against a freshly built pair rather than against the whole chain, so what fails is
+    /// this propagation and not some other component's.
+    #[test]
+    fn preparing_the_engine_at_a_new_rate_re_rates_the_tank() {
+        let input: Vec<f32> = (0..3000)
+            .map(|k| 0.9 * (std::f32::consts::TAU * 300.0 * k as f32 / (2.0 * SR)).sin())
+            .collect();
+        let through = |amps: &mut TankAmps| -> Vec<f32> {
+            input
+                .iter()
+                .map(|&x| {
+                    let driven = amps.drive_in(0, x);
+                    amps.recover(0, driven)
+                })
+                .collect()
+        };
+
+        let mut fresh = TankAmps::new(2.0 * SR);
+        fresh.set_drive(1.0);
+        let want = through(&mut fresh);
+
+        let mut engine = Engine::new(SR, 256, 1.0, 0.1);
+        engine.prepare(2.0 * SR, 256, 1.0, 0.1);
+        engine.tank_mut().set_drive(1.0);
+        assert_eq!(
+            through(engine.tank_mut()),
+            want,
+            "the pair kept the rate the engine was built at"
+        );
+    }
+
+    /// Zero drive is the chain as it was before the pair existed.
+    ///
+    /// Bit-identical and not merely close, and with the device changed under it, because a
+    /// stage that is off must not depend on which device it is off as. This is what lets
+    /// every preset and every saved session carry on measuring as it did.
+    #[test]
+    fn the_tank_amplifiers_are_a_wire_until_they_are_driven() {
+        let tube = through_the_tank(ValveKind::Tube, 0.0, 0.0);
+        let solid = through_the_tank(ValveKind::SolidState, 0.0, 0.0);
+        assert_eq!(tube, solid, "an undriven pair still coloured the tail");
+        assert!(
+            tube.iter().any(|v| v.abs() > 1e-3),
+            "the bench produced no tail to compare"
+        );
+    }
+
+    /// Each stage is wired to its own end of the network.
+    ///
+    /// Three claims in one, and the middle one is why this test exists: the driver was
+    /// once added to this chain by an edit that silently matched nothing, and every
+    /// measurement of it read exactly like a bypassed pair for an hour. Driver-only equal
+    /// to bypassed is that failure; driver-only equal to recovery-only is the other one,
+    /// where both placements end up calling the same stage. Neither can be seen by reading
+    /// the code, because both leave it looking right.
+    #[test]
+    fn each_tank_stage_is_wired_to_its_own_end_of_the_network() {
+        let bypassed = through_the_tank(ValveKind::Tube, 0.0, 0.0);
+        let driver = through_the_tank(ValveKind::Tube, 1.0, 0.0);
+        let recovery = through_the_tank(ValveKind::Tube, 0.0, 1.0);
+
+        let apart = |a: &[f32], b: &[f32]| {
+            let sum: f32 = a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum();
+            (sum / a.len() as f32).sqrt()
+        };
+        let reference: f32 = {
+            let sum: f32 = bypassed.iter().map(|v| v * v).sum();
+            (sum / bypassed.len() as f32).sqrt()
+        };
+
+        assert!(
+            apart(&driver, &bypassed) > 0.05 * reference,
+            "driving the driver changed nothing: it is not in the chain"
+        );
+        assert!(
+            apart(&recovery, &bypassed) > 0.05 * reference,
+            "driving the recovery stage changed nothing: it is not in the chain"
+        );
+        assert!(
+            apart(&driver, &recovery) > 0.05 * reference,
+            "the two placements produced the same output, so one stage is doing both jobs"
+        );
+    }
     /// A single-line slapback is reachable, and this is the whole list of what it needs.
     ///
     /// Mono out does not make one line: `MonoToMono` sums the input and collapses the

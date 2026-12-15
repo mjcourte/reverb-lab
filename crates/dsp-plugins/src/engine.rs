@@ -271,6 +271,11 @@ impl EngineState {
             width: ep.late.late_width.value(),
             ring_amount: ep.late.late_ring_amount.value(),
             group_separation: ep.tail.late_group_separation.value(),
+            // The tank amplifiers have no control surface yet: the core carries the pair
+            // and `--bin tank` measures it, but no parameter writes it, so every session
+            // plays exactly as it did (ADR-0060).
+            tank_amp: dsp_core::ValveKind::Tube,
+            tank_drive: 0.0,
             micropitch_cents: ep.micro.micropitch_cents.value(),
             micropitch_mix: ep.micro.micropitch_mix.value(),
             post_hp_hz: ep.output.post_highpass.value(),

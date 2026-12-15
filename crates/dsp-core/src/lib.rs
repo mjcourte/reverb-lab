@@ -44,7 +44,7 @@ pub mod instrument;
 pub mod primitives;
 pub mod util;
 
-pub use controls::character::Character;
+pub use controls::character::{Character, ValveKind};
 pub use controls::density::DensitySpine;
 pub use controls::tone::Tone;
 pub use denormal::DenormalGuard;
@@ -63,6 +63,7 @@ pub use instrument::regions::{
     by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS,
 };
 pub use instrument::settings::{Channels, DuckSettings, GateSettings, Settings, TremSettings};
+pub use instrument::tank::TankAmps;
 pub use primitives::allpass::{LatticeAllpass, SchroederAllpass};
 pub use primitives::delay::{swept_position, DelayLine, ModMapping};
 pub use primitives::envelope::Envelope;

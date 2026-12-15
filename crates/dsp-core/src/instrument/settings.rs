@@ -13,7 +13,7 @@
 //! came from — those stay with the parameters, because two settings that resolve to the
 //! same figures are the same sound however they were reached.
 
-use crate::controls::character::{CharacterSpine, Flavour};
+use crate::controls::character::{CharacterSpine, Flavour, ValveKind};
 use crate::instrument::engine::{Engine, GateAt, Levels, Routing};
 use crate::primitives::multitap::{TapSpine, MAX_TAPS};
 use crate::{DensitySpine, LfoShape, Tone, Topology};
@@ -185,6 +185,11 @@ pub struct Settings {
     pub width: f32,
     pub ring_amount: f32,
     pub group_separation: f32,
+    /// Which amplifier the tank's two stages are, since they are stages of one amp.
+    pub tank_amp: ValveKind,
+    /// How hard the reverb circuit is run. Drives the stage ahead of the network and the
+    /// one behind it together: one gain control raises the whole circuit (ADR-0060).
+    pub tank_drive: f32,
 
     // ---- the shared output stage ----
     pub micropitch_cents: f32,
@@ -241,6 +246,8 @@ impl Default for Settings {
             width: 1.0,
             ring_amount: 1.0,
             group_separation: 0.0,
+            tank_amp: ValveKind::Tube,
+            tank_drive: 0.0,
             micropitch_cents: 9.0,
             micropitch_mix: 0.0,
             post_hp_hz: crate::instrument::engine::POST_HP_MIN_HZ,
@@ -364,6 +371,13 @@ impl Settings {
             // After the spine deliberately: where the signal enters is a routing choice
             // and not a point on the delay-to-cloud journey.
             late.set_input_focus(self.late_input_focus);
+        }
+        {
+            // Both stages from one figure, because one gain control in an amplifier raises
+            // the whole reverb circuit. Zero is a wire on both sides (ADR-0060).
+            let tank = engine.tank_mut();
+            tank.set_kind(self.tank_amp);
+            tank.set_drive(self.tank_drive);
         }
 
         engine

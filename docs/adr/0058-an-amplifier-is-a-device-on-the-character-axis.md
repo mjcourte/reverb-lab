@@ -1,6 +1,6 @@
 # ADR-0058: An amplifier is a device on the character axis, not a second control
 
-**Status** Accepted · **Date** 2026-12-15 · See ADR-0022, ADR-0029
+**Status** Accepted · **Date** 2026-12-15 · See ADR-0022, ADR-0029 · See ADR-0060
 
 ## Context
 
@@ -61,11 +61,9 @@ of its drive-dependent character come from. Character's blocks are in a feedback
 instead, and the delay's `Placement` switch is the existing vocabulary for that question
 (ADR-0007).
 
-Nothing here forecloses it, and it is not built: the character blocks reach the delay only,
-and the reverb path has no instance of them at all. Whether the pair is one block in two
-placements or genuinely two blocks is the first thing a record for it has to settle, and it
-should settle it with a measurement of what the recovery stage does to a tail that the
-driver cannot do to the input.
+**Built in ADR-0060**, which settles the question this paragraph left open: the pair is one
+block in two placements, and the measurement that shows it is the harmonic ratio down a
+decaying tail — flat for the driver, falling by about 1.5 dB per dB for the recovery stage.
 
 ## Consequences
 

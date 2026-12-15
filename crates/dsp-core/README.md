@@ -22,7 +22,7 @@ what to do with one.
 | `dynamics/` | `follower` (duck and swell), `gate`, `limiter` | primitives |
 | `fdn/` | `network` (the feedback delay network), `mixer` (the matrix) | primitives |
 | `controls/` | `density`, `character/` (one file per device), `tone` | the components each one drives |
-| `instrument/` | `engine` (the chain), `settings`, `presets`, `regions` | everything |
+| `instrument/` | `engine` (the chain), `settings`, `presets`, `regions`, `tank` | everything |
 
 `denormal.rs` and `util.rs` sit at the root because every tier reaches for them, and
 `lib.rs` re-exports the public types flat, so `dsp_core::Fdn` is the path call sites use.
@@ -38,6 +38,8 @@ allowed to reach sideways into several components at once, which is the whole po
 would serve a different one unchanged. `engine` is the single module permitted to know the
 order of the stages (ADR-0044), and it is here rather than in the plugin so that what a
 preset does can be measured through the path it describes instead of inferred from its parts.
+`tank` is here for the same reason: a pair of amplifier stages arranged around the network is
+an arrangement rather than a part, and it names a guitar amplifier (ADR-0060).
 
 ## Tests
 
