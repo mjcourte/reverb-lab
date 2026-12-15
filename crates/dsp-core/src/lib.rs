@@ -52,6 +52,7 @@ pub use dynamics::follower::Dynamics;
 pub use dynamics::gate::Gate;
 pub use dynamics::limiter::Limiter;
 pub use effects::micropitch::Micropitch;
+pub use effects::phaser::{Phaser, MAX_STAGES as MAX_PHASER_STAGES};
 pub use effects::stereo_delay::StereoDelay;
 pub use effects::tremolo::Tremolo;
 pub use fdn::mixer::{Mixer, Topology, MAX_LINES};
@@ -62,7 +63,7 @@ pub use instrument::regions::{
     by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS,
 };
 pub use instrument::settings::{Channels, DuckSettings, GateSettings, Settings, TremSettings};
-pub use primitives::allpass::Allpass;
+pub use primitives::allpass::{LatticeAllpass, SchroederAllpass};
 pub use primitives::delay::DelayLine;
 pub use primitives::envelope::Envelope;
 pub use primitives::filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};

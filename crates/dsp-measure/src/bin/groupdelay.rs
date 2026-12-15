@@ -24,7 +24,7 @@
 //! every frequency, so that is the first thing here, and the error it reports is the
 //! tool's own error floor.
 
-use dsp_core::{Allpass, DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, Reverb, SchroederAllpass, Topology};
 use dsp_measure::SAMPLE_RATE as SR;
 use realfft::RealFftPlanner;
 
@@ -100,7 +100,7 @@ fn a_pure_delay_has_the_group_delay_it_has() {
 /// A Schroeder allpass is flat in **magnitude**, not in group delay.
 ///
 /// This function first claimed the opposite — "flat group delay is what makes them
-/// allpass" — and then printed a spread larger than its own mean underneath. Allpass
+/// allpass" — and then printed a spread larger than its own mean underneath. SchroederAllpass
 /// means `|H(w)| = 1`; the group delay swings wildly on purpose, and that swing *is* the
 /// diffusion. A frequency-independent delay would smear nothing.
 ///
@@ -112,8 +112,8 @@ fn allpasses_swing_their_group_delay_on_purpose() {
     println!("    chain          mean(samples)   expected   spread   swing predicted");
     for count in [1usize, 2, 4] {
         let len = 16384;
-        let mut chain: Vec<Allpass> = (0..count)
-            .map(|i| Allpass::new(221 * (i + 1) + 1, 0.7))
+        let mut chain: Vec<SchroederAllpass> = (0..count)
+            .map(|i| SchroederAllpass::new(221 * (i + 1) + 1, 0.7))
             .collect();
         let mut h = vec![0.0f32; len];
         for (k, slot) in h.iter_mut().enumerate() {

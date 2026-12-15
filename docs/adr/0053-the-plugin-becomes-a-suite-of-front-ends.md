@@ -1,6 +1,6 @@
 # ADR-0053: The plugin becomes several plugins over one core, and a preset belongs to one of them
 
-**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the Modulation front end is FDN-backed; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups; the Reverb front end is built, at thirty-seven over seven, and the suite is renamed BitShop) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
+**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 ([ADR-0056](0056-a-phaser-needs-a-second-kind-of-allpass.md) builds the Modulation front end over the core rather than the network, and says why the plan below could not reach a phaser; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups; the Reverb front end is built, at thirty-seven over seven, and the suite is renamed BitShop) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
 
 ## Context
 

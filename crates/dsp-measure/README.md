@@ -30,7 +30,7 @@ those three figures exist. The last two are allocation ceilings rather than sett
 
 ## The bins are the crate
 
-`src/bin/` is twenty-seven single-purpose measurements and about seven times the lib's size.
+`src/bin/` is twenty-eight single-purpose measurements and about seven times the lib's size.
 That ratio is right: the lib holds what more than one question needs, and a question is a
 bin. They stay flat in one directory because cargo only discovers `src/bin/*.rs`, so grouping
 them into folders would cost a `[[bin]]` stanza each and a silent miss the first time one was

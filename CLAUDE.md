@@ -34,16 +34,16 @@ cargo run --release -p dsp-measure --bin topology                # mixing-matrix
 cargo run --release -p dsp-measure --bin presets                 # every named preset, per band
 ```
 
-`src/bin/` holds twenty-five more single-purpose bins (`throb`, `ringing`, `matvec`,
+`src/bin/` holds twenty-six more single-purpose bins (`throb`, `ringing`, `matvec`,
 `character`, `chain`, `chorus`, `diffusers`, `flange`, `cents`, `lfo`, `lofi`, `gate`,
 `groupdelay`, `matrixmod`, `micropitch`, `decayspread`, `mono`, `plate`, `plex`, `presets`,
-`ridge`, `ringpan`, `taps`, `trem`, `zipper`).
+`phaser`, `ridge`, `ringpan`, `taps`, `trem`, `zipper`).
 Always run these `--release`; debug-build DSP measurement is unusably slow.
 Output goes to `out/`, which is gitignored.
 
 Every test lives in a lib, so `--lib` is the whole suite and not a subset: no bin in
 `dsp-measure` holds one, and plain `cargo test --workspace` differs only by building a
-libtest harness for each of its twenty-seven bins. Tests build at `opt-level = 2`, with the
+libtest harness for each of its twenty-eight bins. Tests build at `opt-level = 2`, with the
 checks still on; the reason is in `[profile.test]`.
 
 While iterating, scope by package. `dsp-core` has no dependencies at all and the plugin's
@@ -67,9 +67,9 @@ Three crates plus an xtask, with a deliberate dependency shape:
   list is expected; one pointing up wants an ADR (ADR-0054). The crate root re-exports the
   public types flat, so `dsp_core::Fdn` and `dsp_core::fdn::network::Fdn` are both reachable
   and call sites in the other crates use the short form.
-- **`crates/dsp-plugins`** — the five BitShop plugins (`nice-plug`, `nice-plug-egui`): Lab,
-  Delay, Reverb, Tremolo and Micropitch, from one crate, one build and one bundle
-  (ADR-0053). The package is `dsp-plugins` and the bundle is `BitShop`, which
+- **`crates/dsp-plugins`** — the six BitShop plugins (`nice-plug`, `nice-plug-egui`): Lab,
+  Delay, Reverb, Tremolo, Micropitch and Modulation, from one crate, one build and one
+  bundle (ADR-0053, ADR-0056). The package is `dsp-plugins` and the bundle is `BitShop`, which
   `bundler.toml` decides, and ADR-0055 says why those are two facts. Owns the parameters,
   the panels and the host contract. `src/` is four tiers in dependency order — `units` →
   `params` → `engine` → `front/`, one module per exported plugin — with

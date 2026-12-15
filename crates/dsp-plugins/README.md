@@ -1,6 +1,6 @@
 # dsp-plugins
 
-The BitShop plugins: five VST3/CLAP front ends over one `dsp-core`. One crate, one build,
+The BitShop plugins: six VST3/CLAP front ends over one `dsp-core`. One crate, one build,
 one bundle, because `nice_export_clap!` and `nice_export_vst3!` each take one or more plugin
 types (ADR-0053).
 
@@ -15,7 +15,7 @@ cargo xtask render [reverb] [1672x1080]    # the Lab's columns, without a host
 cargo xtask render delay [1120x1140]       # a front end's own panel
 ```
 
-## The five
+## The six
 
 Each is a parameter set, a panel and an identity. The identities are permanent: a host finds
 a plugin inside a saved project by them, so a CLAP id or a VST3 class id is a promise, and
@@ -28,9 +28,11 @@ renaming anything else here cannot touch one.
 | Reverb | `dev.bitshop.reverb` | `Engine`, opened dense | 37 over 7 groups |
 | Tremolo | `dev.bitshop.tremolo` | `dsp_core::Tremolo` and a dry path | 6 |
 | Micropitch | `dev.bitshop.micropitch` | `dsp_core::Micropitch` on a summed bus | 3 |
+| Modulation | `dev.bitshop.modulation` | `dsp_core::StereoDelay` then `dsp_core::Phaser` | 18 |
 
-Three are views of the chain and two are chains over core components, and ADR-0053 placed
-each by measurement: `--bin flange`, `--bin micropitch` and R73 are the records, not taste.
+Three are views of the chain and three are chains over core components, and each was placed
+by measurement rather than taste: `--bin flange`, `--bin micropitch` and R73 are ADR-0053's
+records, and `--bin phaser` is ADR-0056's for the one that carries two structures.
 
 ## The layout is a dependency order
 
