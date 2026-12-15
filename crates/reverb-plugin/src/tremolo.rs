@@ -27,8 +27,16 @@ use crate::ModShape;
 use reverb_core::{DenormalGuard, Tremolo};
 
 /// The window, which needs to hold one panel and not twelve.
+///
+/// The height was 260 from the day this was written until a render could be taken of it,
+/// and the Output knobs were clipped the whole time: the panel measures 358 points tall.
+/// `every_front_end_fits_the_window_it_asks_for` is what found it.
 const WIDTH: u32 = 420;
-const HEIGHT: u32 = 260;
+const HEIGHT: u32 = 390;
+
+/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
+/// need a size without building a window to ask one.
+pub const SIZE: (u32, u32) = (WIDTH, HEIGHT);
 
 /// How long the dry/wet blend takes to follow the control, in milliseconds.
 const MIX_SMOOTH_MS: f32 = 20.0;
@@ -256,25 +264,31 @@ impl NiceEguiApp for TremoloApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        let setter = gui.param_setter();
-        let setter = &setter;
-        let p = &self.params;
-
-        section(ui, "Tremolo", None, |ui| {
-            knobs(ui, |ui| {
-                knob(ui, "Rate", &p.rate, setter);
-                knob(ui, "Depth", &p.depth, setter);
-                knob(ui, "Stereo", &p.stereo_phase, setter);
-            });
-            choice(ui, "Shape", &p.shape, setter);
-        });
-        section(ui, "Output", None, |ui| {
-            knobs(ui, |ui| {
-                knob(ui, "Mix", &p.mix, setter);
-                knob(ui, "Out Gain", &p.output_gain, setter);
-            });
-        });
+        panel(ui, &self.params, &gui.param_setter());
     }
+}
+
+/// The panel itself, taking only what it draws from.
+///
+/// Separate from `ui` for the reason `editor::layout` is: `ui` is handed a
+/// `baseview::Frame`, which wraps a live window and cannot be built off one, so a panel
+/// that is reachable without a host has to be reachable without that argument. This is what
+/// `cargo xtask render` and the glyph test run — the panel that ships, not a copy of it.
+pub fn panel(ui: &mut egui::Ui, p: &TremoloParams, setter: &ParamSetter) {
+    section(ui, "Tremolo", None, |ui| {
+        knobs(ui, |ui| {
+            knob(ui, "Rate", &p.rate, setter);
+            knob(ui, "Depth", &p.depth, setter);
+            knob(ui, "Stereo", &p.stereo_phase, setter);
+        });
+        choice(ui, "Shape", &p.shape, setter);
+    });
+    section(ui, "Output", None, |ui| {
+        knobs(ui, |ui| {
+            knob(ui, "Mix", &p.mix, setter);
+            knob(ui, "Out Gain", &p.output_gain, setter);
+        });
+    });
 }
 
 pub fn create(params: Arc<TremoloParams>) -> Option<EguiEditor<TremoloApp>> {

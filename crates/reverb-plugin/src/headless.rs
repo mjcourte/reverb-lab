@@ -83,11 +83,41 @@ pub fn frame(
     params: &ReverbLabParams,
     size: (f32, f32),
 ) -> (egui::Context, egui::FullOutput, egui::Vec2) {
-    let ctx = egui::Context::default();
-    let gui = GuiContext::new(Arc::new(OfflineGui::default()));
     let presets = presets::all();
     let mut last_preset = None;
     let mut background = assets::Background::default();
+
+    // The columns' measured extent, which is what `the_layout_fits_the_artwork` asks
+    // about. A cell because the closure runs twice and the second pass is the answer.
+    let content = std::cell::Cell::new(egui::Vec2::ZERO);
+
+    let (ctx, output, _) = frame_with(size, |ui, setter| {
+        content.set(editor::layout(
+            ui,
+            params,
+            &presets,
+            &mut last_preset,
+            setter,
+            &mut background,
+        ));
+    });
+    (ctx, output, content.get())
+}
+
+/// One frame of any panel, laid out and tessellated.
+///
+/// The Lab's panel is not the only one any more: ADR-0053 splits the plugin into front ends
+/// with panels of their own, and a panel no test can draw is exactly the gap this module was
+/// written to close. So the two-pass dance lives here once and every panel runs through it.
+///
+/// `draw` is `FnMut` because it runs twice and may carry state between the passes — the
+/// Lab's does, which is how its background and preset selection survive the first pass.
+pub fn frame_with(
+    size: (f32, f32),
+    mut draw: impl FnMut(&mut egui::Ui, &nice_plug::prelude::ParamSetter),
+) -> (egui::Context, egui::FullOutput, egui::Vec2) {
+    let ctx = egui::Context::default();
+    let gui = GuiContext::new(Arc::new(OfflineGui::default()));
 
     let input = || egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
@@ -97,16 +127,15 @@ pub fn frame(
         ..Default::default()
     };
 
-    // The columns' measured extent, which is what `the_layout_fits_the_artwork` asks
-    // about. Taken from the second pass, since the first is a window still settling.
+    // What the panel actually took, which is the only way to ask whether it fits the
+    // window it asks for. Measured on every pass; the second is the answer.
     let content = std::cell::Cell::new(egui::Vec2::ZERO);
 
-    let run = |last: &mut Option<usize>, background: &mut assets::Background| {
+    let mut run = || {
         ctx.run_ui(input(), |ui| {
             let setter = gui.param_setter();
-            content.set(editor::layout(
-                ui, params, &presets, last, &setter, background,
-            ));
+            draw(ui, &setter);
+            content.set(ui.min_rect().size());
         })
     };
 
@@ -117,8 +146,8 @@ pub fn frame(
     // and is not repeated on the second, so the two deltas are merged rather than the
     // first discarded. epaint panics on a dropped unapplied delta, which is how a
     // thrown-away first pass announces itself instead of silently losing the atlas.
-    let first = run(&mut last_preset, &mut background);
-    let mut output = run(&mut last_preset, &mut background);
+    let first = run();
+    let mut output = run();
     let mut textures = first.textures_delta;
     textures.append(output.textures_delta);
     output.textures_delta = textures;
@@ -152,6 +181,172 @@ pub fn render_png(
     Ok((width, height, png))
 }
 
+/// The panels that are not views of the Lab.
+///
+/// ADR-0053 splits the plugin into front ends, and three of them have panels of their own
+/// rather than being reachable through [`crate::Application`]. Until this existed, `cargo
+/// xtask render` iterated `Application::ALL` and so could only ever draw the Lab's columns:
+/// the Delay, Tremolo and Micropitch panels had never been drawn by anything, which is the
+/// same gap ADR-0021 is about, reopened by the split.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrontEnd {
+    Delay,
+    Tremolo,
+    Micropitch,
+}
+
+impl FrontEnd {
+    pub const ALL: [FrontEnd; 3] = [FrontEnd::Delay, FrontEnd::Tremolo, FrontEnd::Micropitch];
+
+    /// What to type on the command line, and what the test calls it when it fails.
+    pub fn label(self) -> &'static str {
+        match self {
+            FrontEnd::Delay => "delay",
+            FrontEnd::Tremolo => "tremolo",
+            FrontEnd::Micropitch => "micropitch",
+        }
+    }
+
+    /// The size its own window opens at.
+    pub fn default_size(self) -> (u32, u32) {
+        match self {
+            FrontEnd::Delay => crate::delay::SIZE,
+            FrontEnd::Tremolo => crate::tremolo::SIZE,
+            FrontEnd::Micropitch => crate::micropitch::SIZE,
+        }
+    }
+
+    /// One frame of this front end's panel.
+    ///
+    /// The panel that ships, not a copy of it: each `panel` function is what its `ui`
+    /// calls.
+    pub fn frame(self, size: (f32, f32)) -> (egui::Context, egui::FullOutput, egui::Vec2) {
+        match self {
+            FrontEnd::Delay => {
+                let params = crate::delay::DelayParams::default();
+                let presets: Vec<_> = presets::all()
+                    .into_iter()
+                    .filter(|preset| preset.family == reverb_core::Family::Delay)
+                    .collect();
+                frame_with(size, |ui, setter| {
+                    crate::delay::panel(ui, &params, &presets, setter)
+                })
+            }
+            FrontEnd::Tremolo => {
+                let params = crate::tremolo::TremoloParams::default();
+                frame_with(size, |ui, setter| {
+                    crate::tremolo::panel(ui, &params, setter)
+                })
+            }
+            FrontEnd::Micropitch => {
+                let params = crate::micropitch::MicropitchParams::default();
+                frame_with(size, |ui, setter| {
+                    crate::micropitch::panel(ui, &params, setter)
+                })
+            }
+        }
+    }
+
+    /// This front end's panel as a PNG, at `size` in points, one pixel per point.
+    pub fn render_png(self, size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String> {
+        let (width, height) = size;
+        let (ctx, output, _) = self.frame((width as f32, height as f32));
+        let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
+        let rgba = raster::rasterise(width, height, &primitives, &output.textures_delta);
+
+        // The delta has been consumed into the picture, so say so: epaint panics on a
+        // dropped delta it believes was never applied.
+        let mut textures = output.textures_delta;
+        textures.clear();
+
+        let png = raster::encode_png(width, height, &rgba).map_err(|e| e.to_string())?;
+        Ok((width, height, png))
+    }
+
+    /// Every string this front end's panel can draw, harvested the same way the Lab's is:
+    /// from its parameters and from the string literals in its own source.
+    pub fn drawable_text(self) -> Vec<String> {
+        let mut out = Vec::new();
+        match self {
+            FrontEnd::Delay => {
+                let params = crate::delay::DelayParams::default();
+                out.extend(param_text(&params));
+                out.extend(literals(include_str!("delay.rs")));
+                // The preset menu draws these, and nothing in the parameters or the
+                // source reaches them.
+                for preset in presets::all() {
+                    if preset.family == reverb_core::Family::Delay {
+                        out.push(preset.name.to_string());
+                        out.push(preset.note.to_string());
+                    }
+                }
+            }
+            FrontEnd::Tremolo => {
+                out.extend(param_text(&crate::tremolo::TremoloParams::default()));
+                out.extend(literals(include_str!("tremolo.rs")));
+            }
+            FrontEnd::Micropitch => {
+                out.extend(param_text(&crate::micropitch::MicropitchParams::default()));
+                out.extend(literals(include_str!("micropitch.rs")));
+            }
+        }
+        // Every panel is built from the same helpers, so their labels can reach any of
+        // them regardless of whose source the control is written in.
+        out.extend(literals(include_str!("editor.rs")));
+        out
+    }
+}
+
+/// Every name, help string and formatted value a parameter set can put on screen.
+fn param_text(params: &impl Params) -> Vec<String> {
+    let mut out = Vec::new();
+    for (_, ptr, _) in params.param_map() {
+        // Safe: `params` outlives this function, which is the whole requirement.
+        let name = unsafe { ptr.name() };
+        out.push(name.to_string());
+        if let Some(text) = crate::help::help(name) {
+            out.push(text.to_string());
+        }
+        // Both ends of the range and the middle, since a formatter can introduce
+        // characters the label never had: a unit, a sign, an exponent.
+        for normalized in [0.0, 0.5, 1.0] {
+            out.push(unsafe { ptr.normalized_value_to_string(normalized, true) });
+        }
+    }
+    out
+}
+
+/// Every `"..."` literal in a source file.
+///
+/// Assembled rather than listed, because a hand-written list of labels is a list that
+/// rots: it would be correct on the day it was written and silently incomplete after the
+/// next control was added. Nothing enumerates the labels at run time, so the source is the
+/// only honest enumeration.
+fn literals(source: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = source.char_indices().peekable();
+    while let Some((_, c)) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut text = String::new();
+        let mut escaped = false;
+        for (_, c) in chars.by_ref() {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            match c {
+                '\\' => escaped = true,
+                '"' => break,
+                _ => text.push(c),
+            }
+        }
+        out.push(text);
+    }
+    out
+}
+
 /// Every string the editor can draw, gathered from the places it draws them from.
 ///
 /// Assembled rather than listed, because a hand-written list of labels is a list that
@@ -167,19 +362,7 @@ pub fn drawable_text(params: &ReverbLabParams) -> Vec<String> {
         "Reverb Lab".to_string(),
     ];
 
-    for (_, ptr, _) in params.param_map() {
-        // Safe: `params` outlives this function, which is the whole requirement.
-        let name = unsafe { ptr.name() };
-        out.push(name.to_string());
-        if let Some(text) = crate::help::help(name) {
-            out.push(text.to_string());
-        }
-        // Both ends of the range and the default, since a formatter can introduce
-        // characters the label never had: a unit, a sign, an exponent.
-        for normalized in [0.0, 0.5, 1.0] {
-            out.push(unsafe { ptr.normalized_value_to_string(normalized, true) });
-        }
-    }
+    out.extend(param_text(params));
 
     for preset in presets::all() {
         out.push(preset.name.to_string());
@@ -188,28 +371,7 @@ pub fn drawable_text(params: &ReverbLabParams) -> Vec<String> {
 
     // Section headings, row labels and the notes paragraph, taken from the layout's own
     // source. Any `"..."` literal in it is something that can reach a label.
-    let source = include_str!("editor.rs");
-    let mut chars = source.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        if c != '"' {
-            continue;
-        }
-        let mut text = String::new();
-        let mut escaped = false;
-        for (j, c) in chars.by_ref() {
-            if escaped {
-                escaped = false;
-                continue;
-            }
-            match c {
-                '\\' => escaped = true,
-                '"' => break,
-                _ => text.push(c),
-            }
-            let _ = (i, j);
-        }
-        out.push(text);
-    }
+    out.extend(literals(include_str!("editor.rs")));
 
     out
 }
@@ -336,5 +498,152 @@ mod tests {
             "only {} distinct colours: the render is a flat field, not a picture",
             distinct.len()
         );
+    }
+
+    /// Every front end's panel can actually draw its text.
+    ///
+    /// The Lab's panel has been checked since R48; these three never had been. ADR-0053
+    /// gave them panels of their own and `cargo xtask render` only walked
+    /// `Application::ALL`, so nothing in the project had ever drawn them — the same shape
+    /// of gap as ADR-0021, reopened by the split rather than by a dependency.
+    #[test]
+    fn every_character_every_front_end_draws_has_a_glyph() {
+        for front_end in FrontEnd::ALL {
+            let name = front_end.label();
+            let size = front_end.default_size();
+            let (ctx, out, _) = front_end.frame((size.0 as f32, size.1 as f32));
+            let mut textures = out.textures_delta;
+            textures.clear();
+
+            let text = front_end.drawable_text();
+            assert!(
+                text.len() > 20,
+                "{name}: the harvester found {} strings, so this proves nothing",
+                text.len()
+            );
+
+            let font = egui::TextStyle::Body.resolve(&ctx.global_style());
+            let mut missing: Vec<char> = Vec::new();
+            ctx.fonts_mut(|fonts| {
+                for s in &text {
+                    for c in s.chars() {
+                        if c.is_control() || missing.contains(&c) {
+                            continue;
+                        }
+                        if !fonts.has_glyph(&font, c) {
+                            missing.push(c);
+                        }
+                    }
+                }
+            });
+
+            assert!(
+                missing.is_empty(),
+                "{name}: {} characters have no glyph: {:?}. If that is most of them, \
+                 `default_fonts` has come off the egui dependency again — see ADR-0021.",
+                missing.len(),
+                missing
+            );
+        }
+    }
+
+    /// Nothing in any front end's panel tessellates to a non-finite vertex.
+    ///
+    /// The bug this guards is in a shared widget: `paint_knob` is what produced the NaN
+    /// normals, and every one of these panels is built from it. A panel that was never
+    /// tessellated could carry the next one of those without anything noticing.
+    #[test]
+    fn no_front_end_tessellates_to_a_non_finite_vertex() {
+        for front_end in FrontEnd::ALL {
+            let name = front_end.label();
+            let size = front_end.default_size();
+            let (ctx, out, _) = front_end.frame((size.0 as f32, size.1 as f32));
+            let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
+            let mut textures = out.textures_delta;
+            textures.clear();
+
+            let mut checked = 0usize;
+            for clipped in &primitives {
+                let egui::epaint::Primitive::Mesh(mesh) = &clipped.primitive else {
+                    continue;
+                };
+                for v in &mesh.vertices {
+                    checked += 1;
+                    assert!(
+                        v.pos.x.is_finite() && v.pos.y.is_finite(),
+                        "{name}: vertex at {:?} is not finite",
+                        v.pos
+                    );
+                    assert!(v.uv.x.is_finite() && v.uv.y.is_finite());
+                }
+            }
+            // Lower than the Lab's bar of 1000, because Micropitch is three knobs and a
+            // heading. Still far above what a panel that drew nothing would reach.
+            assert!(
+                checked > 200,
+                "{name}: only {checked} vertices, so the panel is near-empty"
+            );
+        }
+    }
+
+    /// Every front end renders a picture of something.
+    #[test]
+    fn no_front_end_renders_a_blank_field() {
+        for front_end in FrontEnd::ALL {
+            let name = front_end.label();
+            let (width, height, png) = front_end
+                .render_png((640, 480))
+                .unwrap_or_else(|e| panic!("{name}: the render failed: {e}"));
+            assert_eq!((width, height), (640, 480));
+
+            let mut reader = png::Decoder::new(png.as_slice())
+                .read_info()
+                .unwrap_or_else(|_| panic!("{name}: the output is not a PNG"));
+            let mut buf = vec![0; reader.output_buffer_size()];
+            let info = reader
+                .next_frame(&mut buf)
+                .unwrap_or_else(|_| panic!("{name}: the PNG will not decode"));
+
+            // A far lower bar than the Lab's 400: these panels have no background
+            // artwork behind them, so their colour count is what the widgets alone
+            // produce. A dropped texture or an empty primitive list still gives a
+            // handful, which is what this is set above.
+            let distinct: std::collections::HashSet<&[u8]> =
+                buf[..info.buffer_size()].chunks_exact(4).collect();
+            assert!(
+                distinct.len() > 40,
+                "{name}: only {} distinct colours, so the render is a flat field",
+                distinct.len()
+            );
+        }
+    }
+
+    /// Every front end's panel fits inside the window that front end asks for.
+    ///
+    /// The one a picture answers and arithmetic does not, which is why it could not exist
+    /// before `FrontEnd` could be drawn. Both of the first two sizes written here were
+    /// wrong: Delay asked for 940x700 and needed 1120x1140, with its third column cut off
+    /// mid-word and its first running off the bottom, and Tremolo had been shipping with
+    /// its Output knobs clipped since the day it was added. Nothing could see either,
+    /// because a clipped panel is a correct layout in a window that is too small.
+    #[test]
+    fn every_front_end_fits_the_window_it_asks_for() {
+        for front_end in FrontEnd::ALL {
+            let name = front_end.label();
+            let size = front_end.default_size();
+            let (_, out, content) = front_end.frame((size.0 as f32, size.1 as f32));
+            let mut textures = out.textures_delta;
+            textures.clear();
+
+            assert!(
+                content.x <= size.0 as f32 && content.y <= size.1 as f32,
+                "{name}: the panel measures {:.0}x{:.0} in the {}x{} window it asks for, \
+                 so part of it is cut off",
+                content.x,
+                content.y,
+                size.0,
+                size.1
+            );
+        }
     }
 }

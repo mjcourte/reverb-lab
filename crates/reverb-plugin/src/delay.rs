@@ -43,10 +43,17 @@ use crate::{
 };
 use reverb_core::{DenormalGuard, Family};
 
-/// The window. Wider than the Tremolo's and narrower than the Lab's, which is the whole
-/// point of the split.
-const WIDTH: u32 = 940;
-const HEIGHT: u32 = 700;
+/// The window, which is the size its panel actually needs.
+///
+/// Not guessed: the first version asked for 940x700 and the render showed the third column
+/// cut off mid-word and the first running off the bottom. `the_delay_panel_fits_its_own
+/// window` is what keeps that honest now.
+const WIDTH: u32 = 1120;
+const HEIGHT: u32 = 1140;
+
+/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
+/// need a size without building a window to ask one.
+pub const SIZE: (u32, u32) = (WIDTH, HEIGHT);
 
 #[derive(Params)]
 pub struct DelayParams {
@@ -252,137 +259,149 @@ impl NiceEguiApp for DelayApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        let setter = gui.param_setter();
-        let setter = &setter;
-        let p = &self.params;
+        panel(ui, &self.params, &self.presets, &gui.param_setter());
+    }
+}
 
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    section(ui, "Presets", None, |ui| {
-                        for preset in &self.presets {
-                            if ui.button(preset.name).on_hover_text(preset.note).clicked() {
-                                // The four groups on the panel, and no others: the five
-                                // held groups are not registered with the host and writing
-                                // one would fault rather than be ignored.
-                                preset.apply_early(&p.early, setter);
-                                preset.apply_continuum(&p.continuum, setter);
-                                preset.apply_tail(&p.tail, setter);
-                                preset.apply_dynamics(&p.dynamics, setter);
-                                preset.apply_output(&p.output, setter);
-                            }
-                        }
-                    });
+/// The panel itself, taking only what it draws from, so it is reachable without a host.
+/// See `tremolo::panel` for why `ui` cannot be that entry point.
+///
+/// The preset list is passed in rather than rebuilt here, because this runs every frame
+/// of an immediate-mode GUI.
+pub fn panel(
+    ui: &mut egui::Ui,
+    p: &DelayParams,
+    presets: &[presets::Preset],
+    setter: &ParamSetter,
+) {
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            section(ui, "Presets", None, |ui| {
+                for preset in presets {
+                    if ui.button(preset.name).on_hover_text(preset.note).clicked() {
+                        // The four groups on the panel, and no others: the five
+                        // held groups are not registered with the host and writing
+                        // one would fault rather than be ignored.
+                        preset.apply_early(&p.early, setter);
+                        preset.apply_continuum(&p.continuum, setter);
+                        preset.apply_tail(&p.tail, setter);
+                        preset.apply_dynamics(&p.dynamics, setter);
+                        preset.apply_output(&p.output, setter);
+                    }
+                }
+            });
 
-                    section(ui, "Delay", None, |ui| {
-                        choice(ui, "Range", &p.early.range, setter);
-                        knobs(ui, |ui| {
-                            knob(ui, "Time L", &p.early.delay_time_l, setter);
-                            knob(ui, "Time R", &p.early.delay_time_r, setter);
-                            knob(ui, "Offset L", &p.early.delay_offset_l, setter);
-                            knob(ui, "Offset R", &p.early.delay_offset_r, setter);
-                        });
-                        toggle(ui, "Link Times", &p.early.delay_link, setter);
-                        toggle(ui, "Sync", &p.early.delay_sync, setter);
-                        choice(ui, "Div L", &p.early.delay_div_l, setter);
-                        choice(ui, "Div R", &p.early.delay_div_r, setter);
-                        knobs(ui, |ui| {
-                            knob(ui, "Feedback", &p.early.delay_feedback, setter);
-                            knob(ui, "Fb R", &p.early.delay_feedback_r, setter);
-                            knob(ui, "Crossfeed", &p.early.delay_crossfeed, setter);
-                            knob(ui, "Damping", &p.early.delay_damping, setter);
-                        });
-                        toggle(ui, "Link Feedback", &p.early.delay_fb_link, setter);
-                        knobs(ui, |ui| {
-                            knob(ui, "Delay In", &p.early.delay_input_focus, setter);
-                            knob(ui, "Delay Out", &p.early.delay_level, setter);
-                        });
-                        monitor_row(ui, "Delay", &p.early.delay_mute, setter);
-                    });
+            section(ui, "Delay", None, |ui| {
+                choice(ui, "Range", &p.early.range, setter);
+                knobs(ui, |ui| {
+                    knob(ui, "Time L", &p.early.delay_time_l, setter);
+                    knob(ui, "Time R", &p.early.delay_time_r, setter);
+                    knob(ui, "Offset L", &p.early.delay_offset_l, setter);
+                    knob(ui, "Offset R", &p.early.delay_offset_r, setter);
                 });
-
-                ui.vertical(|ui| {
-                    section(ui, "Taps", None, |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Taps", &p.early.delay_taps, setter);
-                            knob(ui, "Spacing", &p.early.delay_tap_spacing, setter);
-                            knob(ui, "Tap Decay", &p.early.delay_tap_decay, setter);
-                            knob(ui, "Spread", &p.early.delay_tap_spread, setter);
-                        });
-                    });
-
-                    section(ui, "Character", None, |ui| {
-                        knob(ui, "Character", &p.early.delay_character, setter);
-                        choice(ui, "Flavour", &p.early.delay_flavour, setter);
-                        toggle(ui, "In Loop", &p.early.delay_char_in_loop, setter);
-                    });
-
-                    section(ui, "Modulation", None, |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Depth", &p.early.mod_depth, setter);
-                            knob(ui, "Rate", &p.early.mod_rate, setter);
-                            knob(ui, "Skew", &p.early.mod_skew, setter);
-                            knob(ui, "Stereo", &p.early.mod_stereo_phase, setter);
-                        });
-                        choice(ui, "Shape", &p.early.mod_shape, setter);
-                    });
+                toggle(ui, "Link Times", &p.early.delay_link, setter);
+                toggle(ui, "Sync", &p.early.delay_sync, setter);
+                choice(ui, "Div L", &p.early.delay_div_l, setter);
+                choice(ui, "Div R", &p.early.delay_div_r, setter);
+                knobs(ui, |ui| {
+                    knob(ui, "Feedback", &p.early.delay_feedback, setter);
+                    knob(ui, "Fb R", &p.early.delay_feedback_r, setter);
+                    knob(ui, "Crossfeed", &p.early.delay_crossfeed, setter);
+                    knob(ui, "Damping", &p.early.delay_damping, setter);
                 });
+                toggle(ui, "Link Feedback", &p.early.delay_fb_link, setter);
+                knobs(ui, |ui| {
+                    knob(ui, "Delay In", &p.early.delay_input_focus, setter);
+                    knob(ui, "Delay Out", &p.early.delay_level, setter);
+                });
+                monitor_row(ui, "Delay", &p.early.delay_mute, setter);
+            });
+        });
 
-                ui.vertical(|ui| {
-                    // Density first, because it is the control that walks this panel from a
-                    // delay to a cloud and the rest of the section is what the position is
-                    // heard as (ADR-0028).
-                    section(ui, "Continuum", None, |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Density", &p.continuum.late_density, setter);
-                            knob(ui, "Size", &p.continuum.late_size, setter);
-                            knob(ui, "Decay", &p.continuum.late_decay, setter);
-                            knob(ui, "Tone", &p.continuum.late_tone, setter);
-                        });
-                        knob(ui, "Reverb Out", &p.continuum.late_level, setter);
-                        choice(ui, "Lines", &p.continuum.late_lines, setter);
-                        choice(ui, "Topology", &p.continuum.late_topology, setter);
-                    });
+        ui.vertical(|ui| {
+            section(ui, "Taps", None, |ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Taps", &p.early.delay_taps, setter);
+                    knob(ui, "Spacing", &p.early.delay_tap_spacing, setter);
+                    knob(ui, "Tap Decay", &p.early.delay_tap_decay, setter);
+                    knob(ui, "Spread", &p.early.delay_tap_spread, setter);
+                });
+            });
 
-                    // Where that tail starts, where it is fed and whether it moves. On the
-                    // panel because the presets need it: `Circulating Delay` wants no
-                    // pre-delay, one injection point and no modulation, and `Dual Mono
-                    // Delay` wants the rings fully separated.
-                    section(ui, "Tail", None, |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
-                            knob(ui, "Reverb In", &p.tail.late_input_focus, setter);
-                            knob(ui, "Mod Depth", &p.tail.late_mod_depth, setter);
-                            knob(ui, "Mod Rate", &p.tail.late_mod_rate, setter);
-                        });
-                        knob(ui, "Separation", &p.tail.late_group_separation, setter);
-                    });
+            section(ui, "Character", None, |ui| {
+                knob(ui, "Character", &p.early.delay_character, setter);
+                choice(ui, "Flavour", &p.early.delay_flavour, setter);
+                toggle(ui, "In Loop", &p.early.delay_char_in_loop, setter);
+            });
 
-                    section(ui, "Ducking", None, |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Duck", &p.dynamics.duck_amount, setter);
-                            knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
-                            knob(ui, "Release", &p.dynamics.duck_release, setter);
-                            knob(ui, "Swell", &p.dynamics.swell, setter);
-                        });
-                    });
+            section(ui, "Modulation", None, |ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Depth", &p.early.mod_depth, setter);
+                    knob(ui, "Rate", &p.early.mod_rate, setter);
+                    knob(ui, "Skew", &p.early.mod_skew, setter);
+                    knob(ui, "Stereo", &p.early.mod_stereo_phase, setter);
+                });
+                choice(ui, "Shape", &p.early.mod_shape, setter);
+            });
 
-                    section(ui, "Output", None, |ui| {
-                        choice(ui, "Channels", &p.output.channel_mode, setter);
-                        knobs(ui, |ui| {
-                            knob(ui, "Mix", &p.output.mix, setter);
-                            knob(ui, "Out Gain", &p.output.output_gain, setter);
-                            knob(ui, "Ceiling", &p.output.output_ceiling, setter);
-                        });
-                        knobs(ui, |ui| {
-                            knob(ui, "Post HP", &p.output.post_highpass, setter);
-                            knob(ui, "Post LP", &p.output.post_lowpass, setter);
-                        });
-                    });
+            // Ducking sits in this column rather than beside the output because
+            // this one had room and the others did not. A three-column panel with
+            // a column that stops halfway up is wasted width, and the render is
+            // what showed it.
+            section(ui, "Ducking", None, |ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Duck", &p.dynamics.duck_amount, setter);
+                    knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
+                    knob(ui, "Release", &p.dynamics.duck_release, setter);
+                    knob(ui, "Swell", &p.dynamics.swell, setter);
                 });
             });
         });
-    }
+
+        ui.vertical(|ui| {
+            // Density first, because it is the control that walks this panel from a
+            // delay to a cloud and the rest of the section is what the position is
+            // heard as (ADR-0028).
+            section(ui, "Continuum", None, |ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Density", &p.continuum.late_density, setter);
+                    knob(ui, "Size", &p.continuum.late_size, setter);
+                    knob(ui, "Decay", &p.continuum.late_decay, setter);
+                    knob(ui, "Tone", &p.continuum.late_tone, setter);
+                });
+                knob(ui, "Reverb Out", &p.continuum.late_level, setter);
+                choice(ui, "Lines", &p.continuum.late_lines, setter);
+                choice(ui, "Topology", &p.continuum.late_topology, setter);
+            });
+
+            // Where that tail starts, where it is fed and whether it moves. On the
+            // panel because the presets need it: `Circulating Delay` wants no
+            // pre-delay, one injection point and no modulation, and `Dual Mono
+            // Delay` wants the rings fully separated.
+            section(ui, "Tail", None, |ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
+                    knob(ui, "Reverb In", &p.tail.late_input_focus, setter);
+                    knob(ui, "Mod Depth", &p.tail.late_mod_depth, setter);
+                    knob(ui, "Mod Rate", &p.tail.late_mod_rate, setter);
+                });
+                knob(ui, "Separation", &p.tail.late_group_separation, setter);
+            });
+
+            section(ui, "Output", None, |ui| {
+                choice(ui, "Channels", &p.output.channel_mode, setter);
+                knobs(ui, |ui| {
+                    knob(ui, "Mix", &p.output.mix, setter);
+                    knob(ui, "Out Gain", &p.output.output_gain, setter);
+                    knob(ui, "Ceiling", &p.output.output_ceiling, setter);
+                });
+                knobs(ui, |ui| {
+                    knob(ui, "Post HP", &p.output.post_highpass, setter);
+                    knob(ui, "Post LP", &p.output.post_lowpass, setter);
+                });
+            });
+        });
+    });
 }
 
 pub fn create(params: Arc<DelayParams>) -> Option<EguiEditor<DelayApp>> {

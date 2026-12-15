@@ -50,9 +50,10 @@ fn parse_size(arg: &str) -> nice_plug_xtask::Result<(u32, u32)> {
 
 /// Which application a name on the command line asks for.
 fn parse_application(arg: &str) -> Option<reverb_plugin::Application> {
+    let arg = arg.strip_prefix("lab:").unwrap_or(arg).to_lowercase();
     reverb_plugin::Application::ALL
         .into_iter()
-        .find(|app| app.label().to_lowercase().starts_with(&arg.to_lowercase()))
+        .find(|app| app.label().to_lowercase().starts_with(&arg))
 }
 
 /// Regenerate the editor's background art into `crates/reverb-plugin/res/`.
@@ -107,35 +108,74 @@ fn background() -> nice_plug_xtask::Result<()> {
 /// The point is that a layout change becomes something you can look at without building
 /// a bundle and opening a host (R48).
 fn render() -> nice_plug_xtask::Result<()> {
-    let params = reverb_plugin::ReverbLabParams::default();
-    // Either argument, in either order: a size, because the editor is resizable and the
-    // interesting question is usually what it does at some size other than the one it
-    // opens at, and an application, because what each one shows is now a layout question
-    // that should not need a host to answer either (R48).
-    let mut size = reverb_plugin::DEFAULT_EDITOR_SIZE;
+    // Either argument, in either order: a size, because the panels are resizable and the
+    // interesting question is usually what one does at some size other than the one it
+    // opens at, and a target, because what each front end shows is a layout question that
+    // should not need a host to answer either (R48, ADR-0053).
+    let mut front_end = None;
+    let mut application = None;
+    let mut size = None;
     for arg in std::env::args().skip(2) {
-        if let Some(app) = parse_application(&arg) {
-            params
-                .application
-                .store(app.to_u32(), std::sync::atomic::Ordering::Relaxed);
+        if let Some(fe) = parse_front_end(&arg) {
+            front_end = Some(fe);
             continue;
         }
-        size = parse_size(&arg)?;
+        if let Some(app) = parse_application(&arg) {
+            application = Some(app);
+            continue;
+        }
+        size = Some(parse_size(&arg)?);
     }
-    let (width, height, png) = reverb_plugin::headless::render_png(&params, size)
-        .map_err(|e| anyhow::anyhow!("rendering the editor failed: {e}"))?;
 
     let out = Path::new("target/render");
     std::fs::create_dir_all(out)?;
-    let path = out.join("editor.png");
-    std::fs::write(&path, &png)?;
 
+    // Which target was chosen is printed rather than left implicit, because `delay` names
+    // both a front end and one of the Lab's columns. A bare name resolves to the front
+    // end, since ADR-0053's Delay plugin is what the Lab's Delay column is on the way to
+    // being replaced by; `lab:delay` asks for the column.
+    let (path, width, height, png) = match (front_end, application) {
+        (Some(fe), _) => {
+            let size = size.unwrap_or_else(|| fe.default_size());
+            let (w, h, png) = fe
+                .render_png(size)
+                .map_err(|e| anyhow::anyhow!("rendering the {} panel failed: {e}", fe.label()))?;
+            (out.join(format!("{}.png", fe.label())), w, h, png)
+        }
+        (None, app) => {
+            let params = reverb_plugin::ReverbLabParams::default();
+            if let Some(app) = app {
+                params
+                    .application
+                    .store(app.to_u32(), std::sync::atomic::Ordering::Relaxed);
+            }
+            let size = size.unwrap_or(reverb_plugin::DEFAULT_EDITOR_SIZE);
+            let (w, h, png) = reverb_plugin::headless::render_png(&params, size)
+                .map_err(|e| anyhow::anyhow!("rendering the editor failed: {e}"))?;
+            (out.join("editor.png"), w, h, png)
+        }
+    };
+
+    std::fs::write(&path, &png)?;
     println!(
         "{} - {width}x{height}, {} KiB",
         path.display(),
         png.len() / 1024
     );
     Ok(())
+}
+
+/// Which front end a name on the command line asks for, if any.
+///
+/// Checked before [`parse_application`], and `lab:` is how the Lab's own columns are asked
+/// for past the one name they share.
+fn parse_front_end(arg: &str) -> Option<reverb_plugin::headless::FrontEnd> {
+    if arg.starts_with("lab:") {
+        return None;
+    }
+    reverb_plugin::headless::FrontEnd::ALL
+        .into_iter()
+        .find(|fe| fe.label().starts_with(&arg.to_lowercase()))
 }
 
 /// Build the per-microarchitecture bundles, or just the one named.

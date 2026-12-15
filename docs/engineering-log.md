@@ -3863,3 +3863,46 @@ plugins.
 `cargo xtask bundle` writes `reverb-plugin.clap` and `reverb-plugin.vst3`, not
 `reverb_plugin.*` as CLAUDE.md and README both said. Four CLAP ids and four names are present
 in both binaries: one crate, one build, four plugins.
+
+## Three panels nobody had ever drawn, and both of their window sizes were wrong
+
+`cargo xtask render` walked `Application::ALL`, which is the Lab's four columns. ADR-0053
+then gave Delay, Tremolo and Micropitch panels of their own, and nothing in the project could
+draw any of them — the same shape of gap as ADR-0021's tofu boxes, reopened by the split
+rather than by a dependency. Their layouts compiled and their parameters were checked, and no
+picture of any of them had ever existed.
+
+Closing it took the move that closed it the first time: `ui` is handed a `baseview::Frame`
+that wraps a live window and cannot be built off one, so each panel's body comes out into a
+`panel(ui, params, setter)` the way `editor::layout` did. The two-pass dance moves into
+`frame_with`, every panel runs through it, and `FrontEnd` names the three.
+
+Both of the first two window sizes were wrong, and the first render said so immediately:
+
+```
+  delay      asked 940x700    needed 1120x1140
+  tremolo    asked 420x260    needed  264x358
+  micropitch asked 360x200    fits
+```
+
+Delay's third column was cut off mid-word — `Deca`, `Scatter (continu` — and its first column
+ran off the bottom past Feedback, Crossfeed and the mute. Tremolo had been shipping with its
+Output knobs clipped since the day it was written, several commits ago. A clipped panel is a
+correct layout in a window that is too small, which is why neither arithmetic nor a test
+could see it and why both survived review.
+
+The picture is not the test, though. `every_front_end_fits_the_window_it_asks_for` measures
+`ui.min_rect()` against the size the front end declares, so this stops being a thing anyone
+has to look at. It caught Tremolo the first time it ran. Rendering is what makes a layout
+*inspectable*; measuring is what makes it *checked*, and the second is what keeps.
+
+Two smaller things fell out. The Delay panel had a `ScrollArea`, which hides exactly this
+class of fault — a plugin window should fit its panel, so it is gone and the test enforces
+what it was papering over. And the render showed the second column ending halfway up while
+the other two ran to the bottom, so Ducking moved into it: a three-column panel with a column
+that stops halfway is wasted width, and only a picture says so.
+
+`delay` names both a front end and one of the Lab's columns, which is `Application` telling
+us it is on its way out (ADR-0047 is already superseded). Until it goes, a bare name on the
+command line resolves to the front end and `lab:delay` asks for the column, and `render`
+prints which file it wrote so the resolution is never silent.

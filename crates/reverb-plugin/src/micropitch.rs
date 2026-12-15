@@ -36,6 +36,10 @@ use reverb_core::{micropitch::MAX_CENTS, DenormalGuard, Micropitch};
 const WIDTH: u32 = 360;
 const HEIGHT: u32 = 200;
 
+/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
+/// need a size without building a window to ask one.
+pub const SIZE: (u32, u32) = (WIDTH, HEIGHT);
+
 /// How long the output gain takes to follow the control, in milliseconds.
 const GAIN_SMOOTH_MS: f32 = 20.0;
 
@@ -237,18 +241,20 @@ impl NiceEguiApp for MicropitchApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        let setter = gui.param_setter();
-        let setter = &setter;
-        let p = &self.params;
-
-        section(ui, "Micropitch", None, |ui| {
-            knobs(ui, |ui| {
-                knob(ui, "Cents", &p.cents, setter);
-                knob(ui, "Mix", &p.mix, setter);
-                knob(ui, "Out Gain", &p.output_gain, setter);
-            });
-        });
+        panel(ui, &self.params, &gui.param_setter());
     }
+}
+
+/// The panel itself, taking only what it draws from, so it is reachable without a host.
+/// See `tremolo::panel` for why `ui` cannot be that entry point.
+pub fn panel(ui: &mut egui::Ui, p: &MicropitchParams, setter: &ParamSetter) {
+    section(ui, "Micropitch", None, |ui| {
+        knobs(ui, |ui| {
+            knob(ui, "Cents", &p.cents, setter);
+            knob(ui, "Mix", &p.mix, setter);
+            knob(ui, "Out Gain", &p.output_gain, setter);
+        });
+    });
 }
 
 pub fn create(params: Arc<MicropitchParams>) -> Option<EguiEditor<MicropitchApp>> {
