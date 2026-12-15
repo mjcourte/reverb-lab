@@ -41,7 +41,7 @@ and nothing else, so neither is in the other's way.
 `Settings` for `Engine`, and ADR-0053 requires they be re-cut per front end rather than
 re-tagged. Re-cutting needs `PresetId` and `Surface` to say what a preset means for a front
 end that is not a view of the engine, which no front end has had to answer. Tremolo and
-Micropitch ship without presets for the same unanswered question.
+Micropitch ship without presets for the same unanswered question (R91).
 
 ## Alternatives
 
@@ -75,7 +75,7 @@ bundles rather than assumed.
 **Rotary is not reached and is not attempted.** It needs three things none of which exist: a
 parallel band split for horn and drum, a rotor coupling amplitude to pitch and pan on one
 oscillator, and a rate ramp for spin-up and brake. `Lfo::set_rate` is immediate and nothing
-in the crate glides it. That is a separate piece of work.
+in the crate glides it. That is a separate piece of work (R90).
 
 **The sweep's mix is a crossfade and the cascade's depth is not.** Vibrato is the sweep at
 full wet, so that control has to reach a place with no dry in it; a cascade at full wet has no
