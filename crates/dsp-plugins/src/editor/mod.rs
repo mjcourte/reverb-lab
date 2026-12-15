@@ -721,11 +721,22 @@ pub(crate) fn measuring() -> bool {
 }
 
 /// Lay something out as a measurement. Not re-entrant, and does not need to be.
+///
+/// The flag is cleared by a guard rather than after the call. A panic in the layout would
+/// otherwise leave it set for the life of the thread, and every panel drawn on that thread
+/// afterwards would report its minimum size instead of the size it wants — a working
+/// layout at the wrong dimensions, which nothing downstream can tell from the real thing.
 pub(crate) fn while_measuring<R>(f: impl FnOnce() -> R) -> R {
+    struct Clear;
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            MEASURING.with(|m| m.set(false));
+        }
+    }
+
     MEASURING.with(|m| m.set(true));
-    let out = f();
-    MEASURING.with(|m| m.set(false));
-    out
+    let _clear = Clear;
+    f()
 }
 
 /// The window, the ground it is painted on, and the inset inside it.
@@ -1035,7 +1046,7 @@ pub(crate) fn layout(
                                 knob(ui, "Spread", &p.early.delay_tap_spread, setter);
                             });
                         });
-                        dropdown(ui, "Flavour", &p.early.delay_flavour, setter);
+                        dropdown(ui, "Device", &p.early.delay_device, setter);
                         toggle_pair(
                             ui,
                             ("Feedback Link", &p.early.delay_fb_link),
@@ -1379,8 +1390,8 @@ fn explain(response: egui::Response, name: &str) {
 mod tests {
     use super::knob::KNOBS_PER_ROW;
     use super::{
-        COLUMN_GROUP_ROWS, COLUMN_HEADINGS, COLUMN_KNOB_ROWS, COLUMN_ROWS, COLUMN_WIDTH,
-        PANEL_CHROME_X,
+        measuring, while_measuring, COLUMN_GROUP_ROWS, COLUMN_HEADINGS, COLUMN_KNOB_ROWS,
+        COLUMN_ROWS, COLUMN_WIDTH, PANEL_CHROME_X,
     };
 
     /// Counts the rows and headings each column actually lays out, by reading this file.
@@ -1730,5 +1741,19 @@ mod tests {
                  column, so it will wrap onto a second line"
             );
         }
+    }
+
+    /// Measurement mode has to end with the layout that asked for it, panic included.
+    ///
+    /// A flag left set outlives the frame that set it: every panel laid out on that thread
+    /// afterwards reports its minimum size, which is a window that works and is wrong.
+    #[test]
+    fn a_panic_while_measuring_does_not_leave_the_flag_set() {
+        assert!(!measuring(), "the flag was set before the test began");
+
+        let escaped = std::panic::catch_unwind(|| while_measuring(|| panic!("layout gave up")));
+
+        assert!(escaped.is_err(), "the panic did not leave while_measuring");
+        assert!(!measuring(), "the flag outlived the panic");
     }
 }

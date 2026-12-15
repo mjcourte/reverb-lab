@@ -236,7 +236,7 @@ impl EngineState {
             crossfeed: ep.early.delay_crossfeed.value(),
             delay_damping_hz: ep.early.delay_damping.value(),
             character: ep.early.delay_character.value(),
-            flavour: ep.early.delay_flavour.value().to_core(),
+            flavour: ep.early.delay_device.value().to_core(),
             character_in_loop: ep.early.delay_char_in_loop.value(),
             delay_input_focus: ep.early.delay_input_focus.value(),
             taps: ep.early.delay_taps.value() as usize,
@@ -367,7 +367,7 @@ mod tests {
     use super::*;
     use crate::front::lab::BitShopLab;
     use crate::params::{LATE_SIZE_MAX, LATE_SIZE_MIN, POST_LP_MIN_HZ};
-    use crate::units::{ChannelMode, DelayFlavour, LineCount, MixTopology, ModShape};
+    use crate::units::{ChannelMode, Device, LineCount, MixTopology, ModShape};
     use dsp_core::instrument::engine::POST_LP_MAX_HZ;
     use dsp_core::instrument::engine::{delay_input, reverb_input};
 
@@ -386,15 +386,13 @@ mod tests {
             assert_eq!(ChannelMode::from_core(mode.to_core()), mode, "{mode:?}");
         }
         for flavour in [
-            DelayFlavour::Analog,
-            DelayFlavour::Tape,
-            DelayFlavour::Digital,
+            Device::Analog,
+            Device::Tape,
+            Device::Digital,
+            Device::Tube,
+            Device::SolidState,
         ] {
-            assert_eq!(
-                DelayFlavour::from_core(flavour.to_core()),
-                flavour,
-                "{flavour:?}"
-            );
+            assert_eq!(Device::from_core(flavour.to_core()), flavour, "{flavour:?}");
         }
         for shape in [ModShape::Sine, ModShape::Triangle, ModShape::Square] {
             assert_eq!(ModShape::from_core(shape.to_core()), shape, "{shape:?}");

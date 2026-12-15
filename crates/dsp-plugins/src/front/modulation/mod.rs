@@ -101,7 +101,7 @@ pub fn size() -> (u32, u32) {
 
 /// Which machine the sweep is pretending to be.
 ///
-/// Its own enumeration rather than `crate::DelayFlavour`, which has no Clean: the Lab and
+/// Its own enumeration rather than `crate::Device`, which has no Clean: the Lab and
 /// the Delay reach a clean sound by winding Character to zero, and on a panel where the
 /// flavour is four buttons in a row that is a state with no button. Clean here is the
 /// absence of a medium rather than a medium of its own, which is why it has no core

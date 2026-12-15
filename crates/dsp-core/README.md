@@ -21,7 +21,7 @@ what to do with one.
 | `effects/` | `stereo_delay`, `tremolo`, `micropitch`, `phaser` | primitives |
 | `dynamics/` | `follower` (duck and swell), `gate`, `limiter` | primitives |
 | `fdn/` | `network` (the feedback delay network), `mixer` (the matrix) | primitives |
-| `controls/` | `density`, `character`, `tone` | the components each one drives |
+| `controls/` | `density`, `character/` (one file per device), `tone` | the components each one drives |
 | `instrument/` | `engine` (the chain), `settings`, `presets`, `regions` | everything |
 
 `denormal.rs` and `util.rs` sit at the root because every tier reaches for them, and

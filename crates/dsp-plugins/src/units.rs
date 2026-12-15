@@ -130,44 +130,54 @@ impl ChannelMode {
     }
 }
 
-/// Musical note lengths, as multiples of a quarter note.
+/// Which device the character blocks imitate.
 ///
-/// `D` is dotted (one and a half) and `T` is a triplet (two thirds).
-/// Which medium the character blocks imitate.
-///
-/// A choice rather than a position on the character axis, because the three differ in
+/// A choice rather than a position on the character axis, because the media differ in
 /// kind and not in degree: a bucket brigade has no quantiser, a digital rack has no
-/// clock-coupled filter, tape has neither and has wow that neither has. See
-/// `dsp_core::controls::character::Flavour`.
+/// clock-coupled filter, tape has neither and has wow that neither has, and an amplifier
+/// stores nothing at all. See `dsp_core::controls::character::Flavour`, ADR-0022 and
+/// ADR-0058.
 #[derive(Enum, Debug, PartialEq, Eq, Clone, Copy)]
-pub enum DelayFlavour {
+pub enum Device {
     #[name = "Analog (BBD)"]
     Analog,
     #[name = "Tape"]
     Tape,
     #[name = "Digital"]
     Digital,
+    #[name = "Tube"]
+    Tube,
+    #[name = "Solid State"]
+    SolidState,
 }
 
-impl DelayFlavour {
+impl Device {
     pub(crate) fn from_core(flavour: dsp_core::controls::character::Flavour) -> Self {
         use dsp_core::controls::character::Flavour;
         match flavour {
             Flavour::Analog => Self::Analog,
             Flavour::Tape => Self::Tape,
             Flavour::Digital => Self::Digital,
+            Flavour::Tube => Self::Tube,
+            Flavour::SolidState => Self::SolidState,
         }
     }
 
     pub(crate) fn to_core(self) -> dsp_core::controls::character::Flavour {
+        use dsp_core::controls::character::Flavour;
         match self {
-            DelayFlavour::Analog => dsp_core::controls::character::Flavour::Analog,
-            DelayFlavour::Tape => dsp_core::controls::character::Flavour::Tape,
-            DelayFlavour::Digital => dsp_core::controls::character::Flavour::Digital,
+            Device::Analog => Flavour::Analog,
+            Device::Tape => Flavour::Tape,
+            Device::Digital => Flavour::Digital,
+            Device::Tube => Flavour::Tube,
+            Device::SolidState => Flavour::SolidState,
         }
     }
 }
 
+/// Musical note lengths, as multiples of a quarter note.
+///
+/// `D` is dotted (one and a half) and `T` is a triplet (two thirds).
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TempoDivision {
     #[name = "1/32"]

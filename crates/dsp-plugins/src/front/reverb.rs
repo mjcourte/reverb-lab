@@ -457,9 +457,7 @@ mod tests {
 
         // A sample of each held group. If one of these appears, a group stopped being
         // held and the panel owes it controls.
-        for hidden in [
-            "dtimel", "dtaps", "dflavour", "tremrate", "in2dly", "mpcents",
-        ] {
+        for hidden in ["dtimel", "dtaps", "dflav", "tremrate", "in2dly", "mpcents"] {
             assert!(
                 !ids.iter().any(|id| id == hidden),
                 "{hidden} is exposed, but nothing on this panel writes it"

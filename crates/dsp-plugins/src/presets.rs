@@ -20,9 +20,9 @@ use dsp_core::{Family, Settings};
 use nice_plug::prelude::*;
 
 use crate::{
-    ChannelMode, ContinuumGroup, DelayFlavour, DelayRange, DynamicsGroup, EarlyGroup,
-    EarlyMixGroup, GateGroup, GatePosition, LabParams, LateGroup, LineCount, MicropitchGroup,
-    MixTopology, ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision, TremGroup,
+    ChannelMode, ContinuumGroup, DelayRange, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup,
+    GateGroup, GatePosition, LabParams, LateGroup, LineCount, MicropitchGroup, MixTopology,
+    ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision, TremGroup,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -230,7 +230,7 @@ impl Preset {
         set!(setter, &g.delay_crossfeed, s.crossfeed);
         set!(setter, &g.delay_damping, s.delay_damping_hz);
         set!(setter, &g.delay_character, s.character);
-        set!(setter, &g.delay_flavour, DelayFlavour::from_core(s.flavour));
+        set!(setter, &g.delay_device, Device::from_core(s.flavour));
         set!(setter, &g.delay_char_in_loop, s.character_in_loop);
         // Depth is a fraction of what the range allows, so it is divided by the same
         // ceiling the block rate multiplies it by.

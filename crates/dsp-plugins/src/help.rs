@@ -161,12 +161,14 @@ pub fn help(name: &str) -> Option<&'static str> {
         }
         "Delay Character" => {
             "How hard the delay is driven into its soft clipping, bit reduction and rate \
-             reduction. What those are is set by Character Flavour."
+             reduction. What those are is set by Character Device."
         }
-        "Character Flavour" => {
-            "Which blocks Delay Character drives: Analog is drive and a dark bucket \
-             brigade, Tape adds wow, Digital is bit and rate reduction. Each flavour \
-             only touches the blocks its medium actually had."
+        "Character Device" => {
+            "Which device Delay Character drives: Analog is a companded bucket brigade \
+             that darkens with the delay time, Tape adds magnetic hysteresis and wow, \
+             Digital is word length and sample rate, Tube is asymmetric drive that \
+             blocks and recovers slowly, Solid State clips harder and recovers at once. \
+             Each device only touches the blocks it actually had."
         }
         "Character In Loop" => {
             "Whether the character stage sits inside the feedback path, so each repeat is \
@@ -175,7 +177,7 @@ pub fn help(name: &str) -> Option<&'static str> {
         }
         "Delay Damping" => {
             "Low-pass inside the delay's feedback path, so every repeat is darker than \
-             the last. Scaled further by Character Flavour."
+             the last. Scaled further by Character Device."
         }
         "Delay -> Out" => "How loud the delay is in the output, independent of the reverb.",
         "Mute Delay" => {

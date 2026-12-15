@@ -345,7 +345,7 @@ pub fn panel(
 
                 section(ui, "Character", None, |ui| {
                     knob(ui, "Character", &p.early.delay_character, setter);
-                    choice(ui, "Flavour", &p.early.delay_flavour, setter);
+                    choice(ui, "Device", &p.early.delay_device, setter);
                     toggle(ui, "In Loop", &p.early.delay_char_in_loop, setter);
                 });
 

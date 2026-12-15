@@ -8,7 +8,7 @@
 
 use crate::front::lab::Application;
 use crate::units::{
-    format_ms, parse_leading_f32, ChannelMode, DelayFlavour, DelayRange, GatePosition, LineCount,
+    format_ms, parse_leading_f32, ChannelMode, DelayRange, Device, GatePosition, LineCount,
     MixTopology, ModShape, TempoDivision,
 };
 use crate::MAX_PREDELAY_MS;
@@ -139,7 +139,7 @@ pub struct EarlyGroup {
     #[id = "dchar"]
     pub delay_character: FloatParam,
     #[id = "dflav"]
-    pub delay_flavour: EnumParam<DelayFlavour>,
+    pub delay_device: EnumParam<Device>,
     #[id = "dcloop"]
     pub delay_char_in_loop: BoolParam,
     #[id = "ddamp"]
@@ -364,7 +364,7 @@ impl EarlyGroup {
             .with_value_to_string(formatters::v2s_f32_percentage(1))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            delay_flavour: EnumParam::new("Character Flavour", DelayFlavour::Tape),
+            delay_device: EnumParam::new("Character Device", Device::Tape),
 
             // In the loop each repeat passes through the blocks again, so grain and
             // distortion build as the echo dies; measured at +3.18 dB of accumulated

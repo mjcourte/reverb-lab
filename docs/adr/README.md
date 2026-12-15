@@ -88,3 +88,5 @@ A title should say the decision without needing the project's vocabulary first.
 | [0054](0054-the-component-crate-is-named-for-what-it-is-and-its-folders-are-a-dependency-order.md) | The component crate is named for what it is, and its folders are a dependency order | Accepted |
 | [0055](0055-the-plugin-crate-is-named-for-the-collection-it-is-and-the-bundle-for-the-product.md) | The plugin crate is named for the collection it is, and the bundle for the product | Accepted |
 | [0056](0056-a-phaser-needs-a-second-kind-of-allpass.md) | A phaser needs a second kind of allpass, and the modulation plugin carries two structures | Accepted |
+| [0057](0057-hysteresis-is-a-superposition-of-backlash-operators.md) | Tape hysteresis is a superposition of backlash operators, not a magnetic ODE | Accepted |
+| [0058](0058-an-amplifier-is-a-device-on-the-character-axis.md) | An amplifier is a device on the character axis, not a second control | Accepted |

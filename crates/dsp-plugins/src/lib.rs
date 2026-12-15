@@ -56,8 +56,7 @@ pub use crate::params::{
     MicropitchGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup,
 };
 pub use crate::units::{
-    ChannelMode, DelayFlavour, DelayRange, GatePosition, LineCount, MixTopology, ModShape,
-    TempoDivision,
+    ChannelMode, DelayRange, Device, GatePosition, LineCount, MixTopology, ModShape, TempoDivision,
 };
 
 pub(crate) use crate::engine::EngineParams;

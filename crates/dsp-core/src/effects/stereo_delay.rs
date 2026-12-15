@@ -116,7 +116,7 @@ impl StereoDelay {
             tap_spread: 0.0,
             last_delays: [1.0; 2],
             last_tap_delays: [[1.0; MAX_TAPS]; 2],
-            character: Character::new(),
+            character: Character::with_sample_rate(sample_rate),
             placement: Placement::InLoop,
             base_damping_hz: 20_000.0,
             bbd_amount: 0.0,
@@ -136,6 +136,9 @@ impl StereoDelay {
         for f in &mut self.damp {
             f.set_cutoff(8_000.0, sample_rate);
         }
+        // The character block's filters are normalised and need no rate, but its
+        // companding, hysteresis and bias recovery are in seconds and do.
+        self.character.set_sample_rate(sample_rate);
         self.clear();
     }
 
@@ -465,7 +468,7 @@ impl StereoDelay {
         let in_loop = active && self.placement == Placement::InLoop;
         let post = active && self.placement == Placement::Post;
         // Feedback past unity is only safe while something in the loop is bounding it.
-        let ceiling = if in_loop && self.character.drive() > 0.0 {
+        let ceiling = if in_loop && self.character.bounds_a_loop() {
             MAX_FEEDBACK
         } else {
             SAFE_FEEDBACK

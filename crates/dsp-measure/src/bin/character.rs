@@ -171,11 +171,15 @@ fn digital_walks_word_length_and_rate_together() {
 }
 
 fn main() {
+    every_device_measures_differently_from_every_other();
     how_much_actually_folds_back();
     which_of_the_two_digital_noises_is_it();
     analog_brightness_follows_the_delay_time();
+    the_companders_noise_goes_down_with_the_signal();
     tape_in_the_loop_makes_runaway_feedback_settle();
+    only_tapes_transfer_loop_is_rate_independent();
     digital_walks_word_length_and_rate_together();
+    the_two_amplifiers_differ_in_order_and_in_recovery();
     println!();
 }
 
@@ -358,4 +362,331 @@ fn how_much_actually_folds_back() {
     println!("  Lower is better, and this is the number the anti-alias filter exists to");
     println!("  move. It is also the only one of these measurements that a steeper");
     println!("  filter cannot win by simply removing more signal.");
+}
+
+/// A sine at `hz`, amplitude `level`, through one device's blocks alone.
+///
+/// The block and not the delay, because harmonics of a recirculating tone are harmonics
+/// of a tone plus harmonics of every earlier repeat's harmonics, and the orders cannot be
+/// separated once they have gone round twice. What the stage does to one pass is the thing
+/// the stages differ in.
+fn through_the_blocks(flavour: Flavour, amount: f32, hz: f32, level: f32, n: usize) -> Vec<f32> {
+    let s = CharacterSpine::new(flavour, amount).settings();
+    let mut c = Character::with_sample_rate(SR);
+    c.set_drive(s.drive);
+    c.set_bits(s.bits);
+    c.set_downsample(s.downsample);
+    c.set_rounding(s.rounding);
+    c.set_dither(s.dither);
+    c.set_antialias(s.antialias);
+    c.set_hysteresis(s.hysteresis);
+    c.set_companding(s.companding);
+    c.set_valve(
+        s.valve_kind
+            .unwrap_or(dsp_core::controls::character::ValveKind::Tube),
+        s.valve,
+    );
+    (0..n)
+        .map(|k| {
+            c.process(
+                0,
+                level * (std::f32::consts::TAU * hz * k as f32 / SR).sin(),
+            )
+        })
+        .collect()
+}
+
+/// One bin of a DFT, as an amplitude.
+fn bin_amplitude(x: &[f32], hz: f32) -> f32 {
+    let w = std::f32::consts::TAU * hz / SR;
+    let (mut re, mut im) = (0.0f32, 0.0f32);
+    for (k, &v) in x.iter().enumerate() {
+        re += v * (w * k as f32).cos();
+        im += v * (w * k as f32).sin();
+    }
+    2.0 * (re * re + im * im).sqrt() / x.len() as f32
+}
+
+/// The area the transfer curve encloses over one cycle, per unit amplitude squared.
+///
+/// Trapezoidal: the rectangle rule has a discretisation bias of `N A^2 (1 - cos w) / 2`,
+/// which is the same order as the effect and in the same direction, so a memoryless stage
+/// reads as hysteretic. The unit tests in `tape` record that mistake.
+fn loop_area(flavour: Flavour, hz: f32, amplitude: f32) -> f32 {
+    let period = (SR / hz).round() as usize;
+    // **Settle for a fixed time, not for a fixed number of cycles.** Four cycles is 200 ms
+    // at 20 Hz and 2 ms at 2 kHz, and the envelope followers in these blocks have
+    // time constants in between — so a fixed cycle count reads a half-charged envelope at
+    // the top of the sweep and makes every block look rate-dependent. Tape's area fell
+    // 4.5-fold across the table for that reason alone, which is the shape of the artefact
+    // this whole function exists to rule out.
+    let settle = ((SR * 0.4) / period as f32).ceil() as usize;
+    let out = through_the_blocks(flavour, 1.0, hz, amplitude, period * (settle + 1));
+    let (mut prev_x, mut prev_y) = (0.0f32, 0.0f32);
+    let mut area = 0.0f32;
+    for (k, &y) in out.iter().enumerate() {
+        let x = amplitude * (std::f32::consts::TAU * hz * k as f32 / SR).sin();
+        if k >= period * settle {
+            area += 0.5 * (y + prev_y) * (x - prev_x);
+        }
+        prev_x = x;
+        prev_y = y;
+    }
+    area / (amplitude * amplitude)
+}
+
+/// All five devices, side by side, on the metrics that separate them.
+///
+/// The point of a device being a choice rather than a position on one axis is that each
+/// has blocks the others do not, so the table has to be wide enough that no two rows can
+/// agree: a single metric would put two of them in the same place and say nothing.
+///
+/// `no_two_flavours_sound_the_same_at_full_amount` asserts the same claim through the
+/// assembled delay and only has to catch a collapse; this is where the figures live.
+fn every_device_measures_differently_from_every_other() {
+    println!("\n\n  Every device at full amount, on the metrics that separate them.");
+    println!("  H2/H3 are a 220 Hz sine at 0.9 through the blocks only, in dBc.");
+    println!("  Loop area hints at memory; alias is a tone 2.6x over the decimator's");
+    println!("  corner, folded back, in dB, and '-' means the device has no decimator.");
+    println!();
+    println!("    device        H2      H3    loop area    alias       added");
+    let n = 1 << 15;
+    for flavour in Flavour::ALL {
+        let out = through_the_blocks(flavour, 1.0, 220.0, 0.9, n);
+        let settled = &out[4096..];
+        let f1 = bin_amplitude(settled, 220.0).max(1e-20);
+        let h2 = 20.0 * (bin_amplitude(settled, 440.0) / f1).max(1e-12).log10();
+        let h3 = 20.0 * (bin_amplitude(settled, 660.0) / f1).max(1e-12).log10();
+        let area = loop_area(flavour, 100.0, 0.5);
+        // What the blocks add that the input did not have, found by subtracting the
+        // input rather than by band-splitting: a filter's colour is not noise, and a
+        // band split reads it as if it were.
+        let added = {
+            let quiet = through_the_blocks(flavour, 1.0, 220.0, 0.01, n);
+            let ref_rms = 0.01 / 2.0f32.sqrt();
+            let d: f32 = quiet[4096..]
+                .iter()
+                .enumerate()
+                .map(|(k, &y)| {
+                    let x = 0.01 * (std::f32::consts::TAU * 220.0 * (k + 4096) as f32 / SR).sin();
+                    (y - x) * (y - x)
+                })
+                .sum::<f32>()
+                / (n - 4096) as f32;
+            20.0 * (d.sqrt() / ref_rms).max(1e-12).log10()
+        };
+        let s = CharacterSpine::new(flavour, 1.0).settings();
+        let alias = if s.downsample > 1.0 {
+            let fold = SR / s.downsample;
+            let tone = 1.3 * SR / s.downsample;
+            let folded = (fold - tone).abs();
+            let out = through_the_blocks(flavour, 1.0, tone, 0.5, n);
+            20.0 * (bin_amplitude(&out[4096..], folded) / 0.5)
+                .max(1e-12)
+                .log10()
+        } else {
+            f32::NAN
+        };
+        let alias = if alias.is_nan() {
+            "      -".to_string()
+        } else {
+            format!("{alias:7.1}")
+        };
+        println!(
+            "    {:<12} {h2:6.1}  {h3:6.1}   {area:9.4}  {alias}   {added:9.1}",
+            format!("{flavour:?}")
+        );
+    }
+    println!();
+    println!();
+    println!("  Read down the columns, not across. Tube leads on H2 by 30 dB over Solid");
+    println!("  State and Solid State leads on H3, which is single-ended against push-pull");
+    println!("  and not a voicing. Digital is the only row with an alias figure at all,");
+    println!("  because it is the only one with a clock to alias against. 'Added' is");
+    println!("  whatever the blocks put on a quiet sine that was not in it: grain for");
+    println!("  Digital, the hysteresis lag for Tape, the register's floor for Analog.");
+    println!();
+    println!("  The loop-area column is a hysteresis *hint* and not a proof — any memory");
+    println!("  in the path encloses an area, a filter's phase shift included. See the");
+    println!("  rate-independence table below, which is the measurement that separates a");
+    println!("  hysteron from a lowpass.");
+}
+
+/// Tape's claim, and the one it had to replace.
+///
+/// ADR-0007 said tape hysteresis was left out rather than faked, on the argument that the
+/// usual shortcut — frequency-dependent saturation — is a waveshaper in costume with no
+/// measurable claim the drive block does not already make. That argument is still right
+/// about that shortcut. What makes this one different is that it has a claim no
+/// waveshaper can pass: a transfer curve that encloses an area.
+///
+/// **An enclosed area alone does not single out hysteresis, and the first version of this
+/// table claimed it did.** Every row had one. A minimum-phase filter also puts the output
+/// out of step with the input, and an ellipse encloses an area as surely as a loop does —
+/// so the decimator's lowpass and the valve's coupling capacitor both read as memory,
+/// which they are.
+///
+/// What separates them is how the area moves with frequency. A lowpass's phase lag grows
+/// with frequency and a highpass's shrinks, so a filter's area has a slope; hysteresis is
+/// rate-independent and its area has none. Reading one frequency says "something here has
+/// memory"; reading three says which kind.
+fn only_tapes_transfer_loop_is_rate_independent() {
+    println!("\n\n  Hysteresis: the area the transfer curve encloses over one cycle, per");
+    println!("  unit amplitude squared, at 0.5 amplitude. Any memory in the path shows up");
+    println!("  here, filters included — the column to read is the slope, not the value.");
+    println!();
+    println!("    frequency      Analog      Tape   Digital      Tube  SolidState");
+    for hz in [20.0f32, 100.0, 500.0, 2000.0] {
+        print!("    {hz:8.0} Hz");
+        for flavour in Flavour::ALL {
+            print!("  {:9.4}", loop_area(flavour, hz, 0.5));
+        }
+        println!();
+    }
+    println!();
+    println!("  Digital's area grows with frequency: that is the decimator's lowpass, whose");
+    println!("  phase lag does. The two amplifiers' shrink: that is the coupling capacitor,");
+    println!("  a highpass, whose phase lead does. Tape's is near enough flat, which is");
+    println!("  what a rate-independent hysteron looks like and what no filter can imitate.");
+    println!();
+    println!("  Then the same area against amplitude, at 100 Hz, which is the second claim:");
+    println!();
+    println!("    amplitude      Analog      Tape   Digital      Tube  SolidState");
+    for amplitude in [0.8f32, 0.4, 0.1, 0.02] {
+        print!("    {amplitude:9.3}");
+        for flavour in Flavour::ALL {
+            print!("  {:9.4}", loop_area(flavour, 100.0, amplitude));
+        }
+        println!();
+    }
+    println!();
+    println!("  Tape's column is near enough constant down the rows, so the loops are");
+    println!("  self-similar: a decaying tail keeps the same loop shape all the way down");
+    println!("  instead of walking into a gate. A fixed-width hysteron would read large at");
+    println!("  0.8 and swallow 0.02 whole, which is the quantiser's deadband again and");
+    println!("  worse, because the width would scale with the Character knob. ADR-0057.");
+}
+
+/// What separates two amplifiers, measured rather than described.
+fn the_two_amplifiers_differ_in_order_and_in_recovery() {
+    println!("\n\n  Tube against Solid State. Harmonic order first, from a 220 Hz sine.");
+    println!();
+    println!("    device        drive      H2      H3      H4      H5");
+    for flavour in [Flavour::Tube, Flavour::SolidState] {
+        for drive in [0.4f32, 0.7, 1.0] {
+            let out = through_the_blocks(flavour, drive, 220.0, 0.9, 1 << 15);
+            let settled = &out[4096..];
+            let f1 = bin_amplitude(settled, 220.0).max(1e-20);
+            let h = |m: f32| 20.0 * (bin_amplitude(settled, 220.0 * m) / f1).max(1e-12).log10();
+            println!(
+                "    {:<12} {drive:6.2}  {:6.1}  {:6.1}  {:6.1}  {:6.1}",
+                format!("{flavour:?}"),
+                h(2.0),
+                h(3.0),
+                h(4.0),
+                h(5.0)
+            );
+        }
+    }
+    println!();
+    println!("  A single-ended stage keeps its even orders and a push-pull one cancels");
+    println!("  them. That is the whole of what 'warmer' means here and it is two numbers.");
+
+    println!("\n  Then recovery: the gain for a quiet probe after a loud passage, by when.");
+    println!("  Rendered twice, with the probe and with silence, and subtracted — the");
+    println!("  coupling capacitor is also draining after the burst, and that transient is");
+    println!("  fifteen times the probe, so an unsubtracted reading measures the capacitor.");
+    println!();
+    println!("    time after burst     Tube   SolidState");
+    let probe = 0.02f32;
+    let tail = (SR * 0.2) as usize;
+    let responses: Vec<Vec<f32>> = [Flavour::Tube, Flavour::SolidState]
+        .iter()
+        .map(|&flavour| {
+            let render = |level: f32| -> Vec<f32> {
+                let s = CharacterSpine::new(flavour, 1.0).settings();
+                let mut c = Character::with_sample_rate(SR);
+                c.set_valve(s.valve_kind.unwrap(), s.valve);
+                for k in 0..(SR * 0.05) as usize {
+                    c.process(
+                        0,
+                        0.9 * (std::f32::consts::TAU * 400.0 * k as f32 / SR).sin(),
+                    );
+                }
+                (0..tail)
+                    .map(|k| {
+                        c.process(
+                            0,
+                            level * (std::f32::consts::TAU * 400.0 * k as f32 / SR).sin(),
+                        )
+                    })
+                    .collect()
+            };
+            let with = render(probe);
+            let without = render(0.0);
+            with.iter().zip(&without).map(|(a, b)| a - b).collect()
+        })
+        .collect();
+    let window = (SR * 0.005) as usize;
+    for w in 0..8 {
+        let (a, b) = (w * window, (w + 1) * window);
+        print!("    {:12.1} ms  ", a as f32 / SR * 1000.0);
+        for r in &responses {
+            let si: f32 = (a..b)
+                .map(|k| {
+                    let x = probe * (std::f32::consts::TAU * 400.0 * k as f32 / SR).sin();
+                    x * x
+                })
+                .sum();
+            let so: f32 = r[a..b].iter().map(|y| y * y).sum();
+            print!("  {:9.2} dB", 20.0 * (so / si).max(1e-24).sqrt().log10());
+        }
+        println!();
+    }
+    println!();
+    println!("  A valve stage is still down several decibels tens of milliseconds later,");
+    println!("  because a charged coupling capacitor takes that long to drain through the");
+    println!("  grid leak. The transistor column reads exactly zero, and the reason is");
+    println!("  worth stating: at this drive its threshold is still at 0.25, so a 20 mV");
+    println!("  probe never leaves the straight part of the curve at all, and its own");
+    println!("  0.5 ms recovery is inside the first window either way. In the feedback");
+    println!("  loop the valve's shift accumulates across repeats, which is the point of");
+    println!("  it. ADR-0058.");
+}
+
+/// Why a bucket brigade has a compander, and what that does to its noise.
+fn the_companders_noise_goes_down_with_the_signal() {
+    println!("\n\n  Companding: what the register's noise does as the signal falls.");
+    println!("  Digital is the control. Quantisation noise is a fixed amplitude, so it");
+    println!("  stands still while a tail decays and the figure climbs; a companded floor");
+    println!("  is multiplied by the expander's envelope, so it falls with the tail.");
+    println!();
+    println!("    signal level     Analog     Digital");
+    for level in [0.5f32, 0.1, 0.02, 0.004] {
+        print!("    {level:12.3}");
+        for flavour in [Flavour::Analog, Flavour::Digital] {
+            let n = 1 << 15;
+            let out = through_the_blocks(flavour, 1.0, 220.0, level, n);
+            let d: f32 = out[8192..]
+                .iter()
+                .enumerate()
+                .map(|(k, &y)| {
+                    let x = level * (std::f32::consts::TAU * 220.0 * (k + 8192) as f32 / SR).sin();
+                    (y - x) * (y - x)
+                })
+                .sum::<f32>()
+                / (n - 8192) as f32;
+            // Absolute, not relative to the signal: the question is whether the floor
+            // moves at all, and a relative figure answers a different one.
+            print!("   {:8.1}", 20.0 * d.sqrt().max(1e-12).log10());
+        }
+        println!();
+    }
+    println!();
+    println!("  The Analog column tracks the signal down almost exactly: 45.7 dB of floor");
+    println!("  for 42 dB of signal. The Digital column falls only 25 dB over the same");
+    println!("  span, so relative to what is left its grain has risen 17 dB — which is");
+    println!("  what the dogfooding note about late white noise was hearing, and what an");
+    println!("  8-bit device genuinely does. The compander is the whole difference, and");
+    println!("  it is why every bucket brigade ever sold had one.");
 }

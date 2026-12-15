@@ -126,8 +126,9 @@ to justify it.
 - `effects/stereo_delay.rs` — a complete stereo delay in front of the FDN, so turning the late level to
   zero leaves a usable delay.
 - The three macros, each one axis driving several settings with **staged** (not parallel) knees:
-  `controls/density.rs` (`DensitySpine`), `controls/character.rs` (`CharacterSpine`, flavour + amount, blocks placed
-  *inside* the feedback loop — ADR-0007/0022), `controls/tone.rs` (decay colour; in-loop damping floors at
+  `controls/density.rs` (`DensitySpine`), `controls/character/` (`CharacterSpine`, flavour + amount, blocks placed
+  *inside* the feedback loop — ADR-0007/0022; one file per device, plus `block.rs` for the chain and its
+  order — ADR-0057/0058), `controls/tone.rs` (decay colour; in-loop damping floors at
   7 kHz or the tail throbs — ADR-0006). There is intentionally no `Macro` trait; shared behaviour
   lives in test helpers in `controls/checks.rs` (ADR-0015-era decision, see its header).
 - `instrument/regions.rs` — nine named landmarks (Slapback … Cathedral) as *volumes* in a continuous space,

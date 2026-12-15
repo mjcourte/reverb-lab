@@ -1,6 +1,6 @@
 # ADR-0007: Place the character blocks inside the feedback loop
 
-**Status** Accepted · **Date** unknown, recorded 2026-12-12
+**Status** Accepted · **Date** unknown, recorded 2026-12-12 · See ADR-0057
 
 ## Context
 
@@ -26,7 +26,8 @@ repeats while the signal decays and the grain rises to meet the tail.
 
 **Tape hysteresis.** Left out rather than faked. A real treatment needs a magnetic model
 with memory; the usual shortcut of frequency-dependent saturation is a waveshaper in
-costume, with no measurable claim the drive block does not already make.
+costume, with no measurable claim the drive block does not already make. **Superseded by
+ADR-0057**, which keeps the argument about that shortcut and builds the model with memory.
 
 ## Consequences
 

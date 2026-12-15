@@ -25,7 +25,7 @@ These four are modes, and this is why.
 2. **BBD clock coupling.** `cutoff = f(delay_time)` is a dependency between parameters,
    not a coordinate in parameter space.
 3. **Tape hysteresis.** A nonlinearity with memory is a different operator, not a
-   coefficient setting. (Not implemented: see `character`'s "What is not here".)
+   coefficient setting. (Implemented: ADR-0057.)
 4. **Tempo sync and divisions.** A dotted eighth does not continuously interpolate with a
    triplet quarter. Discrete by nature.
 
