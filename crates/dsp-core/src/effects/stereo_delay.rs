@@ -275,6 +275,33 @@ impl StereoDelay {
         self.lfo.set_skew(skew);
     }
 
+    /// Where the sweep sits on the shape axis: `-1` triangle, `0` sine, `+1` square.
+    ///
+    /// Beside [`Self::set_modulation`] rather than inside it for the reason skew is: the
+    /// landmark that call takes is what a preset says when it only wants a named shape,
+    /// and a caller with a knob sets the axis after it. The two agree at the landmarks, so
+    /// either route reaches the same oscillator.
+    pub fn set_mod_shape_axis(&mut self, position: f32) {
+        self.lfo.set_shape_axis(position);
+    }
+
+    pub fn mod_shape_axis(&self) -> f32 {
+        self.lfo.shape_axis()
+    }
+
+    /// Shift the sweep's baseline off centre, `-1.0` to `1.0`, without widening it.
+    ///
+    /// The excursion is still bounded by the depth, whatever the bias, which is what lets
+    /// a depth chosen to keep the read pointer off the floor go on doing that.
+    pub fn set_mod_bias(&mut self, bias: f32) {
+        self.lfo.set_bias(bias);
+    }
+
+    /// Mix filtered noise into the sweep, `0.0..=1.0`. A blend and not a sum.
+    pub fn set_mod_jitter(&mut self, jitter: f32) {
+        self.lfo.set_jitter(jitter);
+    }
+
     /// Per-channel output-tap offset in milliseconds, default 0.
     ///
     /// The offset shifts where the OUTPUT is read from, while the feedback tap
@@ -1739,5 +1766,33 @@ mod tests {
                 "voice {k} reached {got} samples where its depth asks for {expected}"
             );
         }
+    }
+
+    /// `set_modulation` takes a landmark and therefore writes the shape, so a caller with
+    /// a shape *knob* has to set the axis after it. Pinned because the two calls look
+    /// independent and are not: swapped, the knob is silently replaced by whichever
+    /// landmark the preset path happened to pass, and nothing about the sound says which
+    /// of the two is being heard.
+    #[test]
+    fn the_shape_axis_has_to_be_set_after_the_call_that_takes_a_landmark() {
+        let mut delay = StereoDelay::new(48_000.0, 0.5);
+
+        delay.set_modulation(1.0, 1.0, LfoShape::Sine, 0.0);
+        delay.set_mod_shape_axis(-0.4);
+        assert_eq!(
+            delay.mod_shape_axis(),
+            -0.4,
+            "the axis the caller asked for"
+        );
+
+        // The other order is the trap, and it is a quiet one: no error, no discontinuity,
+        // just the landmark back.
+        delay.set_mod_shape_axis(-0.4);
+        delay.set_modulation(1.0, 1.0, LfoShape::Sine, 0.0);
+        assert_eq!(
+            delay.mod_shape_axis(),
+            LfoShape::Sine.position(),
+            "the landmark overwrote the axis, which is why the order is fixed"
+        );
     }
 }

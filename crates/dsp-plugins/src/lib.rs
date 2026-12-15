@@ -96,7 +96,8 @@ nice_export_clap!(
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
     front::reverb::BitShopReverb,
-    front::modulation::BitShopModulation
+    front::modulation::BitShopModulation,
+    front::phaser::BitShopPhaser
 );
 nice_export_vst3!(
     front::lab::BitShopLab,
@@ -104,7 +105,8 @@ nice_export_vst3!(
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
     front::reverb::BitShopReverb,
-    front::modulation::BitShopModulation
+    front::modulation::BitShopModulation,
+    front::phaser::BitShopPhaser
 );
 
 #[cfg(test)]
@@ -133,6 +135,7 @@ mod tests {
         use crate::front::delay::BitShopDelay;
         use crate::front::micropitch::BitShopMicropitch;
         use crate::front::modulation::BitShopModulation;
+        use crate::front::phaser::BitShopPhaser;
         use crate::front::reverb::BitShopReverb;
         use crate::front::tremolo::BitShopTremolo;
 
@@ -143,6 +146,7 @@ mod tests {
             <BitShopMicropitch as ClapPlugin>::CLAP_ID,
             <BitShopReverb as ClapPlugin>::CLAP_ID,
             <BitShopModulation as ClapPlugin>::CLAP_ID,
+            <BitShopPhaser as ClapPlugin>::CLAP_ID,
         ];
         let class_ids = [
             <BitShopLab as Vst3Plugin>::VST3_CLASS_ID,
@@ -151,6 +155,7 @@ mod tests {
             <BitShopMicropitch as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopReverb as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopModulation as Vst3Plugin>::VST3_CLASS_ID,
+            <BitShopPhaser as Vst3Plugin>::VST3_CLASS_ID,
         ];
         let names = [
             <BitShopLab as Plugin>::NAME,
@@ -159,6 +164,7 @@ mod tests {
             <BitShopMicropitch as Plugin>::NAME,
             <BitShopReverb as Plugin>::NAME,
             <BitShopModulation as Plugin>::NAME,
+            <BitShopPhaser as Plugin>::NAME,
         ];
         // Guards shrinkage only, and says so rather than reading as more than it is: the
         // length of a literal array is a compile-time fact, so this cannot notice a front
@@ -166,7 +172,7 @@ mod tests {
         // — the macro takes types and exposes no list to compare against. What it does
         // catch is an entry deleted from the lists, which would silently stop checking a
         // plugin that is still shipping.
-        assert_eq!(clap_ids.len(), 6, "a front end stopped being checked here");
+        assert_eq!(clap_ids.len(), 7, "a front end stopped being checked here");
 
         for i in 0..clap_ids.len() {
             for j in (i + 1)..clap_ids.len() {

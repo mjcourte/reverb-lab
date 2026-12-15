@@ -192,15 +192,17 @@ pub enum FrontEnd {
     Tremolo,
     Micropitch,
     Modulation,
+    Phaser,
 }
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 5] = [
+    pub const ALL: [FrontEnd; 6] = [
         FrontEnd::Delay,
         FrontEnd::Reverb,
         FrontEnd::Tremolo,
         FrontEnd::Micropitch,
         FrontEnd::Modulation,
+        FrontEnd::Phaser,
     ];
 
     /// What to type on the command line, and what the test calls it when it fails.
@@ -211,6 +213,7 @@ impl FrontEnd {
             FrontEnd::Tremolo => "tremolo",
             FrontEnd::Micropitch => "micropitch",
             FrontEnd::Modulation => "modulation",
+            FrontEnd::Phaser => "phaser",
         }
     }
 
@@ -233,13 +236,11 @@ impl FrontEnd {
     /// would have been for. Laid out once per process behind a `OnceLock`, with the ground
     /// skipped, and rounded up so a window is never a fraction of a point short.
     pub fn measured_size(self) -> (u32, u32) {
-        static MEASURED: [std::sync::OnceLock<(u32, u32)>; 5] = [
-            std::sync::OnceLock::new(),
-            std::sync::OnceLock::new(),
-            std::sync::OnceLock::new(),
-            std::sync::OnceLock::new(),
-            std::sync::OnceLock::new(),
-        ];
+        // Length taken from `ALL` rather than written down, because a sixth front end
+        // once found this array still holding five and the panic it gave said nothing
+        // about which list was short.
+        static MEASURED: [std::sync::OnceLock<(u32, u32)>; FrontEnd::ALL.len()] =
+            [const { std::sync::OnceLock::new() }; FrontEnd::ALL.len()];
         *MEASURED[self as usize].get_or_init(|| self.measure())
     }
 
@@ -337,6 +338,17 @@ impl FrontEnd {
                     ));
                 })
             }
+            FrontEnd::Phaser => {
+                let params = crate::front::phaser::PhaserParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::phaser::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut background,
+                    ));
+                })
+            }
         };
 
         (ctx, output, content.get())
@@ -402,6 +414,10 @@ impl FrontEnd {
                     &crate::front::modulation::ModulationParams::default(),
                 ));
                 out.extend(literals(include_str!("front/modulation.rs")));
+            }
+            FrontEnd::Phaser => {
+                out.extend(param_text(&crate::front::phaser::PhaserParams::default()));
+                out.extend(literals(include_str!("front/phaser.rs")));
             }
         }
         // Every panel is built from the same helpers, so their labels can reach any of
