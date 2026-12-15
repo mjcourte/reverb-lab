@@ -68,7 +68,7 @@ Presets write the feeds, unlike the mutes and solos. A preset chosen while the h
 in series would otherwise not be the preset. Every preset written before this decision
 inherits unity from `Preset::default`, so none of them changed.
 
-This cannot be validated by measurement. `reverb-measure` depends on `reverb-core` only
+This cannot be validated by measurement. `dsp-measure` depends on `dsp-core` only
 and cannot capture the assembled plugin chain — the gap R53 tracks — so the routing is
 pinned instead by extracting the two sums as free functions, `delay_input` and
 `reverb_input`, and stating the positions as a table in

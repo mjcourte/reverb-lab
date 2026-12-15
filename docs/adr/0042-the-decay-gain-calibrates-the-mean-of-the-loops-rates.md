@@ -108,7 +108,7 @@ measured time, which is exactly the distinction this record exists to draw.
 
 ## Evidence
 
-`cargo run --release -p reverb-measure --bin decayspread` — five tables: the isolated line
+`cargo run --release -p dsp-measure --bin decayspread` — five tables: the isolated line
 (the cause), the scatter-by-diffusion grid (the exoneration), the fit-window sweep (no
 single rate), the spine (no user-visible fault), and the pole radii with the
 scale-invariance check (the mechanism).

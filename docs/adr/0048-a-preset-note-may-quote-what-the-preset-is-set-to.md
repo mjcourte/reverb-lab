@@ -11,7 +11,7 @@ a preset was a pile of plugin parameters, nothing could play one, and two notes 
 mixing times that reproduce under no method available (R52). A claim nobody can check is
 worse than no claim, so the test banned the shape of one — a number followed by a unit.
 
-R53 removed the reason. A preset is `reverb_core::Settings` now (ADR-0045), so what a
+R53 removed the reason. A preset is `dsp_core::Settings` now (ADR-0045), so what a
 preset is set to is data, and a note that quotes it can be checked against it. What stayed
 in the way was the fear of parsing prose, which turns out to be the wrong fear: a note does
 not need to be understood, only scanned.
@@ -34,7 +34,7 @@ The tolerance is half a unit, so a note may round what it quotes and may not rou
 a different figure: 797.5 ms may be written 798, and 399 fails.
 
 **Measured figures are still not allowed**, and the rule has not moved: a decay time, a
-mixing time or an echo density belongs in `reverb-measure` and `README.md`, which
+mixing time or an echo density belongs in `dsp-measure` and `README.md`, which
 regenerate them. The distinction this draws is between what a preset *is* — its settings,
 which are facts about the configuration — and what it *does*, which is a measurement and
 changes when the engine does.

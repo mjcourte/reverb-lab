@@ -2,13 +2,13 @@
 
 ## Status
 
-Accepted. Relaxes the rule in `reverb-core`'s header that nothing there knows the signal
+Accepted. Relaxes the rule in `dsp-core`'s header that nothing there knows the signal
 chain, and does so for exactly one module.
 
 ## Context
 
-`reverb-core` held components and no assembly; the plugin crate assembled them; and
-`reverb-measure` depends on the core alone. The consequence was that nothing could measure
+`dsp-core` held components and no assembly; the plugin crate assembled them; and
+`dsp-measure` depends on the core alone. The consequence was that nothing could measure
 what the instrument does — only what its pieces do, one at a time. Every finding about the
 whole was assembled by hand from measurements of parts, two preset notes once quoted mixing
 times that reproduce under no method available (R52), and the test that guards preset notes
@@ -21,7 +21,7 @@ of assertions about the assembled chain that nothing could test.
 
 ## Decision
 
-`reverb_core::engine` is the chain: the delay, the two pre-delay lines, the network, and the
+`dsp_core::engine` is the chain: the delay, the two pre-delay lines, the network, and the
 shared output stage — micropitch, post filters, ducking, limiter — in that order, over plain
 slices. It is the one module in the crate allowed to know the order of the stages, and the
 crate header says so. The plugin keeps the parameters, the panel and the host contract, and
@@ -45,7 +45,7 @@ caller writes one value per sample into `levels_mut` and the engine reads them.
 now: the duplication is real and the engine does not need it to be measurable. A config
 becomes necessary when presets must load into the measure crate, which is the rest of R53.
 
-**Leaving the assembly in the plugin and giving `reverb-measure` a dependency on it.** That
+**Leaving the assembly in the plugin and giving `dsp-measure` a dependency on it.** That
 makes the measure crate depend on `nice-plug`, a host framework, to measure DSP — and it
 would still be measuring the plugin's parameter plumbing rather than the chain.
 
@@ -57,7 +57,7 @@ The plugin's `process` is the adapter and nothing else: it resolves parameters o
 components, fills the ramps, and hands over the block. The signal-flow diagram moved with
 the chain, and the plugin header points at it, because one copy of each fact.
 
-`reverb-measure --bin chain` now measures the instrument. Its first reading already says
+`dsp-measure --bin chain` now measures the instrument. Its first reading already says
 something no component measurement could: the same network asked for a 2 s decay reads 1.72 s
 behind the delay alone, 2.12 s in series and 2.52 s with the delay muted and the send up.
 The routing changes the decay of the whole, which is exactly the class of claim the preset
@@ -75,4 +75,4 @@ them. R53 stays open for that half.
 
 ## Evidence
 
-`reverb-measure --bin chain`, and the tests in `engine.rs`.
+`dsp-measure --bin chain`, and the tests in `engine.rs`.

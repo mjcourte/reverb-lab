@@ -6,7 +6,7 @@
 
 "Public" means two different things, and conflating them is how a design ends up with four
 hundred knobs. One axis is Rust visibility; the other is whether a human is meant to touch
-it. Most of the interesting controls here are `pub` in `reverb-core` while being firmly
+it. Most of the interesting controls here are `pub` in `dsp-core` while being firmly
 internal to the instrument, and ADR-0005's density macro only works if that distinction is
 structural rather than a convention someone has to remember.
 
@@ -17,7 +17,7 @@ Three tiers, by who writes a value rather than by who can see it.
 | Tier | Who writes it | Where it lives |
 | --- | --- | --- |
 | 1. Public | the user, via host automation | plugin parameters |
-| 2. Internal | the macros | `pub` in `reverb-core`, absent from the plugin |
+| 2. Internal | the macros | `pub` in `dsp-core`, absent from the plugin |
 | 3. Derived | computed from the other two | private fields, no setter at all |
 
 Tier 2 is the set the density macro drives — line count, scatter, per-line diffusion,

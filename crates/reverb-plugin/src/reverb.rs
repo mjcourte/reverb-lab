@@ -1,7 +1,7 @@
 //! The Reverb front end: the tail, and only as much of the delay as a reverb has an
 //! opinion about (ADR-0053).
 //!
-//! A view of [`reverb_core::Engine`], like the Delay and unlike the Tremolo and Micropitch
+//! A view of [`dsp_core::Engine`], like the Delay and unlike the Tremolo and Micropitch
 //! front ends. It is the Delay seen from the other end of the one axis this project is
 //! built on: the same network, the same resolve, the same engine, opened at the dense end
 //! instead of the identity end. Nothing here is a second signal path, which is the rule
@@ -46,7 +46,7 @@ use crate::{
     EngineParams, EngineState, GateGroup, LateGroup, MicropitchGroup, OutputGroup, RoutingGroup,
     TailGroup, TremGroup,
 };
-use reverb_core::{DenormalGuard, Family};
+use dsp_core::{DenormalGuard, Family};
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Reverb";
@@ -510,7 +510,7 @@ mod tests {
     /// them singly costs a round of discovery each.
     #[test]
     fn no_reverb_preset_needs_a_group_the_panel_hides() {
-        let base = reverb_core::Settings::base();
+        let base = dsp_core::Settings::base();
         let mut wrong: Vec<String> = Vec::new();
 
         for preset in presets::all()

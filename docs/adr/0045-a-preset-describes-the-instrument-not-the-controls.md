@@ -2,15 +2,15 @@
 
 ## Status
 
-Accepted. Follows ADR-0044, which put the chain in `reverb-core` and left the presets
+Accepted. Follows ADR-0044, which put the chain in `dsp-core` and left the presets
 behind.
 
 ## Context
 
 A preset was a snapshot of the plugin's parameters: normalised times that mean nothing
 without a range, tempo divisions that mean nothing without a host, link flags saying one
-value is a copy of another, and eight enums that were `nice_plug` derives. `reverb-measure`
-depends on `reverb-core` alone, so none of that was reachable from a measurement. The chain
+value is a copy of another, and eight enums that were `nice_plug` derives. `dsp-measure`
+depends on `dsp-core` alone, so none of that was reachable from a measurement. The chain
 moving into the core (ADR-0044) made the instrument measurable while its named starting
 points stayed unmeasurable, which is the half of R53 that was left.
 
@@ -26,10 +26,10 @@ else. What a preset is *about* is the instrument.
 
 ## Decision
 
-A preset is `reverb_core::Settings`: one resolved description of the instrument, in the
+A preset is `dsp_core::Settings`: one resolved description of the instrument, in the
 units the engine works in — milliseconds, hertz, seconds, a count of lines, the core's own
-enums. `Settings::apply_to` puts it on an [`Engine`](../../crates/reverb-core/src/engine.rs)
-and returns the routing. The table of named presets lives in `reverb_core::presets`.
+enums. `Settings::apply_to` puts it on an [`Engine`](../../crates/dsp-core/src/engine.rs)
+and returns the routing. The table of named presets lives in `dsp_core::presets`.
 
 **The plugin resolves rather than applies.** `process` builds a `Settings` from its
 parameters each block — ranges, divisions and links worked out there, where they belong —
@@ -45,7 +45,7 @@ them alongside, as the annex that lets a preset write parameters back.
 
 ## Consequences
 
-`cargo run --release -p reverb-measure --bin presets` plays every named preset and reports
+`cargo run --release -p dsp-measure --bin presets` plays every named preset and reports
 its decay per band, its density and its mixing time. The first run of it found the decay
 control to be honest in the 2 kHz band and long by a fifth to a quarter in the bass, which
 is a property of the instrument that no measurement of a component could have shown.

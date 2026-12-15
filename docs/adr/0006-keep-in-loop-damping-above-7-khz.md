@@ -33,5 +33,5 @@ is geometric, because all three quantities are ratios: a factor matters, an offs
 
 ## Evidence
 
-`reverb-measure --bin throb` measures envelope fluctuation against in-loop damping and
+`dsp-measure --bin throb` measures envelope fluctuation against in-loop damping and
 post-filter cutoff.

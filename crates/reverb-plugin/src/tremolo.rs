@@ -1,8 +1,8 @@
 //! The Tremolo front end: the component, the dry, and nothing else (ADR-0053).
 //!
 //! The first front end that is **not** a view of [`crate::ReverbLab`]. ADR-0053 settles
-//! that a front end is a chain over `reverb-core` rather than a view of `Engine`, and this
-//! is what that means in practice: a [`reverb_core::Tremolo`], a dry path to blend it
+//! that a front end is a chain over `dsp-core` rather than a view of `Engine`, and this
+//! is what that means in practice: a [`dsp_core::Tremolo`], a dry path to blend it
 //! against, and an output gain. No FDN, no stereo delay, no feed matrix, and no parameters
 //! for any of them — a view of `Engine` showing only the tremolo would still carry all of
 //! it, because the tremolo is an insert in that chain rather than the whole of one.
@@ -26,7 +26,7 @@ use crate::assets;
 use crate::editor::{choice, chrome, knob, knobs, section, title};
 use crate::ModShape;
 use crate::VENDOR_NAME;
-use reverb_core::{DenormalGuard, Tremolo};
+use dsp_core::{DenormalGuard, Tremolo};
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Tremolo";
@@ -127,7 +127,7 @@ pub struct ReverbLabTremolo {
     params: Arc<TremoloParams>,
     tremolo: Tremolo,
     /// The dry, kept so the wet can be blended against it. Allocated in `activate` and
-    /// never on the audio thread, which is `reverb-core`'s contract and holds here too
+    /// never on the audio thread, which is `dsp-core`'s contract and holds here too
     /// even though the buffers are this crate's.
     dry: (Vec<f32>, Vec<f32>),
     sample_rate: f32,

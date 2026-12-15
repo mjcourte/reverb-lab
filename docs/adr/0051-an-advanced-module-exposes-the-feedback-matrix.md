@@ -39,7 +39,7 @@ matrix has largest singular value exactly 1, which is why this costs the macro p
 nothing — there, the normalisation is a no-op by construction.
 
 The normalisation is computed when a matrix entry changes, off the audio thread, like every
-other structural recalculation (`reverb-core`'s crate header).
+other structural recalculation (`dsp-core`'s crate header).
 
 The measured singular value and the decay the matrix actually produces are shown, rather
 than silently corrected. The module's promise is that it will not explode, not that it will
@@ -79,7 +79,7 @@ transient: a non-normal matrix can amplify for many passes before settling. That
 feature of the module rather than a defect, bounded by the output limiter, and is written
 here so nobody files it as instability.
 
-**Presets.** ADR-0045 makes a preset a `reverb_core::Settings` the measure crate can load and
+**Presets.** ADR-0045 makes a preset a `dsp_core::Settings` the measure crate can load and
 play. A sixteen-line matrix is 256 floats, so carrying it keeps that property true at the
 cost of large presets. *Open: whether advanced state travels in `Settings` or in a side
 channel that `--bin presets` can still read.*

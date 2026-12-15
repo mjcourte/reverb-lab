@@ -1,11 +1,31 @@
 [workspace]
-members = ["crates/reverb-core", "crates/reverb-measure", "crates/reverb-plugin", "xtask"]
+members = ["crates/dsp-core", "crates/dsp-measure", "crates/reverb-plugin", "xtask"]
 resolver = "2"
 
 [workspace.package]
 edition = "2021"
 rust-version = "1.80"
 license = "MIT OR Apache-2.0"
+
+# Tests that render audio are built optimised. `debug-assertions` and `overflow-checks` are
+# profile settings of their own and stay on, so this buys speed without buying back any of
+# the checks.
+#
+# It also narrows a gap worth narrowing. LLVM contracts `a*b+c` into one `fma` once the
+# target has FMA, and `.cargo/config.toml` says it does, so an optimised build's last bits
+# differ from an unoptimised one's. Release is what ships; a tolerance tuned against
+# opt-level 0 was tuned against arithmetic nobody runs.
+[profile.test]
+opt-level = 2
+# Line numbers in a backtrace, without the full debug info's link cost.
+debug = 1
+
+# This is the line that matters, and not the one above. `dsp-core`'s own tests are mostly
+# tables and structure, so optimising them changes little; the tests that render through
+# the engine are the plugin's, which reach the core as a dependency, and a dependency is
+# built under the dev profile however the test profile is set.
+[profile.dev.package.dsp-core]
+opt-level = 2
 
 [profile.release]
 opt-level = 3

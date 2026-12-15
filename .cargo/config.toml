@@ -9,6 +9,10 @@
 #
 # For an AVX-512 build, and for both at once under names that say which is which:
 #     cargo xtask bundle-variants
+# On an ARM host this flag is not merely ignored. rustc drops to a default CPU with NEON
+# off, which is not a valid AArch64 float ABI, so every f32 crossing a call boundary comes
+# back wrong and the suite fails in the shape of zeroes and failed fits rather than in the
+# shape of a bug. Build and test there with `RUSTFLAGS=""` to override this line.
 [build]
 rustflags = ["-C", "target-cpu=x86-64-v3"]
 
@@ -16,3 +20,7 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 # `cargo xtask bundle reverb-plugin --release` produces out-of-the-box VST3/CLAP bundles.
 # `cargo xtask bundle-variants` produces one per instruction set.
 xtask = "run --package xtask --release --"
+# Every test lives in a lib, so this is the whole suite. Plain `cargo test --workspace`
+# runs the same tests and additionally builds a libtest harness for each of the measure
+# crate's twenty-seven bins, none of which holds one.
+t = "test --workspace --lib"

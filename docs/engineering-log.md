@@ -21,14 +21,14 @@ Everything below is an application of one of them.
    pretending a knob covers it. A spring is the clearest case of that, and it is why a
    spring is still a stretch goal rather than a setting.
 2. **Measure, don't assert.** Every claim about decay, density or cost gets a number from
-   `reverb-measure`. "Sounds about right" is not a decay time.
+   `dsp-measure`. "Sounds about right" is not a decay time.
 3. **One structure where one structure will do.** Delay, multi-tap and reverb are the same
    machine at different settings (ADR-0028). Duplicated signal paths are a last resort.
 
 ## Measuring
 
 ```
-cargo run --release -p reverb-measure -- --t60 2.0 --damping 6000
+cargo run --release -p dsp-measure -- --t60 2.0 --damping 6000
 ```
 
 Captures the impulse response, runs Schroeder backward integration, and fits T60 per
@@ -1301,7 +1301,7 @@ is then flat to 0.01 dB over a minute at any size.
 Damping, Bass Multiply and Bass Crossover are gone. They were not independent and reading
 them individually told you little: between them they answer one question, which is whether
 the tail darkens and whether the bottom hangs over. **Tone** is that question, warm at 0
-and even at 1, built as `reverb_core::tone::Tone` in the same shape as the density spine.
+and even at 1, built as `dsp_core::tone::Tone` in the same shape as the density spine.
 
 ```
   tone    loop damping   bass multiply   crossover
@@ -1544,18 +1544,18 @@ measure can judge it, that call belongs to ears, so it has to be reachable. Run 
 measurement with:
 
 ```powershell
-cargo run --release -p reverb-measure --bin ringing
-cargo run --release -p reverb-measure --bin throb
-cargo run --release -p reverb-measure --bin matrixmod
-cargo run --release -p reverb-measure --bin character
-cargo run --release -p reverb-measure --bin cents
-cargo run --release -p reverb-measure --bin groupdelay
-cargo run --release -p reverb-measure --bin ridge
-cargo run --release -p reverb-measure --bin ringpan
-cargo run --release -p reverb-measure --bin lofi
-cargo run --release -p reverb-measure --bin diffusers
-cargo run --release -p reverb-measure --bin gate
-cargo run --release -p reverb-measure --bin matvec
+cargo run --release -p dsp-measure --bin ringing
+cargo run --release -p dsp-measure --bin throb
+cargo run --release -p dsp-measure --bin matrixmod
+cargo run --release -p dsp-measure --bin character
+cargo run --release -p dsp-measure --bin cents
+cargo run --release -p dsp-measure --bin groupdelay
+cargo run --release -p dsp-measure --bin ridge
+cargo run --release -p dsp-measure --bin ringpan
+cargo run --release -p dsp-measure --bin lofi
+cargo run --release -p dsp-measure --bin diffusers
+cargo run --release -p dsp-measure --bin gate
+cargo run --release -p dsp-measure --bin matvec
 ```
 
 
@@ -1566,7 +1566,7 @@ the three defects it exposed are the argument for building the echo-density esti
 *before* drawing the curve rather than after. Regenerated on the way in, because the
 document's copy had gone stale — its line counts were the pre-R11 even numbers and its
 mixing times were up to three times the current ones. Regenerate with
-`cargo run --release -p reverb-measure -- --density-sweep --t60 2.0`. NED is normalised
+`cargo run --release -p dsp-measure -- --density-sweep --t60 2.0`. NED is normalised
 echo density, where 1.0 is statistically indistinguishable from noise.
 
 ```
@@ -1943,10 +1943,10 @@ sums in `process` and asking what each term's coefficient *is*, out loud, found 
 them in one pass.
 
 The second thing worth recording is what to do when the claim cannot be measured.
-`reverb-measure` depends on `reverb-core` only and cannot capture the assembled plugin
+`dsp-measure` depends on `dsp-core` only and cannot capture the assembled plugin
 chain — the R53 gap — so there is no number to put against "the halves are now in series".
 Three dishonest options were available: assert it in a comment, measure something adjacent
-in `reverb-core` and imply it covers the chain, or call listening a measurement. What was
+in `dsp-core` and imply it covers the chain, or call listening a measurement. What was
 done instead is to extract the two sums as free functions and state the routing positions
 as a table the test walks, which is the same move R58 made with `audible_halves`.
 
@@ -2740,12 +2740,12 @@ because nobody had needed it.
 
 ## The instrument can be measured now, and the first reading was about decay
 
-`reverb-core` held components and no assembly, the plugin assembled them, and
-`reverb-measure` depends on the core alone. So nothing could measure the instrument — only
+`dsp-core` held components and no assembly, the plugin assembled them, and
+`dsp-measure` depends on the core alone. So nothing could measure the instrument — only
 its pieces, one at a time. That is R53, and the reason the test guarding preset notes has to
 *forbid* measured figures rather than check them.
 
-The chain is now `reverb_core::engine`, the one module in that crate allowed to know the
+The chain is now `dsp_core::engine`, the one module in that crate allowed to know the
 order of the stages. The plugin kept the parameters, the panel and the host contract and
 became the adapter it should have been: resolve parameters onto the components, fill the
 level ramps, hand over the block. Settings are still made on the components through
@@ -2783,8 +2783,8 @@ that half, and it is also the half the application split would need.
 
 The other half of R53. A preset was a snapshot of the plugin's parameters, which is a
 snapshot of a control surface: normalised times needing a range to mean anything, divisions
-needing a host, flags saying one value is a copy of another. `reverb-measure` sees only
-`reverb-core`, so a named starting point was the one thing in the instrument that could not
+needing a host, flags saying one value is a copy of another. `dsp-measure` sees only
+`dsp-core`, so a named starting point was the one thing in the instrument that could not
 be played by a measurement — the chain had moved (ADR-0044) and the presets had not.
 
 The move turned on noticing that the control surface is not what a preset is about. Two
@@ -2905,7 +2905,7 @@ interpolator left at a single instant: by that metric the first lap's three arri
 
 ### The audit the preset prompted
 
-R82 found one feature the instrument could not play, so the rest of `reverb-core`'s settings
+R82 found one feature the instrument could not play, so the rest of `dsp-core`'s settings
 surface was checked the same way: every public setter against what `Settings::apply_to`
 drives, what the three spines drive, and what a parameter reaches. Four things came back.
 
@@ -2935,7 +2935,7 @@ experiment; what it is not is a setting.
 The pattern across all four is worth naming. Components are measured one at a time and the
 chain is assembled elsewhere, so nothing in a component's own tests can notice that no caller
 exists. Writing a preset is what notices, because a preset has to name every setting the
-sound needs. That makes `reverb_core::presets` a coverage check on the settings surface as a
+sound needs. That makes `dsp_core::presets` a coverage check on the settings surface as a
 side effect of being a list of sounds.
 
 ## The applications are views, and the claim survives them (D11, R70)
@@ -3564,7 +3564,7 @@ A front end that was a *view of `Engine`* showing only the detuner would therefo
 signal path at all.
 
 The resolution is that a front end need not be a view of `Engine`. Tremolo and Micropitch
-assemble the primitives they need from `reverb-core` and nothing else, which is how `--bin
+assemble the primitives they need from `dsp-core` and nothing else, which is how `--bin
 cents` and `--bin trem` already drive those components — they take a sample pair. `Engine` is
 one particular chain, and those two are not positions in it; a view of it would carry an FDN
 that neither uses. So the suite's shared unit is the **core**, not the engine, and ADR-0053's
@@ -3601,7 +3601,7 @@ compile, and the built bundles carry both identities — `dev.reverb-lab.fdn-del
 per format rather than two of them.
 
 Tremolo went first on purpose, because it proves the harder half of the record at the same
-time. It is a chain over `reverb_core::Tremolo`, a dry path and an output gain: six
+time. It is a chain over `dsp_core::Tremolo`, a dry path and an output gain: six
 parameters, no FDN, no stereo delay, no feed matrix. A *view* of `Engine` showing only the
 tremolo would still have carried every one of the engine's parameters, since the tremolo is
 an insert in that chain rather than the whole of one, and
@@ -3633,7 +3633,7 @@ The second core-backed front end, and the one the earlier measurement said had t
 this way. Inside `Engine` the detuner sits on the summed wet bus — `trem + delay + late` —
 and `--bin micropitch` read it at -232.9 dB with nothing feeding that bus, however wide its
 own mix was set. A view of the engine showing only the detuner would have had no signal
-path at all. A chain over `reverb_core::Micropitch` has one by construction, the component
+path at all. A chain over `dsp_core::Micropitch` has one by construction, the component
 taking its input directly.
 
 Three parameters: cents, mix, output gain. The mix is the **component's own**, not a second

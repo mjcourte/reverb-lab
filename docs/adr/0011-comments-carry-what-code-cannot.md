@@ -30,7 +30,7 @@ Three things earn their space in a header and are not trimmed:
 Write all three so they cannot rot: name the constant rather than its value, and the
 identity rather than the number it produces.
 
-Measured figures are the opposite case. They belong in `reverb-measure` and the README,
+Measured figures are the opposite case. They belong in `dsp-measure` and the README,
 which regenerate them. A table pasted into a doc comment is a number with nothing keeping
 it honest.
 

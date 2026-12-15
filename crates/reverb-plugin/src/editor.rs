@@ -1485,11 +1485,11 @@ impl NiceEguiApp for ReverbLabApp {
 /// post low-pass is its own parameter, and the darker of the two is what the space
 /// measures. Shared by the map and the region row rather than built twice, because two
 /// copies of this would disagree the first time tone changed shape.
-fn late_coord(p: &ReverbLabParams) -> reverb_core::regions::Coord {
-    reverb_core::regions::Coord::new(
+fn late_coord(p: &ReverbLabParams) -> dsp_core::instrument::regions::Coord {
+    dsp_core::instrument::regions::Coord::new(
         p.continuum.late_density.value(),
         p.continuum.late_size.value(),
-        reverb_core::Tone::new(p.continuum.late_tone.value()).damping_hz(),
+        dsp_core::Tone::new(p.continuum.late_tone.value()).damping_hz(),
         p.output.post_lowpass.value(),
     )
 }
@@ -1523,7 +1523,7 @@ fn go_to_row(ui: &mut egui::Ui, p: &ReverbLabParams, setter: &ParamSetter) {
             .selected_text("")
             .width(SLIDER_WIDTH)
             .show_ui(ui, |ui| {
-                for region in reverb_core::regions::REGIONS {
+                for region in dsp_core::instrument::regions::REGIONS {
                     if ui
                         .selectable_label(false, region.name)
                         .on_hover_text(region.note)
@@ -1542,7 +1542,11 @@ fn go_to_row(ui: &mut egui::Ui, p: &ReverbLabParams, setter: &ParamSetter) {
     );
 }
 
-fn jump_to(region: &reverb_core::regions::Region, p: &ReverbLabParams, setter: &ParamSetter) {
+fn jump_to(
+    region: &dsp_core::instrument::regions::Region,
+    p: &ReverbLabParams,
+    setter: &ParamSetter,
+) {
     let set = |param: &FloatParam, value: f32| {
         setter.begin_set_parameter(param);
         setter.set_parameter(param, value);
@@ -1562,7 +1566,7 @@ fn region_row(ui: &mut egui::Ui, p: &ReverbLabParams) {
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new("Region"));
-        let text = secondary(ui, &reverb_core::regions::notate(at));
+        let text = secondary(ui, &dsp_core::instrument::regions::notate(at));
         ui.label(text.strong());
     });
     row.response.on_hover_text(

@@ -275,7 +275,7 @@ impl FrontEnd {
                 let params = crate::delay::DelayParams::default();
                 let presets: Vec<_> = presets::all()
                     .into_iter()
-                    .filter(|preset| preset.family == reverb_core::Family::Delay)
+                    .filter(|preset| preset.family == dsp_core::Family::Delay)
                     .collect();
                 frame_with(size, |ui, setter| {
                     content.set(crate::delay::panel(
@@ -291,7 +291,7 @@ impl FrontEnd {
                 let params = crate::reverb::ReverbParams::default();
                 let presets: Vec<_> = presets::all()
                     .into_iter()
-                    .filter(|preset| preset.family == reverb_core::Family::Reverb)
+                    .filter(|preset| preset.family == dsp_core::Family::Reverb)
                     .collect();
                 frame_with(size, |ui, setter| {
                     content.set(crate::reverb::panel(
@@ -353,7 +353,7 @@ impl FrontEnd {
                 // The preset menu draws these, and nothing in the parameters or the
                 // source reaches them.
                 for preset in presets::all() {
-                    if preset.family == reverb_core::Family::Delay {
+                    if preset.family == dsp_core::Family::Delay {
                         out.push(preset.name.to_string());
                         out.push(preset.note.to_string());
                     }
@@ -364,7 +364,7 @@ impl FrontEnd {
                 out.extend(param_text(&params));
                 out.extend(literals(include_str!("reverb.rs")));
                 for preset in presets::all() {
-                    if preset.family == reverb_core::Family::Reverb {
+                    if preset.family == dsp_core::Family::Reverb {
                         out.push(preset.name.to_string());
                         out.push(preset.note.to_string());
                     }

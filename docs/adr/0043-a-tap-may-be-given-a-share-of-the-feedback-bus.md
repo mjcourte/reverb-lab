@@ -82,7 +82,7 @@ because the loop takes its original path.
 
 ## Evidence
 
-`reverb-measure --bin taps` holds all of it: the pinned train, the two sending variants, the
+`dsp-measure --bin taps` holds all of it: the pinned train, the two sending variants, the
 cluster-as-loop arrangement that reaches the preset, and the cost table. Four tests in
 `stereo_delay`: that a pattern which sends nothing is the loop as it was and that the
 normalisation is continuous at zero; that sends share the feedback gain rather than adding

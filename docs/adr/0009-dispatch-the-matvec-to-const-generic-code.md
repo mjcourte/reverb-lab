@@ -42,5 +42,5 @@ over `self.n` silently restores the original cost.
 
 ## Evidence
 
-`reverb-measure --bin matvec` keeps every variant, including the losers, and re-measures
+`dsp-measure --bin matvec` keeps every variant, including the losers, and re-measures
 on demand.

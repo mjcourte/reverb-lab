@@ -5,9 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```powershell
-cargo test --workspace            # whole suite; reverb-core alone takes ~30 s in debug
-cargo test -p reverb-core mixer   # one module's tests (filters by name substring)
-cargo test -p reverb-core -- --exact mixer::tests::every_line_count_and_scatter_is_orthogonal
+cargo t                           # the whole suite: alias for `test --workspace --lib`
+cargo test -p dsp-core mixer      # one module's tests (filters by name substring)
+cargo test -p dsp-core -- --exact mixer::tests::every_line_count_and_scatter_is_orthogonal
 cargo fmt --all                   # rustfmt.toml sets max_width = 100
 cargo clippy --workspace --all-targets
 cargo doc --workspace --no-deps   # intra-doc links are part of the bar; must be clean
@@ -23,15 +23,15 @@ cargo xtask render delay [1120x1140]        # <name>.png for a front end's own p
 cargo xtask background [1672x1080] [seed]   # regenerate the 2-bit background at any size
 ```
 
-Measuring (the `reverb-measure` crate is a tool, not a library consumer — every claim about
+Measuring (the `dsp-measure` crate is a tool, not a library consumer — every claim about
 the DSP is expected to come from it):
 
 ```powershell
-cargo run --release -p reverb-measure -- --t60 2.0 --damping 6000   # IR, Schroeder EDC, per-band T60
-cargo run --release -p reverb-measure -- --density-sweep            # the density macro's knees
-cargo run --release -p reverb-measure -- --regions                  # all nine landmarks still distinct?
-cargo run --release -p reverb-measure --bin topology                # mixing-matrix topologies
-cargo run --release -p reverb-measure --bin presets                 # every named preset, per band
+cargo run --release -p dsp-measure -- --t60 2.0 --damping 6000   # IR, Schroeder EDC, per-band T60
+cargo run --release -p dsp-measure -- --density-sweep            # the density macro's knees
+cargo run --release -p dsp-measure -- --regions                  # all nine landmarks still distinct?
+cargo run --release -p dsp-measure --bin topology                # mixing-matrix topologies
+cargo run --release -p dsp-measure --bin presets                 # every named preset, per band
 ```
 
 `src/bin/` holds twenty-five more single-purpose bins (`throb`, `ringing`, `matvec`,
@@ -41,6 +41,15 @@ cargo run --release -p reverb-measure --bin presets                 # every name
 Always run these `--release`; debug-build DSP measurement is unusably slow.
 Output goes to `out/`, which is gitignored.
 
+Every test lives in a lib, so `--lib` is the whole suite and not a subset: no bin in
+`dsp-measure` holds one, and plain `cargo test --workspace` differs only by building a
+libtest harness for each of its twenty-seven bins. Tests build at `opt-level = 2`, with the
+checks still on; the reason is in `[profile.test]`.
+
+While iterating, scope by package. `dsp-core` has no dependencies at all and the plugin's
+GUI brings in about three hundred, so `cargo test -p dsp-core` is the cheap loop and a full
+run is the expensive one.
+
 There is no CI. "Clean" for a change means: tests pass, zero warnings, `cargo doc` clean, `fmt`
 clean, and whichever measurement bins the change touches re-run and reported.
 
@@ -48,14 +57,19 @@ clean, and whichever measurement bins the change touches re-run and reported.
 
 Three crates plus an xtask, with a deliberate dependency shape:
 
-- **`crates/reverb-core`** — all DSP components, no dependencies at all. Every component is
+- **`crates/dsp-core`** — all DSP components, no dependencies at all. Every component is
   independent and knows nothing about the signal chain, with **one deliberate exception**:
-  `engine.rs` *is* the chain, and its module header carries the signal-flow diagram. It
-  lives here so that what a preset does can be measured (R53); everything else here stays
-  a component.
+  `instrument/engine.rs` *is* the chain, and its module header carries the signal-flow
+  diagram. It lives here so that what a preset does can be measured (R53); everything else
+  here stays a component. The six folders are tiers, and `crates/dsp-core/README.md` is the
+  map: `primitives` → `effects`/`dynamics`/`fdn` → `controls` → `instrument`, with
+  `instrument` the only tier that names a particular instrument. A `use` pointing down that
+  list is expected; one pointing up wants an ADR (ADR-0054). The crate root re-exports the
+  public types flat, so `dsp_core::Fdn` and `dsp_core::fdn::network::Fdn` are both reachable
+  and call sites in the other crates use the short form.
 - **`crates/reverb-plugin`** — the VST3/CLAP wrapper (`nice-plug`, `nice-plug-egui`). Owns the
   parameters, the panel and the host contract: `ReverbLab`/`ReverbLabParams` in `lib.rs`
-  resolve parameters into a `reverb_core::Settings` and smoothed values into the engine's
+  resolve parameters into a `dsp_core::Settings` and smoothed values into the engine's
   level ramps. It no longer decides the order of the stages, and no longer decides what a
   setting means to a component either (ADR-0045). The presets live in the core; what is
   left here is `presets::Surface` — the range, divisions and link flags a resolved preset
@@ -63,11 +77,16 @@ Three crates plus an xtask, with a deliberate dependency shape:
   `Application` is a **view** of that one parameter set, not a product: it picks which
   editor columns and which preset families are on screen and changes nothing else
   (ADR-0047).
-- **`crates/reverb-measure`** — IR capture and analysis. Depends on `reverb-core` only, which
+- **`crates/dsp-measure`** — IR capture and analysis. Depends on `dsp-core` only, which
   now includes the engine, so `--bin chain` measures the assembled instrument and not only its
   parts, and `--bin presets` plays every named preset, since a preset is a
-  `reverb_core::Settings` the measure crate can load (ADR-0045). The preset-note test still
+  `dsp_core::Settings` the measure crate can load (ADR-0045). The preset-note test still
   forbids measured figures rather than checking them: that flip needs a note to be parsed.
+  `analysis/` takes buffers and returns figures and knows nothing above that; `instrument`
+  is the part that knows this instrument, and `crates/dsp-measure/README.md` is the map.
+  One `SAMPLE_RATE` and one `engine_for` serve every bin, so a figure's sample rate and
+  engine recipe are each one fact rather than twenty.
+
 - **`xtask`** — bundler; also builds per-microarchitecture variants, and renders the
   editor to a PNG without a host (`cargo xtask render`, R48). The frame itself is drawn
   by `reverb-plugin`'s `headless` and `raster` modules, which is also what lets a test
@@ -86,26 +105,26 @@ to justify it.
 
 ### Core modules worth knowing
 
-- `fdn.rs` (the largest) — the feedback delay network: input diffusers, per-line delay →
+- `fdn/network.rs` (the largest) — the feedback delay network: input diffusers, per-line delay →
   allpass chain → damping → gain, mixing matrix, per-line pan.
-- `mixer.rs` — the feedback matrix `A`, generated from two parameters (scatter, rings) and never
+- `fdn/mixer.rs` — the feedback matrix `A`, generated from two parameters (scatter, rings) and never
   exposed element-wise, because element-wise control costs the losslessness guarantee
   (ADR-0001..0004). Orthogonal at every setting, so sweeping it cannot change decay; all decay
   comes from the explicit per-line gain. Matvec dispatches to const-generic code (ADR-0009).
-- `stereo_delay.rs` — a complete stereo delay in front of the FDN, so turning the late level to
+- `effects/stereo_delay.rs` — a complete stereo delay in front of the FDN, so turning the late level to
   zero leaves a usable delay.
 - The three macros, each one axis driving several settings with **staged** (not parallel) knees:
-  `density.rs` (`DensitySpine`), `character.rs` (`CharacterSpine`, flavour + amount, blocks placed
-  *inside* the feedback loop — ADR-0007/0022), `tone.rs` (decay colour; in-loop damping floors at
+  `controls/density.rs` (`DensitySpine`), `controls/character.rs` (`CharacterSpine`, flavour + amount, blocks placed
+  *inside* the feedback loop — ADR-0007/0022), `controls/tone.rs` (decay colour; in-loop damping floors at
   7 kHz or the tail throbs — ADR-0006). There is intentionally no `Macro` trait; shared behaviour
-  lives in test helpers in `macro_checks.rs` (ADR-0015-era decision, see its header).
-- `regions.rs` — nine named landmarks (Slapback … Cathedral) as *volumes* in a continuous space,
+  lives in test helpers in `controls/checks.rs` (ADR-0015-era decision, see its header).
+- `instrument/regions.rs` — nine named landmarks (Slapback … Cathedral) as *volumes* in a continuous space,
   not presets. Decay is deliberately not an axis of `Coord`. A name is only earned if it measures
   differently from its neighbours; `--regions` checks that.
 
 ### Real-time constraints
 
-`reverb-core`'s crate header is the contract: no allocation, locking, or panicking paths inside
+`dsp-core`'s crate header is the contract: no allocation, locking, or panicking paths inside
 `process`; allocation happens in `Reverb::prepare`, off the audio thread. Block-oriented APIs are
 the primary ones — per-sample APIs exist for clarity and reference, not the fast path. Denormals
 are the caller's responsibility at the boundary (`DenormalGuard` for the duration of the
@@ -120,7 +139,7 @@ native build on an AVX-512 host crashed a Comet Lake machine on `vcvtusi2ss`. AD
 These are unusual and strongly held; violating them will be the main source of rework.
 
 **Measure, don't assert.** Every claim about decay, density or cost gets a number from
-`reverb-measure`. "Sounds about right" is not a decay time. Quote decay **per octave band**,
+`dsp-measure`. "Sounds about right" is not a decay time. Quote decay **per octave band**,
 never broadband (ADR-0023). Treat a single measurement method, or a single capture, as a
 hypothesis — several metrics here scatter by more than the effect being chased, so average over
 independent mode layouts (ADR-0012, and the R23/ADR-0027 null result for how this goes wrong).
@@ -129,7 +148,7 @@ independent mode layouts (ADR-0012, and the R23/ADR-0027 null result for how thi
 about the world, a mistake that would otherwise recur, a reason the obvious alternative is wrong.
 Diagrams, equations and citations earn their space and should not be trimmed — written so they
 cannot rot (name the constant, not its value). **Measured figures do not belong in doc comments**;
-they belong in `reverb-measure` and `README.md`, which regenerate them. Trimmed reasoning goes to
+they belong in `dsp-measure` and `README.md`, which regenerate them. Trimmed reasoning goes to
 an ADR, and the comment becomes a sentence plus an ADR number.
 
 **Documentation layout**, with one copy of each fact:

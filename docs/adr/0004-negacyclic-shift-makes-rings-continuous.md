@@ -40,5 +40,5 @@ obstruction as covering all of them.
 
 ## Evidence
 
-`reverb-measure --bin topology` for the computed table. The derivation of the fractional
+`dsp-measure --bin topology` for the computed table. The derivation of the fractional
 power is in `cycle_power`'s doc comment, which is an equation and stays there.
