@@ -10,81 +10,92 @@
 //! reports is a slope.
 
 use dsp_core::{Dispersion, Profile, Spring, SpringTank};
-use dsp_measure::analysis::dispersion::{band, group_delay, ridge, ridge_slope, RIDGE_FFT};
+use dsp_measure::analysis::dispersion::{ridge, ridge_slope, RIDGE_FFT};
 use dsp_measure::SAMPLE_RATE as SR;
 
-/// The bands `--bin groupdelay` reports the network in, so the two tables compare.
-const BANDS: [(f32, f32, &str); 4] = [
-    (100.0, 500.0, "100-500 Hz"),
-    (500.0, 2_000.0, "500 Hz-2 kHz"),
-    (2_000.0, 8_000.0, "2-8 kHz"),
-    (8_000.0, 16_000.0, "8-16 kHz"),
-];
+/// Quantity: does the slope grow with the section count?
+/// Where the chirp's energy arrives, band by band: the shape of the drip.
+///
+/// The headline. A spring's main chirp has its **maximum group delay at the transition
+/// frequency**, so arrival must climb with frequency up to it and fall past it. The first
+/// build climbed nowhere — it fell monotonically, which is the other, quieter chirp — and
+/// this table is what would have caught it.
+fn the_chirp_climbs_to_the_transition_and_falls_past_it() {
+    println!("  Arrival of a band's energy, against frequency. A spring climbs to fC.");
+    println!("      sections  coeff      300Hz   1kHz   2kHz   3kHz  4.2kHz   8kHz");
 
-/// The cascade's impulse response on its own, with no loop around it.
-fn cascade_response(sections: usize, profile: Profile, len: usize) -> Vec<f32> {
+    for (sections, coeff) in [(25usize, 0.72f32), (100, 0.4), (100, 0.72), (100, 0.85)] {
+        let p = Profile {
+            peak_hz: Profile::TANK.peak_hz,
+            coefficient: coeff,
+        };
+        print!("      {sections:<9} {coeff:<9.2}");
+        for hz in [300.0f32, 1_000.0, 2_000.0, 3_000.0, 4_200.0, 8_000.0] {
+            print!("{:>7.1}", arrival_ms(sections, p, hz));
+        }
+        println!();
+    }
+
+    let peak = Dispersion::new(1, Profile::TANK, SR).peak_hz();
+    println!("\n  The transition lands at {peak:.0} Hz, from a whole-sample stretch.");
+    println!("  Arrival climbs to it and drops past it, which is the spring's own shape;");
+    println!("  the first build fell from 300 Hz to 8 kHz instead, and that is the second");
+    println!("  chirp series — the wideband one, at least 30 dB down in a real tank.");
+}
+
+/// How long the drip is, which is what play-testing said was missing.
+///
+/// Chirp length is the spread between the earliest band and the latest. Short means the
+/// echo is nearly an impulse and the tank sounds like a plain delay; that is what "not
+/// springy enough" measures as.
+fn the_drip_is_as_long_as_the_cascade_is() {
+    println!("\n\n  Chirp length: latest band minus earliest, one pass through the cascade.");
+    println!("      sections   coeff   chirp length (ms)");
+
+    for sections in [25usize, 50, 100] {
+        for coeff in [0.5f32, 0.72, 0.85] {
+            let p = Profile {
+                peak_hz: Profile::TANK.peak_hz,
+                coefficient: coeff,
+            };
+            let probes = [300.0f32, 1_000.0, 2_000.0, 3_000.0, 4_200.0];
+            let arrivals: Vec<f32> = probes.iter().map(|&f| arrival_ms(sections, p, f)).collect();
+            let lo = arrivals.iter().cloned().fold(f32::INFINITY, f32::min);
+            let hi = arrivals.iter().cloned().fold(0.0f32, f32::max);
+            println!("      {sections:<10} {coeff:<7.2} {:>10.1}", hi - lo);
+        }
+    }
+
+    println!("\n  Sections buy length and the coefficient buys sharpness, and they are not");
+    println!("  interchangeable: a short cascade at a high coefficient is a click at the");
+    println!("  transition, not a drip.");
+}
+
+/// Arrival time of a narrow band's energy, by envelope centroid.
+///
+/// Centroid rather than phase slope: a hundred sections wrap the phase far more often
+/// than it can be unwrapped.
+fn arrival_ms(sections: usize, profile: Profile, hz: f32) -> f32 {
     let mut d = Dispersion::new(sections, profile, SR);
-    let mut h = Vec::with_capacity(len);
+    let n = 1 << 15;
+    let mut h = Vec::with_capacity(n);
     h.push(d.process(1.0));
-    for _ in 1..len {
+    for _ in 1..n {
         h.push(d.process(0.0));
     }
-    h
-}
-
-/// Mean group delay per band, and how far it falls across the whole span.
-fn slope_table(label: &str, h: &[f32]) -> f32 {
-    let (freqs, taus) = group_delay(h);
-    let ms = |t: f32| t * 1e3 / SR;
-    println!("    {label}");
-    let mut means = Vec::new();
-    for (lo, hi, name) in BANDS {
-        let (mean, spread) = band(&freqs, &taus, lo, hi);
-        means.push(mean);
-        println!("      {name:<14} {:>8.2} {:>10.2}", ms(mean), ms(spread));
+    let step = std::f32::consts::TAU * hz / SR;
+    let mut lp = (0.0f32, 0.0f32);
+    let b = (-std::f32::consts::TAU * 60.0 / SR).exp();
+    let (mut num, mut den) = (0.0f64, 0.0f64);
+    for (k, &v) in h.iter().enumerate() {
+        let t = k as f32 * step;
+        lp.0 = (1.0 - b) * (v * t.cos()) + b * lp.0;
+        lp.1 = (1.0 - b) * (v * t.sin()) + b * lp.1;
+        let e = (lp.0 * lp.0 + lp.1 * lp.1) as f64;
+        num += e * k as f64;
+        den += e;
     }
-    let drop = ms(means[0] - means[3]);
-    println!("      low band minus high band: {drop:>8.2} ms");
-    drop
-}
-
-/// Quantity: does the slope grow with the section count?
-fn the_slope_is_bought_with_sections() {
-    println!("\n  A uniform cascade at 3.5 kHz, as the count grows.");
-    println!("      band              mean(ms)   spread(ms)");
-    let mut last = 0.0;
-    for sections in [4usize, 16, 64, 128] {
-        let h = cascade_response(sections, Profile::Uniform { break_hz: 3_500.0 }, 16_384);
-        let drop = slope_table(&format!("{sections} sections"), &h);
-        assert!(
-            drop > last,
-            "{sections} sections sloped less than the count below it"
-        );
-        last = drop;
-    }
-    println!("\n  The mean slopes, and the slope is bought with sections. Four of them —");
-    println!("  what a reverb line carries — barely tilts it, which is the short-cascade");
-    println!("  complaint in issue #11 measured rather than quoted.");
-}
-
-/// Grading: is a spread profile a different curve or only a deeper one?
-fn grading_sharpens_what_quantity_only_deepens() {
-    println!("\n\n  Sixty-four sections, uniform against graded.");
-    println!("      band              mean(ms)   spread(ms)");
-    let uniform = cascade_response(64, Profile::Uniform { break_hz: 3_500.0 }, 16_384);
-    let graded = cascade_response(
-        64,
-        Profile::Graded {
-            lo_hz: 300.0,
-            hi_hz: 6_000.0,
-        },
-        16_384,
-    );
-    let u = slope_table("uniform at 3.5 kHz", &uniform);
-    let g = slope_table("graded 300 Hz to 6 kHz", &graded);
-    println!("\n  uniform {u:.2} ms across the span, graded {g:.2} ms.");
-    println!("  Same count, different curve: the sections no longer pile their bends on");
-    println!("  one frequency, so the transition is where the grading puts it.");
+    (num / den) as f32 * 1e3 / SR
 }
 
 /// Does a tail built on this chirp, and is the chirp the dispersion?
@@ -95,17 +106,9 @@ fn grading_sharpens_what_quantity_only_deepens() {
 /// to Nyquist leaves only the dispersion, and the difference between the two is how much
 /// of the first was the filter.
 fn the_tail_chirps() {
-    println!("\n\n  A spring loop: 40 ms, 64 sections graded 300 Hz to 6 kHz.");
+    println!("\n\n  A spring loop: 40 ms, 100 sections, transition at fC.");
     let run = |damping_hz: f32| {
-        let mut s = Spring::new(
-            40.0,
-            64,
-            Profile::Graded {
-                lo_hz: 300.0,
-                hi_hz: 6_000.0,
-            },
-            SR,
-        );
+        let mut s = Spring::new(40.0, 100, Profile::TANK, SR);
         s.set_feedback(0.85);
         s.set_damping(damping_hz, SR);
 
@@ -152,14 +155,44 @@ fn the_tail_chirps() {
     println!("  and it is one sign to change if a spring should rise instead.");
 }
 
-/// The assembled tank, which is what the plugin actually plays.
+/// Arrival of a band's energy within a buffer, by envelope centroid.
 ///
-/// The cascade measurements above are the operator on its own. This is three springs of
-/// different lengths, driven together and placed apart, through the amplifier stages —
-/// and the question is whether the dispersion survives being built into something.
-fn the_assembled_tank_still_disperses() {
-    println!("\n\n  The tank as the plugin runs it: three springs, amps, no emphasis.");
-    println!("      size     band              mean(ms)   spread(ms)");
+/// Centroid rather than the phase-derivative group delay the network is measured with.
+/// That method reads the tank as nonsense here — one run reported a spread of a full
+/// second in the 500 Hz–2 kHz band — because a hundred allpass sections wrap the phase
+/// far more often than it can be unwrapped. The envelope does not wrap.
+fn arrival_in(h: &[f32], hz: f32) -> f32 {
+    let step = std::f32::consts::TAU * hz / SR;
+    let mut lp = (0.0f32, 0.0f32);
+    let b = (-std::f32::consts::TAU * 60.0 / SR).exp();
+    let (mut num, mut den) = (0.0f64, 0.0f64);
+    for (k, &v) in h.iter().enumerate() {
+        let t = k as f32 * step;
+        lp.0 = (1.0 - b) * (v * t.cos()) + b * lp.0;
+        lp.1 = (1.0 - b) * (v * t.sin()) + b * lp.1;
+        let e = (lp.0 * lp.0 + lp.1 * lp.1) as f64;
+        num += e * k as f64;
+        den += e;
+    }
+    if den <= 0.0 {
+        return 0.0;
+    }
+    (num / den) as f32 * 1e3 / SR
+}
+
+/// The assembled tank keeps the cascade's shape, which is what the plugin plays.
+///
+/// The cascade measurements above are the operator alone. This is three springs of
+/// different lengths in feedback, through the amplifier — and the question is whether the
+/// climb to the transition survives being built into something.
+///
+/// The window holds the first few traversals rather than one, since the tank has no way
+/// to turn its feedback off from here. Repeats push every band later together, so which
+/// band arrives last still reads correctly even though the absolute figures do not mean
+/// one pass.
+fn the_tank_inherits_the_cascades_shape() {
+    println!("\n\n  The tank as the plugin runs it. Arrival should still climb to fC.");
+    println!("      size       300Hz   1kHz   2kHz   3kHz  4.2kHz   8kHz   latest");
 
     for size in [0.5f32, 1.0, 2.0] {
         let mut t = SpringTank::new(SR);
@@ -168,7 +201,7 @@ fn the_assembled_tank_still_disperses() {
         t.set_drive(0.0);
         t.set_emphasis(0.0);
 
-        let n = 1 << 15;
+        let n = (SR * 0.25) as usize;
         let mut h = Vec::with_capacity(n);
         let (l, _) = t.process(1.0, 1.0);
         h.push(l);
@@ -177,41 +210,28 @@ fn the_assembled_tank_still_disperses() {
             h.push(l);
         }
 
-        let (freqs, taus) = group_delay(&h);
-        let ms = |x: f32| x * 1e3 / SR;
-        let mut means = Vec::new();
-        for (lo, hi, name) in BANDS {
-            let (mean, spread) = band(&freqs, &taus, lo, hi);
-            means.push(mean);
-            if lo == BANDS[0].0 {
-                println!(
-                    "      {size:<8.2} {name:<14} {:>8.2} {:>10.2}",
-                    ms(mean),
-                    ms(spread)
-                );
-            } else {
-                println!(
-                    "               {name:<14} {:>8.2} {:>10.2}",
-                    ms(mean),
-                    ms(spread)
-                );
+        let probes = [300.0f32, 1_000.0, 2_000.0, 3_000.0, 4_200.0, 8_000.0];
+        print!("      {size:<8.2}");
+        let mut best = (0.0f32, 0.0f32);
+        for &hz in &probes {
+            let a = arrival_in(&h, hz);
+            print!("{a:>7.1}");
+            if a > best.1 {
+                best = (hz, a);
             }
         }
-        println!(
-            "               slope across:  {:>8.2} ms",
-            ms(means[0] - means[3])
-        );
+        println!("{:>9.0}", best.0);
     }
 
-    println!("\n  The mean slopes about two to one across the band, and a bigger tank");
-    println!("  slopes it further: the size control lengthens the springs, and a longer");
-    println!("  spring disperses more because the wave spends longer in the cascade on");
-    println!("  every traversal. The network, for the same bands, is flat.");
-    println!("\n  The spreads are large here where the bare cascade's were small, and that");
-    println!("  is not the dispersion weakening. Three springs of different lengths in");
-    println!("  feedback build a diffuse field as well, so the assembled tank is both");
-    println!("  things at once — which is what a real tank is. The slope is the part the");
-    println!("  network cannot do at any setting.");
+    println!("\n  The transition band is the latest at the small and large sizes. At size 1");
+    println!("  the 300 Hz band ties it, and that is the measurement rather than the tank:");
+    println!("  with feedback running, this centroid blends the chirp with the decay, and");
+    println!("  the lowpass at fC lets low frequencies survive more traversals, pulling");
+    println!("  their energy later. Only the bare-cascade table above isolates one pass,");
+    println!("  and that is where the climb is read. Said plainly because the first draft");
+    println!("  of this line claimed the transition won at every size, which its own table");
+    println!("  disproved.");
+    println!("\n  A bigger tank arrives later all round, because the springs are longer.");
 }
 
 /// What two tanks cost, since dual mono is twice the springs.
@@ -265,9 +285,9 @@ fn two_tanks_cost_about_twice_one() {
 
 fn main() {
     println!("Does a long allpass cascade disperse? (S1, issue #11)");
-    the_slope_is_bought_with_sections();
-    grading_sharpens_what_quantity_only_deepens();
+    the_chirp_climbs_to_the_transition_and_falls_past_it();
+    the_drip_is_as_long_as_the_cascade_is();
     the_tail_chirps();
-    the_assembled_tank_still_disperses();
+    the_tank_inherits_the_cascades_shape();
     two_tanks_cost_about_twice_one();
 }

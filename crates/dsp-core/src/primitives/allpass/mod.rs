@@ -17,6 +17,8 @@
 
 pub mod lattice;
 pub mod schroeder;
+pub mod stretched;
 
 pub use lattice::LatticeAllpass;
 pub use schroeder::{SchroederAllpass, MIN_INTERPOLATED_DELAY};
+pub use stretched::{peak_for, stretch_for, StretchedAllpass, MAX_STRETCH};

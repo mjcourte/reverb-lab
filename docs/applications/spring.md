@@ -17,35 +17,80 @@ an impulse.
 No coefficient of that network reaches this, because dispersion is a different operator
 rather than a setting. Issue #11 is the argument; `--bin spring` is the measurement.
 
-## The section is the lattice, not the diffuser
+## There are two chirps, and the first build made the wrong one
 
-The obvious reading is that the per-line diffuser is already the building block and only
-its count has to grow. It is not. A `SchroederAllpass` sets its phase by a delay length, so
-its notches sit evenly at `fs/M` and there are hundreds of them; more of those make a
-denser comb, not a graded delay-against-frequency. `LatticeAllpass` is the first-order
-section whose single crossing a coefficient places, and a cascade of those is the standard
-dispersive delay line. It arrived here for the phaser, which sweeps a short cascade; this
-is the same section in quantity and standing still.
+A real spring's impulse response holds **two** chirp series:
+
+- The **main** one exists only below a transition frequency `fC`, and its group delay has
+  a maximum *at* `fC`. Low frequencies arrive first, so the chirp **ascends**. This is the
+  drip — the sound anyone means by "spring reverb".
+- The **second** is wideband, with maximum group delay at low frequencies falling as
+  frequency rises, so it **descends**. It sits at least 30 dB below the first, far enough
+  down that the literature treats discarding it as a reasonable economy.
+
+The first build here made the second one and called it the effect. Play-testing caught it
+before any measurement did: it sounded smeared rather than springy, because the
+characteristic chirp was simply absent.
+
+## The section is a stretched allpass, not a plain one
+
+The diffuser is the wrong primitive, for the reason it always was: `SchroederAllpass` sets
+its phase by a delay length, so its notches sit evenly at `fs/M`, and cascading more makes
+a denser comb rather than a graded delay-against-frequency. Issue #11's suggested route
+through `DIFFUSERS_PER_LINE` does not reach a spring however long it is made.
+
+But the first fix — a graded cascade of plain first-order `LatticeAllpass` sections — was
+wrong in a subtler way. A plain first-order allpass has group delay that falls
+monotonically from one end of the band to the other. A cascade of them can only slide an
+impulse one way across the whole spectrum, which is exactly the second, quiet chirp. **An
+interior maximum is not a shape it has at any length or coefficient.**
+
+`StretchedAllpass` is the section that does have one. Its unit delay is `k` samples long:
+
+```text
+         a + z^-k
+ H(z) = ----------
+        1 + a z^-k
+```
+
+That folds the first-order curve into `k` lobes between DC and Nyquist, putting a
+group-delay maximum at an interior frequency. The first lobe lands at `fs / 2k`, so
+`k = fs / 2fC` places the transition. The higher lobes are real and audible, which is why
+the cascade is paired with a lowpass at the same frequency — the filter is structural, not
+decoration.
 
 So nothing in the FDN changes, which also keeps a hundred sections per line out of the
-structure Lab, Delay and Reverb all share.
+structure Lab, Delay and Reverb share.
 
-## Quantity buys slope, grading buys more
+## Sections buy length, the coefficient buys sharpness
 
-Measured as the span from the 100–500 Hz band's mean group delay to the 8–16 kHz band's,
-on the bare cascade:
+Measured one pass through the cascade, arrival of each band's energy in ms:
 
-| cascade | slope across the band |
-| --- | --- |
-| 4 sections uniform | 1.26 ms |
-| 64 uniform | 5.04 ms |
-| 128 uniform | 10.08 ms |
-| 64 graded 300 Hz–6 kHz | 16.39 ms |
+| sections | coeff | 300 Hz | 1 kHz | 2 kHz | 3 kHz | 4.2 kHz | 8 kHz |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 | 0.72 | 1.8 | 1.8 | 2.1 | 2.7 | 8.1 | 1.9 |
+| 100 | 0.40 | 6.0 | 6.4 | 7.9 | 11.7 | 21.6 | 7.1 |
+| 100 | 0.72 | 3.2 | 3.4 | 4.3 | 7.0 | 28.4 | 3.8 |
+| 100 | 0.85 | 2.4 | 2.5 | 3.0 | 4.6 | 23.2 | 2.7 |
 
-Four sections — what a reverb line carries — barely tilt it, which is the short-cascade
-complaint in issue #11 measured rather than quoted. Grading sixty-four of them beats a
-hundred and twenty-eight uniform ones, which is why the profile is the part worth
-designing.
+Every row climbs to the transition and drops past it. Chirp length — latest band minus
+earliest — goes 4.9 ms at 25 sections to 25.2 ms at 100, at the tuned coefficient.
+
+The coefficient is **not** a depth control, which is what the first version of this
+section claimed and a test disproved. A first-order allpass has group delay
+`(1-a²)/(1+2a·cos ω+a²)`, tending to `(1-a)/(1+a)` at low frequencies and `(1+a)/(1-a)` at
+the lobe edge — so raising it *trades the skirt for the peak*. At 3 kHz, going from 0.4 to
+0.85 shortens the delay from 11.7 ms to 4.6 ms while sharpening the crest. It controls how
+sharp the drip is, not how long. 0.72 happens to give the longest chirp of the three.
+
+## What is not modelled
+
+The second, descending, wideband series is absent — named here so its absence is a
+decision rather than an oversight.
+
+The stretch is a whole number of samples, so `fC` lands on a grid: 4.8 kHz or 4.0 kHz at
+48 kHz, not the 4.4 kHz asked for. A fractional stretch needs an interpolating allpass
+inside the section, and is the obvious next refinement.
 
 ## Dual mono: one tank per channel
 
@@ -113,6 +158,9 @@ is real.
 which issue #11 assigns it, like tape hysteresis under ADR-0029. The drive gets part of
 the way there through the amplifier stages; the spring's own rattle is not modelled.
 
-**The chirp's direction.** The cascade as profiled descends: the high end arrives first,
-because it delays low frequencies more. That is believed right for a helical spring and it
-is one sign to change if it is not.
+**A fractional transition.** `fC` sits on a whole-sample grid, so it cannot be tuned
+between 4.0 and 4.8 kHz at 48 kHz. An interpolating allpass inside the section would free
+it, and would also make the transition a control rather than a constant.
+
+**The second chirp series.** Absent, deliberately. Adding it back means a second parallel
+loop, which is most of the cost of the first for something 30 dB down.

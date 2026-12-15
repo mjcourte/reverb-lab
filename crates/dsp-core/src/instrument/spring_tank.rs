@@ -70,18 +70,15 @@ const LENGTHS_MS: [f32; SPRINGS] = [28.0, 37.0, 43.0];
 /// How far the size control scales the lengths.
 pub const SIZE_RANGE: (f32, f32) = (0.45, 2.0);
 
-/// Sections per spring. Enough that the slope is a spring's rather than a hint of one:
-/// `--bin spring` measures four sections tilting the band means by about a millisecond
-/// and sixty-four by five, before grading.
-const SECTIONS: usize = 64;
+/// Sections per spring.
+///
+/// The figure the literature uses for the main chirp cascade. Fewer makes a shorter
+/// chirp rather than a worse-shaped one — the shape is [`Profile`]'s — so this is the
+/// knob that trades drip length against cost, and `--bin spring` reports both.
+const SECTIONS: usize = 100;
 
-/// Where the dispersion profile is spread. The transition a helical spring has sits in
-/// the low kilohertz, and the grading is what puts it there rather than at one section's
-/// own bend.
-const PROFILE: Profile = Profile::Graded {
-    lo_hz: 300.0,
-    hi_hz: 6_000.0,
-};
+/// Where the transition sits and how much delay piles up under it.
+const PROFILE: Profile = Profile::TANK;
 
 /// Where the emphasis tilt hinges.
 const EMPHASIS_HINGE_HZ: f32 = 800.0;

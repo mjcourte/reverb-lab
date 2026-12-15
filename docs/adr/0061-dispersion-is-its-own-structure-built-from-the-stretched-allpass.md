@@ -1,4 +1,4 @@
-# ADR-0061: Dispersion is its own structure, and the section it is built from is the lattice
+# ADR-0061: Dispersion is its own structure, and the section it is built from is a stretched allpass
 
 **Status** Accepted · **Date** 2026-12-15 · See ADR-0028, ADR-0029, ADR-0056, ADR-0060
 
@@ -31,23 +31,29 @@ Two findings decided it, and the first was not the one the ticket expected.
 **The diffuser is the wrong section.** `SchroederAllpass` sets its phase by a delay length,
 so its notches sit evenly at `fs/M` and there are hundreds of them; cascading more of those
 builds a denser comb, not a graded delay-against-frequency. Its own doc comment already
-said it could not stand in for the lattice form. `LatticeAllpass` — first order, one
-coefficient placing one quarter-turn crossing — is the standard dispersive-delay section,
-and it is already here because ADR-0056 brought it in for the phaser. So the route through
+said it could not stand in for the lattice form. So the route through
 `DIFFUSERS_PER_LINE` does not reach the target however long the cascade is made, and making
 that constant a runtime value would have changed the structure every other front end shares
 for nothing.
 
-**Quantity and grading both buy slope, and grading buys more.** Measured as the span from
-the 100–500 Hz band's mean group delay to the 8–16 kHz band's: four uniform sections tilt
-it 1.26 ms, sixty-four 5.04 ms, a hundred and twenty-eight 10.08 ms, and sixty-four graded
-across 300 Hz to 6 kHz 16.39 ms. Four sections is what a reverb line carries, and it barely
-tilts at all.
+**The lattice is also the wrong section, which cost a build.** A cascade of plain
+first-order sections, graded across the band, does disperse — and it makes the *wrong
+chirp*. A spring has two chirp series. The main one exists only below a transition
+frequency fC and has its maximum group delay **at** fC, so lows arrive first and it
+ascends; the second is wideband with maximum group delay at DC, so it descends, and it
+sits at least 30 dB down. A plain first-order allpass is monotonic across the band, so a
+cascade of them can only make the second one. An interior maximum is not a shape it has
+at any length or coefficient.
 
-The assembled tank keeps the slope — about two to one across the band at size 1, further at
-size 2 — while also showing the large spreads of a diffuse field, because three springs in
-feedback build one. A real tank is both; the slope is the part the network cannot do at any
-setting.
+That build shipped and play-testing caught it: smeared, not springy, because the
+characteristic chirp was absent. No measurement here caught it, because every figure
+taken was a slope — and a slope is exactly what the wrong chirp also has.
+
+The section that works is a **stretched** allpass, `(a + z^-k)/(1 + a z^-k)`. The k-sample
+delay folds the first-order curve into k lobes, placing a group-delay maximum at an
+interior frequency; `k = fs / 2fC` puts it at the transition. Measured one pass: arrival
+climbs 3.2 ms at 300 Hz to 28.4 ms at 4.2 kHz and drops to 3.8 ms at 8 kHz, with chirp
+length growing 4.9 ms at 25 sections to 25.2 ms at 100.
 
 ## The tank is dual mono, and that was a correction
 
@@ -70,15 +76,28 @@ expect". Both reasonings are legitimate; the second outranks the first when they
 ## Consequences
 
 The FDN is untouched, and a hundred sections per line stay out of Lab, Delay and Reverb.
-The lattice is now shared by two structures that use it for opposite purposes: the phaser
-sweeps a short cascade for its notches, the spring stands a long one still for its group
-delay. That is a primitive doing its job, not a duplicated path.
+`LatticeAllpass`, which ADR-0056 brought in for the phaser, turned out not to be the
+section after all; `StretchedAllpass` joins it in `primitives/allpass`, and a stretch of
+one is bit-identical to the plain section, which a test asserts. One primitive family,
+two structures.
 
 This is the first time the one-structure stance has been answered with "no" on a measured
-obstruction rather than a suspected one, and it is worth saying plainly that the stance
-held: the obstruction was real, it was demonstrated before the second path was built, and
-the second path shares the primitive rather than forking the engine.
+obstruction rather than a suspected one, and the stance held: the obstruction was real, it
+was demonstrated before the second path was built, and the second path shares the
+primitive rather than forking the engine.
 
-What the ticket called the real design work — the coefficient profile over the cascade
-index — is started and not finished. A logarithmic spread is the first thing measured, not
-the answer. Clank remains a separate structural toggle, as issue #11 assigns it.
+The harder lesson is about measurement. The project's rule is measure, don't assert — and
+every figure taken for the first build was real. The build was still wrong, because the
+figure chosen was a *slope*, and both chirp series have a slope. A measurement can only
+falsify the hypothesis it encodes, and "does it disperse" was the wrong question; "which
+way, and where does the group delay peak" was the right one. The test that now guards it
+asks for an interior maximum, which no amount of the old structure can fake.
+
+That error survived a full clean bar and shipped. Play-testing caught it. That is worth
+recording next to R23 and ADR-0027: the measurement agreed with the design and both were
+wrong together, which is the failure mode a measurement culture is least able to see.
+
+What issue #11 called the real design work — the coefficient profile over the cascade
+index — turns out not to be a profile at all. Every section shares one stretch and one
+coefficient; the shape comes from the stretch, and grading was an answer to the wrong
+question. Clank remains a separate structural toggle, as the issue assigns it.
