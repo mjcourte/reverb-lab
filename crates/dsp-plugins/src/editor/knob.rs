@@ -135,6 +135,24 @@ pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 ///
 /// R39.
 pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
+    knob_enabled(ui, label, param, setter, true);
+}
+
+/// A knob that is greyed out and will not move when `enabled` is false.
+///
+/// For a control that is genuinely not in the signal path at the current setting of some
+/// other control — Character with the flavour on Clean, which has no medium for it to
+/// drive. The same argument as `dual_knob`: a control that turns and does nothing, saying
+/// nothing about why, is worse than one that visibly cannot turn. ADR-0029 is untouched by
+/// this, since nothing here changes what the signal path is; the editor is reporting a
+/// branch that the audio code already has.
+pub(crate) fn knob_enabled<P: Param>(
+    ui: &mut egui::Ui,
+    label: &str,
+    param: &P,
+    setter: &ParamSetter,
+    enabled: bool,
+) {
     // A cell of exactly the size it will occupy, rather than a `vertical` that reports
     // its width only once its contents are in. `horizontal_wrapped` decides whether the
     // next widget fits before drawing it, so a container that cannot say how wide it is
@@ -142,6 +160,14 @@ pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: 
     let cell = egui::vec2(KNOB_WIDTH, KNOB_CELL_HEIGHT);
     let layout = egui::Layout::top_down(egui::Align::Center);
     ui.allocate_ui_with_layout(cell, layout, |ui| {
+        // Inside the cell, never around it. `add_enabled_ui` is a container that cannot
+        // say how wide it is until its contents are in, and `horizontal_wrapped` decides
+        // whether the next widget fits before drawing it — so wrapping stops happening
+        // and a four-knob row runs on to six. That is the same failure this cell was
+        // introduced to fix, and `every_section_panel_is_the_same_width` caught it again.
+        if !enabled {
+            ui.disable();
+        }
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.set_min_width(KNOB_WIDTH);
         ui.set_max_width(KNOB_WIDTH);
@@ -399,7 +425,16 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
     // rasterises as a filled square over the whole knob. Every knob at its minimum was
     // a black box until this guard went in.
     if filled > 1e-4 {
-        arc(start, end, KNOB_TRACK, ui.visuals().selection.bg_fill);
+        // The one colour here that is not already a widget visual, so it is the one that
+        // has to be greyed by hand: `interact` hands back the disabled set for everything
+        // else, and an accent arc at full strength over a greyed dial reads as enabled.
+        let accent = ui.visuals().selection.bg_fill;
+        let accent = if ui.is_enabled() {
+            accent
+        } else {
+            ui.visuals().gray_out(accent)
+        };
+        arc(start, end, KNOB_TRACK, accent);
     }
 
     // The pointer stops short of the track so the two do not merge into a blob at the

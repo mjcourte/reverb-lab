@@ -46,7 +46,7 @@ use crate::{presets, Application, LabParams};
 mod knob;
 mod scope;
 
-pub(crate) use knob::{dual_knob, knob, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH};
+pub(crate) use knob::{dual_knob, knob, knob_enabled, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH};
 pub(crate) use scope::{scope, Trace};
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.
@@ -1369,7 +1369,9 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
 /// rather than only the ones some call site happened to reach.
 fn explain(response: egui::Response, name: &str) {
     if let Some(text) = crate::help::help(name) {
-        response.on_hover_text(text);
+        // Both, because a greyed-out control is the one a reader most wants explained and
+        // `on_hover_text` alone says nothing once a widget stops being interactive.
+        response.on_hover_text(text).on_disabled_hover_text(text);
     }
 }
 

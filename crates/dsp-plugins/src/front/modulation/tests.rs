@@ -537,3 +537,85 @@ fn moving_any_control_a_preset_set_clears_its_name() {
         }
     }
 }
+
+/// Run a sweep as `process` would configure it, and return the left wet output.
+///
+/// The configuration comes from `configure`, the same function the audio path calls, so
+/// this measures the engine the plugin builds rather than one that resembles it. The
+/// medium's output filter is not here: it lives in the plugin's own state, and the claim
+/// below is about the character blocks.
+fn wet(flavour: SweepFlavour, character: f32, feedback: f32) -> Vec<f32> {
+    let sr = 48_000.0;
+    let mut s = setting();
+    s.spine = flavour.spine(character);
+    s.mapping = flavour.mapping();
+
+    let mut d = StereoDelay::new(sr, 1.0);
+    configure(&mut d, &s, feedback);
+
+    let total = (sr * 0.1) as usize;
+    let mut seed = 0x9e3779b9u32;
+    let mut input = vec![0.0f32; total];
+    for v in input.iter_mut() {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        *v = ((seed >> 8) as f32 / 8388608.0 - 1.0) * 0.5;
+    }
+    let mut out = Vec::with_capacity(total);
+    let (mut ol, mut or_) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+    for chunk in input.chunks(256) {
+        let n = chunk.len();
+        d.process(chunk, chunk, &mut ol[..n], &mut or_[..n]);
+        out.extend_from_slice(&ol[..n]);
+    }
+    out
+}
+
+fn furthest_apart(a: &[f32], b: &[f32]) -> f32 {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0, f32::max)
+}
+
+/// A medium changes what a voice sounds like, at no feedback at all.
+///
+/// This is the claim the placement decision in `configure` exists for. It failed before
+/// that decision: the blocks were in the feedback path, a chorus has no feedback, and so
+/// Flavour and Character were inaudible on every preset but the two flanges. Each flavour
+/// is checked on its own, because one of them being audible would otherwise hide the rest.
+#[test]
+fn every_medium_is_audible_with_the_feedback_at_zero() {
+    let clean = wet(SweepFlavour::Clean, 0.0, 0.0);
+    for flavour in [SweepFlavour::Bbd, SweepFlavour::Dig, SweepFlavour::Tape] {
+        let coloured = wet(flavour, 1.0, 0.0);
+        assert!(
+            furthest_apart(&clean, &coloured) > 0.01,
+            "{flavour:?} at full character sounds exactly like Clean"
+        );
+    }
+}
+
+/// Turning Character up changes the sound, and Clean is the one flavour it cannot.
+///
+/// Clean is no medium at all, so its Character knob has nothing to drive — which is why
+/// the panel greys it out. The two ends of the knob have to agree, or the grey-out would
+/// be hiding a control that still did something.
+#[test]
+fn character_moves_a_medium_and_does_nothing_at_all_on_clean() {
+    let quiet = wet(SweepFlavour::Clean, 0.0, 0.0);
+    let loud = wet(SweepFlavour::Clean, 1.0, 0.0);
+    assert_eq!(
+        furthest_apart(&quiet, &loud),
+        0.0,
+        "Character moved something on Clean, which has no medium to move"
+    );
+
+    for flavour in [SweepFlavour::Bbd, SweepFlavour::Dig, SweepFlavour::Tape] {
+        let low = wet(flavour, 0.1, 0.0);
+        let high = wet(flavour, 1.0, 0.0);
+        assert!(
+            furthest_apart(&low, &high) > 0.01,
+            "{flavour:?} sounds the same at either end of Character"
+        );
+    }
+}

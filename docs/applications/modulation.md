@@ -129,3 +129,32 @@ name.
 - A BBD's cutoff following the sweep rather than the Character knob.
 - Three decisions here have no ADR yet: shape as an axis, clock-space modulation, and a
   voice count that is not the line count.
+
+## The medium colours what you hear, not what circulates
+
+`StereoDelay` puts its character blocks — drive, bit depth, downsampling — and its damping
+filter on the feedback path. That is ADR-0007 and ADR-0022, and it is right for the reverb
+and the delay, where the repeats are the point: each pass takes the medium again, and the
+tail darkens and breaks up as it goes.
+
+A chorus has no repeats. It runs at zero feedback, which means nothing goes back on the
+line, which means those blocks process nothing. `in_loop_character_is_silent_when_nothing
+_circulates` measures it: with the feedback at zero, an in-loop block changes the output by
+*exactly* zero. Flavour and Character were inaudible on every preset here except the two
+flanges, while the panel presented them as what the wet signal sounds like.
+
+So this front end places them `Post`, on the summed voices, and applies the medium's loss
+to the wet output as well as to the loop. A voice is a read off the delay line and the line
+is the medium, so what you hear has been through it once; that is the one pass the output
+filter is. It stays on the loop too, which is what still makes each repeat darker than the
+one before.
+
+Two consequences worth stating. The blocks are after the voices are summed and panned, so
+all four share one pair — per-voice saturation is a separate thing, still unbuilt. And the
+feedback ceiling drops from 1.5 to 0.995, because in-loop drive is what used to bound a
+loop past unity; this panel's Feedback stops at 0.95, so nothing is clamped that was not
+clamped before.
+
+Clean is no medium at all, so Character has nothing to drive and the panel greys it out.
+That is a claim with a measurement behind it rather than a guess about the spine:
+`character_moves_a_medium_and_does_nothing_at_all_on_clean`.

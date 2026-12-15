@@ -29,13 +29,14 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::editor::{choice, chrome, knob, scope, section, title, Trace, KNOB_WIDTH};
+use crate::editor::{choice, chrome, knob, knob_enabled, scope, section, title, Trace, KNOB_WIDTH};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
 use dsp_core::controls::character::{CharacterSpine, Flavour};
+use dsp_core::effects::stereo_delay::Placement;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 use dsp_core::primitives::multitap::{pan_gains, MAX_TAPS};
-use dsp_core::{Biquad, DenormalGuard, LfoShape, ModMapping, StereoDelay};
+use dsp_core::{Biquad, DenormalGuard, LfoShape, ModMapping, OnePoleLp, StereoDelay};
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Modulation";
@@ -517,6 +518,10 @@ pub struct BitShopModulation {
     wet_lp: [Biquad; 2],
     wet_hp_hz: f32,
     wet_lp_hz: f32,
+    /// The medium's own loss, applied to what is heard rather than only to what
+    /// circulates. See the note beside its use in `process`.
+    medium_lp: [OnePoleLp; 2],
+    medium_lp_hz: f32,
     sample_rate: f32,
 }
 
@@ -531,6 +536,8 @@ impl Default for BitShopModulation {
             wet_lp: [Biquad::lowpass(POST_LP_MAX_HZ, BUTTERWORTH_Q, sample_rate); 2],
             wet_hp_hz: POST_HP_MIN_HZ,
             wet_lp_hz: POST_LP_MAX_HZ,
+            medium_lp: [OnePoleLp::new(BASE_DAMPING_HZ, sample_rate); 2],
+            medium_lp_hz: BASE_DAMPING_HZ,
             sample_rate,
         }
     }
@@ -574,6 +581,7 @@ impl Plugin for BitShopModulation {
         // coefficients held here were computed against whatever rate came before.
         self.wet_hp_hz = f32::NAN;
         self.wet_lp_hz = f32::NAN;
+        self.medium_lp_hz = f32::NAN;
         let max_block = (buffer_config.max_buffer_size as usize).max(1);
         self.dry.0.resize(max_block, 0.0);
         self.dry.1.resize(max_block, 0.0);
@@ -586,6 +594,9 @@ impl Plugin for BitShopModulation {
         // milliseconds, which is right for a knob and wrong for the first block after a
         // transport jump, where it would be heard as a pitch dive into the patch.
         self.sweep.snap_times();
+        for f in &mut self.medium_lp {
+            f.reset();
+        }
         for f in self.wet_hp.iter_mut().chain(self.wet_lp.iter_mut()) {
             f.reset();
         }
@@ -606,28 +617,34 @@ impl Plugin for BitShopModulation {
         let p = Arc::clone(&self.params);
 
         let s = sweep_setting(&p);
-        self.sweep.set_times_ms(s.centre_ms, s.centre_ms);
-        self.sweep.set_feedback(p.sweep_feedback.value());
-        s.spine.apply_to(&mut self.sweep, BASE_DAMPING_HZ);
+        configure(&mut self.sweep, &s, p.sweep_feedback.value());
 
-        // The landmark is here only because the signature asks for one; the axis below is
-        // what this panel actually has, and it has to be set afterwards because
-        // `set_modulation` writes the shape.
-        self.sweep
-            .set_modulation(s.base_depth_ms(), s.rate_hz, LfoShape::Sine, 0.0);
-        self.sweep.set_mod_shape_axis(s.shape);
-        self.sweep.set_mod_skew(s.skew);
-        self.sweep.set_mod_bias(s.bias);
-        self.sweep.set_mod_jitter(s.jitter);
-        self.sweep.set_mod_mapping(s.mapping);
-
-        let (taps, used) = s.taps();
-        self.sweep.set_taps(&taps[..used]);
-        // Every voice sits where its own pan puts it, on both channels. That is what a
-        // voice is here: one read of one line, summed from both sides on the way in and
-        // placed by hand. The dry is what carries the input's own image through.
-        self.sweep.set_tap_spread(1.0);
-
+        // The medium's loss, on the way out.
+        //
+        // `configure` sets this on the delay too, where it damps the feedback path only,
+        // for the same reason the character blocks moved. A voice is a read off the line
+        // and the line is the medium, so what is heard has been through it once; this is
+        // that once. It stays on the delay as well, which is what makes a repeat darker
+        // than the one before.
+        //
+        // One pole, matching the delay's own damping, so the medium is one thing and not
+        // two slopes. Retuned only on a change, like the two filters below it.
+        //
+        // `apply_to` sets this on the delay, where it damps the feedback path only, for
+        // the same reason as above. A voice is a read off the line and the line is the
+        // medium, so what is heard has been through it once; this is that once. It stays
+        // on the delay as well, which is what makes a repeat darker than the one before.
+        //
+        // One pole, matching the delay's own damping, so that the medium is one thing and
+        // not two slopes.
+        let medium_hz = BASE_DAMPING_HZ * s.spine.settings().damping_scale;
+        if medium_hz != self.medium_lp_hz {
+            self.medium_lp_hz = medium_hz;
+            for f in &mut self.medium_lp {
+                f.set_cutoff(medium_hz, self.sample_rate);
+            }
+        }
+        let medium_on = medium_hz < BASE_DAMPING_HZ;
         // Retuned only on a change, because a biquad recomputes five coefficients and a
         // control that is not moving should not pay for that every block. At the ends of
         // their ranges both are stepped over outright, so "off" is off rather than nearly
@@ -672,6 +689,10 @@ impl Plugin for BitShopModulation {
         let (dry_l, dry_r) = pan_gains(p.dry_pan.value());
         for k in 0..n {
             let (mut wl, mut wr) = (left[k], right[k]);
+            if medium_on {
+                wl = self.medium_lp[0].process(wl);
+                wr = self.medium_lp[1].process(wr);
+            }
             if hp_on {
                 wl = self.wet_hp[0].process(wl);
                 wr = self.wet_hp[1].process(wr);
@@ -763,6 +784,44 @@ fn grid_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
+/// Set a delay up to be this sweep, which is everything `process` decides before audio.
+///
+/// Shared with the tests rather than written twice: a test that configured its own delay
+/// would be measuring a second engine that merely resembles this one, and the point of the
+/// placement decision below is exactly the kind of thing that drifts apart unnoticed.
+fn configure(sweep: &mut StereoDelay, s: &SweepSetting, feedback: f32) {
+    sweep.set_times_ms(s.centre_ms, s.centre_ms);
+    sweep.set_feedback(feedback);
+    s.spine.apply_to(sweep, BASE_DAMPING_HZ);
+
+    // The character blocks colour the output rather than the feedback.
+    //
+    // ADR-0007 and ADR-0022 put them inside the loop, which is right where the repeats are
+    // the point: each pass takes the medium again. Here they are not. A chorus runs at no
+    // feedback at all, and `in_loop_character_is_silent_when_nothing_circulates` in
+    // `stereo_delay` is the measurement — with nothing going back on the line an in-loop
+    // block changes the output by exactly zero. Flavour and Character moved nothing a
+    // listener could hear on every preset but the two flanges.
+    sweep.set_placement(Placement::Post);
+
+    // The landmark is here only because the signature asks for one; the axis below is what
+    // this panel actually has, and it has to be set afterwards because `set_modulation`
+    // writes the shape.
+    sweep.set_modulation(s.base_depth_ms(), s.rate_hz, LfoShape::Sine, 0.0);
+    sweep.set_mod_shape_axis(s.shape);
+    sweep.set_mod_skew(s.skew);
+    sweep.set_mod_bias(s.bias);
+    sweep.set_mod_jitter(s.jitter);
+    sweep.set_mod_mapping(s.mapping);
+
+    let (taps, used) = s.taps();
+    sweep.set_taps(&taps[..used]);
+    // Every voice sits where its own pan puts it, on both channels. That is what a voice is
+    // here: one read of one line, summed from both sides on the way in and placed by hand.
+    // The dry is what carries the input's own image through.
+    sweep.set_tap_spread(1.0);
+}
+
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
 /// See `tremolo::panel` for why `ui` cannot be that entry point.
 pub fn panel(
@@ -786,7 +845,11 @@ pub fn panel(
             section(ui, "Medium", None, |ui| {
                 ui.horizontal_top(|ui| {
                     choice(ui, "Flavour", &p.flavour, setter);
-                    knob(ui, "Character", &p.character, setter);
+                    // Clean is no medium at all, so Character has nothing to drive and
+                    // `character_moves_a_medium_and_does_nothing_at_all_on_clean` is the
+                    // measurement that says so.
+                    let has_medium = p.flavour.value() != SweepFlavour::Clean;
+                    knob_enabled(ui, "Character", &p.character, setter, has_medium);
                 });
             });
             section(ui, "Output", None, |ui| {

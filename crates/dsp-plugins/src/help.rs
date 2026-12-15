@@ -410,11 +410,13 @@ pub fn help(name: &str) -> Option<&'static str> {
              the tone. BBD means a bucket brigade, and a bucket brigade has a clock \
              rather than a read pointer, so its sweep reaches further out than in. That \
              asymmetry is part of what a bucket brigade is, which is why it is not a \
-             separate control. Clean is no machine at all."
+             separate control. Clean is no machine at all. The colour lands on what you \
+             hear and not only on the repeats, so it is audible with the feedback at \
+             zero, which is where a chorus lives."
         }
         "Sweep Character" => {
             "How much of the flavour is applied. Nothing at zero, and nothing at any \
-             setting when the flavour is Clean."
+             setting when the flavour is Clean, which is why it greys out there."
         }
         "Dry Level" => {
             "The untouched signal, as a channel of its own rather than one end of a \
