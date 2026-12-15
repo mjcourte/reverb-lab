@@ -4023,3 +4023,45 @@ Two smaller things. `base()` is `default()`, so "base" and "the plugin's startin
 one value — worth knowing before reading any preset as a diff. And the five reverb presets
 that spell out levels they do not change are not wrong, but they read as though they are
 changing something; that is how the wrong prediction got made in the first place.
+
+## Four buttons, a roll-off, and a phase relationship that was already there
+
+Three preset tickets, and only one of them turned out to need a preset.
+
+**#67, the Dimension D**, was the real work: four presets for the SDD-320's four buttons,
+built from one constructor because the hardware's buttons select a depth-and-rate pair and
+nothing else, so writing the other dozen settings out four times would only invite them to
+drift apart. What makes it a Dimension rather than a chorus is one setting —
+`mod_stereo_phase_turns` at a half turn, so the sides sweep in opposition and the width comes
+from them disagreeing about *when* rather than about how long. The engine already had every
+part; what was missing was the pair of numbers four times over.
+
+**#65, the SPX-90 Symphonic**, already had a preset of that name. What the ticket added was
+a fact about the hardware: roughly 12 kHz of bandwidth at a 31.25 kHz sample rate, which is
+half of why that program is remembered as warm rather than clean. One setting, and the
+measurement moved the way it should — the 30-100 Hz figure went from 0.140 to 0.247 as the
+top came off. The unit's stereo cross-feed matrix is *not* modelled and the comment says so:
+this preset uses no delay half for it to apply to, and the scatter matrix is a different
+structure arriving somewhere similar rather than the same one.
+
+**#66, the tri-stereo chorus**, asked whether 120° between the voices was achievable, and the
+answer was already in `fdn.rs`:
+
+```rust
+self.mod_depth * self.lfo.value_offset(i as f32 / n as f32)
+```
+
+Line `i` of `n` is offset by `i/n` turns, so the phase is spread evenly across the lines
+whatever the count. At three lines that *is* 0°, 120°, 240° — the thing the ticket asks for,
+already built, with nothing to add.
+
+What is in the way is not the DSP. `LineCount` offers 1, 2, 4, 8 and 16 because R11 made line
+counts powers of two, and `LineCount::from_count` rounds *down*, so a preset asking for three
+lines is applied as two and the 120° becomes 180°. The matrix itself would run: `Mixer::apply`
+has a general fallback arm, documented as "unreachable, and slow rather than wrong", and
+three lines would make it reachable and put a chorus on the unoptimised path.
+
+So the ticket is a line-count question wearing a preset's clothes, and the existing
+`Tri-Stereo` preset answers the *spatial* half a different way — four rings at full
+separation, placing voices across the field rather than staggering their phase (R73). Whether
+to add a third line count is a change to R11's decision and belongs with it, not here.

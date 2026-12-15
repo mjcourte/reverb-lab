@@ -89,6 +89,15 @@ impl Surface {
                 range: DelayRange::Chorus,
                 ..Self::default()
             },
+            // One time written once, because the two sides hold the same delay and the
+            // width is the half-turn sweep phase rather than the times disagreeing. The
+            // Chorus range is also what scales the sweep: these depths are a fraction of
+            // its ceiling, not milliseconds.
+            DimensionOne | DimensionTwo | DimensionThree | DimensionFour => Self {
+                range: DelayRange::Chorus,
+                link: true,
+                ..Self::default()
+            },
             Flange => Self {
                 range: DelayRange::Flange,
                 ..Self::default()

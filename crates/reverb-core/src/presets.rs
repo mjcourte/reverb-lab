@@ -70,6 +70,12 @@ pub enum PresetId {
     Symphonic,
     Chorus,
     TriStereo,
+    /// The four push-buttons of a Roland SDD-320, which are four fixed depth-and-rate
+    /// pairs rather than four algorithms.
+    DimensionOne,
+    DimensionTwo,
+    DimensionThree,
+    DimensionFour,
     Flange,
     Ambience,
     Room,
@@ -90,6 +96,54 @@ pub struct Preset {
 }
 
 /// Every preset, grouped loosely from delay to reverb.
+/// One of the SDD-320's four buttons.
+///
+/// A constructor rather than four written-out tables, because the four differ in exactly
+/// two numbers: writing the other dozen settings out four times would only invite them to
+/// drift apart, and the hardware's buttons really do select a depth-and-rate pair and
+/// nothing else.
+///
+/// `mod_stereo_phase_turns` at a half turn is what makes this a Dimension rather than a
+/// chorus. The two sides sweep in opposition, so width comes from the sides disagreeing
+/// about *when* rather than about how long, and no voice is pitch-shifted on its own.
+fn dimension(
+    id: PresetId,
+    name: &'static str,
+    note: &'static str,
+    mod_depth_ms: f32,
+    mod_rate_hz: f32,
+) -> Preset {
+    Preset {
+        id,
+        name,
+        family: Family::Modulation,
+        note,
+        settings: Settings {
+            // One time on both sides. The stereo is the phase, not the times.
+            delay_ms: (12.0, 12.0),
+            feedback: (0.0, 0.0),
+            // Bucket brigade, lightly: clock-coupled brightness and a little compression
+            // are what the box sounds like, and it has no quantisation to model.
+            flavour: Flavour::Analog,
+            character: 0.25,
+            mod_depth_ms,
+            mod_rate_hz,
+            mod_stereo_phase_turns: 0.5,
+            levels: Levels {
+                input_to_delay: 1.0,
+                input_to_reverb: 0.0,
+                send: 0.0,
+                delay_level: 1.0,
+                late_level: 0.0,
+                mix: 0.5,
+                output_gain: 1.0,
+                ..Levels::default()
+            },
+            ..Settings::base()
+        },
+    }
+}
+
 pub fn all() -> Vec<Preset> {
     vec![
         Preset {
@@ -409,6 +463,16 @@ pub fn all() -> Vec<Preset> {
             family: Family::Modulation,
             note: "The network as a chorus: several detuned voices, no tail.",
             settings: Settings {
+                // The SPX-90 this is named for ran at about 31.25 kHz with roughly 12 kHz
+                // of bandwidth, and the roll-off is half of why its Symphonic program is
+                // remembered as warm rather than as a clean chorus. That part is a
+                // documented fact about the hardware and costs one setting here.
+                //
+                // The rest of the unit is not modelled and is not pretended to be: its
+                // stereo cross-feed matrix has no counterpart in the delay half this
+                // preset does not use, and the scatter matrix is a different structure
+                // reaching a similar place rather than the same one.
+                post_lp_hz: 12_000.0,
                 decay_secs: 0.08,
                 density: 0.15,
                 size: 0.25,
@@ -492,6 +556,47 @@ pub fn all() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // The four buttons of a Roland SDD-320. One architecture, four fixed
+        // depth-and-rate pairs, which is why these are four presets of one shape rather
+        // than four algorithms: the hardware's buttons select a pair and nothing else.
+        //
+        // What makes it a Dimension rather than a chorus is the half-turn stereo phase.
+        // The two sides sweep in opposition, so the width comes from the sides
+        // disagreeing about *when* rather than about how long, and the dry signal is
+        // never pitch-shifted on its own. That is one setting here and it is the whole
+        // trick; the rest is a short BBD delay with no feedback.
+        //
+        // Combination buttons are not here. On the hardware they are extra pairs, not a
+        // different structure, so they are four more rows of the same table and are worth
+        // adding only if the four single modes turn out to be used.
+        dimension(
+            PresetId::DimensionOne,
+            "Dimension 1",
+            "The subtlest of the four: a slow half-turn sweep, barely a chorus.",
+            0.35,
+            0.35,
+        ),
+        dimension(
+            PresetId::DimensionTwo,
+            "Dimension 2",
+            "Wider, still slow enough that nothing wobbles.",
+            0.65,
+            0.55,
+        ),
+        dimension(
+            PresetId::DimensionThree,
+            "Dimension 3",
+            "The one most records used: obvious width, no audible pitch.",
+            1.0,
+            0.9,
+        ),
+        dimension(
+            PresetId::DimensionFour,
+            "Dimension 4",
+            "As far as the buttons go, where the sweep starts to be heard as movement.",
+            1.5,
+            1.4,
+        ),
         Preset {
             id: PresetId::Flange,
             name: "Flange",
@@ -707,7 +812,7 @@ mod tests {
     /// every id is *used once*.
     #[test]
     fn every_identity_is_spent_exactly_once() {
-        const EVERY_ID: [PresetId; 22] = [
+        const EVERY_ID: [PresetId; 26] = [
             PresetId::Micropitch,
             PresetId::BucketBrigade,
             PresetId::LoFiDigital,
@@ -722,6 +827,10 @@ mod tests {
             PresetId::Symphonic,
             PresetId::Chorus,
             PresetId::TriStereo,
+            PresetId::DimensionOne,
+            PresetId::DimensionTwo,
+            PresetId::DimensionThree,
+            PresetId::DimensionFour,
             PresetId::Flange,
             PresetId::Ambience,
             PresetId::Room,
