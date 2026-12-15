@@ -4065,3 +4065,33 @@ So the ticket is a line-count question wearing a preset's clothes, and the exist
 `Tri-Stereo` preset answers the *spatial* half a different way — four rings at full
 separation, placing voices across the field rather than staggering their phase (R73). Whether
 to add a third line count is a change to R11's decision and belongs with it, not here.
+
+## Five of the six backgrounds were not being used, and the sixth has no twin now
+
+The repository was 21 MB of tracked files, 19 of them PNGs in `reverb-plugin/res`. Six
+backgrounds, and `git grep` found references to two: `bg-delay`, `bg-mod`, `bg-reverb` and
+`bg-trem` had zero hits anywhere in the tree. They are from the attempt where each front end
+had artwork of its own, and nothing has loaded them since the front ends started sharing
+`editor::chrome`. 12.9 MB, deleted, with the build unaffected because nothing referenced them
+to begin with.
+
+The remaining pair was the interesting one. `bg-light.png` and `bg-dark.png` *were* both
+loaded — `include_bytes!` in `assets.rs`, chosen between by `Finish::from_visuals` following
+the host's own light/dark flag — so the first answer to "do we still use these?" was yes, both.
+The better answer was that the light one should not exist, for a reason that had nothing to do
+with size: the panels, their hairlines, the shadows and the text are all built for a dark
+ground, and `panel` branched on `dark_mode` to serve the other case. A host reporting a light
+theme therefore got the light artwork *and* light panels — the one combination that cannot be
+read, and one no release ever chose on purpose.
+
+So the finish is gone rather than defaulted. `Finish` with it, and `LIGHT_LEVELS`, and the
+`finish` parameter on `background::rgba` and `background::png`, and the branch in `panel`.
+`chrome` now pins `dark_mode` before painting, which is the honest version of what the editor
+has always assumed.
+
+The check that this changed nothing: regenerating the artwork after the refactor produced a
+byte-identical `bg-dark.png` (`11f6371b8460a93e`), and the headless render still passes the
+blank-field and distinct-colour tests it passed before.
+
+21 MB of tracked files is now 4.9 MB. That is HEAD, not the clone: the blobs are still in
+history, and getting them out of a clone is a rewrite, which is a separate decision.

@@ -23,18 +23,20 @@
 //! Nothing here runs on the audio thread, or in the plugin at all: it is called by
 //! `cargo xtask background` to write the files that `assets` then bakes in.
 
-use crate::assets::Finish;
-
 /// How coarse the grain is, in pixels. Chosen by eye at 1x; the test below only requires
 /// that it clusters at all, so this can move without rewriting the claim.
 const BLUR_RADIUS: usize = 2;
 
-/// The four levels, lightest first, for each finish.
+/// The four levels, lightest first.
 ///
 /// Evenly spaced, which is what "2-bit" means here — the levels carry no gamma curve, so
 /// a reader can tell what the picture is from these four numbers.
-const DARK_LEVELS: [u8; 4] = [58, 46, 34, 22];
-const LIGHT_LEVELS: [u8; 4] = [210, 196, 182, 168];
+///
+/// Dark only. There was a light set too, and a `Finish` to choose between them, until the
+/// dark ground became the one the panels and the text are built for: a light artwork left
+/// the editor light-on-light wherever a host asked for it, and nothing in the plugin ever
+/// asked for the light one on purpose.
+const LEVELS: [u8; 4] = [58, 46, 34, 22];
 
 /// Share of the image at each level, lightest first: the 1:2:3:4 weighting as fractions.
 const WEIGHTS: [f32; 4] = [0.1, 0.2, 0.3, 0.4];
@@ -120,31 +122,22 @@ fn level(value: f32, cuts: &[f32; 3]) -> usize {
 }
 
 /// The background as 8-bit RGBA, row-major, fully opaque.
-pub fn rgba(width: u32, height: u32, finish: Finish, seed: u64) -> Vec<u8> {
+pub fn rgba(width: u32, height: u32, seed: u64) -> Vec<u8> {
     let (w, h) = (width as usize, height as usize);
     let values = field(w, h, seed);
     let cuts = thresholds(&values);
-    let levels = match finish {
-        Finish::Dark => DARK_LEVELS,
-        Finish::Light => LIGHT_LEVELS,
-    };
 
     let mut out = Vec::with_capacity(w * h * 4);
     for value in &values {
-        let grey = levels[level(*value, &cuts)];
+        let grey = LEVELS[level(*value, &cuts)];
         out.extend_from_slice(&[grey, grey, grey, 0xFF]);
     }
     out
 }
 
 /// The background as a PNG.
-pub fn png(
-    width: u32,
-    height: u32,
-    finish: Finish,
-    seed: u64,
-) -> Result<Vec<u8>, png::EncodingError> {
-    crate::raster::encode_png(width, height, &rgba(width, height, finish, seed))
+pub fn png(width: u32, height: u32, seed: u64) -> Result<Vec<u8>, png::EncodingError> {
+    crate::raster::encode_png(width, height, &rgba(width, height, seed))
 }
 
 #[cfg(test)]
@@ -165,27 +158,25 @@ mod tests {
 
     #[test]
     fn two_bits_means_four_greys_and_never_a_fifth() {
-        for finish in [Finish::Dark, Finish::Light] {
-            let counts = histogram(&rgba(W, H, finish, 7));
-            assert_eq!(
-                counts.len(),
-                4,
-                "{finish:?} used {} levels, not 4: {:?}",
-                counts.len(),
-                counts.keys().collect::<Vec<_>>()
-            );
-        }
+        let counts = histogram(&rgba(W, H, 7));
+        assert_eq!(
+            counts.len(),
+            4,
+            "used {} levels, not 4: {:?}",
+            counts.len(),
+            counts.keys().collect::<Vec<_>>()
+        );
     }
 
     /// The table is the specification: a level's share is what makes the background read
     /// as dark, and it is the first thing a change to the blur or the cuts would break.
     #[test]
     fn the_levels_carry_their_weighted_shares_of_the_image() {
-        let bytes = rgba(W, H, Finish::Dark, 7);
+        let bytes = rgba(W, H, 7);
         let counts = histogram(&bytes);
         let total = (W * H) as f32;
-        // Lightest first, which is the order `DARK_LEVELS` and `WEIGHTS` are both in.
-        for (level, want) in DARK_LEVELS.iter().zip(WEIGHTS) {
+        // Lightest first, which is the order `LEVELS` and `WEIGHTS` are both in.
+        for (level, want) in LEVELS.iter().zip(WEIGHTS) {
             let got = counts[level] as f32 / total;
             assert!(
                 (got - want).abs() < 0.01,
@@ -202,7 +193,7 @@ mod tests {
     /// figure falls to 0.30 — this is the only thing standing between grain and static.
     #[test]
     fn neighbours_agree_more_often_than_independent_noise_would() {
-        let bytes = rgba(W, H, Finish::Dark, 7);
+        let bytes = rgba(W, H, 7);
         let independent: f32 = WEIGHTS.iter().map(|w| w * w).sum();
 
         let (mut agree, mut pairs) = (0.0, 0.0);
@@ -225,23 +216,13 @@ mod tests {
 
     #[test]
     fn the_same_seed_draws_the_same_background_and_another_seed_does_not() {
-        assert_eq!(rgba(W, H, Finish::Dark, 7), rgba(W, H, Finish::Dark, 7));
-        assert_ne!(rgba(W, H, Finish::Dark, 7), rgba(W, H, Finish::Dark, 8));
+        assert_eq!(rgba(W, H, 7), rgba(W, H, 7));
+        assert_ne!(rgba(W, H, 7), rgba(W, H, 8));
     }
 
     #[test]
     fn the_background_is_opaque_at_every_pixel() {
-        let bytes = rgba(W, H, Finish::Light, 7);
+        let bytes = rgba(W, H, 7);
         assert!(bytes.chunks_exact(4).all(|px| px[3] == 0xFF));
-    }
-
-    #[test]
-    fn the_light_finish_is_lighter_than_the_dark_one_at_every_level() {
-        for (light, dark) in LIGHT_LEVELS.iter().zip(DARK_LEVELS) {
-            assert!(
-                *light > dark,
-                "light level {light} is not above dark {dark}"
-            );
-        }
     }
 }

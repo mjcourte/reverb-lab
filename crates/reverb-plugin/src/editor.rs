@@ -831,7 +831,7 @@ pub(crate) fn section(
     width: Option<f32>,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    let drawn = panel(ui).show(ui, |ui| {
+    let drawn = panel().show(ui, |ui| {
         // Both bounds, so a short section's panel is as wide as a tall one's rather than
         // shrinking to its widest row. Ragged panel edges down a column read as a mistake.
         if let Some(width) = width {
@@ -868,16 +868,12 @@ thread_local! {
 
 /// The frame every section sits in.
 ///
-/// Built from the visuals rather than from two hard-coded colours, so the one treatment
-/// serves both finishes: a dark ground wants the panel darker than it is and a light
-/// ground wants it lighter, and `dark_mode` is the only thing that differs.
-fn panel(ui: &egui::Ui) -> egui::Frame {
-    let dark = ui.visuals().dark_mode;
-    let fill = if dark {
-        egui::Color32::from_black_alpha(PANEL_ALPHA)
-    } else {
-        egui::Color32::from_white_alpha(PANEL_ALPHA)
-    };
+/// Darker than the ground it sits on, by an alpha rather than by a colour, so the panel
+/// reads as a recess in the artwork instead of as a rectangle painted over it. This used
+/// to branch on `dark_mode` to serve a light finish too; there is one finish now, and
+/// `chrome` pins the visuals to match it.
+fn panel() -> egui::Frame {
+    let fill = egui::Color32::from_black_alpha(PANEL_ALPHA);
     egui::Frame::new()
         .fill(fill)
         .inner_margin(PANEL_MARGIN)
@@ -886,17 +882,13 @@ fn panel(ui: &egui::Ui) -> egui::Frame {
         // reading as one tall one where their shadows overlap.
         .stroke(egui::Stroke::new(
             PANEL_STROKE,
-            if dark {
-                egui::Color32::from_white_alpha(18)
-            } else {
-                egui::Color32::from_black_alpha(18)
-            },
+            egui::Color32::from_white_alpha(18),
         ))
         .shadow(egui::epaint::Shadow {
             offset: [0, 2],
             blur: 10,
             spread: 0,
-            color: egui::Color32::from_black_alpha(if dark { 160 } else { 60 }),
+            color: egui::Color32::from_black_alpha(160),
         })
 }
 
@@ -1011,10 +1003,11 @@ pub(crate) fn chrome(
         // Inside the window rather than before it, because `ResizableWindow` is a
         // `CentralPanel` and a central panel fills its rect with `panel_fill` before
         // the closure runs. Painted before any widget, so everything lands on top.
-        background.paint(
-            ui,
-            assets::Finish::from_visuals(&ui.ctx().global_style().visuals),
-        );
+        // Dark, whatever the host asked for. There is one artwork and it is a dark
+        // ground; a host that reports a light theme would otherwise get light panels and
+        // dark text over it, which is the one combination that cannot be read.
+        ui.visuals_mut().dark_mode = true;
+        background.paint(ui);
 
         // NONE rather than default: it paints no fill or stroke, so this is an inset and
         // nothing else.
@@ -1036,7 +1029,7 @@ pub(crate) fn chrome(
 /// least readable text in the editor, which is the same reason the Lab's own heading shares
 /// a panel with its preset picker rather than standing on its own.
 pub(crate) fn title(ui: &mut egui::Ui, text: &str) {
-    panel(ui).show(ui, |ui| {
+    panel().show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.heading(text);
         });
@@ -1087,7 +1080,7 @@ pub(crate) fn layout(
             // The title and the preset picker share one panel: they are the
             // chrome above the controls, and on the bare ground the title was
             // the least readable text in the editor.
-            panel(ui).show(ui, |ui| {
+            panel().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.heading(crate::TITLE);
                 });

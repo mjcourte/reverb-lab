@@ -73,23 +73,21 @@ fn background() -> nice_plug_xtask::Result<()> {
         }
     }
 
-    let out = Path::new("crates/reverb-plugin/res");
-    for (finish, name) in [
-        (reverb_plugin::assets::Finish::Light, "bg-light.png"),
-        (reverb_plugin::assets::Finish::Dark, "bg-dark.png"),
-    ] {
-        let png = reverb_plugin::background::png(size.0, size.1, finish, seed)
-            .map_err(|e| anyhow::anyhow!("encoding {name} failed: {e}"))?;
-        let path = out.join(name);
-        std::fs::write(&path, &png)?;
-        println!(
-            "{} - {}x{}, {} KiB",
-            path.display(),
-            size.0,
-            size.1,
-            png.len() / 1024
-        );
-    }
+    // One file. The light finish went with the `Finish` enum: the editor is built for a
+    // dark ground and pins its visuals to match, so a second artwork was three megabytes
+    // of noise nothing ever showed.
+    let name = "bg-dark.png";
+    let png = reverb_plugin::background::png(size.0, size.1, seed)
+        .map_err(|e| anyhow::anyhow!("encoding {name} failed: {e}"))?;
+    let path = Path::new("crates/reverb-plugin/res").join(name);
+    std::fs::write(&path, &png)?;
+    println!(
+        "{} - {}x{}, {} KiB",
+        path.display(),
+        size.0,
+        size.1,
+        png.len() / 1024
+    );
     if size != reverb_plugin::assets::SIZE {
         println!(
             "note: assets::SIZE still says {}x{}; edit it to {}x{} or the artwork will \
