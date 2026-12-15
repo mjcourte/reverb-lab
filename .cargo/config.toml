@@ -19,7 +19,7 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 [alias]
 # `cargo xtask bundle dsp-plugins --release` produces out-of-the-box VST3/CLAP bundles.
 # `cargo xtask bundle-variants` produces one per instruction set.
-xtask = "run --package xtask --release --"
+xtask = "run --package xtask --profile xtask --"
 # Every test lives in a lib, so this is the whole suite. Plain `cargo test --workspace`
 # runs the same tests and additionally builds a libtest harness for each of the measure
 # crate's twenty-seven bins, none of which holds one.

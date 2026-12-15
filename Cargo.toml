@@ -42,3 +42,23 @@ debug = 2
 debug-assertions = true
 overflow-checks = true
 panic = "unwind"
+
+# The profile `cargo xtask` itself builds with.
+#
+# Not `release`, which it used to share with the bundle, and the sharing was the problem:
+# the two link the same crates differently, so a bundle invalidated the render tool and
+# the next `cargo xtask render` paid a full relink. Measured at 2m14s for a render with no
+# source change at all, against 0.6s once nothing had invalidated it. Editing a file the
+# editor is drawn from and rendering it went from about 2m30s to 16s.
+#
+# Fat LTO over a binary that links the whole GUI stack is what makes that relink expensive,
+# and nothing about a developer tool needs it: this is a picture of a panel, not a plugin
+# anyone runs in a host. `opt-level` stays at 3 so that drawing and PNG encoding are not
+# the new slow part.
+#
+# The name is not `render` on purpose. Cargo puts a profile's artifacts in `target/<name>`,
+# and `cargo xtask render` writes its PNGs to `target/render`.
+[profile.xtask]
+inherits = "release"
+lto = false
+codegen-units = 16
