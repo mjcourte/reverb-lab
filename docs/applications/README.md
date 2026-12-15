@@ -1,0 +1,25 @@
+# Applications
+
+One file per exported plugin: what it is, what each control does and why the panel has the
+shape it has. Everything here would otherwise sit in a module header, and the headers grew
+faster than the code did.
+
+The split with the rest of the documentation:
+
+- **A record here** is the standing description of one application. It is rewritten in
+  place when the application changes, because it describes what is true now.
+- **An ADR** is a decision, written once and amended only by a later record that supersedes
+  it. When a page here says "because X", and X took an argument to settle, the argument is
+  an ADR and the page cites its number.
+- **`docs/engineering-log.md`** is the method: how a thing was measured and what had to be
+  retracted when the measurement disagreed. Retractions live there, not here.
+- **Measured figures belong to `dsp-measure` and the top-level `README.md`**, which
+  regenerate them. A page here names a control and a direction, never a decay time.
+
+| Application | What it is |
+| --- | --- |
+| [Modulation](modulation.md) | Chorus, vibrato and flange over one swept delay |
+
+The other five — Lab, Delay, Reverb, Tremolo, Micropitch and Phaser — still carry their
+description in their module header. They are each under six hundred lines and the header is
+not yet in the way; they move here when they are.

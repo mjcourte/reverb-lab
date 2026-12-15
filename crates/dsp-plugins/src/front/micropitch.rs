@@ -29,7 +29,6 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::assets;
 use crate::editor::{chrome, knob, knobs, section, title};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
@@ -236,8 +235,6 @@ impl Vst3Plugin for BitShopMicropitch {
 
 pub struct MicropitchApp {
     params: Arc<MicropitchParams>,
-    /// Held rather than rebuilt per frame: see [`assets::Background`].
-    background: assets::Background,
     gui: Option<GuiContext>,
 }
 
@@ -260,20 +257,15 @@ impl NiceEguiApp for MicropitchApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter(), &mut self.background);
+        panel(ui, &self.params, &gui.param_setter());
     }
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
 /// See `tremolo::panel` for why `ui` cannot be that entry point.
-pub fn panel(
-    ui: &mut egui::Ui,
-    p: &MicropitchParams,
-    setter: &ParamSetter,
-    background: &mut assets::Background,
-) -> egui::Vec2 {
-    chrome(ui, "bitshop-micropitch", MIN_SIZE, background, |ui| {
-        title(ui, TITLE);
+pub fn panel(ui: &mut egui::Ui, p: &MicropitchParams, setter: &ParamSetter) -> egui::Vec2 {
+    chrome(ui, "bitshop-micropitch", MIN_SIZE, |ui| {
+        title(ui, TITLE, |_| {});
         section(ui, "Micropitch", None, |ui| {
             knobs(ui, |ui| {
                 knob(ui, "Cents", &p.cents, setter);
@@ -292,11 +284,7 @@ pub fn create(params: Arc<MicropitchParams>) -> Option<EguiEditor<MicropitchApp>
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(320.0, 180.0)),
         ),
-        MicropitchApp {
-            params,
-            gui: None,
-            background: assets::Background::default(),
-        },
+        MicropitchApp { params, gui: None },
     )
 }
 

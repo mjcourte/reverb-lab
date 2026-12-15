@@ -35,7 +35,6 @@ use std::num::NonZeroU32;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
-use crate::assets;
 use crate::editor::{choice, chrome, knob, knobs, monitor_row, section, title, toggle};
 use crate::VENDOR_NAME;
 use crate::{
@@ -252,8 +251,6 @@ pub struct DelayApp {
     /// family this front end is for.
     presets: Vec<presets::Preset>,
     gui: Option<GuiContext>,
-    /// Held rather than rebuilt per frame: see [`assets::Background`].
-    background: assets::Background,
 }
 
 impl NiceEguiApp for DelayApp {
@@ -275,13 +272,7 @@ impl NiceEguiApp for DelayApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(
-            ui,
-            &self.params,
-            &self.presets,
-            &gui.param_setter(),
-            &mut self.background,
-        );
+        panel(ui, &self.params, &self.presets, &gui.param_setter());
     }
 }
 
@@ -295,10 +286,9 @@ pub fn panel(
     p: &DelayParams,
     presets: &[presets::Preset],
     setter: &ParamSetter,
-    background: &mut assets::Background,
 ) -> egui::Vec2 {
-    chrome(ui, "bitshop-delay", MIN_SIZE, background, |ui| {
-        title(ui, TITLE);
+    chrome(ui, "bitshop-delay", MIN_SIZE, |ui| {
+        title(ui, TITLE, |_| {});
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 section(ui, "Presets", None, |ui| {
@@ -446,7 +436,6 @@ pub fn create(params: Arc<DelayParams>) -> Option<EguiEditor<DelayApp>> {
             params,
             presets,
             gui: None,
-            background: assets::Background::default(),
         },
     )
 }

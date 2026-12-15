@@ -33,7 +33,6 @@ fn main() -> nice_plug_xtask::Result<()> {
             return bundle_variants(only.as_deref());
         }
         Some("render") => return render(),
-        Some("background") => return background(),
         _ => {}
     }
     nice_plug_xtask::main()
@@ -57,51 +56,6 @@ fn parse_application(arg: &str) -> Option<dsp_plugins::Application> {
     dsp_plugins::Application::ALL
         .into_iter()
         .find(|app| app.label().to_lowercase().starts_with(&arg))
-}
-
-/// Regenerate the editor's background art into `crates/dsp-plugins/res/`.
-///
-/// `cargo xtask background [WIDTHxHEIGHT] [seed]`. The size defaults to whatever
-/// `assets::SIZE` currently claims, so running it with no arguments redraws the same
-/// window at a new seed; passing a size is how the window changes size, and the point of
-/// generating the art at all. `assets::SIZE` still has to be edited to match — it is a
-/// claim the tests check against the files, so it is deliberately not written from here.
-fn background() -> nice_plug_xtask::Result<()> {
-    let mut size = dsp_plugins::assets::SIZE;
-    let mut seed = 7u64;
-    for arg in std::env::args().skip(2) {
-        match arg.parse::<u64>() {
-            Ok(n) => seed = n,
-            Err(_) => size = parse_size(&arg)?,
-        }
-    }
-
-    // One file. The light finish went with the `Finish` enum: the editor is built for a
-    // dark ground and pins its visuals to match, so a second artwork was three megabytes
-    // of noise nothing ever showed.
-    let name = "bg-dark.png";
-    let png = dsp_plugins::background::png(size.0, size.1, seed)
-        .map_err(|e| anyhow::anyhow!("encoding {name} failed: {e}"))?;
-    let path = Path::new("crates/dsp-plugins/res").join(name);
-    std::fs::write(&path, &png)?;
-    println!(
-        "{} - {}x{}, {} KiB",
-        path.display(),
-        size.0,
-        size.1,
-        png.len() / 1024
-    );
-    if size != dsp_plugins::assets::SIZE {
-        println!(
-            "note: assets::SIZE still says {}x{}; edit it to {}x{} or the artwork will \
-             not decode",
-            dsp_plugins::assets::SIZE.0,
-            dsp_plugins::assets::SIZE.1,
-            size.0,
-            size.1
-        );
-    }
-    Ok(())
 }
 
 /// Write a picture of the editor to `target/render/editor.png`.

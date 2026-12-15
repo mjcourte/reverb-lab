@@ -20,6 +20,17 @@ const KNOB_DIAMETER: f32 = 52.0;
 /// what set this, not the dial.
 pub(crate) const KNOB_WIDTH: f32 = 78.0;
 
+/// How much narrower the value readout is than the cell it sits in.
+///
+/// The readout is a filled pill, so two of them in neighbouring cells touch unless
+/// something holds them apart, and a pill that runs cell edge to cell edge reads as one
+/// long bar across a row rather than as one value per knob. Taken off the readout rather
+/// than added to the cell: widening the cell widens the pill with it and changes nothing.
+const KNOB_PILL_INSET: f32 = 12.0;
+
+/// The value readout's own width.
+const KNOB_PILL_WIDTH: f32 = KNOB_WIDTH - KNOB_PILL_INSET;
+
 /// The label and the value readout. Shorter than `ROW_HEIGHT`: a knob cell stacks four
 /// things, so a couple of points each is a row of knobs per column.
 const KNOB_TEXT_HEIGHT: f32 = 16.0;
@@ -52,6 +63,22 @@ const FINE_DRAG: f32 = 1600.0;
 const COARSE_WHEEL: f32 = 2000.0;
 const FINE_WHEEL: f32 = 16000.0;
 
+/// How far the end labels are lifted into the dial's own lower corners.
+///
+/// The arc leaves `KNOB_GAP_TURNS` of a turn open at the bottom, so its two ends stop
+/// short of the dial's lowest point and the space below them is empty. The scale sits in
+/// that space rather than under the whole dial.
+///
+/// Written out rather than computed because the height model is a `const fn` and `cos` is
+/// not available at compile time. It is `KNOB_DIAMETER / 2` less the height of an arc end
+/// above the centre, and `the_lift_is_the_arc_s_own_geometry` does that arithmetic and
+/// checks this against it — so the figure cannot drift from the shape it describes.
+///
+/// It has to be one fact: `knob_ends` moves the labels by it and the height model takes
+/// the same amount off every knob row. Lift the labels without telling the model and it
+/// over-states each row by ten points, which is a window declared taller than it lays out.
+const END_LIFT: f32 = 10.7;
+
 /// One row of knobs: the dial, its end labels, its name and its value, plus the gap
 /// `knobs` leaves under each wrapped row.
 ///
@@ -59,7 +86,7 @@ const FINE_WHEEL: f32 = 16000.0;
 /// terms. That is the only thing outside this file that has any business knowing a knob's
 /// dimensions, which is why it is the only one exported.
 pub(crate) const KNOB_CELL_HEIGHT: f32 =
-    KNOB_DIAMETER + END_HEIGHT + 2.0 * KNOB_TEXT_HEIGHT + 3.0 * KNOB_ROW_GAP;
+    KNOB_DIAMETER + END_HEIGHT + 2.0 * KNOB_TEXT_HEIGHT + 3.0 * KNOB_ROW_GAP - END_LIFT;
 
 /// A run of knobs, flowing into as many rows as they need.
 ///
@@ -234,28 +261,40 @@ pub(crate) fn dual_knob<A: Param, B: Param>(
 /// The unit is left off. It is on the value readout directly below, and twice in a
 /// 72-point column is noise rather than information.
 fn knob_ends<P: Param>(ui: &mut egui::Ui, param: &P) {
+    // Up into the dial's own lower corners, which the arc's gap leaves empty. Below the
+    // whole dial the scale read as detached from it and made the column taller for
+    // nothing. `end_lift` is shared with the height model, which has to agree.
+    let lift = END_LIFT;
+
     let lo = param.normalized_value_to_string(0.0, false);
     let hi = param.normalized_value_to_string(1.0, false);
     // `100.0` and `0.0` on a scale are two characters of precision nobody asked for; the
     // readout below keeps its decimal because that one is a value.
     let lo = lo.strip_suffix(".0").unwrap_or(&lo);
     let hi = hi.strip_suffix(".0").unwrap_or(&hi);
+    ui.add_space(-lift);
     // A parameter whose ends format the same way has nothing to say here. Freeze and the
     // mutes are the obvious case, but a percentage rounded to no decimals can do it too.
+    // The space is still taken, so a row of knobs keeps one baseline.
     if lo == hi {
         ui.add_space(END_HEIGHT);
         return;
     }
+    // Each label **centred in its own half**, rather than pushed out to the half's outer
+    // edge. Flush ends look right only while both strings are the same length: "0" against
+    // "100" puts one glyph at the far left and three at the far right, and the pair reads
+    // as sitting off to one side of the knob it belongs to. Centred, the anchor is the
+    // same two points whatever the strings are — and those two points land within a point
+    // of where the arc ends, which is the place the eye expects a scale to start and stop.
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let half = egui::vec2(KNOB_WIDTH * 0.5, END_HEIGHT);
-        let mid = egui::Align::Center;
-        ui.allocate_ui_with_layout(half, egui::Layout::left_to_right(mid), |ui| {
-            ui.label(tertiary(ui, lo));
-        });
-        ui.allocate_ui_with_layout(half, egui::Layout::right_to_left(mid), |ui| {
-            ui.label(tertiary(ui, hi));
-        });
+        let centred = egui::Layout::top_down(egui::Align::Center);
+        for text in [lo, hi] {
+            ui.allocate_ui_with_layout(half, centred, |ui| {
+                ui.label(tertiary(ui, text));
+            });
+        }
     });
 }
 
@@ -281,7 +320,7 @@ fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
     match editing {
         Some(mut text) => {
             let edit = ui.add_sized(
-                [KNOB_WIDTH, KNOB_TEXT_HEIGHT],
+                [KNOB_PILL_WIDTH, KNOB_TEXT_HEIGHT],
                 egui::TextEdit::singleline(&mut text)
                     .font(egui::TextStyle::Monospace)
                     .align(egui::Align2::CENTER_CENTER),
@@ -308,7 +347,7 @@ fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
             // than the others in the row, and the whole row of knobs stops lining up:
             // the offsets read "0.0 % of time", which is two lines at this width.
             let label = ui.add_sized(
-                [KNOB_WIDTH, KNOB_TEXT_HEIGHT],
+                [KNOB_PILL_WIDTH, KNOB_TEXT_HEIGHT],
                 egui::Button::new(secondary(ui, &shown)).truncate(),
             );
             if label.clicked() {
@@ -399,5 +438,27 @@ mod tests {
             assert!(FINE_DRAG > COARSE_DRAG);
             assert!(FINE_WHEEL > COARSE_WHEEL);
         }
+    }
+
+    /// The lift is the arc's own geometry, not a number that looked right.
+    ///
+    /// `END_LIFT` is written out because the height model is a `const fn`, so nothing in
+    /// the build connects it to the shape it describes. This does: change the gap or the
+    /// dial's size and the scale moves, so the constant has to move with them — and if it
+    /// does not, the height model is quietly wrong about every knob row in the editor.
+    #[test]
+    fn the_lift_is_the_arc_s_own_geometry() {
+        use std::f32::consts::TAU;
+        let radius = KNOB_DIAMETER * 0.5 - 2.0;
+        // Each end of the arc sits half the gap either side of straight down; this is how
+        // far it is above the dial's lowest point.
+        let from_geometry = KNOB_DIAMETER * 0.5 - radius * (TAU * KNOB_GAP_TURNS * 0.5).cos();
+        assert!(
+            (END_LIFT - from_geometry).abs() < 0.05,
+            "END_LIFT is {END_LIFT} where the arc puts it at {from_geometry}"
+        );
+        // And the labels stay inside the dial: a lift past the arc's end would put the
+        // scale over the stroke rather than in the gap under it.
+        const { assert!(END_LIFT > 0.0 && END_LIFT < KNOB_DIAMETER * 0.5) };
     }
 }

@@ -37,8 +37,7 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::assets;
-use crate::editor::{choice, chrome, knob, knobs, section, title};
+use crate::editor::{choice, chrome, knob, knobs, section, steps, title};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::ModShape;
 use crate::VENDOR_NAME;
@@ -301,8 +300,6 @@ impl Vst3Plugin for BitShopPhaser {
 
 pub struct PhaserApp {
     params: Arc<PhaserParams>,
-    /// Held rather than rebuilt per frame: see [`assets::Background`].
-    background: assets::Background,
     gui: Option<GuiContext>,
 }
 
@@ -325,23 +322,20 @@ impl NiceEguiApp for PhaserApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter(), &mut self.background);
+        panel(ui, &self.params, &gui.param_setter());
     }
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
 /// See `tremolo::panel` for why `ui` cannot be that entry point.
-pub fn panel(
-    ui: &mut egui::Ui,
-    p: &PhaserParams,
-    setter: &ParamSetter,
-    background: &mut assets::Background,
-) -> egui::Vec2 {
-    chrome(ui, "bitshop-phaser", MIN_SIZE, background, |ui| {
-        title(ui, TITLE);
+pub fn panel(ui: &mut egui::Ui, p: &PhaserParams, setter: &ParamSetter) -> egui::Vec2 {
+    chrome(ui, "bitshop-phaser", MIN_SIZE, |ui| {
+        title(ui, TITLE, |_| {});
         section(ui, "Phase", None, |ui| {
+            // A count, so buttons: six values on a knob sit a fifth of a travel apart
+            // and the control reads as though it sticks.
+            steps(ui, "Notches", &p.notches, setter);
             knobs(ui, |ui| {
-                knob(ui, "Notches", &p.notches, setter);
                 knob(ui, "Centre", &p.centre, setter);
                 knob(ui, "Span", &p.span, setter);
             });
@@ -371,11 +365,7 @@ pub fn create(params: Arc<PhaserParams>) -> Option<EguiEditor<PhaserApp>> {
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(340.0, 320.0)),
         ),
-        PhaserApp {
-            params,
-            gui: None,
-            background: assets::Background::default(),
-        },
+        PhaserApp { params, gui: None },
     )
 }
 

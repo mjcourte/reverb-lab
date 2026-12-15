@@ -1795,4 +1795,64 @@ mod tests {
             "the landmark overwrote the axis, which is why the order is fixed"
         );
     }
+    /// With nothing circulating, an in-loop character block is inaudible.
+    ///
+    /// The output taps are summed and written before the feedback path is filtered and
+    /// coloured, so at `Placement::InLoop` the blocks only ever touch what goes back on
+    /// the line. Set the feedback to zero and nothing goes back, so the blocks touch
+    /// nothing at all. A chorus is exactly that case, which is why a front end whose
+    /// Flavour control is wired to the in-loop blocks has a Flavour control that does
+    /// nothing until the feedback comes up.
+    #[test]
+    fn in_loop_character_is_silent_when_nothing_circulates() {
+        let sr = 48_000.0;
+        let run = |bits: f32, placement: Placement| -> Vec<f32> {
+            let mut d = StereoDelay::new(sr, 1.0);
+            d.set_times_ms(8.0, 8.0);
+            d.snap_times();
+            d.set_feedback(0.0);
+            d.set_crossfeed(0.0);
+            d.set_damping_hz(2_000.0);
+            d.set_placement(placement);
+            if bits > 0.0 {
+                d.character_mut().set_bits(bits);
+                d.character_mut().set_drive(0.8);
+            }
+            let total = (sr * 0.1) as usize;
+            let mut seed = 0x12345678u32;
+            let mut input = vec![0.0f32; total];
+            for v in input.iter_mut() {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                *v = ((seed >> 8) as f32 / 8388608.0 - 1.0) * 0.5;
+            }
+            let mut out = Vec::with_capacity(total);
+            let (mut ol, mut or_) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+            for chunk in input.chunks(256) {
+                let n = chunk.len();
+                d.process(chunk, chunk, &mut ol[..n], &mut or_[..n]);
+                out.extend_from_slice(&ol[..n]);
+            }
+            out
+        };
+
+        let clean = run(0.0, Placement::InLoop);
+        let looped = run(4.0, Placement::InLoop);
+        let posted = run(4.0, Placement::Post);
+
+        let diff = |a: &[f32], b: &[f32]| -> f32 {
+            a.iter()
+                .zip(b)
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0, f32::max)
+        };
+        assert_eq!(
+            diff(&clean, &looped),
+            0.0,
+            "an in-loop block changed the output with the feedback at zero"
+        );
+        assert!(
+            diff(&clean, &posted) > 0.01,
+            "a post block changed nothing either, so this test proves nothing"
+        );
+    }
 }

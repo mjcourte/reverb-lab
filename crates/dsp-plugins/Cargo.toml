@@ -21,6 +21,12 @@ crate-type = ["cdylib", "lib"]
 dsp-core = { path = "../dsp-core" }
 nice-plug = "0.4"
 nice-plug-egui = "0.6"
+# Encoding the static render `cargo xtask render` produces, and decoding it again in the
+# tests that check what the editor drew. It is here rather than in `xtask` because the
+# render has to be rasterised here anyway, where egui is, so it may as well leave here as
+# a file. `default-features = false` drops the rayon thread pool, which a handful of
+# renders has no use for.
+png = { version = "0.17", default-features = false }
 # The adapter no longer re-exports egui at its root, so the editor needs it directly.
 # The version has to match the adapter's or they are two different crates.
 #
@@ -30,9 +36,3 @@ nice-plug-egui = "0.6"
 # with no text in it. Adding plain `egui = "0.37"` does not fix it, because enabling an
 # empty default set enables nothing.
 egui = { version = "0.37", features = ["default_fonts"] }
-# Decoding the background artwork, and encoding the static render `cargo xtask render`
-# produces. One encoder for both directions rather than a second dependency in `xtask`:
-# the render has to be rasterised here anyway, where egui is, so it may as well leave
-# here as a file. `default-features = false` drops the rayon thread pool, which a
-# once-per-editor decode has no use for.
-png = { version = "0.17", default-features = false }

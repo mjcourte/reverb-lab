@@ -22,7 +22,6 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::assets;
 use crate::editor::{choice, chrome, knob, knobs, section, title};
 use crate::ModShape;
 use crate::VENDOR_NAME;
@@ -256,8 +255,6 @@ impl Vst3Plugin for BitShopTremolo {
 
 pub struct TremoloApp {
     params: Arc<TremoloParams>,
-    /// Held rather than rebuilt per frame: see [`assets::Background`].
-    background: assets::Background,
     gui: Option<GuiContext>,
 }
 
@@ -280,7 +277,7 @@ impl NiceEguiApp for TremoloApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter(), &mut self.background);
+        panel(ui, &self.params, &gui.param_setter());
     }
 }
 
@@ -290,14 +287,9 @@ impl NiceEguiApp for TremoloApp {
 /// `baseview::Frame`, which wraps a live window and cannot be built off one, so a panel
 /// that is reachable without a host has to be reachable without that argument. This is what
 /// `cargo xtask render` and the glyph test run — the panel that ships, not a copy of it.
-pub fn panel(
-    ui: &mut egui::Ui,
-    p: &TremoloParams,
-    setter: &ParamSetter,
-    background: &mut assets::Background,
-) -> egui::Vec2 {
-    chrome(ui, "bitshop-tremolo", MIN_SIZE, background, |ui| {
-        title(ui, TITLE);
+pub fn panel(ui: &mut egui::Ui, p: &TremoloParams, setter: &ParamSetter) -> egui::Vec2 {
+    chrome(ui, "bitshop-tremolo", MIN_SIZE, |ui| {
+        title(ui, TITLE, |_| {});
         section(ui, "Tremolo", None, |ui| {
             knobs(ui, |ui| {
                 knob(ui, "Rate", &p.rate, setter);
@@ -323,11 +315,7 @@ pub fn create(params: Arc<TremoloParams>) -> Option<EguiEditor<TremoloApp>> {
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(360.0, 220.0)),
         ),
-        TremoloApp {
-            params,
-            gui: None,
-            background: assets::Background::default(),
-        },
+        TremoloApp { params, gui: None },
     )
 }
 

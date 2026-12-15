@@ -39,8 +39,6 @@
 //! given, a level decides what it returns, and a tail already ringing hears which one you
 //! moved.
 
-pub mod assets;
-pub mod background;
 mod editor;
 pub mod engine;
 pub mod front;
@@ -82,11 +80,13 @@ pub(crate) const MAX_DELAY_SECS: f32 = 2.0;
 /// outgrew one would ask in `process` for memory nobody reserved.
 pub(crate) const MAX_PREDELAY_MS: f32 = 500.0;
 
-/// The size the editor opens at, which is the size of its background artwork.
+/// The size the Lab opens at.
 ///
 /// Public because `cargo xtask render` draws at this size by default, and a build tool
-/// guessing the editor size is a build tool that goes stale.
-pub const DEFAULT_EDITOR_SIZE: (u32, u32) = (assets::SIZE.0, assets::SIZE.1);
+/// guessing the editor size is a build tool that goes stale. It used to be the size of the
+/// background artwork, because the ground was a bitmap the window was built to fit; with
+/// the ground painted it is the size the columns want, and `editor` owns that claim.
+pub const DEFAULT_EDITOR_SIZE: (u32, u32) = editor::WINDOW;
 
 use nice_plug::prelude::*;
 

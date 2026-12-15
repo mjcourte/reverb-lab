@@ -20,7 +20,7 @@
 //! Not a mock of the editor: the layout that runs here is the one that ships, down to the
 //! widget. What is stubbed is the host on the other side of it.
 
-use crate::{assets, editor, presets, raster, LabParams};
+use crate::{editor, presets, raster, LabParams};
 use nice_plug::context::gui::{GuiContext, GuiContextInner};
 use nice_plug::context::PluginApi;
 use nice_plug::params::internals::ParamPtr;
@@ -85,7 +85,6 @@ pub fn frame(
 ) -> (egui::Context, egui::FullOutput, egui::Vec2) {
     let presets = presets::all();
     let mut last_preset = None;
-    let mut background = assets::Background::default();
 
     // The columns' measured extent, which is what `the_layout_fits_the_artwork` asks
     // about. A cell because the closure runs twice and the second pass is the answer.
@@ -98,7 +97,6 @@ pub fn frame(
             &presets,
             &mut last_preset,
             setter,
-            &mut background,
         ));
     });
     (ctx, output, content.get())
@@ -270,7 +268,6 @@ impl FrontEnd {
     /// `chrome` returns the honest figure and the panels pass it back.
     pub fn frame(self, size: (f32, f32)) -> (egui::Context, egui::FullOutput, egui::Vec2) {
         let content = std::cell::Cell::new(egui::Vec2::ZERO);
-        let mut background = assets::Background::default();
 
         let (ctx, output, _) = match self {
             FrontEnd::Delay => {
@@ -280,13 +277,7 @@ impl FrontEnd {
                     .filter(|preset| preset.family == dsp_core::Family::Delay)
                     .collect();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::delay::panel(
-                        ui,
-                        &params,
-                        &presets,
-                        setter,
-                        &mut background,
-                    ));
+                    content.set(crate::front::delay::panel(ui, &params, &presets, setter));
                 })
             }
             FrontEnd::Reverb => {
@@ -296,57 +287,33 @@ impl FrontEnd {
                     .filter(|preset| preset.family == dsp_core::Family::Reverb)
                     .collect();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::reverb::panel(
-                        ui,
-                        &params,
-                        &presets,
-                        setter,
-                        &mut background,
-                    ));
+                    content.set(crate::front::reverb::panel(ui, &params, &presets, setter));
                 })
             }
             FrontEnd::Tremolo => {
                 let params = crate::front::tremolo::TremoloParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::tremolo::panel(
-                        ui,
-                        &params,
-                        setter,
-                        &mut background,
-                    ));
+                    content.set(crate::front::tremolo::panel(ui, &params, setter));
                 })
             }
             FrontEnd::Micropitch => {
                 let params = crate::front::micropitch::MicropitchParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::micropitch::panel(
-                        ui,
-                        &params,
-                        setter,
-                        &mut background,
-                    ));
+                    content.set(crate::front::micropitch::panel(ui, &params, setter));
                 })
             }
             FrontEnd::Modulation => {
                 let params = crate::front::modulation::ModulationParams::default();
                 frame_with(size, |ui, setter| {
                     content.set(crate::front::modulation::panel(
-                        ui,
-                        &params,
-                        setter,
-                        &mut background,
+                        ui, &params, setter, &mut None,
                     ));
                 })
             }
             FrontEnd::Phaser => {
                 let params = crate::front::phaser::PhaserParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::phaser::panel(
-                        ui,
-                        &params,
-                        setter,
-                        &mut background,
-                    ));
+                    content.set(crate::front::phaser::panel(ui, &params, setter));
                 })
             }
         };
@@ -413,7 +380,9 @@ impl FrontEnd {
                 out.extend(param_text(
                     &crate::front::modulation::ModulationParams::default(),
                 ));
-                out.extend(literals(include_str!("front/modulation.rs")));
+                out.extend(literals(include_str!("front/modulation/mod.rs")));
+                out.extend(literals(include_str!("front/modulation/sweep.rs")));
+                out.extend(literals(include_str!("front/modulation/presets.rs")));
             }
             FrontEnd::Phaser => {
                 out.extend(param_text(&crate::front::phaser::PhaserParams::default()));
