@@ -1,11 +1,12 @@
-//! Bundler for the plugin crates.
+//! Bundler for the plugin crate.
 //!
-//!     cargo xtask bundle reverb-plugin --release   one bundle, with the default flags
+//!     cargo xtask bundle dsp-plugins --release   one bundle, with the default flags
 //!     cargo xtask bundle-variants [avx2]           every instruction set, or just one
 //!     cargo xtask render [WIDTHxHEIGHT]            target/render/editor.png
 //!
 //! Produces `target/bundled/<name>.vst3` (a proper VST3 bundle directory) and
-//! `target/bundled/<name>.clap` alongside it.
+//! `target/bundled/<name>.clap` alongside it, where `<name>` is `BUNDLE` rather than the
+//! package: the bundler reads it from `bundler.toml` at the workspace root (ADR-0055).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -17,11 +18,13 @@ use std::process::Command;
 /// is tied to whoever ran it: one built on this AVX-512 host crashed a Comet Lake machine
 /// with an illegal instruction inside half a minute. See ADR-0025.
 const VARIANTS: [(&str, &str); 2] = [
-    ("reverb-lab-avx2", "x86-64-v3"),
-    ("reverb-lab-avx512", "x86-64-v4"),
+    ("BitShop-avx2", "x86-64-v3"),
+    ("BitShop-avx512", "x86-64-v4"),
 ];
 
-const PACKAGE: &str = "reverb-plugin";
+/// The package to build. What the bundler then calls its output is `bundler.toml`'s business
+/// and is read back rather than spelled here a second time.
+const PACKAGE: &str = "dsp-plugins";
 
 fn main() -> nice_plug_xtask::Result<()> {
     match std::env::args().nth(1).as_deref() {
@@ -49,14 +52,14 @@ fn parse_size(arg: &str) -> nice_plug_xtask::Result<(u32, u32)> {
 }
 
 /// Which application a name on the command line asks for.
-fn parse_application(arg: &str) -> Option<reverb_plugin::Application> {
+fn parse_application(arg: &str) -> Option<dsp_plugins::Application> {
     let arg = arg.strip_prefix("lab:").unwrap_or(arg).to_lowercase();
-    reverb_plugin::Application::ALL
+    dsp_plugins::Application::ALL
         .into_iter()
         .find(|app| app.label().to_lowercase().starts_with(&arg))
 }
 
-/// Regenerate the editor's background art into `crates/reverb-plugin/res/`.
+/// Regenerate the editor's background art into `crates/dsp-plugins/res/`.
 ///
 /// `cargo xtask background [WIDTHxHEIGHT] [seed]`. The size defaults to whatever
 /// `assets::SIZE` currently claims, so running it with no arguments redraws the same
@@ -64,7 +67,7 @@ fn parse_application(arg: &str) -> Option<reverb_plugin::Application> {
 /// generating the art at all. `assets::SIZE` still has to be edited to match — it is a
 /// claim the tests check against the files, so it is deliberately not written from here.
 fn background() -> nice_plug_xtask::Result<()> {
-    let mut size = reverb_plugin::assets::SIZE;
+    let mut size = dsp_plugins::assets::SIZE;
     let mut seed = 7u64;
     for arg in std::env::args().skip(2) {
         match arg.parse::<u64>() {
@@ -77,9 +80,9 @@ fn background() -> nice_plug_xtask::Result<()> {
     // dark ground and pins its visuals to match, so a second artwork was three megabytes
     // of noise nothing ever showed.
     let name = "bg-dark.png";
-    let png = reverb_plugin::background::png(size.0, size.1, seed)
+    let png = dsp_plugins::background::png(size.0, size.1, seed)
         .map_err(|e| anyhow::anyhow!("encoding {name} failed: {e}"))?;
-    let path = Path::new("crates/reverb-plugin/res").join(name);
+    let path = Path::new("crates/dsp-plugins/res").join(name);
     std::fs::write(&path, &png)?;
     println!(
         "{} - {}x{}, {} KiB",
@@ -88,12 +91,12 @@ fn background() -> nice_plug_xtask::Result<()> {
         size.1,
         png.len() / 1024
     );
-    if size != reverb_plugin::assets::SIZE {
+    if size != dsp_plugins::assets::SIZE {
         println!(
             "note: assets::SIZE still says {}x{}; edit it to {}x{} or the artwork will \
              not decode",
-            reverb_plugin::assets::SIZE.0,
-            reverb_plugin::assets::SIZE.1,
+            dsp_plugins::assets::SIZE.0,
+            dsp_plugins::assets::SIZE.1,
             size.0,
             size.1
         );
@@ -141,14 +144,14 @@ fn render() -> nice_plug_xtask::Result<()> {
             (out.join(format!("{}.png", fe.label())), w, h, png)
         }
         (None, app) => {
-            let params = reverb_plugin::ReverbLabParams::default();
+            let params = dsp_plugins::LabParams::default();
             if let Some(app) = app {
                 params
                     .application
                     .store(app.to_u32(), std::sync::atomic::Ordering::Relaxed);
             }
-            let size = size.unwrap_or(reverb_plugin::DEFAULT_EDITOR_SIZE);
-            let (w, h, png) = reverb_plugin::headless::render_png(&params, size)
+            let size = size.unwrap_or(dsp_plugins::DEFAULT_EDITOR_SIZE);
+            let (w, h, png) = dsp_plugins::headless::render_png(&params, size)
                 .map_err(|e| anyhow::anyhow!("rendering the editor failed: {e}"))?;
             (out.join("editor.png"), w, h, png)
         }
@@ -167,11 +170,11 @@ fn render() -> nice_plug_xtask::Result<()> {
 ///
 /// Checked before [`parse_application`], and `lab:` is how the Lab's own columns are asked
 /// for past the one name they share.
-fn parse_front_end(arg: &str) -> Option<reverb_plugin::headless::FrontEnd> {
+fn parse_front_end(arg: &str) -> Option<dsp_plugins::headless::FrontEnd> {
     if arg.starts_with("lab:") {
         return None;
     }
-    reverb_plugin::headless::FrontEnd::ALL
+    dsp_plugins::headless::FrontEnd::ALL
         .into_iter()
         .find(|fe| fe.label().starts_with(&arg.to_lowercase()))
 }
@@ -218,26 +221,29 @@ fn bundle_variants(filter: Option<&str>) -> nice_plug_xtask::Result<()> {
             anyhow::bail!("{name}: bundling failed ({status})");
         }
 
+        // What the bundler produced is found rather than named. It takes the bundle's name
+        // from `bundler.toml` (ADR-0055) and the architecture directory from the platform,
+        // and neither is this function's to know: it renames one bundle per instruction set
+        // and has no opinion on what it was called first.
         let built = target_dir.join("bundled");
         copy(
-            &built.join(format!("{PACKAGE}.clap")),
+            &sole_with_extension(&built, "clap")?,
             &out.join(format!("{name}.clap")),
         )?;
 
-        // A VST3 bundle is a directory whose inner binary is named after it, so renaming
-        // one means renaming both. The architecture directory is read rather than spelled
-        // out, since only the bundler knows what it calls this platform.
-        let contents = built.join(format!("{PACKAGE}.vst3")).join("Contents");
+        // A VST3 bundle is a directory whose inner binary is named after it, so renaming one
+        // means renaming both. The inner name's extension is the platform's, not the
+        // bundle's — `.so` on Linux, none on macOS — so it is carried over from the file
+        // found rather than written down.
+        let contents = sole_with_extension(&built, "vst3")?.join("Contents");
         let arch = sole_directory(&contents)?;
+        let library = sole_file(&arch)?;
         let into = out
             .join(format!("{name}.vst3"))
             .join("Contents")
             .join(arch.file_name().expect("a directory has a name"));
         std::fs::create_dir_all(&into)?;
-        copy(
-            &arch.join(format!("{PACKAGE}.vst3")),
-            &into.join(format!("{name}.vst3")),
-        )?;
+        copy(&library, &into.join(renamed(&library, name)))?;
     }
 
     println!("\n  Both bundles are in target/bundled/.");
@@ -247,19 +253,46 @@ fn bundle_variants(filter: Option<&str>) -> nice_plug_xtask::Result<()> {
     Ok(())
 }
 
-fn sole_directory(of: &Path) -> nice_plug_xtask::Result<PathBuf> {
+/// The one entry of `of` whose name ends in `.{extension}`.
+fn sole_with_extension(of: &Path, extension: &str) -> nice_plug_xtask::Result<PathBuf> {
+    sole(of, &format!("one .{extension}"), |path| {
+        path.extension().is_some_and(|e| e == extension)
+    })
+}
+
+/// The one plain file in `of`, whatever it is called.
+fn sole_file(of: &Path) -> nice_plug_xtask::Result<PathBuf> {
+    sole(of, "one file", |path| path.is_file())
+}
+
+/// `from` under a new stem, keeping whatever extension it had.
+fn renamed(from: &Path, stem: &str) -> PathBuf {
+    let mut name = PathBuf::from(stem);
+    if let Some(extension) = from.extension() {
+        name.set_extension(extension);
+    }
+    name
+}
+
+fn sole(
+    of: &Path,
+    expected: &str,
+    mut wanted: impl FnMut(&Path) -> bool,
+) -> nice_plug_xtask::Result<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(of)
         .map_err(|e| anyhow::anyhow!("reading {}: {e}", of.display()))?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|path| path.is_dir())
+        .filter(|path| wanted(path))
         .collect();
     match found.len() {
         1 => Ok(found.remove(0)),
-        n => anyhow::bail!(
-            "expected one architecture directory in {}, found {n}",
-            of.display()
-        ),
+        n => anyhow::bail!("expected {expected} in {}, found {n}", of.display()),
     }
+}
+
+/// The one directory in `of`, which is how the architecture directory is found.
+fn sole_directory(of: &Path) -> nice_plug_xtask::Result<PathBuf> {
+    sole(of, "one architecture directory", |path| path.is_dir())
 }
 
 fn copy(from: &Path, to: &Path) -> nice_plug_xtask::Result<()> {

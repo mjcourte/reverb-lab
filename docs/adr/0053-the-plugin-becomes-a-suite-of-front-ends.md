@@ -69,7 +69,7 @@ view. Three changes make it real:
   ends that whole class of fault.
 * **Done: a preset carries a permanent id.** `PresetId` replaced the match on display
   names, exhaustively, so a rewording cannot change a preset's controls and adding one is a
-  compile error until its surface is decided. The surface itself stays in `reverb-plugin`,
+  compile error until its surface is decided. The surface itself stays in `dsp-plugins`,
   because a tempo division is not a fact about the sound (ADR-0045).
 
 * **A test holds the ownership.** Each front end's presets may only set parameters that front
@@ -181,7 +181,7 @@ assumed.
 
 ## Consequences
 
-**The export is verified, not assumed.** `nice_export_clap!(ReverbLab, ReverbLabTremolo)`
+**The export is verified, not assumed.** `nice_export_clap!(BitShopLab, BitShopTremolo)`
 and its VST3 twin compile, and both identities and both names are present in the built
 bundles. Tremolo is the first front end and was chosen to test the record rather than to be
 easy: it is a chain over `dsp_core::Tremolo` with six parameters and no engine at all.

@@ -36,7 +36,7 @@ use nice_plug_egui::{
 use std::sync::Arc;
 
 use crate::assets;
-use crate::{presets, Application, ReverbLabParams};
+use crate::{presets, Application, LabParams};
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.
 const LABEL_WIDTH: f32 = 116.0;
@@ -944,8 +944,8 @@ fn column(ui: &mut egui::Ui, shown: bool, body: impl FnOnce(&mut egui::Ui)) {
 ///
 /// The context arrives once in `build` rather than every frame, so the app holds it and
 /// makes a setter from it when it draws.
-pub struct ReverbLabApp {
-    params: Arc<ReverbLabParams>,
+pub struct LabApp {
+    params: Arc<LabParams>,
     presets: Vec<presets::Preset>,
     /// Index of the preset last applied, for the dropdown's label only.
     last_preset: Option<usize>,
@@ -1038,7 +1038,7 @@ pub(crate) fn title(ui: &mut egui::Ui, text: &str) {
 
 /// The whole panel, as a function of the parameters and nothing else.
 ///
-/// Split out of `ReverbLabApp::ui` so it can be drawn without a window. `ui` is handed
+/// Split out of `LabApp::ui` so it can be drawn without a window. `ui` is handed
 /// a `baseview::Frame` the layout never uses, and that signature was the only thing tying
 /// the editor to a real window: with the frame gone, an `egui::Context` and a stub
 /// `GuiContext` are enough, which is what `headless` provides and what lets a test check
@@ -1046,7 +1046,7 @@ pub(crate) fn title(ui: &mut egui::Ui, text: &str) {
 /// bug that went unnoticed because nothing here could draw text outside a host.
 pub(crate) fn layout(
     ui: &mut egui::Ui,
-    params: &ReverbLabParams,
+    params: &LabParams,
     presets: &[presets::Preset],
     last_preset: &mut Option<usize>,
     setter: &ParamSetter,
@@ -1075,7 +1075,7 @@ pub(crate) fn layout(
         egui::Vec2::new(420.0, 320.0),
         background,
         |ui| {
-            let p: &ReverbLabParams = params;
+            let p: &LabParams = params;
 
             // The title and the preset picker share one panel: they are the
             // chrome above the controls, and on the bare ground the title was
@@ -1443,7 +1443,7 @@ pub(crate) fn layout(
     content.get()
 }
 
-impl NiceEguiApp for ReverbLabApp {
+impl NiceEguiApp for LabApp {
     fn build(
         &mut self,
         _egui_ctx: egui::Context,
@@ -1485,7 +1485,7 @@ impl NiceEguiApp for ReverbLabApp {
 /// post low-pass is its own parameter, and the darker of the two is what the space
 /// measures. Shared by the map and the region row rather than built twice, because two
 /// copies of this would disagree the first time tone changed shape.
-fn late_coord(p: &ReverbLabParams) -> dsp_core::instrument::regions::Coord {
+fn late_coord(p: &LabParams) -> dsp_core::instrument::regions::Coord {
     dsp_core::instrument::regions::Coord::new(
         p.continuum.late_density.value(),
         p.continuum.late_size.value(),
@@ -1512,7 +1512,7 @@ fn late_coord(p: &ReverbLabParams) -> dsp_core::instrument::regions::Coord {
 /// `Region::apply_to` already shows about decay. One of the three reaches outside this
 /// section — the post low-pass is in Output — so the hover text says so, since a
 /// control that silently moves another column's slider is worse than no control.
-fn go_to_row(ui: &mut egui::Ui, p: &ReverbLabParams, setter: &ParamSetter) {
+fn go_to_row(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new("Go to"));
@@ -1542,11 +1542,7 @@ fn go_to_row(ui: &mut egui::Ui, p: &ReverbLabParams, setter: &ParamSetter) {
     );
 }
 
-fn jump_to(
-    region: &dsp_core::instrument::regions::Region,
-    p: &ReverbLabParams,
-    setter: &ParamSetter,
-) {
+fn jump_to(region: &dsp_core::instrument::regions::Region, p: &LabParams, setter: &ParamSetter) {
     let set = |param: &FloatParam, value: f32| {
         setter.begin_set_parameter(param);
         setter.set_parameter(param, value);
@@ -1561,7 +1557,7 @@ fn jump_to(
     }
 }
 
-fn region_row(ui: &mut egui::Ui, p: &ReverbLabParams) {
+fn region_row(ui: &mut egui::Ui, p: &LabParams) {
     let at = late_coord(p);
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
@@ -1590,7 +1586,7 @@ fn secondary(ui: &egui::Ui, text: &str) -> egui::RichText {
 ///
 /// `create_egui_editor` returns a concrete `EguiEditor<A>` now rather than a boxed trait
 /// object, which is why `Plugin::Editor` exists as an associated type.
-pub fn create(params: Arc<ReverbLabParams>) -> Option<EguiEditor<ReverbLabApp>> {
+pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
     create_egui_editor(
         params.editor_state.clone(),
         // The adapter no longer repaints every frame on its own. This is how a repaint is
@@ -1607,7 +1603,7 @@ pub fn create(params: Arc<ReverbLabParams>) -> Option<EguiEditor<ReverbLabApp>> 
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(560.0, 400.0)),
         ),
-        ReverbLabApp {
+        LabApp {
             params,
             presets: presets::all(),
             last_preset: None,
@@ -1844,7 +1840,7 @@ mod tests {
     fn every_section_panel_is_the_same_width() {
         super::PANEL_WIDTHS.with(|w| w.borrow_mut().clear());
 
-        let params = crate::ReverbLabParams::default();
+        let params = crate::LabParams::default();
         // Wider and taller than the window, so no panel is squeezed by the window rather
         // than by its own contents: the question is what each section *wants*.
         let (_ctx, out, _) = crate::headless::frame(&params, (2400.0, 1600.0));
@@ -1890,7 +1886,7 @@ mod tests {
     /// anything. The model is still checked, by the test below, against this measurement.
     #[test]
     fn the_layout_fits_the_artwork() {
-        let params = crate::ReverbLabParams::default();
+        let params = crate::LabParams::default();
         let (_ctx, mut out, content) =
             crate::headless::frame(&params, (super::WIDTH as f32, super::HEIGHT as f32));
         // epaint panics on a dropped unapplied delta, and nothing here rasterises.
@@ -1931,7 +1927,7 @@ mod tests {
     ///   is to find what row type the model is undercounting and not to raise `SLACK`.
     #[test]
     fn the_height_model_stays_within_its_own_slack_of_the_measurement() {
-        let params = crate::ReverbLabParams::default();
+        let params = crate::LabParams::default();
         let (_ctx, mut out, content) =
             crate::headless::frame(&params, (super::WIDTH as f32, super::HEIGHT as f32));
         // epaint panics on a dropped unapplied delta, and nothing here rasterises.

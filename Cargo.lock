@@ -539,6 +539,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsp-plugins"
+version = "0.1.0"
+dependencies = [
+ "dsp-core",
+ "egui",
+ "nice-plug",
+ "nice-plug-egui",
+ "png",
+]
+
+[[package]]
 name = "ecolor"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1869,17 +1880,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "reverb-plugin"
-version = "0.1.0"
-dependencies = [
- "dsp-core",
- "egui",
- "nice-plug",
- "nice-plug-egui",
- "png",
-]
-
-[[package]]
 name = "rustc-demangle"
 version = "0.1.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2908,8 +2908,8 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "dsp-plugins",
  "nice-plug-xtask",
- "reverb-plugin",
 ]
 
 [[package]]

@@ -1,0 +1,8 @@
+# The bundle's name, which is the product's, kept apart from the package's, which says what
+# the code is. A host lists what it finds in a plugins folder, so this is the name a user
+# reads; `dsp-plugins` is the name a reader of the workspace meets. ADR-0055.
+#
+# `cargo xtask bundle-variants` renames its copies again, per instruction set, because two
+# bundles sharing a class id must not share a filename (ADR-0025).
+[dsp-plugins]
+name = "BitShop"

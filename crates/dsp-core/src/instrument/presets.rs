@@ -48,7 +48,7 @@ pub enum Family {
 /// A preset's permanent identity, separate from the name shown on screen.
 ///
 /// The name is display text and may be reworded; this is what other crates key off, so a
-/// rewording cannot quietly change which controls a preset arrives with. `reverb-plugin`
+/// rewording cannot quietly change which controls a preset arrives with. `dsp-plugins`
 /// matches on it **exhaustively** to decide the range, divisions and link flags a resolved
 /// [`Settings`] cannot carry (ADR-0045), which is the point: adding a preset here stops that
 /// crate compiling until somebody says what it should look like. The same mapping was once
@@ -806,7 +806,7 @@ mod tests {
     /// Every identity appears in the table exactly once.
     ///
     /// Two presets sharing an id would both take the first one's surface in
-    /// `reverb-plugin`, and an id in the enum that no preset uses is a surface arm nothing
+    /// `dsp-plugins`, and an id in the enum that no preset uses is a surface arm nothing
     /// reaches. The exhaustive match there cannot catch either, because both are about this
     /// table rather than about the enum: it checks that every id is *handled*, not that
     /// every id is *used once*.

@@ -27,8 +27,8 @@ A background that is computed has no such ceiling, because its size is an argume
 
 **The background is generated, and the layout asks for the size it needs.**
 `cargo xtask background [WIDTHxHEIGHT] [seed]` writes both finishes into
-`crates/reverb-plugin/res/`, and `assets::SIZE` is edited to match. The generator lives in
-`reverb-plugin`'s `background` module, beside the encoder it uses; xtask only writes files.
+`crates/dsp-plugins/res/`, and `assets::SIZE` is edited to match. The generator lives in
+`dsp-plugins`'s `background` module, beside the encoder it uses; xtask only writes files.
 
 The picture is **two bits — four grey levels and no more**, weighted **1:2:3:4 from lightest
 to darkest**, so four tenths of the pixels carry the darkest level and one tenth the

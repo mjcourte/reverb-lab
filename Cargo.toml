@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/dsp-core", "crates/dsp-measure", "crates/reverb-plugin", "xtask"]
+members = ["crates/dsp-core", "crates/dsp-measure", "crates/dsp-plugins", "xtask"]
 resolver = "2"
 
 [workspace.package]

@@ -24,10 +24,12 @@ middle of the sweep is a place you would want to stop:
 Build the bundles and copy one into place:
 
 ```
-cargo xtask bundle reverb-plugin --release
+cargo xtask bundle dsp-plugins --release
 ```
 
-That writes `target/bundled/reverb-plugin.vst3` and `.clap`. VST3 goes in
+That writes `target/bundled/BitShop.vst3` and `.clap` — the package is `dsp-plugins` and
+the bundle is `BitShop`, which `bundler.toml` decides ([ADR-0055](docs/adr/0055-the-plugin-crate-is-named-for-the-collection-it-is-and-the-bundle-for-the-product.md)).
+VST3 goes in
 `%COMMONPROGRAMFILES%\VST3` on Windows or `~/.vst3` on Linux; CLAP goes in
 `%COMMONPROGRAMFILES%\CLAP` or `~/.clap`. The CLAP build is the one with no licensing
 restriction — see [Licensing](#licensing).
@@ -47,7 +49,7 @@ project saved with either opens with the other — which also means a host offer
 lists one plugin twice. To check what an artifact actually contains:
 
 ```
-objdump -d target/bundled/reverb-lab-avx2.vst3 | grep -c zmm
+objdump -d target/bundled/BitShop-avx2.vst3 | grep -c zmm
 ```
 
 ## Playing it

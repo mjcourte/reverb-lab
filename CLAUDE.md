@@ -16,8 +16,8 @@ cargo doc --workspace --no-deps   # intra-doc links are part of the bar; must be
 Bundling the plugin:
 
 ```powershell
-cargo xtask bundle reverb-plugin --release   # target/bundled/reverb-plugin.{vst3,clap}
-cargo xtask bundle-variants                  # one bundle per instruction set
+cargo xtask bundle dsp-plugins --release   # target/bundled/BitShop.{vst3,clap}
+cargo xtask bundle-variants                 # BitShop-avx2 and BitShop-avx512
 cargo xtask render [reverb] [1672x1080]     # editor.png for any of the Lab's columns
 cargo xtask render delay [1120x1140]        # <name>.png for a front end's own panel (size optional)
 cargo xtask background [1672x1080] [seed]   # regenerate the 2-bit background at any size
@@ -67,16 +67,20 @@ Three crates plus an xtask, with a deliberate dependency shape:
   list is expected; one pointing up wants an ADR (ADR-0054). The crate root re-exports the
   public types flat, so `dsp_core::Fdn` and `dsp_core::fdn::network::Fdn` are both reachable
   and call sites in the other crates use the short form.
-- **`crates/reverb-plugin`** — the VST3/CLAP wrapper (`nice-plug`, `nice-plug-egui`). Owns the
-  parameters, the panel and the host contract: `ReverbLab`/`ReverbLabParams` in `lib.rs`
-  resolve parameters into a `dsp_core::Settings` and smoothed values into the engine's
-  level ramps. It no longer decides the order of the stages, and no longer decides what a
-  setting means to a component either (ADR-0045). The presets live in the core; what is
-  left here is `presets::Surface` — the range, divisions and link flags a resolved preset
-  cannot carry — and the write-back that turns one into parameters.
-  `Application` is a **view** of that one parameter set, not a product: it picks which
-  editor columns and which preset families are on screen and changes nothing else
-  (ADR-0047).
+- **`crates/dsp-plugins`** — the five BitShop plugins (`nice-plug`, `nice-plug-egui`): Lab,
+  Delay, Reverb, Tremolo and Micropitch, from one crate, one build and one bundle
+  (ADR-0053). The package is `dsp-plugins` and the bundle is `BitShop`, which
+  `bundler.toml` decides, and ADR-0055 says why those are two facts. Owns the parameters,
+  the panels and the host contract. `src/` is four tiers in dependency order — `units` →
+  `params` → `engine` → `front/`, one module per exported plugin — with
+  `crates/dsp-plugins/README.md` the map; a `use` pointing up that list wants a reason, and
+  the root re-exports flat so the tiers cost call sites nothing. It no longer decides the
+  order of the stages, and no longer decides what a setting means to a component either
+  (ADR-0045). The presets live in the core; what is left here is `presets::Surface` — the
+  range, divisions and link flags a resolved preset cannot carry — and the write-back that
+  turns one into parameters. `Application` is the Lab's own **view** of its parameter set,
+  not a product: it picks which editor columns and which preset families are on screen and
+  changes nothing else (ADR-0047, which ADR-0053 supersedes for everything else).
 - **`crates/dsp-measure`** — IR capture and analysis. Depends on `dsp-core` only, which
   now includes the engine, so `--bin chain` measures the assembled instrument and not only its
   parts, and `--bin presets` plays every named preset, since a preset is a
@@ -89,7 +93,7 @@ Three crates plus an xtask, with a deliberate dependency shape:
 
 - **`xtask`** — bundler; also builds per-microarchitecture variants, and renders the
   editor to a PNG without a host (`cargo xtask render`, R48). The frame itself is drawn
-  by `reverb-plugin`'s `headless` and `raster` modules, which is also what lets a test
+  by `dsp-plugins`'s `headless` and `raster` modules, which is also what lets a test
   check that every character the editor draws has a glyph.
 
 ### The central design claim

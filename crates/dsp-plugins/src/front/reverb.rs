@@ -485,7 +485,7 @@ mod tests {
     #[test]
     fn the_reverb_opens_at_the_dense_end_of_the_axis() {
         let reverb = ReverbParams::default();
-        let delay = crate::delay::DelayParams::default();
+        let delay = crate::front::delay::DelayParams::default();
 
         assert_eq!(reverb.continuum.late_level.value(), 1.0);
         assert_eq!(delay.continuum.late_level.value(), 0.0);

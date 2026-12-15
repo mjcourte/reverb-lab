@@ -1046,7 +1046,7 @@ than a week:
 
 * **`Plugin::initialize()` is now `activate()`**, and `InitContext` is `ActivateContext`.
 * **The editor is an associated type.** `Plugin::editor()` returns `Option<Self::Editor>`
-  instead of `Option<Box<dyn Editor>>`, so there is a `type Editor = EguiEditor<ReverbLabApp>`
+  instead of `Option<Box<dyn Editor>>`, so there is a `type Editor = EguiEditor<LabApp>`
   on the impl and no trait object anywhere.
 * **The egui adapter's two closures became a trait.** `create_egui_editor` used to take a
   build closure and an update closure, and handed the update one a fresh `ParamSetter`
@@ -3595,7 +3595,7 @@ until it has been shown to change the thing under test.
 
 ADR-0053's keystone was never the design, it was whether one crate can export several
 plugins at all: if it cannot, the suite is a fork per product and the record is worthless.
-It can. `nice_export_clap!(ReverbLab, tremolo::ReverbLabTremolo)` and the VST3 equivalent
+It can. `nice_export_clap!(BitShopLab, tremolo::BitShopTremolo)` and the VST3 equivalent
 compile, and the built bundles carry both identities — `dev.reverb-lab.fdn-delay` and
 `dev.reverb-lab.tremolo`, "Reverb Lab FDN" and "Reverb Lab Tremolo" — in one 12 MB binary
 per format rather than two of them.
@@ -3675,7 +3675,7 @@ was missing one it needed.
 
 Core presets now carry a `PresetId`, and the surface is chosen by an exhaustive match on it.
 A rewording is harmless, and because there is no catch-all, a preset added to the core stops
-`reverb-plugin` compiling until somebody decides what it looks like:
+`dsp-plugins` compiling until somebody decides what it looks like:
 
 ```text
 error[E0004]: non-exhaustive patterns: `PresetId::Shimmer` not covered
@@ -3765,9 +3765,9 @@ rather than by taste.
 ## The parameter set is factored before a front end is built on it
 
 The Delay front end needs its own parameter set, and there were three ways to get one: write
-`DelayParams` fresh, reuse `ReverbLabParams` whole, or factor it into groups each front end
+`DelayParams` fresh, reuse `LabParams` whole, or factor it into groups each front end
 composes. The cost of the third was measured before choosing it — 346 parameter access sites,
-a 197-line resolve path, eight state fields on `ReverbLab`, `editor.rs` at 1948 lines — and
+a 197-line resolve path, eight state fields on `BitShopLab`, `editor.rs` at 1948 lines — and
 chosen anyway, because the first silently duplicates every range, default and formatter, and
 the second hands the host 78 parameters for a plugin that uses 45.
 
@@ -3784,7 +3784,7 @@ it. Mutating `dtimel` to `dtimeL` inside the deepest group fails the test and na
 parameter, and the list it prints shows the IDs flat — `dtimel`, not `early.dtimel`.
 
 Eight groups, 78 parameters, eight commits, the guard green at every step. What is left in
-`ReverbLabParams` is the editor state, the persisted application and eight nested fields.
+`LabParams` is the editor state, the persisted application and eight nested fields.
 
 Two things went wrong and both were caught by machinery rather than by reading. The routing
 extraction swept up a line the previous group had inserted inside the range being cut, and
@@ -3860,8 +3860,8 @@ the Delay was given the class ID `ReverbLabFDN0001`, which is not the Lab's. The
 a plausible-looking wrong value is not it; with the real one the guard failed and named both
 plugins.
 
-`cargo xtask bundle` writes `reverb-plugin.clap` and `reverb-plugin.vst3`, not
-`reverb_plugin.*` as CLAUDE.md and README both said. Four CLAP ids and four names are present
+`cargo xtask bundle` writes `dsp-plugins.clap` and `dsp-plugins.vst3`, not
+`dsp_plugins.*` as CLAUDE.md and README both said. Four CLAP ids and four names are present
 in both binaries: one crate, one build, four plugins.
 
 ## Three panels nobody had ever drawn, and both of their window sizes were wrong
@@ -4068,7 +4068,7 @@ to add a third line count is a change to R11's decision and belongs with it, not
 
 ## Five of the six backgrounds were not being used, and the sixth has no twin now
 
-The repository was 21 MB of tracked files, 19 of them PNGs in `reverb-plugin/res`. Six
+The repository was 21 MB of tracked files, 19 of them PNGs in `dsp-plugins/res`. Six
 backgrounds, and `git grep` found references to two: `bg-delay`, `bg-mod`, `bg-reverb` and
 `bg-trem` had zero hits anywhere in the tree. They are from the attempt where each front end
 had artwork of its own, and nothing has loaded them since the front ends started sharing
@@ -4125,3 +4125,25 @@ property of three-voice hardware, not a requirement of lushness: the musical goa
 whose sweeps never align, and four lines give four of them evenly spread at 90° with nothing
 to change. `Tri-Stereo` is already close to that, by placement rather than by phase (R73).
 The hardware had three voices because three BBD lines was what the budget bought.
+
+## Three names for one product, and a 3470-line file that said the old thing
+
+The BitShop rename stopped at the code's edge and said so: the crates, the repository and the bundle kept their names. What that left was `cargo xtask bundle` writing `reverb-plugin.vst3`, `bundle-variants` writing `reverb-lab-avx2.vst3` from a table of its own, and five panels, one `VENDOR_NAME`, five CLAP ids and five class ids all saying BitShop. Three names for one product, and the only authoritative one was the one in the class ids, because those are sixteen bytes a host uses to find a plugin inside a saved project.
+
+That is the part of this worth keeping. **The product's name is now the most permanent name the project has** — more permanent than the repository's, more permanent than any crate's — because it is frozen in identities that cannot change without orphaning sessions. The usual instinct is the reverse: keep branding out of the code because branding moves. Here it has stopped moving, and the crate name is the thing that is free.
+
+So the two were separated rather than merged. The package is `dsp-plugins`, which finishes what ADR-0054 started and gives the workspace a dependency order whose names each say what the crate is. The bundle is `BitShop`, in `bundler.toml`, which the bundler reads. `cargo xtask bundle dsp-plugins --release` now produces `target/bundled/BitShop.vst3` and `BitShop.clap`, checked by running it.
+
+`bundle-variants` had been spelling the output name to find the files it renames. It reads them back now — the one `.clap`, the one `.vst3`, the one architecture directory, the one library inside it. That is the idiom the architecture lookup already used, for the reason its own comment gave: only the bundler knows what it calls this platform. Extending it removed the duplicated name and, incidentally, the hard-coded `.vst3` on the inner library, which is `.so` on Linux and extensionless on macOS.
+
+**The split is the half that mattered, and the rename is the half that gets noticed.** `lib.rs` was three things at 3470 lines: the host-facing vocabulary, the shared parameter set, and the Lab front end with its host contract and the export macros. The other four front ends were siblings of 330 to 620 lines. A directory listing is what a reader meets before any prose, and that one said "a reverb plugin with four extras beside it" — the reading ADR-0053 had already made false. It is now four tiers and a `front/` folder of five, and `lib.rs` is 177 lines of routing.
+
+Nothing in the other modules changed its imports, which was the design of it: the root re-exports flat, as `dsp-core` does, so the tiers are a reading order and not a tax.
+
+**The verification was the whole point and is worth stating precisely.** 297 tests pass, and the same 297 passed before: the failing-test-name sets were diffed empty, not merely counted. Nothing about the DSP moved, so no measurement was re-run. The identity test is untouched and pins all ten ids, because the thing a rename like this must not touch is the one thing a host will not forgive.
+
+**Two things fell out of reading the files by subject.** `GatePosition` had no doc comment: its prose — where the gate sits, and the two positions being different devices — sat above `Application`, fused to that item's doc block, because `Application` had been inserted between the comment and what it described. Nothing warns about that. And `homepage` in the manifest read `mattjc/reverb-lab` against a remote of `mjcourte/reverb-lab`; it is `Plugin::URL` for all five front ends, which CLAP hands a host as its manual link, so five plugins were advertising a dead link.
+
+**Dead code was looked for and not found.** A crate re-exporting everything flat gets no help from `dead_code`, so the probe was to narrow the public surface to what `xtask` actually imports and let the compiler report what nothing reaches. It reported nothing, on every target. The two `#[allow(dead_code)]` constants in `editor` are the layout model, read only by the test that checks it fits the artwork, and documented as such.
+
+What was found instead is a record ahead of its code. ADR-0053 says the feed matrix, the tremolo feeds, `send` and the signal-path row are deleted. They are not: `RoutingGroup` still carries the four feeds, `params.rs` still calls the group "the feed matrix, which ADR-0053 deletes", and the Lab's editor still draws a Signal path section. Removing registered parameters moves the pinned id list, which is a host-contract change owing a record of its own, so this is noted rather than done. The lesson is narrower than it looks: an ADR written in the past tense about work in progress reads, a week later, exactly like an ADR about work that happened.

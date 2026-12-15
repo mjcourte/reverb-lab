@@ -150,12 +150,12 @@ pub fn default_state() -> Arc<EguiEditorState> {
     EguiEditorState::from_size(LogicalSize::new(w as f64, h as f64), 1.0)
 }
 
-pub struct ReverbLabDelay {
+pub struct BitShopDelay {
     params: Arc<DelayParams>,
     state: EngineState,
 }
 
-impl Default for ReverbLabDelay {
+impl Default for BitShopDelay {
     fn default() -> Self {
         let range_state = Arc::new(AtomicU32::new(DelayRange::Short.to_u32()));
         Self {
@@ -165,7 +165,7 @@ impl Default for ReverbLabDelay {
     }
 }
 
-impl Plugin for ReverbLabDelay {
+impl Plugin for BitShopDelay {
     const NAME: &'static str = TITLE;
     const VENDOR: &'static str = VENDOR_NAME;
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
@@ -225,7 +225,7 @@ impl Plugin for ReverbLabDelay {
     }
 }
 
-impl ClapPlugin for ReverbLabDelay {
+impl ClapPlugin for BitShopDelay {
     const CLAP_ID: &'static str = "dev.bitshop.delay";
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("Stereo delay that walks to a cloud, on the same network as the reverb");
@@ -238,7 +238,7 @@ impl ClapPlugin for ReverbLabDelay {
     ];
 }
 
-impl Vst3Plugin for ReverbLabDelay {
+impl Vst3Plugin for BitShopDelay {
     /// Permanent, and never reused: a host keys a saved session on this, so a collision
     /// loads the wrong plugin's state into this one.
     const VST3_CLASS_ID: [u8; 16] = *b"BitShopDelay0001";
@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(delay.continuum.late_density.default_normalized_value(), 0.0);
         assert_eq!(delay.continuum.late_level.default_normalized_value(), 0.0);
 
-        let lab = crate::ReverbLabParams::default();
+        let lab = crate::LabParams::default();
         assert_eq!(lab.continuum.late_density.default_normalized_value(), 1.0);
         assert_eq!(lab.continuum.late_level.default_normalized_value(), 1.0);
     }

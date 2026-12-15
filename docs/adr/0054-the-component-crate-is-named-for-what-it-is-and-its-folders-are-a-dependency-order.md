@@ -55,7 +55,7 @@ its cost, and a folder that can be lifted out whole is how that gets tested. Spl
 would have fixed the boundary before anything proved where it goes.
 
 **Path-based imports in the crates above.** Rejected. It would have made every tier visible
-at every call site in `reverb-plugin` and `dsp-measure`, at the price of rewriting several
+at every call site in `dsp-plugins` and `dsp-measure`, at the price of rewriting several
 hundred imports to encode a layout this record expects to revise.
 
 ## Consequences
