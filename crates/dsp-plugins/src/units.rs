@@ -235,12 +235,19 @@ impl TempoDivision {
 }
 
 /// Host-facing mirror of [`LfoShape`], so `dsp-core` stays free of plugin deps.
+///
+/// Three landmarks on a continuous axis, offered here as a menu because the panels that
+/// use it — the Lab's matrix modulation and the Tremolo — want one of the three and have
+/// no use for the places between them. The front end that does wants a knob instead, and
+/// takes [`LfoShape::position`] rather than this.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModShape {
     #[name = "Sine"]
     Sine,
     #[name = "Triangle"]
     Triangle,
+    #[name = "Square"]
+    Square,
 }
 
 impl ModShape {
@@ -248,6 +255,7 @@ impl ModShape {
         match shape {
             LfoShape::Sine => Self::Sine,
             LfoShape::Triangle => Self::Triangle,
+            LfoShape::Square => Self::Square,
         }
     }
 
@@ -255,6 +263,7 @@ impl ModShape {
         match self {
             Self::Sine => LfoShape::Sine,
             Self::Triangle => LfoShape::Triangle,
+            Self::Square => LfoShape::Square,
         }
     }
 }

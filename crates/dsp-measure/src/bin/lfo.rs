@@ -27,9 +27,17 @@ const RATE_HZ: f32 = 0.8;
 /// Measured off the oscillator rather than derived, so a change to the warp shows up
 /// here whatever its algebra.
 fn detune(shape: LfoShape, skew: f32) -> (f32, f32, f32) {
+    detune_with(|lfo| {
+        lfo.set_shape(shape);
+        lfo.set_skew(skew);
+    })
+}
+
+/// The same three figures for any configuration of the oscillator, which is what the
+/// shape axis needs: the landmarks are three of its points and the control has the rest.
+fn detune_with(setup: impl Fn(&mut Lfo)) -> (f32, f32, f32) {
     let mut lfo = Lfo::new(RATE_HZ, SR);
-    lfo.set_shape(shape);
-    lfo.set_skew(skew);
+    setup(&mut lfo);
     let steps = 1 << 16;
     let depth_samples = DEPTH_MS * 1e-3 * SR;
     // One cycle, sampled finely: the slope between neighbours is the rate of change in
@@ -51,6 +59,35 @@ fn detune(shape: LfoShape, skew: f32) -> (f32, f32, f32) {
         last = v;
     }
     (up, down, peak.0)
+}
+
+/// The extremes of detune a jittered sweep reaches, walked in time rather than sampled by
+/// phase.
+///
+/// Separate from [`detune_with`] because the two measure different kinds of thing.
+/// `detune_with` asks what *shape* the cycle has, and reads it by evaluating the
+/// oscillator at phase offsets — which is exact for a shape and blind to anything with
+/// state. The noise has state: it only moves in `advance`, so a phase sweep would read it
+/// frozen at zero and report the blend as a quieter sweep rather than as a wobbling one.
+/// Reading it here as several seconds of actual advancing is the only honest way round.
+fn wander(jitter: f32) -> (f32, f32) {
+    let mut lfo = Lfo::new(RATE_HZ, SR);
+    lfo.set_jitter(jitter);
+    let depth_samples = DEPTH_MS * 1e-3 * SR;
+    let (mut up, mut down) = (0.0f32, 0.0f32);
+    let mut last = lfo.value();
+    // Several cycles, so the noise has time to reach the corners of its own distribution.
+    for _ in 0..(SR * 20.0) as usize {
+        lfo.advance(1);
+        let v = lfo.value();
+        // Samples per sample, since the step here is one sample.
+        let rate = (v - last) * depth_samples;
+        let cents = 1200.0 * (1.0 - rate).max(1e-6).log2();
+        up = up.max(cents);
+        down = down.min(cents);
+        last = v;
+    }
+    (up, down)
 }
 
 /// How far the carrier's energy reaches above it and below it, in cents.
@@ -188,7 +225,7 @@ fn main() {
         "", "", "", "", "", "", ""
     );
 
-    for shape in [LfoShape::Sine, LfoShape::Triangle] {
+    for shape in [LfoShape::Sine, LfoShape::Triangle, LfoShape::Square] {
         for skew in [-0.9f32, -0.5, 0.0, 0.5, 0.9] {
             let (up, down, peak) = detune(shape, skew);
             let (sharp, flat) = sides(&played(shape, skew));
@@ -210,5 +247,61 @@ fn main() {
          down are the extremes of detune in cents, computed from the sweep itself. Sharp and\n  \
          flat are how far the played tone's energy reaches each side of the carrier, in cents,\n  \
          to the 97th percentile of that side."
+    );
+
+    // The axis, read off the oscillator alone. No played tone here: what the first table
+    // established is that the played figures track the computed ones, and these rows are
+    // about the control's own behaviour rather than about whether a delay can carry it.
+    println!("\n\nThe shape axis, and what bias and jitter do to the same sweep");
+    println!(
+        "  at {DEPTH_MS} ms and {RATE_HZ} Hz, so every row is the chorus setting with one \
+         control moved\n"
+    );
+    println!(
+        "  {:<22} {:>8} {:>8} {:>8}",
+        "setting", "peak at", "up", "down"
+    );
+    println!("  {:-<22} {:-<8} {:-<8} {:-<8}", "", "", "", "");
+
+    let row = |name: String, (up, down, peak): (f32, f32, f32)| {
+        println!("  {name:<22} {peak:>8.3} {up:>+8.2} {down:>+8.2}");
+    };
+
+    for step in [-1.0f32, -0.5, 0.0, 0.5, 1.0] {
+        row(
+            format!("axis {step:+.1}"),
+            detune_with(|lfo| lfo.set_shape_axis(step)),
+        );
+    }
+    for bias in [0.0f32, 0.25, 0.5, 0.8, 1.0] {
+        row(
+            format!("sine, bias {bias:+.2}"),
+            detune_with(|lfo| lfo.set_bias(bias)),
+        );
+    }
+    println!();
+    for jitter in [0.0f32, 0.25, 0.5, 1.0] {
+        let (up, down) = wander(jitter);
+        println!(
+            "  {:<22} {:>8} {up:>+8.2} {down:>+8.2}",
+            format!("sine, jitter {jitter:.2}"),
+            "-"
+        );
+    }
+
+    println!(
+        "\n  The axis rows say what the square end costs. The detune scales with the edge the\n  \
+         shape crosses at, which is SQUARE_EDGE, so the square end detunes about four times as\n  \
+         far as the sine at the same depth. That is the trade the control makes and not a\n  \
+         fault in it: a square sweep is a trill, and a trill is a pitch movement.\n\n  \
+         Bias does two things rather than one. It moves the turnaround, as intended — `peak\n  \
+         at` walks from a quarter to under a tenth — and it also steepens the sweep, because\n  \
+         the shift's own slope is `(1 - 2bm)/norm` and that exceeds one near the trough. So\n  \
+         the detune grows by about half over the bias range. It does not widen the excursion,\n  \
+         which is the bound the delay depends on and is tested rather than printed here.\n\n  \
+         Jitter trades sweep for wobble; it does not add wobble to a sweep. The figures fall\n  \
+         as it rises because the oscillator is being mixed out, and at full jitter what is\n  \
+         left is the noise alone — a few cents of wander at this depth. Measured over twenty\n  \
+         seconds of advancing rather than by sampling a cycle, since the noise has state."
     );
 }

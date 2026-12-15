@@ -64,7 +64,7 @@ pub use instrument::regions::{
 };
 pub use instrument::settings::{Channels, DuckSettings, GateSettings, Settings, TremSettings};
 pub use primitives::allpass::{LatticeAllpass, SchroederAllpass};
-pub use primitives::delay::DelayLine;
+pub use primitives::delay::{swept_position, DelayLine, ModMapping};
 pub use primitives::envelope::Envelope;
 pub use primitives::filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};
 pub use primitives::lfo::{Lfo, LfoShape};

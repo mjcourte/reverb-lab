@@ -1311,7 +1311,7 @@ pub(crate) fn layout(
                                     knob(ui, "Amount", &p.early.mod_skew, setter);
                                 });
                             });
-                            choice(ui, "Shape", &p.early.mod_shape, setter);
+                            dropdown(ui, "Shape", &p.early.mod_shape, setter);
                         });
                     });
 
@@ -1379,7 +1379,7 @@ pub(crate) fn layout(
                                 knob(ui, "Rate", &p.trem.trem_rate, setter);
                                 knob(ui, "Phase", &p.trem.trem_stereo_phase, setter);
                             });
-                            choice(ui, "Trem Shape", &p.trem.trem_shape, setter);
+                            dropdown(ui, "Trem Shape", &p.trem.trem_shape, setter);
                         });
 
                         // A category of its own rather than a group under Tone:

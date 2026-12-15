@@ -396,7 +396,7 @@ mod tests {
                 "{flavour:?}"
             );
         }
-        for shape in [ModShape::Sine, ModShape::Triangle] {
+        for shape in [ModShape::Sine, ModShape::Triangle, ModShape::Square] {
             assert_eq!(ModShape::from_core(shape.to_core()), shape, "{shape:?}");
         }
         for at in [

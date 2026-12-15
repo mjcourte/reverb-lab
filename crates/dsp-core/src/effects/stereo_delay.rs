@@ -9,7 +9,7 @@
 //! regardless of how the cross-feed is set.
 
 use crate::controls::character::{bbd_cutoff_hz, Character};
-use crate::primitives::delay::DelayLine;
+use crate::primitives::delay::{swept_position, DelayLine, ModMapping};
 use crate::primitives::filter::OnePoleLp;
 use crate::primitives::lfo::{Lfo, LfoShape};
 use crate::primitives::multitap::{pan_gains, Tap, MAX_TAPS};
@@ -62,6 +62,8 @@ pub struct StereoDelay {
     lfo: Lfo,
     stereo_phase_turns: f32,
     mod_depth_samples: f32,
+    /// How the sweep lands on the read position. See [`ModMapping`].
+    mod_mapping: ModMapping,
     /// Output-tap offset per channel, in samples. Read position for the OUTPUT
     /// only; the feedback tap stays at the base time. See `set_offsets_ms`.
     offset_samples: [f32; 2],
@@ -103,6 +105,7 @@ impl StereoDelay {
             lfo: Lfo::new(0.0, sample_rate),
             stereo_phase_turns: 0.0,
             mod_depth_samples: 0.0,
+            mod_mapping: ModMapping::Linear,
             offset_samples: [0.0; 2],
             taps: [Tap::default(); MAX_TAPS],
             tap_count: 1,
@@ -244,6 +247,20 @@ impl StereoDelay {
         self.stereo_phase_turns = stereo_phase_turns;
     }
 
+    /// Whether the sweep is added to the delay time or applied to the clock it is
+    /// counted in. [`ModMapping::Linear`] is what this delay always did.
+    ///
+    /// The depth stays in milliseconds either way, and means the same thing at the centre
+    /// of the sweep. What changes is the excursion: in clock space the same depth reaches
+    /// further out than it reaches in, because the reciprocal says so.
+    pub fn set_mod_mapping(&mut self, mapping: ModMapping) {
+        self.mod_mapping = mapping;
+    }
+
+    pub fn mod_mapping(&self) -> ModMapping {
+        self.mod_mapping
+    }
+
     /// How asymmetric the sweep is, `-1.0` to `1.0`, zero being the plain shape.
     ///
     /// Separate from [`Self::set_modulation`] because it is the one modulation setting a
@@ -376,6 +393,7 @@ impl StereoDelay {
             self.lines[1].max_delay() as f32 - 2.0,
         ];
         let depth = self.mod_depth_samples;
+        let mapping = self.mod_mapping;
         let off = self.offset_samples;
         let active = !self.character.is_bypassed();
         let in_loop = active && self.placement == Placement::InLoop;
@@ -417,12 +435,12 @@ impl StereoDelay {
             for ch in 0..2 {
                 self.current[ch] += (self.target[ch] - self.current[ch]) * self.glide;
             }
-            let offset_l = depth * (start[0] + (end[0] - start[0]) * t);
-            let offset_r = depth * (start[1] + (end[1] - start[1]) * t);
+            let m_l = start[0] + (end[0] - start[0]) * t;
+            let m_r = start[1] + (end[1] - start[1]) * t;
             // Clamped at the bottom because a delay cannot go below zero; a deep sweep
             // around a short base time will flatten against this, which is physical.
-            let read_l = (self.current[0] + offset_l).clamp(2.0, limit[0]);
-            let read_r = (self.current[1] + offset_r).clamp(2.0, limit[1]);
+            let read_l = swept_position(mapping, self.current[0], depth, m_l).clamp(2.0, limit[0]);
+            let read_r = swept_position(mapping, self.current[1], depth, m_r).clamp(2.0, limit[1]);
             self.last_delays = [read_l, read_r];
             let reads = [read_l, read_r];
 

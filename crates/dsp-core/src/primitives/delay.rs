@@ -7,6 +7,60 @@
 //! an audio block, a block-length read never overlaps its own write, so reads and writes
 //! become at most two contiguous `copy_from_slice` calls each and the wrap test leaves
 //! the per-sample loop entirely.
+//!
+//! [`ModMapping`] and [`swept_position`] live here rather than with any one modulator:
+//! how a sweep lands on a delay time is a property of the time, and the stereo delay and
+//! the network both need it.
+
+/// How a modulator's output lands on a delay time.
+///
+/// A choice and not a position on an axis, for [`crate::controls::character::Flavour`]'s
+/// reason: the two differ in kind. A digital delay modulates where it reads from, so the
+/// sweep is added to the time. A bucket brigade cannot do that — it has no read pointer,
+/// only a clock — so its sweep is applied to the clock, and the time is whatever that
+/// implies. The midpoint of a line between them is not a third device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModMapping {
+    /// The sweep is added to the delay time. What every modulator here did before there
+    /// was a choice, and the default so that none of them moved.
+    #[default]
+    Linear,
+    /// The sweep is applied to the clock, and the delay time is its reciprocal.
+    Clock,
+}
+
+/// The widest fractional clock swing [`ModMapping::Clock`] will accept.
+///
+/// The reciprocal's upper excursion runs away as the swing approaches the whole clock —
+/// at a swing of one the delay is unbounded — and what the read clamp would make of that
+/// is a sweep flattened against the end of the line rather than a glide. Bounded here so
+/// the mapping cannot produce one, which leaves the depth control free to be bounded for
+/// musical reasons instead of arithmetic ones.
+pub const CLOCK_SWING_CEILING: f32 = 0.95;
+
+/// Where a sweep of `m` in `-1..=1` puts the read pointer, in samples.
+///
+/// A free function because the mapping is the whole of the difference between a digital
+/// chorus and a bucket-brigade one, and a claim that size should be checkable without
+/// building a delay around it.
+///
+/// For [`ModMapping::Clock`] the delay is `tau = N / 2 f_clock`, so a clock at
+/// `f(1 - delta m)` gives `tau / (1 - delta m)`: **a symmetric swing of the clock is an
+/// asymmetric swing of the time**, longer on the long side than it is short on the short
+/// one. That asymmetry is not a shape and not a skew — it is what the reciprocal does —
+/// and it is the reason `delta` is the depth as a *fraction of the base time*. The sign is
+/// chosen so a rising sweep lengthens the delay in both mappings, which is what keeps the
+/// stereo phase control meaning the same thing in either.
+#[inline(always)]
+pub fn swept_position(mapping: ModMapping, base: f32, depth: f32, m: f32) -> f32 {
+    match mapping {
+        ModMapping::Linear => base + depth * m,
+        ModMapping::Clock => {
+            let delta = (depth / base.max(1e-6)).min(CLOCK_SWING_CEILING);
+            base / (1.0 - delta * m)
+        }
+    }
+}
 
 /// A mono delay line with a power-of-two backing buffer.
 #[derive(Clone, Debug)]
@@ -244,5 +298,96 @@ mod tests {
                 "mismatch at {delay}"
             );
         }
+    }
+
+    /// The linear mapping is the arithmetic the delay always did, so no patch moves.
+    #[test]
+    fn the_linear_mapping_is_the_sum_it_always_was() {
+        for base in [48.0f32, 672.0, 4800.0] {
+            for depth in [0.0f32, 12.0, 240.0] {
+                for step in -8..=8 {
+                    let m = step as f32 / 8.0;
+                    assert_eq!(
+                        swept_position(ModMapping::Linear, base, depth, m),
+                        base + depth * m,
+                        "base {base}, depth {depth}, m {m}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Both mappings agree at the centre of the sweep, which is what lets the time knob
+    /// go on meaning the delay time when the mapping changes under it.
+    #[test]
+    fn the_two_mappings_agree_at_the_centre() {
+        for base in [48.0f32, 672.0, 4800.0] {
+            for depth in [0.0f32, 12.0, 240.0] {
+                assert_eq!(
+                    swept_position(ModMapping::Clock, base, depth, 0.0),
+                    swept_position(ModMapping::Linear, base, depth, 0.0),
+                    "base {base}, depth {depth}"
+                );
+            }
+        }
+    }
+
+    /// The claim the clock mapping exists for: a symmetric swing of the clock is an
+    /// asymmetric swing of the time, and by the amount the reciprocal implies rather than
+    /// by an amount somebody chose.
+    ///
+    /// Checked against the closed form at a chorus-ish depth, and then shown to grow with
+    /// the depth, because a mapping whose asymmetry did not depend on how hard it was
+    /// driven would be a skew control wearing a physical name.
+    #[test]
+    fn the_clock_mapping_reaches_further_out_than_in() {
+        let base = 672.0f32; // 14 ms at 48 kHz
+        let asymmetry = |depth: f32| {
+            let out = swept_position(ModMapping::Clock, base, depth, 1.0) - base;
+            let back = base - swept_position(ModMapping::Clock, base, depth, -1.0);
+            out / back
+        };
+
+        // delta = depth/base, so the excursions are base*delta/(1-delta) and
+        // base*delta/(1+delta), whose ratio is (1+delta)/(1-delta).
+        let depth = 0.11 * base;
+        let delta = 0.11f32;
+        let expected = (1.0 + delta) / (1.0 - delta);
+        assert!(
+            (asymmetry(depth) - expected).abs() < 1e-3,
+            "at a swing of {delta} the ratio is {}, and the reciprocal says {expected}",
+            asymmetry(depth)
+        );
+
+        // Driven harder, it leans harder. A linear mapping is flat at one here.
+        assert!(asymmetry(0.4 * base) > asymmetry(0.11 * base));
+        assert!(asymmetry(0.04 * base) < asymmetry(0.11 * base));
+        for depth in [0.0f32, 0.1 * base, 0.5 * base] {
+            let out = swept_position(ModMapping::Linear, base, depth, 1.0) - base;
+            let back = base - swept_position(ModMapping::Linear, base, depth, -1.0);
+            assert_eq!(out, back, "the linear mapping leaned at depth {depth}");
+        }
+    }
+
+    /// No setting of a control may ask the mapping for a position that is not a position.
+    /// The reciprocal has a pole, and the only thing standing between a depth knob and it
+    /// is `CLOCK_SWING_CEILING`.
+    #[test]
+    fn the_clock_mapping_has_no_pole_a_control_can_reach() {
+        for base in [4.0f32, 48.0, 672.0, 48_000.0] {
+            for depth_mult in [0.0f32, 0.5, 1.0, 2.0, 50.0] {
+                for step in -16..=16 {
+                    let m = step as f32 / 16.0;
+                    let p = swept_position(ModMapping::Clock, base, depth_mult * base, m);
+                    assert!(
+                        p.is_finite() && p > 0.0,
+                        "base {base}, depth {}x, m {m} gives {p}",
+                        depth_mult
+                    );
+                }
+            }
+        }
+        // Even a base of zero, which `prepare` should never hand it, stays finite.
+        assert!(swept_position(ModMapping::Clock, 0.0, 1.0, 1.0).is_finite());
     }
 }

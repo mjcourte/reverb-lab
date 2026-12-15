@@ -132,6 +132,28 @@ pub const INTERIOR_TAPS_PER_LINE: usize = 6;
 const INTERIOR_TAP_FRACTION: [f32; INTERIOR_TAPS_PER_LINE] =
     [0.113, 0.191, 0.271, 0.431, 0.547, 0.677];
 
+/// Where line `i` reads the shared oscillator, in turns, given `voices` of them.
+///
+/// Decoupling the spread from the line count is what lets three sweeps sit on four lines:
+/// `i/3` reaches 120 degrees, which no power-of-two line count can, because `i/n = 1/3`
+/// needs `3 | n`. The engineering log settled that as a null result against changing the
+/// *line* count; this changes the other number, and leaves `DensitySpine`, the ring
+/// arithmetic and R11 where they were.
+///
+/// Lines past the voice count wrap onto a voice that already exists — four lines and three
+/// voices put line 3 exactly where line 0 is — because the alternative is a line with no
+/// sweep at all, which is a silent voice pretending to be a still one. Taking it out of
+/// the mix is [`Fdn::set_line_level`]'s job and not this function's.
+///
+/// A free function because the relationship is the whole of what a tri-chorus asks for,
+/// and a claim that size should be checkable without a buffer.
+pub fn mod_phase_turns(line: usize, voices: usize) -> f32 {
+    if voices == 0 {
+        return 0.0;
+    }
+    (line % voices) as f32 / voices as f32
+}
+
 #[derive(Clone, Debug)]
 struct Line {
     delay: DelayLine,
@@ -147,6 +169,13 @@ struct Line {
     diffusers: [SchroederAllpass; DIFFUSERS_PER_LINE],
     base_diffuser: [f32; DIFFUSERS_PER_LINE],
     pan: f32,
+    /// What this line contributes to the output, independent of its loop gain.
+    ///
+    /// Separate from `gain` because that one is the decay: scaling a line's feedback to
+    /// quieten it at the output would shorten its tail instead, and silencing it that way
+    /// would remove it from the network rather than from the mix. Folded into the pan
+    /// gains so the inner loop never sees it.
+    out_level: f32,
     pan_gain_l: f32,
     pan_gain_r: f32,
 }
@@ -170,6 +199,7 @@ impl Line {
             }),
             base_diffuser: [2.0; DIFFUSERS_PER_LINE],
             pan: 0.0,
+            out_level: 1.0,
             pan_gain_l: core::f32::consts::FRAC_1_SQRT_2,
             pan_gain_r: core::f32::consts::FRAC_1_SQRT_2,
         }
@@ -177,11 +207,20 @@ impl Line {
 
     fn set_pan(&mut self, pan: f32) {
         self.pan = pan.clamp(-1.0, 1.0);
+        self.refresh_pan_gains();
+    }
+
+    fn set_out_level(&mut self, level: f32) {
+        self.out_level = level.max(0.0);
+        self.refresh_pan_gains();
+    }
+
+    fn refresh_pan_gains(&mut self) {
         // Constant power: correct for the largely incoherent lines of a reverb tail.
         let theta = (self.pan + 1.0) * core::f32::consts::FRAC_PI_4;
         let (sin, cos) = theta.sin_cos();
-        self.pan_gain_l = cos;
-        self.pan_gain_r = sin;
+        self.pan_gain_l = cos * self.out_level;
+        self.pan_gain_r = sin * self.out_level;
     }
 
     fn clear(&mut self) {
@@ -242,6 +281,8 @@ pub struct Fdn {
     mod_depth_ms: f32,
     mod_depth: f32,
     mod_rate: f32,
+    /// Sweeps shared between the lines, or 0 for one per line. See `set_mod_voices`.
+    mod_voices: usize,
     /// Level of the interior pickup taps, 0 leaving the network exactly as it was.
     interior_taps: f32,
     /// Scratch for the mixing stage; sized at construction, never in `process`.
@@ -392,6 +433,7 @@ impl Default for Fdn {
             mod_depth_ms: 0.0375,
             mod_depth: 1.8,
             mod_rate: 0.7,
+            mod_voices: 0,
             interior_taps: 0.0,
             feed: [0.0; MAX_LINES],
             mixed: [0.0; MAX_LINES],
@@ -922,6 +964,47 @@ impl Fdn {
         self.lfo.set_rate(self.mod_rate, self.sample_rate);
     }
 
+    /// How many sweeps the lines share between them, or `0` for one per line.
+    ///
+    /// The network spreads its lines evenly around one oscillator's cycle, and until this
+    /// existed that spread was the line count: `n` lines sat at `i/n` turns. For a reverb
+    /// that is the right answer and there is nothing to decide — what is wanted is lines
+    /// whose sweeps never align, and every even spread does that.
+    ///
+    /// A chorus is the case where the number is a fact about the device rather than about
+    /// the structure. A tri-stereo chorus is three sweeps at 120 degrees, and
+    /// `i/n = 1/3` needs `3 | n`, which no power-of-two line count satisfies — so under
+    /// the old rule the relationship was unreachable at every setting, which the
+    /// engineering log settled as a null result against *changing the line count*. This
+    /// changes the other number instead. Four lines, three voices, and the fourth line
+    /// doubles the first until [`Self::set_line_level`] takes it out of the mix.
+    ///
+    /// A count above the line count costs nothing and reaches nothing: the lines take the
+    /// first `n` positions of the spread and the rest go unused.
+    pub fn set_mod_voices(&mut self, voices: usize) {
+        self.mod_voices = voices.min(MAX_LINES);
+    }
+
+    pub fn mod_voices(&self) -> usize {
+        self.mod_voices
+    }
+
+    /// What one line contributes to the output, as a linear gain. Default 1.
+    ///
+    /// Not the loop gain: a line turned down here keeps its decay and loses its share of
+    /// what is heard, so zero removes a voice from the mix while leaving the network it is
+    /// part of alone. That is the distinction a voice mix needs and a decay control cannot
+    /// make.
+    pub fn set_line_level(&mut self, line: usize, level: f32) {
+        if let Some(l) = self.lines.get_mut(line) {
+            l.set_out_level(level);
+        }
+    }
+
+    pub fn line_level(&self, line: usize) -> f32 {
+        self.lines.get(line).map(|l| l.out_level).unwrap_or(0.0)
+    }
+
     /// Current delay lengths in samples, active lines only.
     pub fn delays(&self) -> Vec<f32> {
         self.lines[..self.n].iter().map(|l| l.time).collect()
@@ -1129,6 +1212,11 @@ impl Reverb for Fdn {
         // floor, and it keeps n transcendentals out of the inner loop.
         self.apply_matrix_modulation(count);
         let frozen = self.freeze;
+        let voices = if self.mod_voices > 0 {
+            self.mod_voices
+        } else {
+            n
+        };
         let mut mod_offset = [0.0f32; MAX_LINES];
         for (i, offset) in mod_offset.iter_mut().enumerate().take(n) {
             // Held still while frozen: a moving fractional read is an extra low-pass on
@@ -1136,7 +1224,7 @@ impl Reverb for Fdn {
             *offset = if frozen {
                 0.0
             } else {
-                self.mod_depth * self.lfo.value_offset(i as f32 / n as f32)
+                self.mod_depth * self.lfo.value_offset(mod_phase_turns(i, voices))
             };
         }
         self.lfo.advance(count);
@@ -2704,6 +2792,110 @@ mod tests {
                 .collect();
             assert_eq!(mid, side, "the chains differ at g={g:.3}");
         }
+    }
+
+    /// One voice per line is the spread the network always had, so no reverb moved.
+    #[test]
+    fn the_default_voice_count_is_the_line_count() {
+        for lines in LINE_COUNTS {
+            for i in 0..lines {
+                assert_eq!(
+                    mod_phase_turns(i, lines),
+                    i as f32 / lines as f32,
+                    "line {i} of {lines}"
+                );
+            }
+        }
+        assert_eq!(Fdn::new(48_000.0).mod_voices(), 0, "zero means follow");
+    }
+
+    /// The relationship a tri-stereo chorus is described by, which the line count alone
+    /// cannot reach at any setting. Three voices put the sweeps a third of a turn apart
+    /// however many lines are carrying them.
+    #[test]
+    fn three_voices_are_a_third_of_a_turn_apart_on_any_line_count() {
+        for lines in [3usize, 4, 8, 16] {
+            let turns: Vec<f32> = (0..lines).map(|i| mod_phase_turns(i, 3)).collect();
+            assert_eq!(turns[0], 0.0);
+            assert!((turns[1] - 1.0 / 3.0).abs() < 1e-6, "{turns:?} on {lines}");
+            assert!((turns[2] - 2.0 / 3.0).abs() < 1e-6, "{turns:?} on {lines}");
+            // The fourth line doubles the first rather than standing still.
+            if lines > 3 {
+                assert_eq!(turns[3], turns[0], "{turns:?} on {lines}");
+            }
+        }
+
+        // And the thing that made it unreachable before: no power of two is divisible by
+        // three, so no line count can ever put `i/n` at a third. Proved, not measured.
+        for lines in LINE_COUNTS.iter().filter(|n| n.is_power_of_two()) {
+            assert!(
+                (1..*lines).all(|i| ((i as f32 / *lines as f32) - 1.0 / 3.0).abs() > 1e-3),
+                "{lines} lines reached a third of a turn, which arithmetic forbids"
+            );
+        }
+    }
+
+    /// Two voices are antiphase, which is the Dimension relationship, and it falls out of
+    /// the same rule rather than being a case beside it.
+    #[test]
+    fn two_voices_are_opposed() {
+        assert_eq!(mod_phase_turns(0, 2), 0.0);
+        assert_eq!(mod_phase_turns(1, 2), 0.5);
+        assert_eq!(mod_phase_turns(2, 2), 0.0);
+    }
+
+    /// A level is not a decay. Scaling what a line contributes must scale the output and
+    /// nothing else: the same tail, quieter, rather than a shorter one.
+    #[test]
+    fn a_lines_level_scales_what_it_contributes_and_not_how_long_it_rings() {
+        let make = |level: f32| {
+            let mut fdn = Fdn::new(48_000.0);
+            fdn.set_lines(4);
+            fdn.set_t60(1.5);
+            for i in 0..4 {
+                fdn.set_line_level(i, level);
+            }
+            impulse_response(&mut fdn, 24_000)
+        };
+        let full = make(1.0);
+        let half = make(0.5);
+        for (k, (f, h)) in full.iter().zip(half.iter()).enumerate() {
+            assert!(
+                (f * 0.5 - h).abs() <= 1e-6 * f.abs().max(1e-3),
+                "sample {k}: {f} at full against {h} at half, which is not a scaling"
+            );
+        }
+        // Which is only interesting if the tail was actually ringing by the end.
+        assert!(
+            full[20_000..].iter().any(|v| v.abs() > 1e-6),
+            "the tail died before the claim could be tested"
+        );
+    }
+
+    /// Taking a voice out of the mix leaves the network it is part of alone, which is the
+    /// distinction the tri-chorus needs: four lines carrying three voices, not three lines.
+    #[test]
+    fn a_silenced_line_leaves_the_rest_of_the_network_where_it_was() {
+        let mut quiet = Fdn::new(48_000.0);
+        quiet.set_lines(4);
+        quiet.set_t60(1.5);
+        quiet.set_line_level(3, 0.0);
+        assert_eq!(quiet.line_level(3), 0.0);
+        assert_eq!(quiet.lines(), 4, "the line is still in the network");
+        assert_eq!(quiet.delays().len(), 4, "and still has its own delay");
+
+        // Every line silent is silence, which is the other end of the same control.
+        let mut silent = Fdn::new(48_000.0);
+        silent.set_lines(4);
+        silent.set_t60(1.5);
+        for i in 0..4 {
+            silent.set_line_level(i, 0.0);
+        }
+        let out = impulse_response(&mut silent, 4_800);
+        assert!(
+            out.iter().all(|v| v.abs() < 1e-9),
+            "a network with nothing turned up should be silent"
+        );
     }
 }
 
