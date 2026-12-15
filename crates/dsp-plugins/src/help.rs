@@ -244,6 +244,14 @@ pub fn help(name: &str) -> Option<&'static str> {
              full wet the two are the same thing."
         }
         "Trem Rate" => "How fast the level pulses.",
+        "Trem Sync" => {
+            "Take the rate from the host's tempo instead of the Rate knob. The knob then \
+             shows the division driving it."
+        }
+        "Trem Div" => {
+            "Which note length one pulse lasts, when Sync is on. A division faster than \
+             the Rate knob can reach lands on its top end."
+        }
         "Trem Depth" => {
             "How far the level falls at the bottom of each pulse. At full depth it \
              reaches silence, which is a gate with a sine on it rather than a louder \
@@ -413,6 +421,14 @@ pub fn help(name: &str) -> Option<&'static str> {
              millisecond or two combs and flanges, ten to twenty-five is a chorus, and \
              past that it stops fusing and becomes a doubler."
         }
+        "Sweep Sync" => {
+            "Take the rate from the host's tempo instead of the Rate knob. The knob then \
+             shows the division driving it."
+        }
+        "Sweep Div" => {
+            "Which note length one sweep lasts, when Sync is on. A division faster than \
+             the Rate knob can reach lands on its top end."
+        }
         "Sweep Rate" => {
             "How fast the sweep runs. Slow is width and movement; fast enough and the \
              sidebands separate and it is heard as vibrato or as a warble rather than \
@@ -525,6 +541,14 @@ pub fn help(name: &str) -> Option<&'static str> {
              if it is written as a frequency."
         }
         "Notch Rate" => "How fast the nulls sweep.",
+        "Notch Sync" => {
+            "Take the rate from the host's tempo instead of the Rate knob. The knob then \
+             shows the division driving it."
+        }
+        "Notch Div" => {
+            "Which note length one sweep lasts, when Sync is on. A division faster than \
+             the Rate knob can reach lands on its top end."
+        }
         "Notch Shape" => "The waveform the nulls are swept with.",
         "Notch Skew" => {
             "Leans the sweep so the climb and the fall take unequal time, without \

@@ -8,6 +8,7 @@ use nice_plug::params::InternalParamMut;
 use super::notch::{SCOPE_CYCLES, SCOPE_MIN_OCTAVES};
 use super::*;
 use crate::editor::SCOPE_POINTS;
+use crate::units::{set_host_tempo, TempoDivision};
 use dsp_core::LfoShape;
 
 /// A plain sweep with the sides together, so each test below changes exactly the one
@@ -28,8 +29,8 @@ fn the_phaser_front_end_owns_only_what_it_uses() {
         .collect();
 
     let mut expected = vec![
-        "phnotch", "phrate", "phshape", "phskew", "phcentre", "phspan", "phfb", "phdepth",
-        "phphase", "outgain",
+        "phnotch", "phrate", "phsync", "phdiv", "phshape", "phskew", "phcentre", "phspan", "phfb",
+        "phdepth", "phphase", "outgain",
     ];
     expected.sort_unstable();
     let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -325,4 +326,78 @@ fn a_shape_between_two_landmarks_is_neither_of_them() {
             "halfway along the axis is {name} to within {d} Hz"
         );
     }
+}
+
+/// A division is a rate the host sets, and the arithmetic is the plain one.
+///
+/// A quarter note is one beat, so at 120 bpm it comes round twice a second. Written out
+/// here rather than derived, because a test that recomputed `rate_hz` would agree with it
+/// however wrong both were.
+#[test]
+fn a_division_is_the_rate_its_note_length_comes_round_at() {
+    for (div, bpm, want) in [
+        (TempoDivision::Quarter, 120.0, 2.0),
+        (TempoDivision::Whole, 120.0, 0.5),
+        (TempoDivision::Eighth, 120.0, 4.0),
+        (TempoDivision::Quarter, 60.0, 1.0),
+        (TempoDivision::ThirtySecond, 120.0, 16.0),
+    ] {
+        let got = div.rate_hz(bpm);
+        assert!(
+            (got - want).abs() < 1e-4,
+            "{div:?} at {bpm} bpm is {got} Hz, not {want}"
+        );
+    }
+}
+
+/// Sync takes the rate off the knob, and the knob stops reaching the sweep.
+///
+/// The claim the switch makes. If the knob still reached it, the division would be a
+/// second opinion about the rate rather than the only one.
+#[test]
+fn a_synced_sweep_ignores_the_rate_knob() {
+    let p = PhaserParams::default();
+    unsafe {
+        p.sync._internal_set_plain_value(true);
+        p.rate_div._internal_set_plain_value(TempoDivision::Quarter);
+        set_host_tempo(&p.tempo, 120.0);
+        p.rate._internal_set_plain_value(0.1);
+    }
+    let slow = notch_setting(&p).rate_hz;
+
+    unsafe { p.rate._internal_set_plain_value(9.0) };
+    let fast = notch_setting(&p).rate_hz;
+
+    assert_eq!(slow, fast, "the knob moved a synced sweep");
+    assert!((slow - 2.0).abs() < 1e-4, "a synced quarter is {slow} Hz");
+
+    unsafe { p.sync._internal_set_plain_value(false) };
+    assert!(
+        (notch_setting(&p).rate_hz - 9.0).abs() < 1e-4,
+        "the knob did not come back"
+    );
+}
+
+/// A division faster than the sweep goes lands on its ceiling, not past it.
+///
+/// `TempoDivision::rate_hz` does not clamp, deliberately — the three sweeps do not share
+/// a range. This is the one place the Phaser's own range is known, so it is the one place
+/// that can hold the line.
+#[test]
+fn a_division_past_the_rate_range_stops_at_its_end() {
+    let p = PhaserParams::default();
+    unsafe {
+        p.sync._internal_set_plain_value(true);
+        p.rate_div
+            ._internal_set_plain_value(TempoDivision::ThirtySecond);
+        set_host_tempo(&p.tempo, 200.0);
+    }
+    let top = p.rate.preview_plain(1.0);
+    let got = notch_setting(&p).rate_hz;
+
+    assert!(
+        TempoDivision::ThirtySecond.rate_hz(200.0) > top,
+        "the test no longer reaches past the range"
+    );
+    assert_eq!(got, top, "a division past the top was not held at it");
 }

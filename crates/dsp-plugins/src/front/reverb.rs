@@ -39,6 +39,7 @@ use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 use crate::editor::{choice, chrome, knob, knobs, monitor_row, section, title, toggle};
+use crate::units::DEFAULT_TEMPO;
 use crate::VENDOR_NAME;
 use crate::{
     audible_halves, presets, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EarlyMixGroup,
@@ -222,7 +223,7 @@ impl Plugin for BitShopReverb {
         let _denormals = DenormalGuard::new();
 
         let p = Arc::clone(&self.params);
-        let bpm = context.transport().tempo.unwrap_or(120.0) as f32;
+        let bpm = context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32;
         self.state.render(&p.engine_params(), buffer, bpm)
     }
 }

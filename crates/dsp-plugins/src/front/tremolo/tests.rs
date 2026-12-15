@@ -153,8 +153,8 @@ fn the_tremolo_front_end_owns_only_what_it_uses() {
         .collect();
 
     let mut expected = vec![
-        "rate", "depth", "phase", "bands", "xover", "shapeax", "skew", "bias", "jitter", "medium",
-        "charact", "mix", "outgain",
+        "rate", "trsync", "trdiv", "depth", "phase", "bands", "xover", "shapeax", "skew", "bias",
+        "jitter", "medium", "charact", "mix", "outgain",
     ];
     expected.sort_unstable();
     let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();

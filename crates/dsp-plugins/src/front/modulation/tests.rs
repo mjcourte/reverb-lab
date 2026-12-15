@@ -50,10 +50,10 @@ fn the_modulation_front_end_owns_only_what_it_uses() {
         .collect();
 
     let mut expected = vec![
-        "swtime", "swrate", "swfb", "swflav", "swchar", "swmorph", "swskew", "swbias", "swjit",
-        "swhp", "swlp", "drylvl", "drypan", "v1lvl", "v1pan", "v1dep", "v1pha", "v2lvl", "v2pan",
-        "v2dep", "v2pha", "v3lvl", "v3pan", "v3dep", "v3pha", "v4lvl", "v4pan", "v4dep", "v4pha",
-        "outgain",
+        "swtime", "swrate", "swsync", "swdiv", "swfb", "swflav", "swchar", "swmorph", "swskew",
+        "swbias", "swjit", "swhp", "swlp", "drylvl", "drypan", "v1lvl", "v1pan", "v1dep", "v1pha",
+        "v2lvl", "v2pan", "v2dep", "v2pha", "v3lvl", "v3pan", "v3dep", "v3pha", "v4lvl", "v4pan",
+        "v4dep", "v4pha", "outgain",
     ];
     expected.sort_unstable();
     let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();

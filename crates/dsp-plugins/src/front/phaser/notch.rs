@@ -7,8 +7,9 @@
 
 use super::PhaserParams;
 use crate::editor::SCOPE_POINTS;
-use crate::units::HALF_TURN_DEGREES;
+use crate::units::{host_tempo, swept_rate_hz, HALF_TURN_DEGREES};
 use dsp_core::{swept_break_hz, Phaser};
+use nice_plug::params::Param;
 
 /// How many cycles the box holds.
 ///
@@ -67,7 +68,13 @@ impl NotchSetting {
 pub fn notch_setting(p: &PhaserParams) -> NotchSetting {
     NotchSetting {
         notches: p.notches.value().max(0) as usize,
-        rate_hz: p.rate.value(),
+        rate_hz: swept_rate_hz(
+            p.rate.value(),
+            p.rate_div.value(),
+            p.sync.value(),
+            host_tempo(&p.tempo),
+            (p.rate.preview_plain(0.0), p.rate.preview_plain(1.0)),
+        ),
         shape: p.shape.value(),
         skew: p.skew.value(),
         centre_hz: p.centre.value(),

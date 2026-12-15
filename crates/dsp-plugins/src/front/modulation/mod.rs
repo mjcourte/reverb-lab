@@ -30,15 +30,18 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::editor::{
-    choice, chrome, grid_row, knob, knob_enabled, scope, section, title, Trace, KNOB_WIDTH,
+    choice, chrome, grid_row, knob, knob_enabled, knob_switched, scope, section, title, Trace,
+    KNOB_WIDTH,
 };
 use crate::params::GAIN_SMOOTH_MS;
+use crate::units::{set_host_tempo, TempoDivision, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::effects::stereo_delay::Placement;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 use dsp_core::primitives::multitap::{pan_gains, MAX_TAPS};
 use dsp_core::{Biquad, DenormalGuard, LfoShape, ModMapping, OnePoleLp, StereoDelay};
+use std::sync::atomic::AtomicU32;
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Modulation";
@@ -161,6 +164,10 @@ pub struct ModulationParams {
     pub sweep_time: FloatParam,
     #[id = "swrate"]
     pub sweep_rate: FloatParam,
+    #[id = "swsync"]
+    pub sync: BoolParam,
+    #[id = "swdiv"]
+    pub rate_div: EnumParam<TempoDivision>,
     #[id = "swfb"]
     pub sweep_feedback: FloatParam,
 
@@ -226,6 +233,10 @@ pub struct ModulationParams {
 
     #[id = "outgain"]
     pub output_gain: FloatParam,
+
+    /// The last tempo the host reported, for the panel to draw a synced sweep with.
+    #[persist = "tempo"]
+    pub tempo: Arc<AtomicU32>,
 }
 
 /// One voice's four controls, built from the figures a default or a preset gives.
@@ -330,6 +341,9 @@ impl Default for ModulationParams {
             )
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            sync: BoolParam::new("Sweep Sync", false),
+            rate_div: EnumParam::new("Sweep Div", TempoDivision::Whole),
 
             // The control that turns a chorus into a flanger, and the reason it stops
             // short of unity is `StereoDelay`'s own stability bound.
@@ -473,6 +487,8 @@ impl Default for ModulationParams {
             v4_depth: v4.2,
             v4_phase: v4.3,
 
+            tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
+
             output_gain: FloatParam::new(
                 "Out Gain",
                 1.0,
@@ -608,7 +624,7 @@ impl Plugin for BitShopModulation {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
-        _context: &mut impl ProcessContext<Self>,
+        context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
 
@@ -617,6 +633,13 @@ impl Plugin for BitShopModulation {
             return ProcessStatus::Error("block larger than the negotiated maximum");
         }
         let p = Arc::clone(&self.params);
+
+        // Before `sweep_setting`, which reads it back out when Sync is on, as the panel
+        // does: one tempo, so the drawn sweep and the played one cannot differ.
+        set_host_tempo(
+            &p.tempo,
+            context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32,
+        );
 
         let s = sweep_setting(&p);
         configure(&mut self.sweep, &s, p.sweep_feedback.value());
@@ -823,7 +846,7 @@ pub fn panel(
             section(ui, "Sweep", None, |ui| {
                 grid_row(ui, 0.0, |ui| {
                     knob(ui, "Delay Time", &p.sweep_time, setter);
-                    knob(ui, "Rate", &p.sweep_rate, setter);
+                    knob_switched(ui, "Rate", &p.sweep_rate, &p.rate_div, &p.sync, setter);
                     knob(ui, "Feedback", &p.sweep_feedback, setter);
                 });
             });

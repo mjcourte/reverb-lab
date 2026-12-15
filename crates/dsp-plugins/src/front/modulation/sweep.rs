@@ -10,6 +10,8 @@ use dsp_core::primitives::multitap::MAX_TAPS;
 use dsp_core::{swept_position, Lfo, ModMapping, Tap};
 
 use crate::editor::SCOPE_POINTS;
+use crate::units::{host_tempo, swept_rate_hz};
+use nice_plug::params::Param;
 
 /// The smallest window the scope will draw, as a share of Delay Time either side.
 ///
@@ -104,7 +106,16 @@ pub fn sweep_setting(p: &ModulationParams) -> SweepSetting {
     }
     SweepSetting {
         centre_ms: p.sweep_time.value(),
-        rate_hz: p.sweep_rate.value(),
+        rate_hz: swept_rate_hz(
+            p.sweep_rate.value(),
+            p.rate_div.value(),
+            p.sync.value(),
+            host_tempo(&p.tempo),
+            (
+                p.sweep_rate.preview_plain(0.0),
+                p.sweep_rate.preview_plain(1.0),
+            ),
+        ),
         shape: p.sweep_shape.value(),
         skew: p.sweep_skew.value(),
         bias: p.sweep_bias.value(),

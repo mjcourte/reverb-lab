@@ -8,6 +8,7 @@
 
 use crate::MAX_DELAY_SECS;
 use dsp_core::{Channels, GateAt, LfoShape, Topology};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Half a cycle, in the units a phase-offset control is written in.
 ///
@@ -250,6 +251,70 @@ impl TempoDivision {
         let bpm = bpm.clamp(20.0, 999.0);
         (self.beats() * 60_000.0 / bpm).min(MAX_DELAY_SECS * 1000.0)
     }
+
+    /// How often this division comes round, in hertz, at the given tempo.
+    ///
+    /// The reciprocal of [`Self::time_ms`] without its clamp, because what a sweep does
+    /// with a division is not what a delay does with one. A delay has a buffer and a
+    /// division longer than it has nowhere to go; an oscillator has no such wall, and the
+    /// only ceiling on its rate is whatever its own Rate control already states.
+    ///
+    /// So the clamp is the caller's, and it has to be: the three sweeps do not share a
+    /// range — a 1/32 at 200 bpm is 26.7 Hz, past the top of all of them. Clamping here
+    /// to any one of their ranges would quietly impose it on the others.
+    ///
+    /// The tempo is clamped, as it is there, because a host that reports zero would
+    /// otherwise divide by it.
+    pub(crate) fn rate_hz(self, bpm: f32) -> f32 {
+        let bpm = bpm.clamp(20.0, 999.0);
+        bpm / 60.0 / self.beats()
+    }
+}
+
+/// How fast a sweep runs: its own Rate knob, or the host's tempo through a division.
+///
+/// Shared by the three sweeps because all three ask it the same way, and because each
+/// one's panel asks it too — the scope draws whatever this returns, so a synced sweep is
+/// drawn synced and the picture cannot disagree with what is played.
+///
+/// The range is the caller's to pass. [`TempoDivision::rate_hz`] does not clamp, and the
+/// three do not share a range; a 1/32 at 200 bpm is 26.7 Hz and lands on whichever
+/// ceiling the caller has. That is the honest outcome — the division is faster than that
+/// effect goes — and it is why the clamp cannot live one level down.
+pub(crate) fn swept_rate_hz(
+    free_hz: f32,
+    div: TempoDivision,
+    sync: bool,
+    bpm: f32,
+    range: (f32, f32),
+) -> f32 {
+    if !sync {
+        return free_hz;
+    }
+    div.rate_hz(bpm).clamp(range.0, range.1)
+}
+/// What to assume when the host reports no tempo at all.
+///
+/// A stopped transport reports none, and several hosts report none until the first play.
+pub(crate) const DEFAULT_TEMPO: f32 = 120.0;
+
+/// The last tempo the host reported, shared between `process` and the editor.
+///
+/// An `f32` in an `AtomicU32` because the editor has nothing but `Arc<Params>` to read
+/// through, and a panel drawing a synced sweep has to know the tempo or draw a different
+/// sweep from the one being played. One derivation for both is the whole point of each
+/// front end's `*_setting`, and this is what keeps it one.
+///
+/// `#[persist]` is the only way a non-parameter field rides in a `Params`, so a stale
+/// tempo does reach the saved state. It costs nothing: `process` overwrites it on the
+/// first block, and until then last session's tempo is a better guess than a constant.
+pub(crate) fn host_tempo(cell: &AtomicU32) -> f32 {
+    f32::from_bits(cell.load(Ordering::Relaxed))
+}
+
+/// Store the tempo `process` was handed.
+pub(crate) fn set_host_tempo(cell: &AtomicU32, bpm: f32) {
+    cell.store(bpm.to_bits(), Ordering::Relaxed);
 }
 
 /// Host-facing mirror of [`LfoShape`], so `dsp-core` stays free of plugin deps.

@@ -41,6 +41,14 @@ const KNOB_TRACK: f32 = 4.0;
 /// The row of end labels under the dial.
 const END_HEIGHT: f32 = 12.0;
 
+/// The corner switch, and how far left of the dial it sits.
+///
+/// Small on purpose: it is a state marker that happens to be clickable, not a control
+/// competing with the dial it sits on. The lift puts most of it in the cell margin beside
+/// the dial rather than over the arc.
+const SWITCH_SIZE: f32 = 12.0;
+const SWITCH_LIFT: f32 = 9.0;
+
 /// How many knobs fit across a panel: `KNOBS_PER_ROW * KNOB_WIDTH` plus the spacing
 /// between them must stay inside `PANEL_WIDTH`, which the layout test checks.
 pub(crate) const KNOBS_PER_ROW: usize = 4;
@@ -153,6 +161,42 @@ pub(crate) fn knob_enabled<P: Param>(
     setter: &ParamSetter,
     enabled: bool,
 ) {
+    knob_inner(ui, label, param, setter, enabled, None);
+}
+
+/// One cell holding two parameters and the switch that picks between them.
+///
+/// [`dual_knob`] with the switch brought inside the cell it governs. The delay's Sync is a
+/// row of its own because it speaks for two knobs at once; a sweep has one rate, so the
+/// switch has exactly one knob to talk about and a row for it says otherwise — and puts
+/// the cause a column away from the effect.
+///
+/// It costs no height. The dial is a circle in a square cell, so its upper corners are
+/// empty space the layout has already paid for; [`knob_ends`] takes the lower two for the
+/// same reason. Nothing here is allocated, so the height model is untouched.
+pub(crate) fn knob_switched<A: Param, B: Param>(
+    ui: &mut egui::Ui,
+    label: &str,
+    off: &A,
+    on: &B,
+    switch: &BoolParam,
+    setter: &ParamSetter,
+) {
+    if switch.value() {
+        knob_inner(ui, label, on, setter, true, Some(switch));
+    } else {
+        knob_inner(ui, label, off, setter, true, Some(switch));
+    }
+}
+
+fn knob_inner<P: Param>(
+    ui: &mut egui::Ui,
+    label: &str,
+    param: &P,
+    setter: &ParamSetter,
+    enabled: bool,
+    switch: Option<&BoolParam>,
+) {
     // A cell of exactly the size it will occupy, rather than a `vertical` that reports
     // its width only once its contents are in. `horizontal_wrapped` decides whether the
     // next widget fits before drawing it, so a container that cannot say how wide it is
@@ -182,6 +226,10 @@ pub(crate) fn knob_enabled<P: Param>(
             egui::pos2(ui.min_rect().center().x, rect.center().y),
             rect.size(),
         );
+
+        if let Some(switch) = switch {
+            corner_switch(ui, rect, switch, setter);
+        }
 
         let mut normalized = param.modulated_normalized_value();
 
@@ -273,6 +321,50 @@ pub(crate) fn dual_knob<A: Param, B: Param>(
     } else {
         knob(ui, label, first, setter);
     }
+}
+
+/// The switch, in the dial's upper-left corner.
+///
+/// `interact` and not `allocate`: the cell's height is a sum of named terms that the
+/// layout tests check, and anything allocated here would add to it. The corner is empty
+/// because a circle does not reach the corners of its own square, and the cell is wider
+/// than the dial besides, so the switch sits in space that is already paid for.
+///
+/// Left rather than right. The value readout below is centred and the pointer at the top
+/// of its travel points straight up, so the right corner is the one the eye crosses when
+/// it reads the dial; the left is the quiet one.
+fn corner_switch(ui: &egui::Ui, dial: egui::Rect, param: &BoolParam, setter: &ParamSetter) {
+    let rect = egui::Rect::from_min_size(
+        dial.left_top() + egui::vec2(-SWITCH_LIFT, 0.0),
+        egui::Vec2::splat(SWITCH_SIZE),
+    );
+    let id = ui.scope_id().with(("corner-switch", param.name()));
+    let response = ui.interact(rect, id, egui::Sense::click());
+
+    if response.clicked() {
+        let on = param.value();
+        setter.begin_set_parameter(param);
+        setter.set_parameter(param, !on);
+        setter.end_set_parameter(param);
+    }
+
+    let on = param.value();
+    let visuals = ui.style().interact(&response);
+    let painter = ui.painter_at(rect.expand(2.0));
+    let fill = if on {
+        ui.style().visuals.selection.bg_fill
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(3),
+        fill,
+        egui::Stroke::new(1.0, visuals.fg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    explain(response, param.name());
 }
 
 /// The two end values, under the knob and flanking it.

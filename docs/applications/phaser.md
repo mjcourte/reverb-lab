@@ -136,11 +136,32 @@ end that is a chain over components has no engine for one to resolve against, wh
 #74. Out Gain is absent on purpose — a preset is a sound, and one that reached the output
 level would undo a level set for the track rather than for the patch.
 
+## Tempo sync lives in the Rate knob
+
+Sync is a switch in the Rate cell's own upper-left corner, not a row elsewhere on the
+panel. The delay's Sync is a row because it speaks for two knobs at once; a sweep has one
+rate, so a row would put the cause a column away from the effect. It costs no height — a
+circle does not reach the corners of its own square, and the end labels already take the
+lower two.
+
+The knob then shows the division rather than the hertz, which is what `dual_knob` does for
+the delay and the same argument: with Sync on, the Rate knob is not in the signal path at
+all, and a control that turns and does nothing, saying nothing about why, is worse than one
+that visibly is something else. ADR-0029 is untouched — the mode is the `if` already in
+`process`, and the panel is reporting it.
+
+A division faster than the sweep goes lands on the Rate control's top end.
+`TempoDivision::rate_hz` deliberately does not clamp, because the three sweeps do not share
+a range; a 1/32 at 200 bpm is 26.7 Hz, past all of them. The clamp lives where the range is
+known.
+
+The scope draws the synced sweep, because the tempo `process` last saw is shared back to
+the panel. One derivation, so the picture cannot disagree with what is played — the same
+reason `notch_setting` exists at all.
+
 ## Still open
 
-**Tempo sync.** ADR-0029 accepts divisions as one of the four justified modes, and
-`delay_sync` already does it for Lab, Delay and Reverb; this panel ignores the transport
-entirely. Issue #23 turns that bool into a three-way time source, and the rate knob should be
-greyed rather than reinterpreted when a division is driving it — a knob that changes meaning
-under a switch cannot be automated across the switch, which is the objection ADR-0029 raises
-against modes in the first place.
+**Tap tempo (R62, issue #23).** A third time source, which turns the Free/Sync switch into
+a three-way choice and needs somewhere to put the taps plus a tapped-interval store that
+survives `reset`. The divisions then apply to a tapped tempo as readily as to the host's,
+which is the part that makes it worth having.

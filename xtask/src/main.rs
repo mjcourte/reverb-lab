@@ -79,6 +79,9 @@ fn render() -> nice_plug_xtask::Result<()> {
             application = Some(app);
             continue;
         }
+        if arg == "swatch" {
+            continue;
+        }
         size = Some(parse_size(&arg)?);
     }
 
@@ -89,6 +92,18 @@ fn render() -> nice_plug_xtask::Result<()> {
     // both a front end and one of the Lab's columns. A bare name resolves to the front
     // end, since ADR-0053's Delay plugin is what the Lab's Delay column is on the way to
     // being replaced by; `lab:delay` asks for the column.
+    // `swatch` is not a plugin: it is the shared widgets on their own, which is how a
+    // change to one is looked at without rebuilding a front end that happens to use it.
+    if std::env::args().skip(2).any(|a| a == "swatch") {
+        let size = size.unwrap_or((520, 420));
+        let (w, h, png) = dsp_plugins::headless::render_swatch_png(size)
+            .map_err(|e| anyhow::anyhow!("rendering the swatch failed: {e}"))?;
+        let path = out.join("swatch.png");
+        std::fs::write(&path, &png)?;
+        println!("{} - {w}x{h}, {} KiB", path.display(), png.len() / 1024);
+        return Ok(());
+    }
+
     let (path, width, height, png) = match (front_end, application) {
         (Some(fe), _) => {
             let size = size.unwrap_or_else(|| fe.default_size());

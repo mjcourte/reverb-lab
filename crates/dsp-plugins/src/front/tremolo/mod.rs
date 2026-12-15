@@ -61,14 +61,16 @@ use std::sync::Arc;
 
 use crate::editor::KNOB_WIDTH;
 use crate::editor::{
-    choice, chrome, grid_row, knob, knob_enabled, knobs, scope, section, title, Trace,
+    choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs, scope, section, title,
+    Trace,
 };
 use crate::params::GAIN_SMOOTH_MS;
-use crate::units::HALF_TURN_DEGREES;
+use crate::units::{set_host_tempo, TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES};
 use crate::VENDOR_NAME;
 use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::effects::tremolo::{DEFAULT_CROSSOVER_HZ, MAX_RATE_HZ};
 use dsp_core::{Character, DenormalGuard, LfoShape, OnePoleLp, Tremolo};
+use std::sync::atomic::AtomicU32;
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Tremolo";
@@ -168,6 +170,10 @@ pub struct TremoloParams {
 
     #[id = "rate"]
     pub rate: FloatParam,
+    #[id = "trsync"]
+    pub sync: BoolParam,
+    #[id = "trdiv"]
+    pub rate_div: EnumParam<TempoDivision>,
     #[id = "depth"]
     pub depth: FloatParam,
     #[id = "phase"]
@@ -195,6 +201,10 @@ pub struct TremoloParams {
     pub mix: FloatParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
+
+    /// The last tempo the host reported, for the panel to draw a synced cycle with.
+    #[persist = "tempo"]
+    pub tempo: Arc<AtomicU32>,
 }
 
 impl Default for TremoloParams {
@@ -215,6 +225,9 @@ impl Default for TremoloParams {
             )
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            sync: BoolParam::new("Trem Sync", false),
+            rate_div: EnumParam::new("Trem Div", TempoDivision::Quarter),
 
             depth: FloatParam::new("Trem Depth", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_unit(" %")
@@ -342,6 +355,8 @@ impl Default for TremoloParams {
                 .with_value_to_string(formatters::v2s_f32_percentage(0))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
 
+            tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
+
             output_gain: FloatParam::new(
                 "Out Gain",
                 1.0,
@@ -453,7 +468,7 @@ impl Plugin for BitShopTremolo {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
-        _context: &mut impl ProcessContext<Self>,
+        context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
 
@@ -465,6 +480,13 @@ impl Plugin for BitShopTremolo {
             return ProcessStatus::Error("block larger than the negotiated maximum");
         }
         let p = Arc::clone(&self.params);
+
+        // Before `cycle_setting`, which reads it back out when Sync is on, as the panel
+        // does: one tempo, so the drawn cycle and the played one cannot differ.
+        set_host_tempo(
+            &p.tempo,
+            context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32,
+        );
 
         let s = cycle_setting(&p);
         cycle::configure(&mut self.tremolo, &s);
@@ -585,7 +607,7 @@ pub fn panel(
         ui.horizontal_top(|ui| {
             section(ui, "Tremolo", None, |ui| {
                 knobs(ui, |ui| {
-                    knob(ui, "Rate", &p.rate, setter);
+                    knob_switched(ui, "Rate", &p.rate, &p.rate_div, &p.sync, setter);
                     knob(ui, "Depth", &p.depth, setter);
                     knob(ui, "Stereo", &p.stereo_phase, setter);
                 });

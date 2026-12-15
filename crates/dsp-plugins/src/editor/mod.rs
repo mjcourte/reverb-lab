@@ -46,7 +46,9 @@ use crate::{presets, Application, LabParams};
 mod knob;
 mod scope;
 
-pub(crate) use knob::{dual_knob, knob, knob_enabled, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH};
+pub(crate) use knob::{
+    dual_knob, knob, knob_enabled, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH,
+};
 pub(crate) use scope::{scope, Trace, SCOPE_POINTS};
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.

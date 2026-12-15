@@ -35,13 +35,15 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::editor::{
-    chrome, grid_row, knob, knobs, scope, section, steps, title, Trace, KNOB_WIDTH,
+    chrome, grid_row, knob, knob_switched, knobs, scope, section, steps, title, Trace, KNOB_WIDTH,
 };
 use crate::params::GAIN_SMOOTH_MS;
-use crate::units::HALF_TURN_DEGREES;
+use crate::units::TempoDivision;
+use crate::units::{set_host_tempo, DEFAULT_TEMPO, HALF_TURN_DEGREES};
 use crate::VENDOR_NAME;
 use dsp_core::effects::phaser::{MAX_BREAK_HZ, MIN_BREAK_HZ};
 use dsp_core::{DenormalGuard, LfoShape, Phaser};
+use std::sync::atomic::AtomicU32;
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Phaser";
@@ -77,6 +79,10 @@ pub struct PhaserParams {
     pub notches: IntParam,
     #[id = "phrate"]
     pub rate: FloatParam,
+    #[id = "phsync"]
+    pub sync: BoolParam,
+    #[id = "phdiv"]
+    pub rate_div: EnumParam<TempoDivision>,
     #[id = "phshape"]
     pub shape: FloatParam,
     #[id = "phskew"]
@@ -94,6 +100,10 @@ pub struct PhaserParams {
 
     #[id = "outgain"]
     pub output_gain: FloatParam,
+
+    /// The last tempo the host reported, for the panel to draw a synced sweep with.
+    #[persist = "tempo"]
+    pub tempo: Arc<AtomicU32>,
 }
 
 impl Default for PhaserParams {
@@ -118,6 +128,12 @@ impl Default for PhaserParams {
             )
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            // Eighths at the default tempo is 4 Hz, which is a phaser that moves rather
+            // than one that crawls — the free Rate defaults slower because a knob invites
+            // being turned and a division does not.
+            sync: BoolParam::new("Notch Sync", false),
+            rate_div: EnumParam::new("Notch Div", TempoDivision::Eighth),
 
             // The axis, with the three named shapes as places to stand on it: -1
             // triangle, 0 sine, +1 square. A knob and not a menu, because the places
@@ -208,6 +224,8 @@ impl Default for PhaserParams {
             .with_unit(" \u{b0}")
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
+            tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
+
             output_gain: FloatParam::new(
                 "Out Gain",
                 1.0,
@@ -285,7 +303,7 @@ impl Plugin for BitShopPhaser {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
-        _context: &mut impl ProcessContext<Self>,
+        context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
 
@@ -296,6 +314,12 @@ impl Plugin for BitShopPhaser {
         // knob rather than a swept control, so what a block boundary costs it is a step
         // the size of one gesture's worth of movement.
         //
+        // The tempo first: `notch_setting` reads it back out when Sync is on, and so does
+        // the panel, which is what keeps the drawn sweep and the played one the same.
+        set_host_tempo(
+            &p.tempo,
+            context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32,
+        );
         // Through `configure` rather than setter by setter, so the scope and the tests
         // drive the same cascade this does.
         configure(&mut self.phase, &notch_setting(&p));
@@ -393,7 +417,10 @@ pub fn panel(
                 knobs(ui, |ui| {
                     knob(ui, "Centre", &p.centre, setter);
                     knob(ui, "Span", &p.span, setter);
-                    knob(ui, "Rate", &p.rate, setter);
+                    // The switch sits in this cell because it speaks only about this
+                    // knob: on, the division drives the sweep and the Hz knob is not in
+                    // the path at all.
+                    knob_switched(ui, "Rate", &p.rate, &p.rate_div, &p.sync, setter);
                 });
                 knobs(ui, |ui| {
                     knob(ui, "Feedback", &p.feedback, setter);
