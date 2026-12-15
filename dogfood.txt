@@ -1,5 +1,6 @@
 - tempo sync option in modulation, tremolo, phaser plugins
 - flesh out micropitch/pitch shifter plugin (n voices, cents, delay, mix)
+- update flavour set in modulation plugin
 - delay plugin
 - spring plugin
 - main reverb plugin

@@ -121,7 +121,22 @@ pub enum SweepFlavour {
     Dig,
     #[name = "Tape"]
     Tape,
+    #[name = "Tube"]
+    Tube,
+    #[name = "Solid"]
+    Solid,
 }
+
+/// Every flavour, in the order the panel shows them. Here rather than in the panel
+/// because the tests walk the same list, as the tremolo's `MEDIA` is.
+pub const FLAVOURS: [SweepFlavour; 6] = [
+    SweepFlavour::Clean,
+    SweepFlavour::Bbd,
+    SweepFlavour::Dig,
+    SweepFlavour::Tape,
+    SweepFlavour::Tube,
+    SweepFlavour::Solid,
+];
 
 impl SweepFlavour {
     /// The core flavour this stands for, and `None` for the one that stands for nothing.
@@ -131,6 +146,8 @@ impl SweepFlavour {
             SweepFlavour::Bbd => Some(Flavour::Analog),
             SweepFlavour::Dig => Some(Flavour::Digital),
             SweepFlavour::Tape => Some(Flavour::Tape),
+            SweepFlavour::Tube => Some(Flavour::Tube),
+            SweepFlavour::Solid => Some(Flavour::SolidState),
         }
     }
 

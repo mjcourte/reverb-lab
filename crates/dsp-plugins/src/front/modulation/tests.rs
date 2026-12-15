@@ -620,3 +620,42 @@ fn character_moves_a_medium_and_does_nothing_at_all_on_clean() {
         );
     }
 }
+
+/// Every flavour the panel offers reaches a core flavour, and Clean reaches none.
+///
+/// The check that was missing. The core grew Tube and SolidState and this panel went on
+/// offering four, which nothing here noticed: the tremolo had this test and the sweep did
+/// not, so the two sets drifted apart in the one direction no one looks.
+#[test]
+fn the_panel_offers_every_flavour_the_core_has_and_one_that_is_not_one() {
+    let reached: Vec<Flavour> = FLAVOURS.iter().filter_map(|f| f.to_core()).collect();
+    for flavour in Flavour::ALL {
+        assert!(
+            reached.contains(&flavour),
+            "{flavour:?} is not on the panel"
+        );
+    }
+    assert_eq!(reached.len(), Flavour::ALL.len(), "a flavour twice over");
+    assert_eq!(
+        FLAVOURS.len(),
+        SweepFlavour::variants().len(),
+        "FLAVOURS is incomplete"
+    );
+    assert_eq!(SweepFlavour::Clean.to_core(), None);
+}
+
+/// Only the bucket brigade modulates a clock.
+///
+/// The two amplifiers are stages, not media: neither has a clock to push around, so the
+/// sweep lands on the delay time the way it does with no medium at all.
+#[test]
+fn the_amplifier_flavours_sweep_the_way_a_clean_path_does() {
+    for flavour in [SweepFlavour::Tube, SweepFlavour::Solid] {
+        assert_eq!(
+            flavour.mapping(),
+            SweepFlavour::Clean.mapping(),
+            "{flavour:?} modulates something a stage does not have"
+        );
+    }
+    assert_ne!(SweepFlavour::Bbd.mapping(), SweepFlavour::Clean.mapping());
+}
