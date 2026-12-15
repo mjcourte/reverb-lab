@@ -2,6 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## human preamble
+
+- use fewer words when fewer words will do
+- start all LLM authored Github prose with # Claude header, and avoid mutating any present text above it, which is my editorializing or summarizing.
+- keep the code prose to a minimum
+- dont repeat what the code is doing in comments
+- keep commit messages and PR descriptions short. As short as possible. ADR discussion can live in ADR, PR messages are lost forever so not worth flooding the zone.s
+
 ## Commands
 
 ```powershell
@@ -156,6 +164,7 @@ they belong in `dsp-measure` and `README.md`, which regenerate them. Trimmed rea
 an ADR, and the comment becomes a sentence plus an ADR number.
 
 **Documentation layout**, with one copy of each fact:
+
 - `README.md` — the front page: what it is, how to play it, the regenerable measured tables.
 - `docs/adr/` — one numbered file per decision, written once and amended only by a later record
   that supersedes it. Format and index are in `docs/adr/README.md`; add new records to that index.
