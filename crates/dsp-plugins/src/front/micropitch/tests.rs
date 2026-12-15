@@ -1,0 +1,192 @@
+use nice_plug::params::InternalParamMut;
+
+use super::*;
+
+/// The front end carries the detuner's parameters and none of the engine's.
+///
+/// A front end that is a chain rather than a view owns exactly what it draws, so the list
+/// is short and this is where a stray one would show up.
+#[test]
+fn the_micropitch_front_end_owns_only_what_it_uses() {
+    let params = MicropitchParams::default();
+    let ids: Vec<String> = params
+        .param_map()
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .collect();
+
+    let mut expected = vec![
+        "pan1", "pan2", "cents1", "cents2", "dly1", "dly2", "lev1", "lev2", "mix", "outgain",
+    ];
+    expected.sort_unstable();
+    let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();
+    got.sort_unstable();
+    assert_eq!(got, expected, "the micropitch front end's parameters");
+}
+
+/// The detune starts where ADR-0008 puts it, opposite on each side.
+#[test]
+fn the_detune_defaults_to_the_nine_cents_the_record_is_written_around() {
+    let p = MicropitchParams::default();
+    assert_eq!(p.cents_1.default_plain_value(), -9.0);
+    assert_eq!(p.cents_2.default_plain_value(), 9.0);
+    assert_eq!(p.delay_1.default_plain_value(), 0.0);
+    assert_eq!(p.delay_2.default_plain_value(), 0.0);
+}
+
+/// Every preset has a name and a note of its own.
+#[test]
+fn every_preset_has_a_name_and_a_note_of_its_own() {
+    for (i, preset) in PRESETS.iter().enumerate() {
+        assert!(!preset.name.is_empty(), "preset {i} has no name");
+        assert!(!preset.note.is_empty(), "{} has no note", preset.name);
+        for other in &PRESETS[i + 1..] {
+            assert_ne!(preset.name, other.name, "two presets named {}", preset.name);
+            assert_ne!(preset.note, other.note, "{} shares its note", preset.name);
+        }
+    }
+}
+
+/// A preset's note says what it is for, not what it measures.
+///
+/// Measured figures belong to `dsp-measure` and regenerate; a note that quoted one would
+/// be a second copy that does not.
+#[test]
+fn no_preset_note_quotes_a_measured_figure() {
+    for preset in PRESETS {
+        let note = preset.note.to_ascii_lowercase();
+        for bad in [" hz", "khz", " db", " ms", " oct", "%", " cents", "\u{a2}"] {
+            assert!(
+                !note.contains(bad),
+                "{} quotes {bad:?} in its note",
+                preset.name
+            );
+        }
+    }
+}
+
+/// A preset written out reads back as itself.
+#[test]
+fn a_preset_written_out_reads_back_as_itself() {
+    for preset in PRESETS {
+        let p = MicropitchParams::default();
+        unsafe {
+            p.cents_1._internal_set_plain_value(preset.cents[0]);
+            p.cents_2._internal_set_plain_value(preset.cents[1]);
+            p.delay_1._internal_set_plain_value(preset.delay_ms[0]);
+            p.delay_2._internal_set_plain_value(preset.delay_ms[1]);
+            p.level_1._internal_set_plain_value(preset.level[0]);
+            p.level_2._internal_set_plain_value(preset.level[1]);
+            p.pan_1._internal_set_plain_value(preset.pan[0]);
+            p.pan_2._internal_set_plain_value(preset.pan[1]);
+            p.mix._internal_set_plain_value(preset.mix);
+        }
+        assert!(
+            preset.still_applies(&p),
+            "{} does not read back as itself",
+            preset.name
+        );
+    }
+}
+
+/// Every preset sits inside the controls' own ranges.
+///
+/// A preset asking for more than a control offers would be silently clamped, and the
+/// name it carries would then describe a setting the plugin cannot reach.
+#[test]
+fn every_preset_sits_inside_the_controls_own_ranges() {
+    let p = MicropitchParams::default();
+    let within = |param: &FloatParam, v: f32, what: &str, name: &str| {
+        let (lo, hi) = (param.preview_plain(0.0), param.preview_plain(1.0));
+        assert!(
+            v >= lo.min(hi) && v <= lo.max(hi),
+            "{name} asks for {v} {what}, outside {lo}..{hi}"
+        );
+    };
+    for preset in PRESETS {
+        within(&p.cents_1, preset.cents[0], "on V1", preset.name);
+        within(&p.cents_2, preset.cents[1], "on V2", preset.name);
+        within(&p.delay_1, preset.delay_ms[0], "of V1 delay", preset.name);
+        within(&p.delay_2, preset.delay_ms[1], "of V2 delay", preset.name);
+        within(&p.level_1, preset.level[0], "of V1 level", preset.name);
+        within(&p.level_2, preset.level[1], "of V2 level", preset.name);
+        within(&p.pan_1, preset.pan[0], "of V1 pan", preset.name);
+        within(&p.pan_2, preset.pan[1], "of V2 pan", preset.name);
+        within(&p.mix, preset.mix, "of mix", preset.name);
+    }
+}
+
+/// The EVH setting is reachable, and it is the one that needed per-side everything.
+///
+/// It is the reason the component stopped pairing a lowering left with a raising right:
+/// this leans the sharp side left, and puts the two a quarter and a half second back,
+/// which the fixed pairing and the window-sized line could neither of them express.
+#[test]
+fn the_evh_setting_is_one_the_controls_can_reach() {
+    let evh = PRESETS
+        .iter()
+        .find(|p| p.name == "EVH")
+        .expect("the EVH preset");
+    assert_eq!(evh.cents, [9.0, -9.0], "sharp left, flat right");
+    assert_eq!(evh.delay_ms, [275.0, 475.0]);
+
+    // And it arrives at the component intact rather than being clamped on the way.
+    let mut m = Micropitch::new(48_000.0);
+    configure(&mut m, &evh.setting());
+    assert_eq!(m.side_cents(0), 9.0);
+    assert_eq!(m.side_cents(1), -9.0);
+    assert!((m.delay_ms(0) - 275.0).abs() < 0.05, "{}", m.delay_ms(0));
+    assert!((m.delay_ms(1) - 475.0).abs() < 0.05, "{}", m.delay_ms(1));
+}
+
+/// What a preset writes and what the audio reads are the same four numbers.
+#[test]
+fn the_panel_and_the_audio_are_handed_the_same_setting() {
+    let p = MicropitchParams::default();
+    let s = voice_setting(&p);
+    assert_eq!(s.cents, [p.cents_1.value(), p.cents_2.value()]);
+    assert_eq!(s.delay_ms, [p.delay_1.value(), p.delay_2.value()]);
+    assert_eq!(s.level, [p.level_1.value(), p.level_2.value()]);
+    assert_eq!(s.pan, [p.pan_1.value(), p.pan_2.value()]);
+    assert_eq!(s.mix, p.mix.value());
+}
+
+/// Every voice brings a detune and a distance, and the count is the component's.
+///
+/// `VOICES` is what the panel lays out rows against and what a preset's tables are long
+/// enough for, so a count that drifted from the component's own would be a voice with
+/// controls and no signal path, or the reverse.
+#[test]
+fn every_voice_has_a_detune_and_a_distance() {
+    let p = MicropitchParams::default();
+    let s = voice_setting(&p);
+    assert_eq!(s.cents.len(), VOICES);
+    assert_eq!(s.delay_ms.len(), VOICES);
+    for preset in PRESETS {
+        assert_eq!(preset.cents.len(), VOICES, "{}", preset.name);
+        assert_eq!(preset.delay_ms.len(), VOICES, "{}", preset.name);
+        assert_eq!(preset.level.len(), VOICES, "{}", preset.name);
+        assert_eq!(preset.pan.len(), VOICES, "{}", preset.name);
+    }
+
+    // And each one reaches the component at its own index rather than the first.
+    let mut m = Micropitch::new(48_000.0);
+    configure(
+        &mut m,
+        &VoiceSetting {
+            cents: [4.0, -11.0],
+            delay_ms: [20.0, 300.0],
+            level: [1.0, 0.25],
+            pan: [-0.5, 0.25],
+            mix: 1.0,
+        },
+    );
+    assert_eq!(m.side_cents(0), 4.0);
+    assert_eq!(m.side_cents(1), -11.0);
+    assert!((m.delay_ms(0) - 20.0).abs() < 0.05);
+    assert!((m.delay_ms(1) - 300.0).abs() < 0.05);
+    assert_eq!(m.level(0), 1.0);
+    assert_eq!(m.level(1), 0.25);
+    assert_eq!(m.pan(0), -0.5);
+    assert_eq!(m.pan(1), 0.25);
+}

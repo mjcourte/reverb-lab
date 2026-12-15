@@ -34,11 +34,43 @@
 //! nobody can hear.
 
 use crate::primitives::delay::DelayLine;
+use crate::primitives::multitap::pan_gains;
 
 /// Window length. Long enough that a few cents splices every several seconds, short
 /// enough that the delay it imposes is not heard as an echo.
-const WINDOW_MS: f32 = 50.0;
+///
+/// Public because a panel drawing the reads has to place them, and the window is where
+/// they live: a lowering side reads `phase * WINDOW_MS` behind its offset and a raising
+/// one `(1 - phase) * WINDOW_MS`. A picture carrying its own idea of the window would be
+/// a drawing of a detuner that does not exist.
+pub const WINDOW_MS: f32 = 50.0;
 pub const MAX_CENTS: f32 = 50.0;
+
+/// How far behind a side may be placed before its detune starts, in milliseconds.
+///
+/// The doubling this reaches is not a widener: a few hundred milliseconds either side is
+/// a second guitar rather than a thicker one, and the detune is what keeps the two from
+/// phasing. Half a second covers the setting that made the sound and leaves room above
+/// it; past that the line costs more than the effect is worth.
+pub const MAX_DELAY_MS: f32 = 500.0;
+
+/// How long between splices at a given detune, in seconds.
+///
+/// ```text
+///   interval = window / |ratio - 1|
+/// ```
+///
+/// The sample rate cancels: the window is a duration and the drift is a fraction of that
+/// window per unit time, so the rate it is counted at falls out of both. Free of any
+/// instance because a panel wants the figure without building a detuner to hold it, and
+/// because stating it twice is how the panel and the audio come to disagree.
+pub fn splice_interval_for_cents(cents: f32) -> f32 {
+    let drift = (2.0f32.powf(cents / 1200.0) - 1.0).abs();
+    if drift <= 0.0 {
+        return f32::INFINITY;
+    }
+    WINDOW_MS * 1e-3 / drift
+}
 
 pub struct Micropitch {
     sample_rate: f32,
@@ -47,21 +79,50 @@ pub struct Micropitch {
     /// Position in the window, 0..1, one per side.
     phase: [f32; 2],
     step: [f32; 2],
-    cents: f32,
+    /// Signed detune per side, in cents. Positive raises.
+    cents: [f32; 2],
+    /// Whether that side's read is shrinking, which is what raises the pitch. Kept rather
+    /// than recomputed per sample: it is the sign of `cents` and nothing else, and the
+    /// first version of this got the direction backwards.
+    raising: [bool; 2],
+    /// A static offset in front of the detune, in samples, one per side.
+    delay: [f32; 2],
+    /// How much of each side's own wet signal survives, 0..1.
+    ///
+    /// Separate from `mix`, which is the blend the pair share. Turning one side down is
+    /// how a widener becomes a single detuned voice against the dry, which is a setting
+    /// in its own right rather than a half-broken version of this one.
+    level: [f32; 2],
+    /// Where each voice sits in the field, -1..1.
+    ///
+    /// A voice is a mono read placed in the stereo field rather than a channel that
+    /// happens to be left or right. That is what lets both sit in the middle, which is
+    /// the only way a detune survives a mono fold: two voices hard apart cancel to
+    /// nothing useful when the sides are summed.
+    pan: [f32; 2],
     mix: f32,
 }
 
 impl Micropitch {
     pub fn new(sample_rate: f32) -> Self {
         let window = (WINDOW_MS * 1e-3 * sample_rate).max(16.0);
-        let capacity = window as usize + 8;
+        // The window sits on top of the offset, because a side reads its own delay and
+        // then drifts a window further back on top of it.
+        let capacity = (MAX_DELAY_MS * 1e-3 * sample_rate) as usize + window as usize + 8;
         let mut m = Self {
             sample_rate,
             lines: [DelayLine::new(capacity), DelayLine::new(capacity)],
             window,
             phase: [0.0; 2],
             step: [0.0; 2],
-            cents: 0.0,
+            cents: [0.0; 2],
+            raising: [false, true],
+            delay: [0.0; 2],
+            level: [1.0; 2],
+            // Hard apart, which is the widener this used to be and nothing else: at the
+            // ends of an equal-power law a voice reaches one side at unity and the other
+            // not at all, so the default is exactly the fixed pairing it replaces.
+            pan: [-1.0, 1.0],
             mix: 0.0,
         };
         m.recompute();
@@ -82,10 +143,64 @@ impl Micropitch {
         self.phase = [0.0; 2];
     }
 
-    /// Detune in cents. The left side goes down by this and the right side up.
+    /// Detune in cents, opposite on each side: the left goes down by this and the right
+    /// up. The symmetric case, which is the one a single knob can state.
+    ///
+    /// Exactly [`Self::set_side_cents`] at `-cents` and `+cents`, kept because it is what
+    /// a widener asks for and because every caller that predates per-side detune means
+    /// this by it.
     pub fn set_detune_cents(&mut self, cents: f32) {
-        self.cents = cents.clamp(0.0, MAX_CENTS);
+        let cents = cents.clamp(0.0, MAX_CENTS);
+        self.set_side_cents(0, -cents);
+        self.set_side_cents(1, cents);
+    }
+
+    /// Detune one side, signed: positive raises, negative lowers.
+    ///
+    /// Per side because the sides are not always a mirror. A doubler puts the two at
+    /// different delays and the detune is what stops them phasing, and which way each one
+    /// leans is part of the setting rather than a consequence of which side it is.
+    pub fn set_side_cents(&mut self, side: usize, cents: f32) {
+        let cents = cents.clamp(-MAX_CENTS, MAX_CENTS);
+        self.cents[side] = cents;
+        self.raising[side] = cents > 0.0;
         self.recompute();
+    }
+
+    /// How far behind this side starts, before any detune.
+    ///
+    /// In front of the window rather than inside it: the drift is a read walking back
+    /// through the window, and the offset is where that walk begins. Clamped to what the
+    /// line holds, which is [`MAX_DELAY_MS`] plus the window.
+    pub fn set_delay_ms(&mut self, side: usize, ms: f32) {
+        let ms = ms.clamp(0.0, MAX_DELAY_MS);
+        self.delay[side] = ms * 1e-3 * self.sample_rate;
+    }
+
+    /// How much of one side's wet signal survives, 0..1.
+    pub fn set_level(&mut self, side: usize, level: f32) {
+        self.level[side] = level.clamp(0.0, 1.0);
+    }
+
+    /// Where one voice sits in the field, -1..1.
+    pub fn set_pan(&mut self, side: usize, pan: f32) {
+        self.pan[side] = pan.clamp(-1.0, 1.0);
+    }
+
+    pub fn pan(&self, side: usize) -> f32 {
+        self.pan[side]
+    }
+
+    pub fn level(&self, side: usize) -> f32 {
+        self.level[side]
+    }
+
+    pub fn delay_ms(&self, side: usize) -> f32 {
+        self.delay[side] * 1e3 / self.sample_rate
+    }
+
+    pub fn side_cents(&self, side: usize) -> f32 {
+        self.cents[side]
     }
 
     /// How much of the detuned signal replaces the dry one, 0..1.
@@ -93,41 +208,48 @@ impl Micropitch {
         self.mix = mix.clamp(0.0, 1.0);
     }
 
+    /// The symmetric detune, as a magnitude. Meaningful when the sides are a mirror,
+    /// which [`Self::set_detune_cents`] makes them; otherwise ask per side.
     pub fn detune_cents(&self) -> f32 {
-        self.cents
+        self.cents[1]
     }
 
     pub fn mix(&self) -> f32 {
         self.mix
     }
 
+    /// Nothing to do: no wet signal, or a wet signal identical to the dry one.
+    ///
+    /// A side with neither detune nor offset reads where it writes, so the pair is the
+    /// input. An offset alone is not a pass-through, which is why it counts here.
     pub fn is_bypassed(&self) -> bool {
-        self.mix <= 0.0 || self.cents <= 0.0
+        self.mix <= 0.0 || (self.cents == [0.0; 2] && self.delay == [0.0; 2])
     }
 
     /// How long between splices, in seconds, at the current setting. Reported because it
     /// is the figure that decides whether this sounds like detune or like a pitch
     /// shifter, and it is not obvious from the controls.
     pub fn splice_interval_secs(&self) -> f32 {
-        let step = self.step[1];
-        if step <= 0.0 {
-            return f32::INFINITY;
-        }
-        1.0 / (step * self.sample_rate)
+        self.splice_interval_for(1)
+    }
+
+    /// The same figure for one side, since the two need not be a mirror.
+    pub fn splice_interval_for(&self, side: usize) -> f32 {
+        splice_interval_for_cents(self.cents[side])
     }
 
     fn recompute(&mut self) {
-        let up = 2.0f32.powf(self.cents / 1200.0);
-        // The downward side is the **reciprocal** of the upward one, not its mirror.
-        // Running one phase backwards for both gives a ratio of `2 - r` instead of
-        // `1 / r`, which agrees to first order and then does not: at 40 cents it
-        // measured -40.90 against the -40.00 asked for, while the upward side was out by
-        // 0.045. Two phases cost one float and make the pair exact.
-        let down = 1.0 / up;
-        self.step = [
-            ((1.0 - down) / self.window).abs(),
-            ((up - 1.0) / self.window).abs(),
-        ];
+        // A lowering side is the **reciprocal** of a raising one, not its mirror. Running
+        // one phase backwards for both gives a ratio of `2 - r` instead of `1 / r`, which
+        // agrees to first order and then does not: at 40 cents it measured -40.90 against
+        // the -40.00 asked for, while the upward side was out by 0.045. A phase per side
+        // costs one float and makes the pair exact — and now that each side carries its
+        // own signed cents, the reciprocal falls out of the exponent rather than being
+        // arranged for.
+        for s in 0..2 {
+            let ratio = 2.0f32.powf(self.cents[s] / 1200.0);
+            self.step[s] = ((ratio - 1.0) / self.window).abs();
+        }
     }
 
     pub fn process(&mut self, in_l: &[f32], in_r: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
@@ -172,17 +294,37 @@ impl Micropitch {
             // A **growing** delay reads further and further behind, which stretches the
             // waveform and lowers the pitch; a shrinking one raises it. Easy to get
             // backwards — the first version of this had the sides swapped and measured
-            // -3 cents on the channel asked for +3 — so the names say which is which
-            // rather than leaving it to be re-derived.
-            let lowering_a = (pl * window).clamp(2.0, window);
-            let lowering_b = (other(pl) * window).clamp(2.0, window);
-            let raising_a = ((1.0 - pr) * window).clamp(2.0, window);
-            let raising_b = ((1.0 - other(pr)) * window).clamp(2.0, window);
+            // -3 cents on the channel asked for +3 — so the direction is named rather
+            // than left to be re-derived.
+            //
+            // The offset is added after the window position, not folded into it: the
+            // walk is through the window and the offset only says where the window sits.
+            let walk = |phase: f32, raising: bool| if raising { 1.0 - phase } else { phase };
+            let at = |side: usize, phase: f32| {
+                let d = self.delay[side] + walk(phase, self.raising[side]) * window;
+                d.clamp(2.0, self.delay[side] + window)
+            };
 
-            let wet_l = gla * self.lines[0].tap_cubic(lowering_a)
-                + glb * self.lines[0].tap_cubic(lowering_b);
-            let wet_r =
-                gra * self.lines[1].tap_cubic(raising_a) + grb * self.lines[1].tap_cubic(raising_b);
+            let wet = [
+                gla * self.lines[0].tap_cubic(at(0, pl))
+                    + glb * self.lines[0].tap_cubic(at(0, other(pl))),
+                gra * self.lines[1].tap_cubic(at(1, pr))
+                    + grb * self.lines[1].tap_cubic(at(1, other(pr))),
+            ];
+
+            // Each voice reads its own channel and is then placed, rather than being a
+            // channel. With a mono source the two lines hold the same signal, so panning
+            // both to the centre is a detune that folds down without cancelling; with a
+            // stereo source the channels are still kept apart on the way in, which
+            // summing to mono first would have thrown away.
+            let (mut wet_l, mut wet_r) = (0.0, 0.0);
+            for ((&signal, &level), &pan) in wet.iter().zip(self.level.iter()).zip(self.pan.iter())
+            {
+                let (gl, gr) = pan_gains(pan);
+                let voice = level * signal;
+                wet_l += voice * gl;
+                wet_r += voice * gr;
+            }
 
             let out_l = dry * in_l[k] + mix * wet_l;
             let out_r = dry * in_r[k] + mix * wet_r;
@@ -223,6 +365,206 @@ mod tests {
         1200.0 * (measured / carrier).log2()
     }
 
+    /// A side turned down leaves the other one working.
+    ///
+    /// This is what makes a single detuned voice a setting rather than a compromise: one
+    /// side at zero is the dry signal on that channel, and the other still carries its
+    /// own detune at its own distance.
+    #[test]
+    fn a_side_turned_down_leaves_the_other_one_alone() {
+        let sr = 48_000.0;
+        let mut m = Micropitch::new(sr);
+        m.set_side_cents(0, 9.0);
+        m.set_side_cents(1, -9.0);
+        m.set_mix(1.0);
+        m.set_level(0, 1.0);
+        m.set_level(1, 0.0);
+
+        let n = 8192;
+        let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let step = std::f32::consts::TAU * 440.0 / sr;
+        for k in 0..n {
+            l[k] = (step * k as f32).sin();
+            r[k] = l[k];
+        }
+        m.process(&l, &r, &mut ol, &mut or_);
+
+        // The silenced side is the dry signal and nothing else: mix sends all of it to
+        // the wet path, and a wet path at zero level leaves the channel empty.
+        let right: f32 = or_.iter().map(|v| v * v).sum();
+        assert!(right < 1e-9, "the silenced side still carried {right}");
+
+        let left: f32 = ol.iter().map(|v| v * v).sum();
+        assert!(left > 1.0, "the working side went quiet too: {left}");
+    }
+
+    /// Both voices in the centre is a detune that survives a mono fold.
+    ///
+    /// Hard apart, the two carry opposite detunes on opposite sides, and summing them
+    /// puts two different pitches on top of each other. Panned together they are two
+    /// pitches in one place, which is what a mono instrument wants and what the fixed
+    /// left-right pairing could not do at all.
+    #[test]
+    fn two_voices_in_the_centre_fold_down_to_a_detune_rather_than_to_nothing() {
+        let sr = 48_000.0;
+        let n = 1 << 15;
+        let fold = |pan: [f32; 2]| {
+            let mut m = Micropitch::new(sr);
+            m.set_side_cents(0, -9.0);
+            m.set_side_cents(1, 9.0);
+            m.set_mix(1.0);
+            for (v, &at) in pan.iter().enumerate() {
+                m.set_pan(v, at);
+            }
+            // A mono source, which is the case this is for.
+            let step = std::f32::consts::TAU * 440.0 / sr;
+            let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+            let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+            for k in 0..n {
+                l[k] = (step * k as f32).sin();
+                r[k] = l[k];
+            }
+            m.process(&l, &r, &mut ol, &mut or_);
+            // Past the first window, and summed to mono as a listener's fold would.
+            let skip = (sr * 0.2) as usize;
+            let energy: f32 = (skip..n).map(|k| (ol[k] + or_[k]).powi(2)).sum();
+            energy / (n - skip) as f32
+        };
+
+        let centred = fold([0.0, 0.0]);
+        let apart = fold([-1.0, 1.0]);
+        println!("  centred {centred:.4}, hard apart {apart:.4}");
+        assert!(
+            centred > apart,
+            "centring the voices should survive the fold better: {centred} against {apart}"
+        );
+    }
+
+    /// Panning a voice does not change how loud it is.
+    #[test]
+    fn a_voice_keeps_its_loudness_as_it_crosses_the_field() {
+        for pan in [-1.0f32, -0.5, 0.0, 0.5, 1.0] {
+            let (gl, gr) = crate::primitives::multitap::pan_gains(pan);
+            let power = gl * gl + gr * gr;
+            assert!(
+                (power - 1.0).abs() < 1e-5,
+                "at {pan} the pair carried {power} of the power"
+            );
+        }
+    }
+
+    /// Run with each side set on its own, and report what each side measures.
+    fn run_sides(cents: [f32; 2], delay_ms: [f32; 2], carrier: f32) -> (f32, f32) {
+        let sr = 48_000.0;
+        let mut m = Micropitch::new(sr);
+        for s in 0..2 {
+            m.set_side_cents(s, cents[s]);
+            m.set_delay_ms(s, delay_ms[s]);
+        }
+        m.set_mix(1.0);
+        let block = 512usize;
+        let total = (sr * 6.0) as usize;
+        let mut phase = 0.0f32;
+        let step = std::f32::consts::TAU * carrier / sr;
+        let (mut l, mut r) = (vec![0.0f32; block], vec![0.0f32; block]);
+        let (mut ol, mut or_) = (vec![0.0f32; block], vec![0.0f32; block]);
+        let (mut left, mut right) = (Vec::new(), Vec::new());
+        while left.len() < total {
+            for k in 0..block {
+                l[k] = phase.sin();
+                r[k] = l[k];
+                phase += step;
+                if phase > std::f32::consts::TAU {
+                    phase -= std::f32::consts::TAU;
+                }
+            }
+            m.process(&l, &r, &mut ol, &mut or_);
+            left.extend_from_slice(&ol);
+            right.extend_from_slice(&or_);
+        }
+        // Past the first second, so the line is full and the offset has arrived.
+        let skip = sr as usize;
+        (
+            period_cents(&left[skip..], carrier, sr),
+            period_cents(&right[skip..], carrier, sr),
+        )
+    }
+
+    /// A side leans the way its own sign says, not the way its channel used to.
+    ///
+    /// The setting this was generalised for puts the sharp side on the left, which the
+    /// fixed left-down pairing could not express at all.
+    #[test]
+    fn each_side_leans_the_way_its_own_cents_do() {
+        let (left, right) = run_sides([9.0, -9.0], [0.0, 0.0], 440.0);
+        println!("  left {left:+.3}, right {right:+.3} cents");
+        assert!(
+            (left - 9.0).abs() < 0.25,
+            "asked for +9 on the left, measured {left:+.3}"
+        );
+        assert!(
+            (right + 9.0).abs() < 0.25,
+            "asked for -9 on the right, measured {right:+.3}"
+        );
+    }
+
+    /// An offset moves a side back in time and leaves its pitch alone.
+    ///
+    /// The two controls have to be independent or the doubling setting is not reachable:
+    /// a few hundred milliseconds is what makes it a second take rather than a thicker
+    /// one, and it must not drag the tuning with it.
+    #[test]
+    fn an_offset_delays_a_side_without_detuning_it() {
+        let (left, right) = run_sides([9.0, -9.0], [275.0, 475.0], 440.0);
+        println!("  offset: left {left:+.3}, right {right:+.3} cents");
+        assert!(
+            (left - 9.0).abs() < 0.25,
+            "the offset moved the left pitch to {left:+.3}"
+        );
+        assert!(
+            (right + 9.0).abs() < 0.25,
+            "the offset moved the right pitch to {right:+.3}"
+        );
+    }
+
+    /// The line holds the longest offset the control offers, plus the window on top.
+    ///
+    /// A clamp that bit here would be a delay silently shorter than the one asked for,
+    /// and the only symptom would be a doubling that sits too close.
+    #[test]
+    fn the_longest_offset_asked_for_is_the_one_that_arrives() {
+        let sr = 48_000.0;
+        let mut m = Micropitch::new(sr);
+        m.set_delay_ms(0, MAX_DELAY_MS);
+        assert!(
+            (m.delay_ms(0) - MAX_DELAY_MS).abs() < 0.01,
+            "the longest offset came back as {}",
+            m.delay_ms(0)
+        );
+
+        // An impulse arrives a window late at the earliest and a window after the offset
+        // at the latest, because the two taps straddle it.
+        m.set_side_cents(0, 0.0);
+        m.set_mix(1.0);
+        let n = (sr * 0.7) as usize;
+        let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+        l[0] = 1.0;
+        r[0] = 1.0;
+        m.process(&l, &r, &mut ol, &mut or_);
+
+        let peak = ol
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap())
+            .map(|(i, _)| i as f32 * 1e3 / sr)
+            .unwrap();
+        assert!(
+            peak >= MAX_DELAY_MS,
+            "the impulse came back at {peak:.1} ms, before the offset asked for"
+        );
+    }
     fn run(cents: f32, carrier: f32) -> (f32, f32) {
         let sr = 48_000.0;
         let mut m = Micropitch::new(sr);

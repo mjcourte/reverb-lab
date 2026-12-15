@@ -571,10 +571,27 @@ pub fn help(name: &str) -> Option<&'static str> {
         }
 
         // ---- Micropitch and Tremolo, in their own plugins ----
-        "Micro Cents" => {
-            "How far the two sides are detuned, one up and one down by this much. Small \
-             is width without an audible pitch change; past a few cents it stops reading \
-             as space and starts reading as out of tune."
+        "V1 Cents" | "V2 Cents" => {
+            "How far this side is detuned, and which way: up above zero and down below. \
+             Opposite signs make a widener; the same sign on both sides moves the whole \
+             part. Small is width without an audible pitch change, and past a few tens \
+             of cents it stops reading as space and starts reading as out of tune."
+        }
+        "V1 Delay" | "V2 Delay" => {
+            "How far behind this side starts, before its detune. A few milliseconds is a \
+             delay's flavour and pushes the two sides apart; a few hundred is a second \
+             take rather than a thicker one, and the detune is what keeps the two from \
+             phasing against each other."
+        }
+        "V1 Level" | "V2 Level" => {
+            "How much of this voice reaches the Mix. Separate from Mix itself, which is \
+             the blend both voices share: turning one of these to zero leaves a single \
+             detuned voice against the dry signal, which is a setting in its own right."
+        }
+        "V1 Pan" | "V2 Pan" => {
+            "Where this voice sits, from hard left to hard right. The two start hard \
+             apart, which is the widener; bringing both to the centre is a detune that \
+             is still a detune after the sides are summed, for a mono part."
         }
         "Trem Mix" => "Dry against the modulated signal for the whole plugin.",
 

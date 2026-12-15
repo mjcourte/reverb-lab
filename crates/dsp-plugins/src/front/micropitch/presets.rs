@@ -1,0 +1,159 @@
+//! The named settings, arranged by how far apart the two sides sit.
+//!
+//! Local figures rather than a `dsp_core::Settings`, for the reason issue #74 gives: a
+//! resolved preset carries what a component needs and not what a control offers, and a
+//! front end's preset is a position for every one of its controls.
+//!
+//! The machines these borrow from are set in ratios where this is set in cents, and the
+//! two scales are one statement: a ratio of `r` is `1200 * log2(r)` cents. So a hair
+//! either side of unity is a few cents either side of nothing, and the figures below are
+//! the familiar ratios written in the units this plugin offers.
+//!
+//! The first few are detune alone, where the sides share a distance and differ only in
+//! which way they lean. The last is a doubler: far enough back that the two are heard as
+//! separate takes, and detuned so they cannot phase against each other.
+
+use super::{MicropitchParams, VoiceSetting, VOICES};
+use nice_plug::prelude::*;
+
+pub struct Preset {
+    pub name: &'static str,
+    pub note: &'static str,
+    /// Signed detune per voice, in cents. Positive raises.
+    pub cents: [f32; VOICES],
+    pub delay_ms: [f32; VOICES],
+    pub level: [f32; VOICES],
+    pub pan: [f32; VOICES],
+    pub mix: f32,
+}
+
+impl Preset {
+    pub fn setting(&self) -> VoiceSetting {
+        VoiceSetting {
+            cents: self.cents,
+            delay_ms: self.delay_ms,
+            level: self.level,
+            pan: self.pan,
+            mix: self.mix,
+        }
+    }
+
+    /// Write this out over the controls.
+    ///
+    /// Out Gain is left alone on purpose: it is where the player set their level and no
+    /// preset here is about loudness.
+    pub fn apply(&self, p: &MicropitchParams, setter: &ParamSetter) {
+        let set = |param: &FloatParam, v: f32| {
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, v);
+            setter.end_set_parameter(param);
+        };
+        set(&p.cents_1, self.cents[0]);
+        set(&p.cents_2, self.cents[1]);
+        set(&p.delay_1, self.delay_ms[0]);
+        set(&p.delay_2, self.delay_ms[1]);
+        set(&p.level_1, self.level[0]);
+        set(&p.level_2, self.level[1]);
+        set(&p.pan_1, self.pan[0]);
+        set(&p.pan_2, self.pan[1]);
+        set(&p.mix, self.mix);
+    }
+
+    /// Whether the controls still stand where this put them, so a preset the player has
+    /// since moved away from stops claiming to be the one in force.
+    pub fn still_applies(&self, p: &MicropitchParams) -> bool {
+        let same = |a: f32, b: f32| (a - b).abs() <= 1e-3 * b.abs().max(1.0);
+        same(p.cents_1.value(), self.cents[0])
+            && same(p.cents_2.value(), self.cents[1])
+            && same(p.delay_1.value(), self.delay_ms[0])
+            && same(p.delay_2.value(), self.delay_ms[1])
+            && same(p.level_1.value(), self.level[0])
+            && same(p.level_2.value(), self.level[1])
+            && same(p.pan_1.value(), self.pan[0])
+            && same(p.pan_2.value(), self.pan[1])
+            && same(p.mix.value(), self.mix)
+    }
+}
+
+pub const PRESETS: &[Preset] = &[
+    Preset {
+        name: "Detune",
+        note: "The plain widener: one side flat, one sharp, both in the same place",
+        cents: [-9.0, 9.0],
+        delay_ms: [0.0, 0.0],
+        level: [1.0, 1.0],
+        pan: [-1.0, 1.0],
+        mix: 1.0,
+    },
+    Preset {
+        name: "Single Voice",
+        note: "One side detuned and the other left alone, so the part leans to one \
+               shoulder instead of spreading both ways",
+        cents: [0.0, -7.0],
+        delay_ms: [0.0, 11.0],
+        level: [0.0, 1.0],
+        pan: [-1.0, 1.0],
+        mix: 0.45,
+    },
+    Preset {
+        name: "Mono Detune",
+        note: "Both voices in the middle, which is a detune that is still there after \
+               the sides are summed. For a mono part going to a mono output",
+        cents: [-6.0, 6.0],
+        delay_ms: [0.0, 7.0],
+        level: [1.0, 1.0],
+        pan: [0.0, 0.0],
+        mix: 0.45,
+    },
+    Preset {
+        name: "Thicken",
+        note: "Barely apart at all, and close behind, so a thin part gains a body \
+               without gaining a second voice",
+        cents: [-3.47, 3.47],
+        delay_ms: [4.0, 8.0],
+        level: [1.0, 1.0],
+        pan: [-1.0, 1.0],
+        mix: 0.4,
+    },
+    Preset {
+        name: "Lead Vocal",
+        note: "Tight enough that the lead stays the lead, with one side pulled back far \
+               enough to open the picture and no further",
+        cents: [-5.0, 5.0],
+        delay_ms: [0.0, 8.0],
+        level: [1.0, 1.0],
+        pan: [-1.0, 1.0],
+        mix: 0.25,
+    },
+    Preset {
+        name: "Dual Wide",
+        note: "One side flat and one sharp at different distances, which is what pushes \
+               them apart: the detune alone would still sit in the middle",
+        cents: [-7.0, 7.0],
+        delay_ms: [3.0, 10.0],
+        level: [1.0, 1.0],
+        pan: [-1.0, 1.0],
+        mix: 0.5,
+    },
+    Preset {
+        name: "Chorus Width",
+        note: "Far enough out to wobble, and offset enough that the two sides never agree \
+               on where the note started",
+        cents: [-14.0, 14.0],
+        delay_ms: [12.0, 18.0],
+        level: [1.0, 1.0],
+        pan: [-1.0, 1.0],
+        mix: 0.7,
+    },
+    Preset {
+        name: "EVH",
+        note: "A sharp side close and a flat side much further off. Past a certain \
+               distance the ear stops hearing one thicker player and starts hearing two, \
+               and the detune is what keeps them from phasing",
+        cents: [9.0, -9.0],
+        delay_ms: [275.0, 475.0],
+        level: [1.0, 1.0],
+        pan: [-1.0, 1.0],
+        mix: 0.5,
+    },
+];

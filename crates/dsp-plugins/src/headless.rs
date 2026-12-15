@@ -299,7 +299,9 @@ impl FrontEnd {
             FrontEnd::Micropitch => {
                 let params = crate::front::micropitch::MicropitchParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::micropitch::panel(ui, &params, setter));
+                    content.set(crate::front::micropitch::panel(
+                        ui, &params, setter, &mut None,
+                    ));
                 })
             }
             FrontEnd::Modulation => {
@@ -380,7 +382,9 @@ impl FrontEnd {
                 out.extend(param_text(
                     &crate::front::micropitch::MicropitchParams::default(),
                 ));
-                out.extend(literals(include_str!("front/micropitch.rs")));
+                out.extend(literals(include_str!("front/micropitch/mod.rs")));
+                out.extend(literals(include_str!("front/micropitch/presets.rs")));
+                out.extend(literals(include_str!("front/micropitch/voices.rs")));
             }
             FrontEnd::Modulation => {
                 out.extend(param_text(

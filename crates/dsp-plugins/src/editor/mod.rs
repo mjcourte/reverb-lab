@@ -295,7 +295,7 @@ pub fn default_state() -> Arc<EguiEditorState> {
 /// `wide` is the group's width in knobs, stated rather than measured because
 /// `horizontal_wrapped` has to know how much room the group needs before its contents
 /// are drawn — the same reason `knob` allocates an exact cell.
-fn group(ui: &mut egui::Ui, title: &str, wide: usize, body: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn group(ui: &mut egui::Ui, title: &str, wide: usize, body: impl FnOnce(&mut egui::Ui)) {
     let width = wide as f32 * KNOB_WIDTH + (wide as f32 - 1.0) * ROW_SPACING;
     let cell = egui::vec2(width, KNOB_CELL_HEIGHT + GROUP_CAPTION_HEIGHT);
     ui.allocate_ui_with_layout(cell, egui::Layout::top_down(egui::Align::Center), |ui| {
