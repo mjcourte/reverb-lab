@@ -188,19 +188,17 @@ fn main() {
             spacing: 0.0,
             gain: dsp_core::util::db_to_lin(-3.0),
             pan: 1.0,
-            send: 0.0,
+            ..Tap::default()
         },
         Tap {
             spacing: 1.0,
-            gain: 1.0,
             pan: -1.0,
-            send: 0.0,
+            ..Tap::default()
         },
         Tap {
             spacing: 2.0,
-            gain: 1.0,
             pan: 0.0,
-            send: 0.0,
+            ..Tap::default()
         },
     ];
     report(
@@ -241,21 +239,19 @@ fn main() {
     let cluster = [
         Tap {
             spacing: 0.0,
-            gain: 1.0,
             pan: 0.0,
-            send: 0.0,
+            ..Tap::default()
         },
         Tap {
             spacing: -2.0 / 3.0,
             gain: dsp_core::util::db_to_lin(-3.0),
             pan: 1.0,
-            send: 0.0,
+            ..Tap::default()
         },
         Tap {
             spacing: -1.0 / 3.0,
-            gain: 1.0,
             pan: -1.0,
-            send: 0.0,
+            ..Tap::default()
         },
     ];
     report_fb(

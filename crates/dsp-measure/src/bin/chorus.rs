@@ -17,17 +17,33 @@
 //!   500 Hz, and as the share of energy more than 100 cents from the carrier, which is
 //!   what a tail does to a sine that a chorus does not.
 //!
+//! **The tap-voiced rows measure a different structure and needed a fourth figure.** A
+//! tri-chorus is several swept pickups on one delayed history, each with its own depth, and
+//! they all sit at one centre time — so the first three figures go blind. The arrival
+//! counter smears them into one arrival, because they *are* at one delay. Detune spread
+//! reads how far the line is widened, and two voices in antiphase widen it exactly as far
+//! as one voice does, since one is long whenever the other is short. Both rows read the
+//! same, and so do a pair of rows that differ only in a voice's depth.
+//!
+//! Width is what does see them, because what distinguishes these arrangements is *which
+//! side* is long while the other is short, which is a stereo quantity and not a spectral
+//! one. It is reported for the tap rows alone: the network rows above it are a different
+//! question, and a column they do not fill would read as a figure of zero rather than as
+//! one nobody asked for.
+//!
 //! The reference is this plugin's own Chorus preset, which is the stereo delay rather than
 //! the network: it is what the project already calls a chorus, so it is the figure the
 //! network has to reach.
 
-use dsp_core::{Levels, Settings};
+use dsp_core::{Levels, LfoShape, Settings, StereoDelay, Tap};
 use dsp_measure::engine_for;
 use dsp_measure::preset;
 use dsp_measure::SAMPLE_RATE as SR;
 use realfft::RealFftPlanner;
 
 const CARRIER: f32 = 440.0;
+/// The delay time the tap-voiced rows are centred on, in milliseconds.
+const CENTRE_MS: f32 = 14.0;
 /// Long enough that one bin is well under a cent at the carrier.
 const WINDOW: usize = 1 << 18;
 
@@ -277,6 +293,117 @@ fn network(size: f32, density: f32, depth: f32, rate: f32, t60: f32) -> Settings
     }
 }
 
+/// A chorus made of taps on one delay line, which is the structure a tri-chorus is.
+///
+/// Beside [`read`] rather than inside it because the two reach the instrument by different
+/// routes: that one goes through `Settings`, which has one modulation depth and one phase
+/// for the whole engine, and voices with their own depths cannot be said in it. This goes
+/// straight to the component. Same analysis either way, so the figures are comparable.
+fn run_delay(taps: &[Tap], depth_ms: f32, rate: f32, input: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    let mut d = StereoDelay::new(SR, 0.2);
+    d.set_times_ms(CENTRE_MS, CENTRE_MS);
+    d.snap_times();
+    d.set_feedback(0.0);
+    d.set_damping_hz(20_000.0);
+    d.set_modulation(depth_ms, rate, LfoShape::Sine, 0.0);
+    d.set_taps(taps);
+    // Full spread, so each voice sits where its own pan puts it rather than at its
+    // channel's end. Otherwise three voices panned apart would still arrive as two.
+    d.set_tap_spread(1.0);
+
+    const BLOCK: usize = 256;
+    let n = input.len();
+    let silence = [0.0f32; BLOCK];
+    let mut left = Vec::with_capacity(n);
+    let mut right = Vec::with_capacity(n);
+    let (mut ol, mut or_) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+    for chunk in input.chunks(BLOCK) {
+        let take = chunk.len();
+        d.process(chunk, &silence[..take], &mut ol[..take], &mut or_[..take]);
+        left.extend_from_slice(&ol[..take]);
+        right.extend_from_slice(&or_[..take]);
+    }
+    (left, right)
+}
+
+fn read_taps(taps: &[Tap], depth_ms: f32, rate: f32) -> (Reading, f32) {
+    let n = (SR * 1.5) as usize;
+    let mut impulse = vec![0.0f32; n];
+    impulse[0] = 0.5;
+    let (ir, _) = run_delay(taps, depth_ms, rate, &impulse);
+    let (voices, first_ms, last_ms) = voices(&ir, 60.0);
+
+    let tone_len = WINDOW + (SR * 0.5) as usize;
+    let tone: Vec<f32> = (0..tone_len)
+        .map(|k| 0.25 * (std::f32::consts::TAU * CARRIER * k as f32 / SR).sin())
+        .collect();
+    let (tone_l, tone_r) = run_delay(taps, depth_ms, rate, &tone);
+    let (spread_cents, far_share) = spread(&tone_l);
+
+    // Width, because the two figures above cannot see these voices and this one can.
+    // Arrivals and detune spread were built for the network, where voices sit at
+    // different delay lengths; tap voices sit at one centre time and differ only in where
+    // they are in the cycle, so the arrival counter smears them into one and the spread
+    // reads the width of the line, which two opposed voices widen exactly as far as one
+    // voice does. What changes is which side is long while the other is short, and that
+    // is a stereo quantity.
+    let width = dsp_measure::width_db(
+        &dsp_measure::Ir {
+            left: tone_l,
+            right: tone_r,
+            sample_rate: SR,
+        },
+        SR as usize,
+    );
+
+    let band = dsp_measure::octave_band(&ir, 500.0, SR);
+    let edc = dsp_measure::schroeder_edc(&band);
+    let t60 = dsp_measure::decay(&edc, SR)
+        .filter(|d| d.r_squared >= 0.98)
+        .map(|d| d.t60);
+
+    (
+        Reading {
+            voices,
+            first_ms,
+            last_ms,
+            spread_cents,
+            far_share,
+            t60,
+        },
+        width,
+    )
+}
+
+/// A tap-voiced row: the shared columns, and the width only these rows have.
+fn tap_row(name: &str, taps: &[Tap], depth_ms: f32, rate: f32) {
+    let (r, width) = read_taps(taps, depth_ms, rate);
+    let t60 = match r.t60 {
+        Some(t) => format!("{t:6.2}"),
+        None => format!("{:>6}", "-"),
+    };
+    println!(
+        "  {:<34} {:>3}  {:>6.1} {:>6.1}  {:>7.1} {:>7.1}% {} {:>7.1}",
+        name,
+        r.voices,
+        r.first_ms,
+        r.last_ms,
+        r.spread_cents,
+        100.0 * r.far_share,
+        t60,
+        width
+    );
+}
+
+/// One voice at a given phase, depth share and pan.
+fn voice(phase_turns: f32, depth_scale: f32, pan: f32) -> Tap {
+    Tap {
+        phase_turns,
+        depth_scale,
+        pan,
+        ..Tap::default()
+    }
+}
 fn row(name: &str, r: &Reading) {
     let t60 = match r.t60 {
         Some(t) => format!("{t:6.2}"),
@@ -297,13 +424,58 @@ fn row(name: &str, r: &Reading) {
 fn main() {
     println!("Is a multi-voice chorus a position on the density axis? (R73)\n");
     println!(
-        "  {:<34} {:>3}  {:>6} {:>6}  {:>7} {:>8} {:>6}",
-        "setting", "n", "first", "last", "spread", "far", "T60"
+        "  {:<34} {:>3}  {:>6} {:>6}  {:>7} {:>8} {:>6} {:>7}",
+        "setting", "n", "first", "last", "spread", "far", "T60", "width"
     );
     println!(
-        "  {:-<34} {:-<3}  {:-<6} {:-<6}  {:-<7} {:-<8} {:-<6}",
-        "", "", "", "", "", "", ""
+        "  {:-<34} {:-<3}  {:-<6} {:-<6}  {:-<7} {:-<8} {:-<6} {:-<7}",
+        "", "", "", "", "", "", "", ""
     );
+
+    // Voices as taps on one line, which is what a tri-chorus physically is: several
+    // swept pickups on one history, each with its own depth trimmer and no mix control.
+    // At 14 ms and 2 ms of depth throughout, so the rows differ only in how the voices
+    // are arranged.
+    const DEPTH: f32 = 2.0;
+    const RATE: f32 = 0.8;
+    tap_row("taps: one voice", &[voice(0.0, 1.0, 0.0)], DEPTH, RATE);
+    tap_row(
+        "taps: two voices, opposed",
+        &[voice(0.0, 1.0, -1.0), voice(0.5, 1.0, 1.0)],
+        DEPTH,
+        RATE,
+    );
+    tap_row(
+        "taps: three at 120, equal depth",
+        &[
+            voice(0.0, 1.0, -1.0),
+            voice(1.0 / 3.0, 1.0, 0.0),
+            voice(2.0 / 3.0, 1.0, 1.0),
+        ],
+        DEPTH,
+        RATE,
+    );
+    tap_row(
+        "taps: three at 120, 1/.6/.3",
+        &[
+            voice(0.0, 1.0, -1.0),
+            voice(1.0 / 3.0, 0.6, 0.0),
+            voice(2.0 / 3.0, 0.3, 1.0),
+        ],
+        DEPTH,
+        RATE,
+    );
+    tap_row(
+        "taps: three, one voice still",
+        &[
+            voice(0.0, 1.0, -1.0),
+            voice(1.0 / 3.0, 0.6, 0.0),
+            voice(2.0 / 3.0, 0.0, 1.0),
+        ],
+        DEPTH,
+        RATE,
+    );
+    println!();
 
     let chorus = preset("Chorus");
     row("Chorus preset (the stereo delay)", &read(&chorus));

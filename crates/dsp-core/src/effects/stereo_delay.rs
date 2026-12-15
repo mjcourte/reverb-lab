@@ -73,6 +73,10 @@ pub struct StereoDelay {
     tap_spread: f32,
     /// Last modulated read position per channel, for tests and diagnostics.
     last_delays: [f32; 2],
+    /// The same for each output tap, which is the only way a per-tap sweep is visible
+    /// from outside: the taps are summed before they reach a buffer, so no amount of
+    /// listening to the output separates two voices that disagree about phase.
+    last_tap_delays: [[f32; MAX_TAPS]; 2],
     character: Character,
     placement: Placement,
     /// The damping the user asked for, before the BBD coupling is folded in. Kept
@@ -111,6 +115,7 @@ impl StereoDelay {
             tap_count: 1,
             tap_spread: 0.0,
             last_delays: [1.0; 2],
+            last_tap_delays: [[1.0; MAX_TAPS]; 2],
             character: Character::new(),
             placement: Placement::InLoop,
             base_damping_hz: 20_000.0,
@@ -344,6 +349,16 @@ impl StereoDelay {
     }
 
     /// Read positions actually used on the last processed sample.
+    /// Where each output tap last read, per channel, in samples.
+    ///
+    /// Only the first [`Self::tap_count`] entries mean anything. Beside
+    /// [`Self::last_delays`] because the two answer different questions: that one is the
+    /// base read, which sets the loop length, and this one is what each voice is doing,
+    /// which the loop never sees.
+    pub fn last_tap_delays(&self) -> [[f32; MAX_TAPS]; 2] {
+        self.last_tap_delays
+    }
+
     pub fn last_delays(&self) -> [f32; 2] {
         self.last_delays
     }
@@ -376,15 +391,39 @@ impl StereoDelay {
         // block; at flanger depths that step is a fraction of a sample every block,
         // which is an audible stair in the sweep. Ramping costs two sine calls per block
         // and makes the sweep piecewise-linear instead.
+        // Per tap as well as per channel, because a tap may sweep on its own: a voice
+        // with its own depth and its own place in the cycle is what a tri-chorus is, and
+        // `multitap`'s header has why that is several machines rather than one. Sixteen
+        // evaluations a block at the maximum tap count, against the two this used to do —
+        // a cost per block and not per sample, which is why it is affordable at all.
+        let channel_phase = [0.0, self.stereo_phase_turns];
+        let mut tap_start = [[0.0f32; MAX_TAPS]; 2];
+        let mut tap_end = [[0.0f32; MAX_TAPS]; 2];
         let start = [
             self.lfo.value_offset(0.0),
             self.lfo.value_offset(self.stereo_phase_turns),
         ];
+        for (ch, phase) in channel_phase.iter().enumerate() {
+            for (slot, tap) in tap_start[ch]
+                .iter_mut()
+                .zip(self.taps[..self.tap_count].iter())
+            {
+                *slot = self.lfo.value_offset(phase + tap.phase_turns);
+            }
+        }
         self.lfo.advance(n);
         let end = [
             self.lfo.value_offset(0.0),
             self.lfo.value_offset(self.stereo_phase_turns),
         ];
+        for (ch, phase) in channel_phase.iter().enumerate() {
+            for (slot, tap) in tap_end[ch]
+                .iter_mut()
+                .zip(self.taps[..self.tap_count].iter())
+            {
+                *slot = self.lfo.value_offset(phase + tap.phase_turns);
+            }
+        }
         let inv_n = if n > 0 { 1.0 / n as f32 } else { 0.0 };
 
         // Cubic interpolation needs two taps of headroom on each side.
@@ -490,9 +529,16 @@ impl StereoDelay {
             for ch in 0..2 {
                 // Where this channel's taps sit when Spread is zero.
                 let own = if ch == 0 { -1.0 } else { 1.0 };
-                for tap in &self.taps[..self.tap_count] {
-                    let pos = reads[ch] + off[ch] + tap.spacing * self.current[ch];
-                    let v = self.lines[ch].tap_cubic(pos.clamp(2.0, limit[ch])) * tap.gain;
+                for (ti, tap) in self.taps[..self.tap_count].iter().enumerate() {
+                    // This tap's own sweep, about its own centre. At the default — full
+                    // depth, no phase offset — this is the base read plus the spacing,
+                    // which is the arithmetic it always was.
+                    let m = tap_start[ch][ti] + (tap_end[ch][ti] - tap_start[ch][ti]) * t;
+                    let centre = self.current[ch] * (1.0 + tap.spacing);
+                    let pos = swept_position(mapping, centre, depth * tap.depth_scale, m) + off[ch];
+                    let pos = pos.clamp(2.0, limit[ch]);
+                    self.last_tap_delays[ch][ti] = pos;
+                    let v = self.lines[ch].tap_cubic(pos) * tap.gain;
                     // At full Spread both channels put tap k in the same place, which is
                     // what lets a mono source hear a panned train: a law that mirrored
                     // the two sides would sum back to the centre. The left channel is
@@ -1515,21 +1561,18 @@ mod tests {
         d.set_taps(&[
             Tap {
                 spacing: 0.0,
-                gain: 1.0,
                 pan: 0.0,
-                send: 0.0,
+                ..Tap::default()
             },
             Tap {
                 spacing: -2.0 / 3.0,
-                gain: 1.0,
                 pan: 1.0,
-                send: 0.0,
+                ..Tap::default()
             },
             Tap {
                 spacing: -1.0 / 3.0,
-                gain: 1.0,
                 pan: -1.0,
-                send: 0.0,
+                ..Tap::default()
             },
         ]);
 
@@ -1544,6 +1587,156 @@ mod tests {
             assert!(
                 (b - want).abs() < 0.1,
                 "arrival {k} read {b} where the pattern wants {want}: {balances:?}"
+            );
+        }
+    }
+
+    /// A voice with no depth stays where it is put while the rest of the sweep carries
+    /// on, which is the whole of what a per-tap depth has to deliver.
+    ///
+    /// Checked as an identity rather than a tolerance: a tap at zero depth computes
+    /// `centre + 0 * m`, and an unmodulated delay computes `centre + 0 * m`, so the two
+    /// are the same arithmetic and the outputs may be compared bit for bit. A tolerance
+    /// here would pass for a tap that merely moved a little.
+    #[test]
+    fn a_voice_with_no_depth_does_not_move_while_the_others_sweep() {
+        let still = {
+            let mut d = StereoDelay::new(48_000.0, 0.2);
+            d.set_times_ms(14.0, 14.0);
+            d.snap_times();
+            d.set_modulation(2.0, 1.0, LfoShape::Sine, 0.0);
+            d.set_taps(&[Tap {
+                depth_scale: 0.0,
+                ..Tap::default()
+            }]);
+            run(&mut d, 4_096)
+        };
+        let unmodulated = {
+            let mut d = StereoDelay::new(48_000.0, 0.2);
+            d.set_times_ms(14.0, 14.0);
+            d.snap_times();
+            d.set_modulation(0.0, 1.0, LfoShape::Sine, 0.0);
+            run(&mut d, 4_096)
+        };
+        assert_eq!(
+            still.0, unmodulated.0,
+            "a tap at zero depth moved with the sweep"
+        );
+
+        // And the delay really was sweeping, or the claim is vacuous: the base read is
+        // what the loop follows, and it is not the tap.
+        let mut sweeping = StereoDelay::new(48_000.0, 0.2);
+        sweeping.set_times_ms(14.0, 14.0);
+        sweeping.snap_times();
+        sweeping.set_modulation(2.0, 1.0, LfoShape::Sine, 0.0);
+        sweeping.set_taps(&[Tap {
+            depth_scale: 0.0,
+            ..Tap::default()
+        }]);
+        let centre = 14.0 * 1e-3 * 48_000.0;
+        let mut base_moved = 0.0f32;
+        let mut tap_moved = 0.0f32;
+        for _ in 0..64 {
+            let (mut ol, mut or_) = ([0.0f32; 32], [0.0f32; 32]);
+            sweeping.process(&[0.0; 32], &[0.0; 32], &mut ol, &mut or_);
+            base_moved = base_moved.max((sweeping.last_delays()[0] - centre).abs());
+            tap_moved = tap_moved.max((sweeping.last_tap_delays()[0][0] - centre).abs());
+        }
+        assert!(
+            base_moved > 1.0,
+            "the base read did not sweep: {base_moved}"
+        );
+        assert!(tap_moved < 1e-3, "the tap swept after all: {tap_moved}");
+    }
+
+    /// Two voices half a turn apart sit on opposite sides of the centre, which is the
+    /// Dimension relationship and the one a shared sweep could never produce.
+    #[test]
+    fn voices_half_a_turn_apart_straddle_the_centre() {
+        let mut d = StereoDelay::new(48_000.0, 0.2);
+        d.set_times_ms(14.0, 14.0);
+        d.snap_times();
+        d.set_modulation(2.0, 1.0, LfoShape::Sine, 0.0);
+        d.set_taps(&[
+            Tap::default(),
+            Tap {
+                phase_turns: 0.5,
+                ..Tap::default()
+            },
+        ]);
+        let centre = 14.0 * 1e-3 * 48_000.0;
+
+        // Far enough into the cycle that both are well off the centre, and checked at
+        // several points so the claim is not a coincidence of one instant.
+        let mut checked = 0;
+        for _ in 0..64 {
+            let (mut ol, mut or_) = ([0.0f32; 64], [0.0f32; 64]);
+            d.process(&[0.0; 64], &[0.0; 64], &mut ol, &mut or_);
+            let taps = d.last_tap_delays()[0];
+            let (a, b) = (taps[0] - centre, taps[1] - centre);
+            if a.abs() > 1.0 {
+                assert!(
+                    a * b < 0.0,
+                    "both voices are the same side of centre: {a} and {b}"
+                );
+                // Opposed, so they are as far apart as the sweep is wide.
+                assert!((a + b).abs() < 1e-2, "{a} and {b} are not opposed");
+                checked += 1;
+            }
+        }
+        assert!(checked > 8, "the sweep never left the centre");
+    }
+
+    /// Three voices a third of a turn apart, which is what a tri-chorus is described by
+    /// and what the line count could not reach. Each with its own depth, because that is
+    /// the control the hardware has.
+    #[test]
+    fn three_voices_can_differ_in_depth_and_still_be_evenly_spread() {
+        let mut d = StereoDelay::new(48_000.0, 0.2);
+        d.set_times_ms(14.0, 14.0);
+        d.snap_times();
+        d.set_modulation(3.0, 4.0, LfoShape::Sine, 0.0);
+        d.set_taps(&[
+            Tap {
+                depth_scale: 1.0,
+                pan: -1.0,
+                ..Tap::default()
+            },
+            Tap {
+                phase_turns: 1.0 / 3.0,
+                depth_scale: 0.6,
+                pan: 0.0,
+                ..Tap::default()
+            },
+            Tap {
+                phase_turns: 2.0 / 3.0,
+                depth_scale: 0.3,
+                pan: 1.0,
+                ..Tap::default()
+            },
+        ]);
+        let centre = 14.0 * 1e-3 * 48_000.0;
+
+        let mut reach = [0.0f32; 3];
+        // Several full cycles at this rate: the oscillator is read at block edges, so a
+        // run shorter than a cycle reads a voice before it has reached its own peak and
+        // reports the depth it had got to rather than the depth it has.
+        for _ in 0..400 {
+            let (mut ol, mut or_) = ([0.0f32; 64], [0.0f32; 64]);
+            d.process(&[0.0; 64], &[0.0; 64], &mut ol, &mut or_);
+            let taps = d.last_tap_delays()[0];
+            for (r, t) in reach.iter_mut().zip(taps.iter()) {
+                *r = r.max((t - centre).abs());
+            }
+        }
+
+        // Each voice reaches its own share of the depth, in the proportion it was given.
+        let depth_samples = 3.0 * 1e-3 * 48_000.0;
+        for (k, (got, want)) in reach.iter().zip([1.0f32, 0.6, 0.3].iter()).enumerate() {
+            let expected = want * depth_samples;
+            assert!(
+                (got - expected).abs() < 0.05 * depth_samples,
+                "voice {k} reached {got} samples where its depth asks for {expected}"
             );
         }
     }

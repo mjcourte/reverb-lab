@@ -32,6 +32,25 @@
 //! difference between a train and a circle is which side of the base read the pickups
 //! sit on. R72 has the measurement.
 //!
+//! **A tap may sweep on its own, and that changes what a tap is.** `depth_scale` and
+//! `phase_turns` give each pickup its own excursion and its own place in the oscillator's
+//! cycle, which is what a tri-chorus is described by: three voices at 120 degrees, each
+//! with its own depth trimmer, and no device has ever had a mix control for them.
+//!
+//! One bucket-brigade line cannot do that. Its taps are positions along one chain driven
+//! by one clock, so modulating the clock scales every tap's delay by the same factor and
+//! they can no more disagree about depth than two marks on a ruler can disagree about
+//! length. A Dytronics-style tri-chorus has *three* BBDs, each with its own clock. So
+//! giving the taps their own sweeps stops modelling pickups on one machine and starts
+//! modelling several machines fed from one input — which is exactly what those units are,
+//! and is why reading them off one delay line costs nothing in fidelity: parallel devices
+//! given the same input have the same history to read from, and a buffer is that history.
+//!
+//! The sweep is an output-side property. A tap's **send** reads at the base sweep however
+//! this tap is set, because the feedback bus carries what circulates, and what circulates
+//! must not depend on how deep a voice happens to be swinging. That boundary is what lets
+//! a voice be added without reopening ADR-0043's stability argument.
+//!
 //! Taps are not level-normalised, and the FDN's lines are. The difference is what the
 //! sum means: the network's lines overlap into one wash, so adding a line and keeping
 //! the loudness the same is right, while taps are discrete echoes, and adding an echo
@@ -66,6 +85,14 @@ pub struct Tap {
     /// both. The sends are shares rather than gains — see `StereoDelay::set_taps` for
     /// what they are normalised against and why the loop length does not move.
     pub send: f32,
+    /// How deep this tap's own sweep is, as a share of the delay's modulation depth.
+    ///
+    /// One is the depth the delay was given, and is what every tap used to get. Zero is a
+    /// pickup that does not move while the others do.
+    pub depth_scale: f32,
+    /// Where this tap reads the shared oscillator, in turns, on top of its channel's own
+    /// offset. A third of a turn is the tri-chorus relationship.
+    pub phase_turns: f32,
 }
 
 impl Default for Tap {
@@ -75,6 +102,8 @@ impl Default for Tap {
             gain: 1.0,
             pan: 0.0,
             send: 0.0,
+            depth_scale: 1.0,
+            phase_turns: 0.0,
         }
     }
 }
@@ -178,6 +207,11 @@ impl TapSpine {
                 // the PCM70's two-into-the-bus among them — so they are set tap by tap.
                 // R72 has the measurement; this keeps the spine's trains as they were.
                 send: 0.0,
+                // And it sweeps every tap alike, for the same reason: this spine lays out
+                // a repeat train, where one medium carries every echo and they cannot
+                // disagree about depth. Voices are the case that can, and they are set
+                // tap by tap too.
+                ..Tap::default()
             };
         }
         out
