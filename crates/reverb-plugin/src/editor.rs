@@ -970,6 +970,62 @@ pub struct ReverbLabApp {
 /// `GuiContext` are enough, which is what `headless` provides and what lets a test check
 /// the glyphs and `cargo xtask render` produce a picture. R48, and ADR-0021 for the tofu
 /// bug that went unnoticed because nothing here could draw text outside a host.
+/// The window, the ground it is painted on, and the inset inside it.
+///
+/// Everything a panel *sits in* and nothing a panel *draws*, which is the line that lets
+/// the Lab and the three front ends share it. Before this existed the front ends had none
+/// of it: ADR-0053 gave them panels of their own and each one drew straight onto the raw
+/// `ui`, so they shipped with no ground, no frame and no inset, flush against the corner.
+/// Nothing could see that either, for the same reason the clipped windows survived — the
+/// first render of one is what showed it.
+///
+/// Returns what the contents came to, inset included, which is what a window has to cover.
+/// Measured rather than modelled, for the reason [`layout`]'s own measurement gives.
+pub(crate) fn chrome(
+    ui: &mut egui::Ui,
+    id: &str,
+    min_size: egui::Vec2,
+    background: &mut assets::Background,
+    contents: impl FnOnce(&mut egui::Ui),
+) -> egui::Vec2 {
+    let content = std::cell::Cell::new(egui::Vec2::ZERO);
+
+    ResizableWindow::new(id).min_size(min_size).show(ui, |ui| {
+        // Inside the window rather than before it, because `ResizableWindow` is a
+        // `CentralPanel` and a central panel fills its rect with `panel_fill` before
+        // the closure runs. Painted before any widget, so everything lands on top.
+        background.paint(
+            ui,
+            assets::Finish::from_visuals(&ui.ctx().global_style().visuals),
+        );
+
+        // NONE rather than default: it paints no fill or stroke, so this is an inset and
+        // nothing else.
+        let inner = egui::Frame::NONE
+            .inner_margin(WINDOW_MARGIN)
+            .show(ui, |ui| {
+                contents(ui);
+                ui.min_rect().size()
+            });
+        content.set(inner.inner + egui::Vec2::splat(2.0 * WINDOW_MARGIN as f32));
+    });
+
+    content.get()
+}
+
+/// A front end's name, on a panel.
+///
+/// On a panel because the ground is a noise field: on the bare ground the title was the
+/// least readable text in the editor, which is the same reason the Lab's own heading shares
+/// a panel with its preset picker rather than standing on its own.
+pub(crate) fn title(ui: &mut egui::Ui, text: &str) {
+    panel(ui).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.heading(text);
+        });
+    });
+}
+
 pub(crate) fn layout(
     ui: &mut egui::Ui,
     params: &ReverbLabParams,
@@ -992,397 +1048,380 @@ pub(crate) fn layout(
     );
     let shown = application.columns();
 
-    ResizableWindow::new("reverb-lab")
-        .min_size(egui::Vec2::new(420.0, 320.0))
-        .show(ui, |ui| {
-            // Inside the window rather than before it, because `ResizableWindow` is a
-            // `CentralPanel` and a central panel fills its rect with `panel_fill` before
-            // the closure runs. Painted before any widget, so everything lands on top.
-            background.paint(
-                ui,
-                assets::Finish::from_visuals(&ui.ctx().global_style().visuals),
-            );
+    // The Lab draws its own heading rather than calling `title`, because here it
+    // shares a panel with the preset picker: on this editor the chrome bar is the
+    // title *and* the way in, and the three front ends have no picker to share with.
+    chrome(
+        ui,
+        "reverb-lab",
+        egui::Vec2::new(420.0, 320.0),
+        background,
+        |ui| {
+            let p: &ReverbLabParams = params;
 
-            // NONE rather than default: it paints no fill or stroke, so this is an inset and
-            // nothing else.
-            egui::Frame::NONE
-                .inner_margin(WINDOW_MARGIN)
-                .show(ui, |ui| {
-                    let p: &ReverbLabParams = params;
+            // The title and the preset picker share one panel: they are the
+            // chrome above the controls, and on the bare ground the title was
+            // the least readable text in the editor.
+            panel(ui).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading("Reverb Lab");
+                });
+                ui.separator();
 
-                    // The title and the preset picker share one panel: they are the
-                    // chrome above the controls, and on the bare ground the title was
-                    // the least readable text in the editor.
-                    panel(ui).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.heading("Reverb Lab");
-                        });
-                        ui.separator();
-
-                        // Starting points. The parameter space is continuous and mostly
-                        // unnamed, so without these the only way in is to guess.
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                            let start = secondary(ui, "Start from");
-                            ui.label(start);
-                            // Names the preset last applied, which is not a claim that the
-                            // parameters still match it: every control stays live afterwards,
-                            // and a preset here is a starting point rather than a mode. Hence
-                            // "Start from". Empty until one is chosen, including after
-                            // reopening the editor, because the plugin's state holds
-                            // parameter values and not where they came from.
-                            egui::ComboBox::from_id_salt("preset")
-                                .selected_text(last_preset.map_or("", |i| presets[i].name))
-                                .width(SLIDER_WIDTH)
-                                .show_ui(ui, |ui| {
-                                    for (i, preset) in presets.iter().enumerate() {
-                                        if !application.shows(preset.family) {
-                                            continue;
-                                        }
-                                        if ui
-                                            .selectable_label(*last_preset == Some(i), preset.name)
-                                            .on_hover_text(preset.note)
-                                            .clicked()
-                                        {
-                                            preset.apply(p, setter);
-                                            *last_preset = Some(i);
-                                        }
-                                    }
-                                });
-
-                            // Channel Mode lives here rather than in a panel of its
-                            // own: it is one drop-down, it is set once for a session
-                            // rather than played, and the title row had the width
-                            // spare. A section heading for a single row was the most
-                            // chrome in the editor per control it carried.
-                            ui.add_space(24.0);
-                            ui.label(secondary(ui, "Channels"));
-                            dropdown_compact(ui, &p.output.channel_mode, setter);
-
-                            // Which application is on screen. Beside the preset menu
-                            // because the two answer the same question from opposite
-                            // ends — what am I making, and where do I start — and
-                            // because an application decides what the preset menu
-                            // offers. Not a parameter: see `Application`.
-                            ui.add_space(24.0);
-                            ui.label(secondary(ui, "Application"));
-                            let mut chosen = application;
-                            egui::ComboBox::from_id_salt("application")
-                                .selected_text(application.label())
-                                .width(SLIDER_WIDTH)
-                                .show_ui(ui, |ui| {
-                                    for option in Application::ALL {
-                                        ui.selectable_value(&mut chosen, option, option.label());
-                                    }
-                                });
-                            if chosen != application {
-                                p.application
-                                    .store(chosen.to_u32(), std::sync::atomic::Ordering::Relaxed);
-                                // The preset that was last applied may not be in the new
-                                // menu, and a name shown against a list that does not
-                                // contain it is a name nobody can get back to.
-                                *last_preset = None;
+                // Starting points. The parameter space is continuous and mostly
+                // unnamed, so without these the only way in is to guess.
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = ROW_SPACING;
+                    let start = secondary(ui, "Start from");
+                    ui.label(start);
+                    // Names the preset last applied, which is not a claim that the
+                    // parameters still match it: every control stays live afterwards,
+                    // and a preset here is a starting point rather than a mode. Hence
+                    // "Start from". Empty until one is chosen, including after
+                    // reopening the editor, because the plugin's state holds
+                    // parameter values and not where they came from.
+                    egui::ComboBox::from_id_salt("preset")
+                        .selected_text(last_preset.map_or("", |i| presets[i].name))
+                        .width(SLIDER_WIDTH)
+                        .show_ui(ui, |ui| {
+                            for (i, preset) in presets.iter().enumerate() {
+                                if !application.shows(preset.family) {
+                                    continue;
+                                }
+                                if ui
+                                    .selectable_label(*last_preset == Some(i), preset.name)
+                                    .on_hover_text(preset.note)
+                                    .clicked()
+                                {
+                                    preset.apply(p, setter);
+                                    *last_preset = Some(i);
+                                }
                             }
                         });
-                    });
-                    ui.add_space(PANEL_GAP);
 
-                    // The five controls that say what the plugin is doing, given the
-                    // weight to match (R40). Dogfooding put these above the three macros,
-                    // which is worth taking seriously because it came from using the
-                    // thing: the levels and the send are what tell you what is actually
-                    // happening, and R21's two feeds joined them because they are what
-                    // say whether the halves are in series or parallel.
+                    // Channel Mode lives here rather than in a panel of its
+                    // own: it is one drop-down, it is set once for a session
+                    // rather than played, and the title row had the width
+                    // spare. A section heading for a single row was the most
+                    // chrome in the editor per control it carried.
+                    ui.add_space(24.0);
+                    ui.label(secondary(ui, "Channels"));
+                    dropdown_compact(ui, &p.output.channel_mode, setter);
+
+                    // Which application is on screen. Beside the preset menu
+                    // because the two answer the same question from opposite
+                    // ends — what am I making, and where do I start — and
+                    // because an application decides what the preset menu
+                    // offers. Not a parameter: see `Application`.
+                    ui.add_space(24.0);
+                    ui.label(secondary(ui, "Application"));
+                    let mut chosen = application;
+                    egui::ComboBox::from_id_salt("application")
+                        .selected_text(application.label())
+                        .width(SLIDER_WIDTH)
+                        .show_ui(ui, |ui| {
+                            for option in Application::ALL {
+                                ui.selectable_value(&mut chosen, option, option.label());
+                            }
+                        });
+                    if chosen != application {
+                        p.application
+                            .store(chosen.to_u32(), std::sync::atomic::Ordering::Relaxed);
+                        // The preset that was last applied may not be in the new
+                        // menu, and a name shown against a list that does not
+                        // contain it is a name nobody can get back to.
+                        *last_preset = None;
+                    }
+                });
+            });
+            ui.add_space(PANEL_GAP);
+
+            // The five controls that say what the plugin is doing, given the
+            // weight to match (R40). Dogfooding put these above the three macros,
+            // which is worth taking seriously because it came from using the
+            // thing: the levels and the send are what tell you what is actually
+            // happening, and R21's two feeds joined them because they are what
+            // say whether the halves are in series or parallel.
+            //
+            // They are here *instead of* in their sections, not as well as. A
+            // control in two places is a control whose value has to be checked
+            // twice, and the sections keep the parameters these five subsume.
+            // The band across the top: what the signal does on the way through,
+            // and what happens to it on the way out. Both are set while listening
+            // to the whole plugin rather than while working on one half, which is
+            // the argument for them being above the columns instead of inside
+            // one. Each panel is sized to its contents, since they sit side by
+            // side (R40).
+            ui.horizontal_top(|ui| {
+                section(ui, "Signal path", None, |ui| {
+                    // The feed matrix, in one row, in signal order: the dry first
+                    // at the corner the signal enters, then each insert's feeds
+                    // followed by its own output level. Drawn as a triangle of
+                    // one row per destination it read better — the empty space
+                    // below the diagonal is the claim that no feed runs backwards
+                    // — but it cost three knob rows of band height, and the four
+                    // columns under it do not have that to give (R90).
                     //
-                    // They are here *instead of* in their sections, not as well as. A
-                    // control in two places is a control whose value has to be checked
-                    // twice, and the sections keep the parameters these five subsume.
-                    // The band across the top: what the signal does on the way through,
-                    // and what happens to it on the way out. Both are set while listening
-                    // to the whole plugin rather than while working on one half, which is
-                    // the argument for them being above the columns instead of inside
-                    // one. Each panel is sized to its contents, since they sit side by
-                    // side (R40).
-                    ui.horizontal_top(|ui| {
-                        section(ui, "Signal path", None, |ui| {
-                            // The feed matrix, in one row, in signal order: the dry first
-                            // at the corner the signal enters, then each insert's feeds
-                            // followed by its own output level. Drawn as a triangle of
-                            // one row per destination it read better — the empty space
-                            // below the diagonal is the claim that no feed runs backwards
-                            // — but it cost three knob rows of band height, and the four
-                            // columns under it do not have that to give (R90).
-                            //
-                            // What the shape was saying is still true and still enforced:
-                            // a feed backwards would close a loop between two modules
-                            // that each hold delay, and nobody can guarantee the
-                            // stability of that. `no_feed_runs_backwards_through_the_chain`
-                            // is where that now lives, rather than in the arrangement.
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                                knob(ui, "In -> Out", &p.routing.input_to_out, setter);
-                                knob(ui, "In -> Trem", &p.routing.input_to_trem, setter);
-                                knob(ui, "Trem -> Out", &p.trem.trem_level, setter);
-                                knob(ui, "In -> Delay", &p.routing.input_to_delay, setter);
-                                knob(ui, "Trem -> Delay", &p.routing.trem_to_delay, setter);
-                                knob(ui, "Delay -> Out", &p.early.delay_level, setter);
-                                knob(ui, "In -> Reverb", &p.routing.input_to_reverb, setter);
-                                knob(ui, "Trem -> Reverb", &p.routing.trem_to_reverb, setter);
-                                knob(ui, "Delay -> Rev", &p.early.delay_send, setter);
-                                knob(ui, "Reverb -> Out", &p.continuum.late_level, setter);
+                    // What the shape was saying is still true and still enforced:
+                    // a feed backwards would close a loop between two modules
+                    // that each hold delay, and nobody can guarantee the
+                    // stability of that. `no_feed_runs_backwards_through_the_chain`
+                    // is where that now lives, rather than in the arrangement.
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = ROW_SPACING;
+                        knob(ui, "In -> Out", &p.routing.input_to_out, setter);
+                        knob(ui, "In -> Trem", &p.routing.input_to_trem, setter);
+                        knob(ui, "Trem -> Out", &p.trem.trem_level, setter);
+                        knob(ui, "In -> Delay", &p.routing.input_to_delay, setter);
+                        knob(ui, "Trem -> Delay", &p.routing.trem_to_delay, setter);
+                        knob(ui, "Delay -> Out", &p.early.delay_level, setter);
+                        knob(ui, "In -> Reverb", &p.routing.input_to_reverb, setter);
+                        knob(ui, "Trem -> Reverb", &p.routing.trem_to_reverb, setter);
+                        knob(ui, "Delay -> Rev", &p.early.delay_send, setter);
+                        knob(ui, "Reverb -> Out", &p.continuum.late_level, setter);
 
-                                // The monitoring pair for each half, beside the levels
-                                // they act on rather than buried in the sections:
-                                // auditioning one half is something you do while
-                                // looking at exactly these.
-                                ui.add_space(ROW_SPACING * 2.0);
-                                ui.vertical(|ui| {
-                                    ui.spacing_mut().item_spacing.y = 2.0;
-                                    monitor_row(ui, "Delay", &p.early.delay_mute, setter);
-                                    monitor_row(ui, "Reverb", &p.late.late_mute, setter);
+                        // The monitoring pair for each half, beside the levels
+                        // they act on rather than buried in the sections:
+                        // auditioning one half is something you do while
+                        // looking at exactly these.
+                        ui.add_space(ROW_SPACING * 2.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            monitor_row(ui, "Delay", &p.early.delay_mute, setter);
+                            monitor_row(ui, "Reverb", &p.late.late_mute, setter);
+                        });
+                    });
+                });
+                // One panel, because both are the same stage: everything here
+                // happens after the wet sum, on the way out. They were two
+                // headings for one row each, which spent a panel's chrome on
+                // saying that a filter is not a gain.
+                section(ui, "Output", None, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = ROW_SPACING;
+                        knob(ui, "High-pass", &p.output.post_highpass, setter);
+                        knob(ui, "Low-pass", &p.output.post_lowpass, setter);
+                        knob(ui, "Mix", &p.output.mix, setter);
+                        knob(ui, "Out Gain", &p.output.output_gain, setter);
+                        knob(ui, "Ceiling", &p.output.output_ceiling, setter);
+                    });
+                });
+            });
+            ui.add_space(PANEL_GAP);
+
+            let scrolled = egui::ScrollArea::both().show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    column(ui, shown[0], |ui| {
+                        section(ui, "Early Reflections (Delay)", Some(PANEL_WIDTH), |ui| {
+                            dropdown(ui, "Range", &p.early.range, setter);
+                            knobs(ui, |ui| {
+                                // The caption carries the mode, so the knobs stay
+                                // L and R in both: Time or Division is a fact
+                                // about the pair, not about either side of it.
+                                let synced = p.early.delay_sync.value();
+                                group(ui, if synced { "Division" } else { "Time" }, 2, |ui| {
+                                    dual_knob(
+                                        ui,
+                                        "L",
+                                        &p.early.delay_time_l,
+                                        &p.early.delay_div_l,
+                                        synced,
+                                        setter,
+                                    );
+                                    dual_knob(
+                                        ui,
+                                        "R",
+                                        &p.early.delay_time_r,
+                                        &p.early.delay_div_r,
+                                        synced,
+                                        setter,
+                                    );
+                                });
+                                group(ui, "Offset", 2, |ui| {
+                                    knob(ui, "L", &p.early.delay_offset_l, setter);
+                                    knob(ui, "R", &p.early.delay_offset_r, setter);
+                                });
+                            });
+                            toggle_pair(
+                                ui,
+                                ("Link R to L", &p.early.delay_link),
+                                ("Tempo Sync", &p.early.delay_sync),
+                                setter,
+                            );
+                            knobs(ui, |ui| {
+                                group(ui, "Feedback", 2, |ui| {
+                                    knob(ui, "L", &p.early.delay_feedback, setter);
+                                    knob(ui, "R", &p.early.delay_feedback_r, setter);
+                                });
+                            });
+                            knobs(ui, |ui| {
+                                knob(ui, "Delay Input", &p.early.delay_input_focus, setter);
+                                knob(ui, "Cross-feed", &p.early.delay_crossfeed, setter);
+                                knob(ui, "Damping", &p.early.delay_damping, setter);
+                                knob(ui, "Character", &p.early.delay_character, setter);
+                            });
+                            knobs(ui, |ui| {
+                                group(ui, "Taps", 4, |ui| {
+                                    knob(ui, "Count", &p.early.delay_taps, setter);
+                                    knob(ui, "Spacing", &p.early.delay_tap_spacing, setter);
+                                    knob(ui, "Decay", &p.early.delay_tap_decay, setter);
+                                    knob(ui, "Spread", &p.early.delay_tap_spread, setter);
+                                });
+                            });
+                            dropdown(ui, "Flavour", &p.early.delay_flavour, setter);
+                            toggle_pair(
+                                ui,
+                                ("Feedback Link", &p.early.delay_fb_link),
+                                ("Char In Loop", &p.early.delay_char_in_loop),
+                                setter,
+                            );
+                            // The delay's own modulation, which is what makes
+                            // chorus, flanging and vibrato positions of this
+                            // panel rather than effects with panels of their
+                            // own: each is this delay at a short time with the
+                            // LFO running, and the thing that separates them is
+                            // Time and Mix, both already here.
+                            knobs(ui, |ui| {
+                                group(ui, "Mod", 2, |ui| {
+                                    knob(ui, "Depth", &p.early.mod_depth, setter);
+                                    knob(ui, "Rate", &p.early.mod_rate, setter);
+                                });
+                                group(ui, "Stereo", 1, |ui| {
+                                    knob(ui, "Phase", &p.early.mod_stereo_phase, setter);
+                                });
+                                group(ui, "Skew", 1, |ui| {
+                                    knob(ui, "Amount", &p.early.mod_skew, setter);
+                                });
+                            });
+                            choice(ui, "Shape", &p.early.mod_shape, setter);
+                        });
+                    });
+
+                    column(ui, shown[1], |ui| {
+                        section(ui, "Late Reflections (Reverb)", Some(PANEL_WIDTH), |ui| {
+                            toggle(ui, "Freeze", &p.late.late_freeze, setter);
+                            knobs(ui, |ui| {
+                                knob(ui, "Density", &p.continuum.late_density, setter);
+                                knob(ui, "Decay (T60)", &p.continuum.late_decay, setter);
+                                knob(ui, "Size", &p.continuum.late_size, setter);
+                                knob(ui, "Width", &p.late.late_width, setter);
+                                knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
+                                knob(ui, "Tone", &p.continuum.late_tone, setter);
+                            });
+                            region_row(ui, p);
+                            go_to_row(ui, p, setter);
+                            // The reverb's own modulation, beside the decay it
+                            // moves rather than in a panel collecting every
+                            // modulator in the plugin. The matrix pair is the
+                            // only modulation that reaches the mixing matrix at
+                            // all, so there is nowhere else it could belong.
+                            knobs(ui, |ui| {
+                                group(ui, "Mod", 2, |ui| {
+                                    knob(ui, "Depth", &p.tail.late_mod_depth, setter);
+                                    knob(ui, "Rate", &p.tail.late_mod_rate, setter);
+                                });
+                                group(ui, "Matrix", 2, |ui| {
+                                    knob(ui, "Depth", &p.late.late_matrix_depth, setter);
+                                    knob(ui, "Rate", &p.late.late_matrix_rate, setter);
                                 });
                             });
                         });
-                        // One panel, because both are the same stage: everything here
-                        // happens after the wet sum, on the way out. They were two
-                        // headings for one row each, which spent a panel's chrome on
-                        // saying that a filter is not a gain.
-                        section(ui, "Output", None, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                                knob(ui, "High-pass", &p.output.post_highpass, setter);
-                                knob(ui, "Low-pass", &p.output.post_lowpass, setter);
-                                knob(ui, "Mix", &p.output.mix, setter);
-                                knob(ui, "Out Gain", &p.output.output_gain, setter);
-                                knob(ui, "Ceiling", &p.output.output_ceiling, setter);
+
+                        // Every control here is a `late_*` one: this shapes the
+                        // FDN and nothing else. Under its own generic heading in
+                        // a column of its own it read as though it governed the
+                        // delay as well, which it never did.
+                        section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
+                            dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
+                            dropdown(ui, "Mix Topology", &p.continuum.late_topology, setter);
+                            knobs(ui, |ui| {
+                                // Grouped even though it is alone: a caption
+                                // pushes its row down, so an uncaptioned knob
+                                // beside a captioned pair sits a line higher.
+                                group(ui, "Input", 1, |ui| {
+                                    knob(ui, "Focus", &p.tail.late_input_focus, setter);
+                                });
+                                group(ui, "Ring", 2, |ui| {
+                                    knob(ui, "Amount", &p.late.late_ring_amount, setter);
+                                    knob(ui, "Sep", &p.tail.late_group_separation, setter);
+                                });
                             });
                         });
                     });
-                    ui.add_space(PANEL_GAP);
 
-                    let scrolled = egui::ScrollArea::both().show(ui, |ui| {
-                        ui.horizontal_top(|ui| {
-                            column(ui, shown[0], |ui| {
-                                section(ui, "Early Reflections (Delay)", Some(PANEL_WIDTH), |ui| {
-                                    dropdown(ui, "Range", &p.early.range, setter);
-                                    knobs(ui, |ui| {
-                                        // The caption carries the mode, so the knobs stay
-                                        // L and R in both: Time or Division is a fact
-                                        // about the pair, not about either side of it.
-                                        let synced = p.early.delay_sync.value();
-                                        group(
-                                            ui,
-                                            if synced { "Division" } else { "Time" },
-                                            2,
-                                            |ui| {
-                                                dual_knob(
-                                                    ui,
-                                                    "L",
-                                                    &p.early.delay_time_l,
-                                                    &p.early.delay_div_l,
-                                                    synced,
-                                                    setter,
-                                                );
-                                                dual_knob(
-                                                    ui,
-                                                    "R",
-                                                    &p.early.delay_time_r,
-                                                    &p.early.delay_div_r,
-                                                    synced,
-                                                    setter,
-                                                );
-                                            },
-                                        );
-                                        group(ui, "Offset", 2, |ui| {
-                                            knob(ui, "L", &p.early.delay_offset_l, setter);
-                                            knob(ui, "R", &p.early.delay_offset_r, setter);
-                                        });
-                                    });
-                                    toggle_pair(
-                                        ui,
-                                        ("Link R to L", &p.early.delay_link),
-                                        ("Tempo Sync", &p.early.delay_sync),
-                                        setter,
-                                    );
-                                    knobs(ui, |ui| {
-                                        group(ui, "Feedback", 2, |ui| {
-                                            knob(ui, "L", &p.early.delay_feedback, setter);
-                                            knob(ui, "R", &p.early.delay_feedback_r, setter);
-                                        });
-                                    });
-                                    knobs(ui, |ui| {
-                                        knob(ui, "Delay Input", &p.early.delay_input_focus, setter);
-                                        knob(ui, "Cross-feed", &p.early.delay_crossfeed, setter);
-                                        knob(ui, "Damping", &p.early.delay_damping, setter);
-                                        knob(ui, "Character", &p.early.delay_character, setter);
-                                    });
-                                    knobs(ui, |ui| {
-                                        group(ui, "Taps", 4, |ui| {
-                                            knob(ui, "Count", &p.early.delay_taps, setter);
-                                            knob(ui, "Spacing", &p.early.delay_tap_spacing, setter);
-                                            knob(ui, "Decay", &p.early.delay_tap_decay, setter);
-                                            knob(ui, "Spread", &p.early.delay_tap_spread, setter);
-                                        });
-                                    });
-                                    dropdown(ui, "Flavour", &p.early.delay_flavour, setter);
-                                    toggle_pair(
-                                        ui,
-                                        ("Feedback Link", &p.early.delay_fb_link),
-                                        ("Char In Loop", &p.early.delay_char_in_loop),
-                                        setter,
-                                    );
-                                    // The delay's own modulation, which is what makes
-                                    // chorus, flanging and vibrato positions of this
-                                    // panel rather than effects with panels of their
-                                    // own: each is this delay at a short time with the
-                                    // LFO running, and the thing that separates them is
-                                    // Time and Mix, both already here.
-                                    knobs(ui, |ui| {
-                                        group(ui, "Mod", 2, |ui| {
-                                            knob(ui, "Depth", &p.early.mod_depth, setter);
-                                            knob(ui, "Rate", &p.early.mod_rate, setter);
-                                        });
-                                        group(ui, "Stereo", 1, |ui| {
-                                            knob(ui, "Phase", &p.early.mod_stereo_phase, setter);
-                                        });
-                                        group(ui, "Skew", 1, |ui| {
-                                            knob(ui, "Amount", &p.early.mod_skew, setter);
-                                        });
-                                    });
-                                    choice(ui, "Shape", &p.early.mod_shape, setter);
-                                });
+                    column(ui, shown[2], |ui| {
+                        // Its own panel because it is its own module: amplitude
+                        // modulation of what enters the effects, and the one
+                        // insert that moves a gain rather than a delay time (S5).
+                        // Where it sits is the Signal path panel's business; what
+                        // is here is its shape.
+                        section(ui, "Tremolo", Some(PANEL_WIDTH), |ui| {
+                            knobs(ui, |ui| {
+                                knob(ui, "Depth", &p.trem.trem_depth, setter);
+                                knob(ui, "Rate", &p.trem.trem_rate, setter);
+                                knob(ui, "Phase", &p.trem.trem_stereo_phase, setter);
                             });
+                            choice(ui, "Trem Shape", &p.trem.trem_shape, setter);
+                        });
 
-                            column(ui, shown[1], |ui| {
-                                section(ui, "Late Reflections (Reverb)", Some(PANEL_WIDTH), |ui| {
-                                    toggle(ui, "Freeze", &p.late.late_freeze, setter);
-                                    knobs(ui, |ui| {
-                                        knob(ui, "Density", &p.continuum.late_density, setter);
-                                        knob(ui, "Decay (T60)", &p.continuum.late_decay, setter);
-                                        knob(ui, "Size", &p.continuum.late_size, setter);
-                                        knob(ui, "Width", &p.late.late_width, setter);
-                                        knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
-                                        knob(ui, "Tone", &p.continuum.late_tone, setter);
-                                    });
-                                    region_row(ui, p);
-                                    go_to_row(ui, p, setter);
-                                    // The reverb's own modulation, beside the decay it
-                                    // moves rather than in a panel collecting every
-                                    // modulator in the plugin. The matrix pair is the
-                                    // only modulation that reaches the mixing matrix at
-                                    // all, so there is nowhere else it could belong.
-                                    knobs(ui, |ui| {
-                                        group(ui, "Mod", 2, |ui| {
-                                            knob(ui, "Depth", &p.tail.late_mod_depth, setter);
-                                            knob(ui, "Rate", &p.tail.late_mod_rate, setter);
-                                        });
-                                        group(ui, "Matrix", 2, |ui| {
-                                            knob(ui, "Depth", &p.late.late_matrix_depth, setter);
-                                            knob(ui, "Rate", &p.late.late_matrix_rate, setter);
-                                        });
-                                    });
-                                });
-
-                                // Every control here is a `late_*` one: this shapes the
-                                // FDN and nothing else. Under its own generic heading in
-                                // a column of its own it read as though it governed the
-                                // delay as well, which it never did.
-                                section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
-                                    dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
-                                    dropdown(
-                                        ui,
-                                        "Mix Topology",
-                                        &p.continuum.late_topology,
-                                        setter,
-                                    );
-                                    knobs(ui, |ui| {
-                                        // Grouped even though it is alone: a caption
-                                        // pushes its row down, so an uncaptioned knob
-                                        // beside a captioned pair sits a line higher.
-                                        group(ui, "Input", 1, |ui| {
-                                            knob(ui, "Focus", &p.tail.late_input_focus, setter);
-                                        });
-                                        group(ui, "Ring", 2, |ui| {
-                                            knob(ui, "Amount", &p.late.late_ring_amount, setter);
-                                            knob(ui, "Sep", &p.tail.late_group_separation, setter);
-                                        });
-                                    });
-                                });
+                        // A category of its own rather than a group under Tone:
+                        // it runs on the summed wet, after the gate and ahead of
+                        // the post filters, so it is neither an early effect nor
+                        // a late one and belongs inside neither panel.
+                        section(ui, "Micropitch", Some(PANEL_WIDTH), |ui| {
+                            knobs(ui, |ui| {
+                                knob(ui, "Cents", &p.micro.micropitch_cents, setter);
+                                knob(ui, "Mix", &p.micro.micropitch_mix, setter);
                             });
+                        });
 
-                            column(ui, shown[2], |ui| {
-                                // Its own panel because it is its own module: amplitude
-                                // modulation of what enters the effects, and the one
-                                // insert that moves a gain rather than a delay time (S5).
-                                // Where it sits is the Signal path panel's business; what
-                                // is here is its shape.
-                                section(ui, "Tremolo", Some(PANEL_WIDTH), |ui| {
-                                    knobs(ui, |ui| {
-                                        knob(ui, "Depth", &p.trem.trem_depth, setter);
-                                        knob(ui, "Rate", &p.trem.trem_rate, setter);
-                                        knob(ui, "Phase", &p.trem.trem_stereo_phase, setter);
-                                    });
-                                    choice(ui, "Trem Shape", &p.trem.trem_shape, setter);
-                                });
-
-                                // A category of its own rather than a group under Tone:
-                                // it runs on the summed wet, after the gate and ahead of
-                                // the post filters, so it is neither an early effect nor
-                                // a late one and belongs inside neither panel.
-                                section(ui, "Micropitch", Some(PANEL_WIDTH), |ui| {
-                                    knobs(ui, |ui| {
-                                        knob(ui, "Cents", &p.micro.micropitch_cents, setter);
-                                        knob(ui, "Mix", &p.micro.micropitch_mix, setter);
-                                    });
-                                });
-
-                                // Keyed on the input and acting on the whole wet, delay
-                                // included, so it holds no position in the chain and no
-                                // parent panel can claim it. Duck and Swell sit beside
-                                // the Threshold and Release they share, which is the
-                                // panel saying what `dynamics` says.
-                                section(ui, "Dynamics", Some(PANEL_WIDTH), |ui| {
-                                    knobs(ui, |ui| {
-                                        knob(ui, "Duck", &p.dynamics.duck_amount, setter);
-                                        knob(ui, "Swell", &p.dynamics.swell, setter);
-                                        knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
-                                        knob(ui, "Release", &p.dynamics.duck_release, setter);
-                                    });
-                                });
+                        // Keyed on the input and acting on the whole wet, delay
+                        // included, so it holds no position in the chain and no
+                        // parent panel can claim it. Duck and Swell sit beside
+                        // the Threshold and Release they share, which is the
+                        // panel saying what `dynamics` says.
+                        section(ui, "Dynamics", Some(PANEL_WIDTH), |ui| {
+                            knobs(ui, |ui| {
+                                knob(ui, "Duck", &p.dynamics.duck_amount, setter);
+                                knob(ui, "Swell", &p.dynamics.swell, setter);
+                                knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
+                                knob(ui, "Release", &p.dynamics.duck_release, setter);
                             });
+                        });
+                    });
 
-                            column(ui, shown[3], |ui| {
-                                section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
-                                    dropdown(ui, "Position", &p.gate.gate_position, setter);
-                                    knobs(ui, |ui| {
-                                        knob(ui, "Threshold", &p.gate.gate_threshold, setter);
-                                        knob(ui, "Range", &p.gate.gate_range, setter);
-                                        knob(ui, "Ratio", &p.gate.gate_ratio, setter);
-                                        knob(ui, "Attack", &p.gate.gate_attack, setter);
-                                        knob(ui, "Hold", &p.gate.gate_hold, setter);
-                                        knob(ui, "Release", &p.gate.gate_release, setter);
-                                    });
-                                });
-                                section(ui, "Notes", Some(PANEL_WIDTH), |ui| {
-                                    let note = |ui: &mut egui::Ui, text: &str| {
-                                        ui.label(secondary(ui, text));
-                                        ui.add_space(8.0);
-                                    };
-                                    note(
-                                        ui,
-                                        "Hover any control to read what it does. \
+                    column(ui, shown[3], |ui| {
+                        section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
+                            dropdown(ui, "Position", &p.gate.gate_position, setter);
+                            knobs(ui, |ui| {
+                                knob(ui, "Threshold", &p.gate.gate_threshold, setter);
+                                knob(ui, "Range", &p.gate.gate_range, setter);
+                                knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+                                knob(ui, "Attack", &p.gate.gate_attack, setter);
+                                knob(ui, "Hold", &p.gate.gate_hold, setter);
+                                knob(ui, "Release", &p.gate.gate_release, setter);
+                            });
+                        });
+                        section(ui, "Notes", Some(PANEL_WIDTH), |ui| {
+                            let note = |ui: &mut egui::Ui, text: &str| {
+                                ui.label(secondary(ui, text));
+                                ui.add_space(8.0);
+                            };
+                            note(
+                                ui,
+                                "Hover any control to read what it does. \
                                  Double-click or Ctrl+click to reset it, \
                                  Shift+drag for fine adjustment, or click a \
                                  value to type one. Knobs also turn to the \
                                  wheel, without clicking them first.",
-                                    );
-                                });
-                            });
+                            );
                         });
                     });
-                    content.set(scrolled.content_size);
                 });
-        });
+            });
+            content.set(scrolled.content_size);
+        },
+    );
     content.get()
 }
 

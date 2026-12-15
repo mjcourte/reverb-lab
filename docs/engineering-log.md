@@ -3906,3 +3906,41 @@ that stops halfway is wasted width, and only a picture says so.
 us it is on its way out (ADR-0047 is already superseded). Until it goes, a bare name on the
 command line resolves to the front end and `lab:delay` asks for the column, and `render`
 prints which file it wrote so the resolution is never silent.
+
+## The front ends had no window, only a panel
+
+Rendering the three front ends answered the question it was built for and then raised a
+better one, asked from the pictures: is that the whole UI? It was not. The Lab's
+`editor::layout` opens with three things before any control — a `ResizableWindow`, the 2-bit
+ground painted inside it, and a ten-point inset — and the front ends had none of them. Each
+one's `ui` called `panel` straight on the raw `ui`, so all three shipped as bare sections
+flush against the top-left corner on the host's default fill, with no ground, no frame, no
+inset and nothing naming which of the four plugins you had open.
+
+This is the same failure as the clipped windows and it went unseen the same way: every one
+of those layers is invisible to a test that checks parameters, and nobody can see a missing
+background in source. The difference is that this one survived *being rendered* — the
+pictures were taken, and it took a person looking at them to ask.
+
+The three layers come out into `editor::chrome`, which the Lab now calls too; its render is
+byte-identical afterwards, which is the cheapest possible proof that the extraction moved
+nothing. What stays behind in `layout` is the Lab's heading, because there it shares a panel
+with the preset picker and the three front ends have no picker to share with. They get
+`editor::title` instead, which keeps the one fact that explains why a heading needs a panel
+at all: on the bare noise the title was the least readable text in the editor.
+
+Adding chrome moved every window size again, and the fit test re-measured all three:
+
+```
+  delay       1120x1140 -> 1120x1190     content 1080x1180
+  tremolo      420x390  ->  340x430      content  284x420
+  micropitch   360x200  ->  320x240      content  284x232
+```
+
+The widths came *down* on the two small ones. Empty space either side of a panel is
+invisible on a default fill and obvious on a noise field, so painting the ground is what
+showed those windows were too wide, the same way rendering showed the others were too short.
+
+One change to the test rather than the code: it collects every front end that does not fit
+and reports them together. The first version stopped at the first failure, which during this
+change would have meant three runs to learn three numbers that one run had already computed.

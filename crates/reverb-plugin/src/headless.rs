@@ -218,10 +218,19 @@ impl FrontEnd {
 
     /// One frame of this front end's panel.
     ///
-    /// The panel that ships, not a copy of it: each `panel` function is what its `ui`
-    /// calls.
+    /// The panel that ships, chrome and all: each `panel` function is what its `ui` calls,
+    /// and each one opens with `editor::chrome`, so the ground and the frame are in the
+    /// picture rather than only in the plugin.
+    ///
+    /// The third value is what the panel came to, which is no longer what `frame_with`
+    /// measures: `chrome` puts a `ResizableWindow` in the way, and that is a `CentralPanel`
+    /// which fills its rect, so the outer `ui` now reports the window and not the contents.
+    /// `chrome` returns the honest figure and the panels pass it back.
     pub fn frame(self, size: (f32, f32)) -> (egui::Context, egui::FullOutput, egui::Vec2) {
-        match self {
+        let content = std::cell::Cell::new(egui::Vec2::ZERO);
+        let mut background = assets::Background::default();
+
+        let (ctx, output, _) = match self {
             FrontEnd::Delay => {
                 let params = crate::delay::DelayParams::default();
                 let presets: Vec<_> = presets::all()
@@ -229,22 +238,35 @@ impl FrontEnd {
                     .filter(|preset| preset.family == reverb_core::Family::Delay)
                     .collect();
                 frame_with(size, |ui, setter| {
-                    crate::delay::panel(ui, &params, &presets, setter)
+                    content.set(crate::delay::panel(
+                        ui,
+                        &params,
+                        &presets,
+                        setter,
+                        &mut background,
+                    ));
                 })
             }
             FrontEnd::Tremolo => {
                 let params = crate::tremolo::TremoloParams::default();
                 frame_with(size, |ui, setter| {
-                    crate::tremolo::panel(ui, &params, setter)
+                    content.set(crate::tremolo::panel(ui, &params, setter, &mut background));
                 })
             }
             FrontEnd::Micropitch => {
                 let params = crate::micropitch::MicropitchParams::default();
                 frame_with(size, |ui, setter| {
-                    crate::micropitch::panel(ui, &params, setter)
+                    content.set(crate::micropitch::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut background,
+                    ));
                 })
             }
-        }
+        };
+
+        (ctx, output, content.get())
     }
 
     /// This front end's panel as a PNG, at `size` in points, one pixel per point.
@@ -622,12 +644,16 @@ mod tests {
     ///
     /// The one a picture answers and arithmetic does not, which is why it could not exist
     /// before `FrontEnd` could be drawn. Both of the first two sizes written here were
-    /// wrong: Delay asked for 940x700 and needed 1120x1140, with its third column cut off
+    /// wrong: Delay asked for 940x700 and its third column was cut off
     /// mid-word and its first running off the bottom, and Tremolo had been shipping with
     /// its Output knobs clipped since the day it was added. Nothing could see either,
     /// because a clipped panel is a correct layout in a window that is too small.
     #[test]
     fn every_front_end_fits_the_window_it_asks_for() {
+        // Every one of them, reported together: a window size is cheap to correct and
+        // expensive to discover one run at a time, and the first version of this stopped
+        // at Tremolo and hid whatever Micropitch was doing.
+        let mut wrong = Vec::new();
         for front_end in FrontEnd::ALL {
             let name = front_end.label();
             let size = front_end.default_size();
@@ -635,15 +661,18 @@ mod tests {
             let mut textures = out.textures_delta;
             textures.clear();
 
-            assert!(
-                content.x <= size.0 as f32 && content.y <= size.1 as f32,
-                "{name}: the panel measures {:.0}x{:.0} in the {}x{} window it asks for, \
-                 so part of it is cut off",
-                content.x,
-                content.y,
-                size.0,
-                size.1
-            );
+            if content.x > size.0 as f32 || content.y > size.1 as f32 {
+                wrong.push(format!(
+                    "{name} measures {:.0}x{:.0} in the {}x{} window it asks for",
+                    content.x, content.y, size.0, size.1
+                ));
+            }
         }
+
+        assert!(
+            wrong.is_empty(),
+            "part of these front ends is cut off:\n  {}",
+            wrong.join("\n  ")
+        );
     }
 }

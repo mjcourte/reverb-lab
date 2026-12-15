@@ -29,12 +29,19 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::editor::{knob, knobs, section};
+use crate::assets;
+use crate::editor::{chrome, knob, knobs, section, title};
 use reverb_core::{micropitch::MAX_CENTS, DenormalGuard, Micropitch};
 
 /// The window, which needs to hold one panel of three knobs.
-const WIDTH: u32 = 360;
-const HEIGHT: u32 = 200;
+const WIDTH: u32 = 320;
+const HEIGHT: u32 = 240;
+
+/// The name on the panel and the name the host lists, which are one fact.
+const TITLE: &str = "Reverb Lab Micropitch";
+
+/// How small the window may be dragged. Below this the three knobs start to clip.
+const MIN_SIZE: egui::Vec2 = egui::Vec2::new(300.0, 160.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
@@ -118,7 +125,7 @@ impl Default for ReverbLabMicropitch {
 }
 
 impl Plugin for ReverbLabMicropitch {
-    const NAME: &'static str = "Reverb Lab Micropitch";
+    const NAME: &'static str = TITLE;
     const VENDOR: &'static str = "Reverb Lab";
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
     const EMAIL: &'static str = "";
@@ -219,6 +226,8 @@ impl Vst3Plugin for ReverbLabMicropitch {
 
 pub struct MicropitchApp {
     params: Arc<MicropitchParams>,
+    /// Held rather than rebuilt per frame: see [`assets::Background`].
+    background: assets::Background,
     gui: Option<GuiContext>,
 }
 
@@ -241,20 +250,28 @@ impl NiceEguiApp for MicropitchApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter());
+        panel(ui, &self.params, &gui.param_setter(), &mut self.background);
     }
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
 /// See `tremolo::panel` for why `ui` cannot be that entry point.
-pub fn panel(ui: &mut egui::Ui, p: &MicropitchParams, setter: &ParamSetter) {
-    section(ui, "Micropitch", None, |ui| {
-        knobs(ui, |ui| {
-            knob(ui, "Cents", &p.cents, setter);
-            knob(ui, "Mix", &p.mix, setter);
-            knob(ui, "Out Gain", &p.output_gain, setter);
+pub fn panel(
+    ui: &mut egui::Ui,
+    p: &MicropitchParams,
+    setter: &ParamSetter,
+    background: &mut assets::Background,
+) -> egui::Vec2 {
+    chrome(ui, "reverb-lab-micropitch", MIN_SIZE, background, |ui| {
+        title(ui, TITLE);
+        section(ui, "Micropitch", None, |ui| {
+            knobs(ui, |ui| {
+                knob(ui, "Cents", &p.cents, setter);
+                knob(ui, "Mix", &p.mix, setter);
+                knob(ui, "Out Gain", &p.output_gain, setter);
+            });
         });
-    });
+    })
 }
 
 pub fn create(params: Arc<MicropitchParams>) -> Option<EguiEditor<MicropitchApp>> {
@@ -265,7 +282,11 @@ pub fn create(params: Arc<MicropitchParams>) -> Option<EguiEditor<MicropitchApp>
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(320.0, 180.0)),
         ),
-        MicropitchApp { params, gui: None },
+        MicropitchApp {
+            params,
+            gui: None,
+            background: assets::Background::default(),
+        },
     )
 }
 

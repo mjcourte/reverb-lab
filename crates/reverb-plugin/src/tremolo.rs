@@ -22,17 +22,25 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::editor::{choice, knob, knobs, section};
+use crate::assets;
+use crate::editor::{choice, chrome, knob, knobs, section, title};
 use crate::ModShape;
 use reverb_core::{DenormalGuard, Tremolo};
 
 /// The window, which needs to hold one panel and not twelve.
 ///
-/// The height was 260 from the day this was written until a render could be taken of it,
-/// and the Output knobs were clipped the whole time: the panel measures 358 points tall.
-/// `every_front_end_fits_the_window_it_asks_for` is what found it.
-const WIDTH: u32 = 420;
-const HEIGHT: u32 = 390;
+/// The height was 260 from the day this was written until a render could be taken of it, and
+/// the Output knobs were clipped the whole time.
+/// `every_front_end_fits_the_window_it_asks_for` is what found it, and what re-measured both
+/// figures when `editor::chrome` arrived.
+const WIDTH: u32 = 340;
+const HEIGHT: u32 = 430;
+
+/// The name on the panel and the name the host lists, which are one fact.
+const TITLE: &str = "Reverb Lab Tremolo";
+
+/// How small the window may be dragged. Below this the two sections start to clip.
+const MIN_SIZE: egui::Vec2 = egui::Vec2::new(360.0, 240.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
@@ -136,7 +144,7 @@ impl Default for ReverbLabTremolo {
 }
 
 impl Plugin for ReverbLabTremolo {
-    const NAME: &'static str = "Reverb Lab Tremolo";
+    const NAME: &'static str = TITLE;
     const VENDOR: &'static str = "Reverb Lab";
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
     const EMAIL: &'static str = "";
@@ -242,6 +250,8 @@ impl Vst3Plugin for ReverbLabTremolo {
 
 pub struct TremoloApp {
     params: Arc<TremoloParams>,
+    /// Held rather than rebuilt per frame: see [`assets::Background`].
+    background: assets::Background,
     gui: Option<GuiContext>,
 }
 
@@ -264,7 +274,7 @@ impl NiceEguiApp for TremoloApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter());
+        panel(ui, &self.params, &gui.param_setter(), &mut self.background);
     }
 }
 
@@ -274,21 +284,29 @@ impl NiceEguiApp for TremoloApp {
 /// `baseview::Frame`, which wraps a live window and cannot be built off one, so a panel
 /// that is reachable without a host has to be reachable without that argument. This is what
 /// `cargo xtask render` and the glyph test run — the panel that ships, not a copy of it.
-pub fn panel(ui: &mut egui::Ui, p: &TremoloParams, setter: &ParamSetter) {
-    section(ui, "Tremolo", None, |ui| {
-        knobs(ui, |ui| {
-            knob(ui, "Rate", &p.rate, setter);
-            knob(ui, "Depth", &p.depth, setter);
-            knob(ui, "Stereo", &p.stereo_phase, setter);
+pub fn panel(
+    ui: &mut egui::Ui,
+    p: &TremoloParams,
+    setter: &ParamSetter,
+    background: &mut assets::Background,
+) -> egui::Vec2 {
+    chrome(ui, "reverb-lab-tremolo", MIN_SIZE, background, |ui| {
+        title(ui, TITLE);
+        section(ui, "Tremolo", None, |ui| {
+            knobs(ui, |ui| {
+                knob(ui, "Rate", &p.rate, setter);
+                knob(ui, "Depth", &p.depth, setter);
+                knob(ui, "Stereo", &p.stereo_phase, setter);
+            });
+            choice(ui, "Shape", &p.shape, setter);
         });
-        choice(ui, "Shape", &p.shape, setter);
-    });
-    section(ui, "Output", None, |ui| {
-        knobs(ui, |ui| {
-            knob(ui, "Mix", &p.mix, setter);
-            knob(ui, "Out Gain", &p.output_gain, setter);
+        section(ui, "Output", None, |ui| {
+            knobs(ui, |ui| {
+                knob(ui, "Mix", &p.mix, setter);
+                knob(ui, "Out Gain", &p.output_gain, setter);
+            });
         });
-    });
+    })
 }
 
 pub fn create(params: Arc<TremoloParams>) -> Option<EguiEditor<TremoloApp>> {
@@ -299,7 +317,11 @@ pub fn create(params: Arc<TremoloParams>) -> Option<EguiEditor<TremoloApp>> {
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(360.0, 220.0)),
         ),
-        TremoloApp { params, gui: None },
+        TremoloApp {
+            params,
+            gui: None,
+            background: assets::Background::default(),
+        },
     )
 }
 
