@@ -329,6 +329,21 @@ pub fn panel(
                     choice(ui, "Lines", &p.continuum.late_lines, setter);
                     choice(ui, "Topology", &p.continuum.late_topology, setter);
                 });
+
+                // The whole of the delay stage this panel has an opinion about: how loud
+                // it is, and how hard it drives the tail. No controls for what it is
+                // doing — that is the Delay front end's panel. See the module header.
+                //
+                // Under the Reverb section rather than beside the gate, because `Early
+                // Out` and `Reverb Out` are the same kind of control — the two halves of
+                // the wet signal — and reading them together is worth more than the
+                // thirteen points a tighter packing of the columns would save.
+                section(ui, "Early", None, |ui| {
+                    knobs(ui, |ui| {
+                        knob(ui, "Early Out", &p.early_mix.delay_level, setter);
+                        knob(ui, "Early -> Rev", &p.early_mix.delay_send, setter);
+                    });
+                });
             });
 
             ui.vertical(|ui| {
@@ -353,13 +368,12 @@ pub fn panel(
                     monitor_row(ui, "Reverb", &p.late.late_mute, setter);
                 });
 
-                // The whole of the delay stage this panel has an opinion about: how loud
-                // it is, and how hard it drives the tail. No controls for what it is
-                // doing — that is the Delay front end's panel. See the module header.
-                section(ui, "Early", None, |ui| {
+                section(ui, "Ducking", None, |ui| {
                     knobs(ui, |ui| {
-                        knob(ui, "Early Out", &p.early_mix.delay_level, setter);
-                        knob(ui, "Early -> Rev", &p.early_mix.delay_send, setter);
+                        knob(ui, "Duck", &p.dynamics.duck_amount, setter);
+                        knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
+                        knob(ui, "Release", &p.dynamics.duck_release, setter);
+                        knob(ui, "Swell", &p.dynamics.swell, setter);
                     });
                 });
             });
@@ -378,15 +392,6 @@ pub fn panel(
                     knobs(ui, |ui| {
                         knob(ui, "Hold", &p.gate.gate_hold, setter);
                         knob(ui, "Release", &p.gate.gate_release, setter);
-                    });
-                });
-
-                section(ui, "Ducking", None, |ui| {
-                    knobs(ui, |ui| {
-                        knob(ui, "Duck", &p.dynamics.duck_amount, setter);
-                        knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
-                        knob(ui, "Release", &p.dynamics.duck_release, setter);
-                        knob(ui, "Swell", &p.dynamics.swell, setter);
                     });
                 });
 
