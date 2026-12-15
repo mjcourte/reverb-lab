@@ -4095,3 +4095,33 @@ blank-field and distinct-colour tests it passed before.
 
 21 MB of tracked files is now 4.9 MB. That is HEAD, not the clone: the blobs are still in
 history, and getting them out of a clone is a rewrite, which is a separate decision.
+
+## The tri-chorus wants a line count that is not a power of two, and cannot have one
+
+The entry above left the 120° question as "a change to R11's decision", which was the right
+address and an incomplete reading. Settled here, as a null result, because the obvious
+improvement is very obvious and somebody will reach for it again.
+
+**The arithmetic first, because it decides the case on its own.** `fdn.rs` offsets line `i` of
+`n` by `i/n` turns. A 120° relationship is `i/n = 1/3`, which needs `3i = n`, which needs
+`3 | n`. No power of two is divisible by three. So it is not that the powers of two happen to
+miss 120° — 4 gives 0/90/180/270, 8 gives multiples of 45, 16 gives multiples of 22.5 — it is
+that no power-of-two line count can ever reach it. This is proved rather than measured, which
+is the one kind of claim here that does not need a capture.
+
+**What three lines would cost.** R11 is not a menu restriction; it is load-bearing in two
+places. `DensitySpine::lines` *computes* the count by snapping to a power of two, and
+`set_max_lines` floors the ceiling to one, so a `LineCount::Three` alone changes nothing and
+both would have to give. Worse, `effective_groups(3, 2)` is **1** and `effective_groups(3, 4)`
+is **3**, and the plugin offers 1, 2, 4 and 8 rings — so at three lines three of the four ring
+settings would silently deliver something else. That is exactly the lying control R11 removed,
+and `a_ring_count_is_never_silently_reduced` is the test standing over it. Admitting three
+lines means weakening that test to let a feature past it.
+
+So the ticket's request and R11 are incompatible, and R11 is the better of the two. Declined.
+
+**What is worth saying to anyone who wants the sound rather than the number.** 120° is a
+property of three-voice hardware, not a requirement of lushness: the musical goal is voices
+whose sweeps never align, and four lines give four of them evenly spread at 90° with nothing
+to change. `Tri-Stereo` is already close to that, by placement rather than by phase (R73).
+The hardware had three voices because three BBD lines was what the budget bought.
