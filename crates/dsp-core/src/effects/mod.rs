@@ -6,5 +6,6 @@
 
 pub mod micropitch;
 pub mod phaser;
+pub mod spring;
 pub mod stereo_delay;
 pub mod tremolo;

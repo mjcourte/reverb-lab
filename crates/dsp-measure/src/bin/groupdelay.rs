@@ -25,60 +25,8 @@
 //! tool's own error floor.
 
 use dsp_core::{DensitySpine, Fdn, Reverb, SchroederAllpass, Topology};
+use dsp_measure::analysis::dispersion::{band, group_delay};
 use dsp_measure::SAMPLE_RATE as SR;
-use realfft::RealFftPlanner;
-
-/// Group delay in samples, per frequency bin, by the `n * h[n]` identity.
-fn group_delay(h: &[f32]) -> (Vec<f32>, Vec<f32>) {
-    let len = h.len();
-    let mut planner = RealFftPlanner::<f32>::new();
-    let r2c = planner.plan_fft_forward(len);
-
-    let mut a = r2c.make_input_vec();
-    let mut b = r2c.make_input_vec();
-    for k in 0..len {
-        a[k] = h[k];
-        b[k] = k as f32 * h[k];
-    }
-    let mut spec_h = r2c.make_output_vec();
-    let mut spec_nh = r2c.make_output_vec();
-    r2c.process(&mut a, &mut spec_h).unwrap();
-    r2c.process(&mut b, &mut spec_nh).unwrap();
-
-    let mut freqs = Vec::with_capacity(spec_h.len());
-    let mut taus = Vec::with_capacity(spec_h.len());
-    for (i, (nh, hh)) in spec_nh.iter().zip(spec_h.iter()).enumerate() {
-        let mag2 = hh.re * hh.re + hh.im * hh.im;
-        // Where the response has a null there is no phase to differentiate, and the
-        // divide would amplify nothing into anything. Reported as NaN rather than as a
-        // number, so it cannot be averaged into a figure that looks meaningful.
-        let tau = if mag2 < 1e-20 {
-            f32::NAN
-        } else {
-            (nh.re * hh.re + nh.im * hh.im) / mag2
-        };
-        freqs.push(i as f32 * SR / len as f32);
-        taus.push(tau);
-    }
-    (freqs, taus)
-}
-
-/// Mean and spread of the group delay over a band, ignoring nulls.
-fn band(freqs: &[f32], taus: &[f32], lo: f32, hi: f32) -> (f32, f32) {
-    let v: Vec<f32> = freqs
-        .iter()
-        .zip(taus)
-        .filter(|(f, t)| **f >= lo && **f <= hi && t.is_finite())
-        .map(|(_, t)| *t)
-        .collect();
-    if v.is_empty() {
-        return (f32::NAN, f32::NAN);
-    }
-    let mean = v.iter().sum::<f32>() / v.len() as f32;
-    let var = v.iter().map(|x| (x - mean) * (x - mean)).sum::<f32>() / v.len() as f32;
-    (mean, var.sqrt())
-}
-
 /// The tool's own error floor, against a case with an exact answer.
 fn a_pure_delay_has_the_group_delay_it_has() {
     println!("\n  A pure delay: group delay must equal the delay at every frequency.");

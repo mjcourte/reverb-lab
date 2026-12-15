@@ -7,5 +7,6 @@
 pub mod brightness;
 pub mod decay;
 pub mod density;
+pub mod dispersion;
 pub mod spectrum;
 pub mod stereo;

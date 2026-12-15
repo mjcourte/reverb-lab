@@ -19,55 +19,8 @@
 //! it being standard.
 
 use dsp_core::Micropitch;
+use dsp_measure::analysis::dispersion::{ridge, RIDGE_FFT};
 use dsp_measure::SAMPLE_RATE as SR;
-use realfft::RealFftPlanner;
-
-const FFT: usize = 8192;
-const HOP: usize = 2048;
-
-/// Peak frequency per frame, with parabolic refinement.
-fn ridge(x: &[f32]) -> Vec<(f32, f32)> {
-    let mut planner = RealFftPlanner::<f32>::new();
-    let r2c = planner.plan_fft_forward(FFT);
-    let mut input = r2c.make_input_vec();
-    let mut spectrum = r2c.make_output_vec();
-    // Hann, so the parabolic fit has a smooth main lobe to sit on. A rectangular window
-    // puts sinc ripples either side of the peak and the fit lands on one of them.
-    let window: Vec<f32> = (0..FFT)
-        .map(|k| 0.5 - 0.5 * (std::f32::consts::TAU * k as f32 / FFT as f32).cos())
-        .collect();
-
-    let mut out = Vec::new();
-    let mut start = 0;
-    while start + FFT <= x.len() {
-        for k in 0..FFT {
-            input[k] = x[start + k] * window[k];
-        }
-        r2c.process(&mut input, &mut spectrum).unwrap();
-        let mags: Vec<f32> = spectrum
-            .iter()
-            .map(|c| (c.re * c.re + c.im * c.im).max(1e-30))
-            .collect();
-        let mut peak = 1usize;
-        for i in 2..mags.len() - 1 {
-            if mags[i] > mags[peak] {
-                peak = i;
-            }
-        }
-        // Parabola through the log magnitudes of the peak and its neighbours.
-        let (a, b, c) = (mags[peak - 1].ln(), mags[peak].ln(), mags[peak + 1].ln());
-        let denom = a - 2.0 * b + c;
-        let delta = if denom.abs() < 1e-12 {
-            0.0
-        } else {
-            0.5 * (a - c) / denom
-        };
-        let hz = (peak as f32 + delta) * SR / FFT as f32;
-        out.push((start as f32 / SR, hz));
-        start += HOP;
-    }
-    out
-}
 
 /// The tool's error floor, against a signal whose frequency is known at every instant.
 fn a_known_chirp_is_tracked() {
@@ -85,7 +38,7 @@ fn a_known_chirp_is_tracked() {
     }
     let r = ridge(&x);
     // Least squares on the ridge, with the frame's own centre as its time.
-    let centre = FFT as f32 / (2.0 * SR);
+    let centre = RIDGE_FFT as f32 / (2.0 * SR);
     let pts: Vec<(f32, f32)> = r.iter().map(|(t, f)| (t + centre, *f)).collect();
     let n_p = pts.len() as f32;
     let (sx, sy) = pts
