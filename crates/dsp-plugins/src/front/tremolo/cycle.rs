@@ -4,15 +4,12 @@
 //! decide what a depth or a skew means, and the picture would then be a drawing of a
 //! plugin that does not exist. `modulation::sweep` is the same argument on the delay side.
 
-use super::{Medium, TremoloParams, HALF_TURN_DEGREES};
+use super::{Medium, TremoloParams};
+use crate::units::HALF_TURN_DEGREES;
 use dsp_core::controls::character::CharacterSpine;
 use dsp_core::Tremolo;
 
-/// How many points the scope draws per cycle.
-///
-/// Enough that a square edge is a step rather than a ramp, and few enough that the whole
-/// curve is rebuilt every frame without anyone noticing.
-pub const SCOPE_POINTS: usize = 192;
+use crate::editor::SCOPE_POINTS;
 
 /// How many cycles the box holds.
 ///
@@ -127,7 +124,7 @@ pub struct GainTrace {
 /// happens to come out as rather than of what the four knobs below the box do. What the
 /// amplifier costs in depth is a figure, and `--bin trem` is where figures live.
 ///
-/// The oscillator runs at [`SCOPE_POINTS`] samples per cycle rather than at audio rate,
+/// The oscillator runs at `SCOPE_POINTS` samples per cycle rather than at audio rate,
 /// which keeps the jitter's corner the same number of wobbles per cycle it has when heard,
 /// since the corner and the rate scale together — down to where one cycle holds more
 /// wobbles than the box holds points. The delay's scope says the same thing about itself.

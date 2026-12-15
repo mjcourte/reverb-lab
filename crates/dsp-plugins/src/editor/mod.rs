@@ -47,7 +47,7 @@ mod knob;
 mod scope;
 
 pub(crate) use knob::{dual_knob, knob, knob_enabled, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH};
-pub(crate) use scope::{scope, Trace};
+pub(crate) use scope::{scope, Trace, SCOPE_POINTS};
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.
 const LABEL_WIDTH: f32 = 116.0;
@@ -59,7 +59,7 @@ const SLIDER_WIDTH: f32 = 150.0;
 /// the buttons took a whole `LABEL_WIDTH` off the column and changed nothing about how the
 /// names themselves lay out. Narrowing it as well looked tidier on a panel of four short
 /// words and turned the Lab's "Scatter (continuous)" into three stacked lines.
-const CHOICE_WIDTH: f32 = SLIDER_WIDTH;
+pub(crate) const CHOICE_WIDTH: f32 = SLIDER_WIDTH;
 /// The switch pill. Narrow, because its whole job is to not look like a slider.
 const TOGGLE_WIDTH: f32 = 36.0;
 /// Half the row, less the two switches, their On/Off words and the gaps around them.
@@ -371,9 +371,13 @@ where
 /// values, not a range.
 pub(crate) fn steps(ui: &mut egui::Ui, label: &str, param: &IntParam, setter: &ParamSetter) {
     let group = ui.vertical(|ui| {
-        ui.set_max_width(CHOICE_WIDTH);
         ui.label(secondary(ui, label));
-        ui.horizontal_wrapped(|ui| {
+        // One row, and no `CHOICE_WIDTH` cap on it. A count is a ruler: read along it and
+        // the gap between two values is the distance between two marks, so a wrap puts the
+        // last mark under the first and says the scale restarts there. Named choices are
+        // the opposite — they wrap into a tidy grid, which is why `choice` keeps the cap
+        // and this does not. The two shared one width because they looked alike.
+        ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::new(4.0, 3.0);
             let current = param.value();
             // Read off the parameter rather than passed in, so the buttons cannot offer a
@@ -388,6 +392,24 @@ pub(crate) fn steps(ui: &mut egui::Ui, label: &str, param: &IntParam, setter: &P
         });
     });
     explain(group.response, param.name());
+}
+
+/// A row of controls that does not wrap, with blank space before the first.
+///
+/// [`knobs`] wraps at four, which is what a panel of knobs wants and what two callers
+/// cannot have: the voice grid's rows are five columns wide and every column has to stay
+/// under its own heading, and a row centred beneath a scope has exactly four with no way
+/// to say where it should start. `lead` is that blank space, in points — it puts a row
+/// under the voices rather than under the dry, and centres a row beneath a box wider than
+/// itself.
+pub(crate) fn grid_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        if lead > 0.0 {
+            ui.add_space(lead);
+        }
+        body(ui);
+    });
 }
 
 /// A bool parameter as a switch.

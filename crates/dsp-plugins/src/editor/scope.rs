@@ -6,6 +6,14 @@
 
 use super::END_SIZE;
 
+/// How many points a caller draws per cycle of whatever it is tracing.
+///
+/// Enough that a square edge is a step rather than a ramp, and few enough that the whole
+/// curve is rebuilt every frame without anyone noticing. It lives beside the widget rather
+/// than beside any one trace because every panel that draws a cycle wants the same answer,
+/// and two copies of it were two chances to drift.
+pub(crate) const SCOPE_POINTS: usize = 192;
+
 /// One curve the [`scope`] draws: a y value per point, evenly spaced across the window.
 pub(crate) struct Trace<'a> {
     pub points: &'a [f32],

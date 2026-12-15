@@ -8,6 +8,14 @@
 
 use crate::MAX_DELAY_SECS;
 use dsp_core::{Channels, GateAt, LfoShape, Topology};
+
+/// Half a cycle, in the units a phase-offset control is written in.
+///
+/// A control reads in degrees because that is what a player means by "the other side of
+/// the cycle"; the components take turns, and each front end's own `*_setting` is the one
+/// place the two meet. Half a turn rather than a whole one is the whole travel, because
+/// beyond it the two channels simply swap: 270 degrees is 90 with the sides exchanged.
+pub(crate) const HALF_TURN_DEGREES: f32 = 180.0;
 use nice_plug::prelude::*;
 
 /// Which band of delay times the time control spans.

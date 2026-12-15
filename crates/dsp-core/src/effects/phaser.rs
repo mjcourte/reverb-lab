@@ -55,6 +55,23 @@ pub const SWEEP_SEGMENT: usize = 64;
 pub const MIN_BREAK_HZ: f32 = 20.0;
 pub const MAX_BREAK_HZ: f32 = 12_000.0;
 
+/// Where the sweep has put the break, in hertz, for one bipolar LFO reading.
+///
+/// A free function for the reason [`swept_position`](crate::swept_position) is one: the
+/// mapping is the whole of what the sweep *is*, and a panel drawing the cascade has to ask
+/// it rather than write it out a second time. A picture built from its own idea of the
+/// sweep is the convincing one the first time the two disagree.
+///
+/// Geometric, because hearing is: the span is in octaves and a reading of one walks half
+/// of it, so the sweep covers `span_octaves` end to end about `centre_hz`. The clamp is
+/// the component's, not the control's — a wide span around a low centre reaches the floor
+/// and flattens against it, which is what a sweep running out of room does.
+#[inline(always)]
+pub fn swept_break_hz(centre_hz: f32, span_octaves: f32, lfo: f32) -> f32 {
+    let octaves = lfo * span_octaves * 0.5;
+    (centre_hz * octaves.exp2()).clamp(MIN_BREAK_HZ, MAX_BREAK_HZ)
+}
+
 pub struct Phaser {
     sample_rate: f32,
     /// One cascade per side. They share an LFO and differ only in where they read it.
@@ -139,8 +156,19 @@ impl Phaser {
         self.rate_hz
     }
 
+    /// Stand on one of the three named shapes. Exactly [`Self::set_shape_axis`] at its
+    /// position.
     pub fn set_shape(&mut self, shape: LfoShape) {
         self.lfo.set_shape(shape);
+    }
+
+    /// Move along the shape axis: `-1` triangle, `0` sine, `+1` square.
+    pub fn set_shape_axis(&mut self, position: f32) {
+        self.lfo.set_shape_axis(position);
+    }
+
+    pub fn shape_axis(&self) -> f32 {
+        self.lfo.shape_axis()
     }
 
     pub fn set_skew(&mut self, skew: f32) {
@@ -176,9 +204,19 @@ impl Phaser {
     }
 
     /// Coefficient for one LFO reading, bipolar, walking `span_octaves` end to end.
+    /// The oscillator as it stands, for a panel that draws the sweep without running
+    /// audio through it.
+    ///
+    /// [`Lfo`] is `Copy`, so what a caller gets is a snapshot it may re-rate and advance as
+    /// it likes. Exposed for the reason `Tremolo::lfo` is: the alternative is a second
+    /// oscillator built to resemble this one. [`swept_break_hz`] is the other half of the
+    /// same argument.
+    pub fn lfo(&self) -> &Lfo {
+        &self.lfo
+    }
+
     fn coefficient_at(&self, lfo: f32) -> f32 {
-        let octaves = lfo * self.span_octaves * 0.5;
-        let hz = (self.centre_hz * octaves.exp2()).clamp(MIN_BREAK_HZ, MAX_BREAK_HZ);
+        let hz = swept_break_hz(self.centre_hz, self.span_octaves, lfo);
         LatticeAllpass::coefficient_for(hz, self.sample_rate)
     }
 
@@ -442,5 +480,50 @@ mod tests {
         let ratio = (diff / common).sqrt();
         println!("side difference against side level: {ratio:.3}");
         assert!(ratio > 0.3, "the two sides barely differ: {ratio}");
+    }
+
+    /// The span is in octaves end to end, half of it either side of the centre.
+    ///
+    /// Written as a doubling rather than as a figure, so the test says what the mapping
+    /// means rather than restating its arithmetic: four octaves of span is two up and two
+    /// down, which is sixteen times the frequency across the sweep.
+    #[test]
+    fn a_span_in_octaves_is_half_of_it_either_side_of_the_centre() {
+        const CENTRE: f32 = 500.0;
+        for span in [0.0, 1.0, 4.0, 8.0] {
+            let low = swept_break_hz(CENTRE, span, -1.0);
+            let high = swept_break_hz(CENTRE, span, 1.0);
+            let want = (span * 0.5).exp2();
+            assert!(
+                (high / CENTRE - want).abs() < 1e-3,
+                "span {span}: the top reached {high} Hz, not {} Hz",
+                CENTRE * want
+            );
+            assert!(
+                (CENTRE / low - want).abs() < 1e-3,
+                "span {span}: the bottom reached {low} Hz, not {} Hz",
+                CENTRE / want
+            );
+        }
+        assert_eq!(
+            swept_break_hz(CENTRE, 0.0, 1.0),
+            CENTRE,
+            "no span still moved the break"
+        );
+    }
+
+    /// A sweep with more room than the component has flattens against the bound.
+    ///
+    /// The clamp belongs to the cascade and not to the controls, so the panel is free to
+    /// offer a span the centre cannot carry; what that costs is sweep that stops moving at
+    /// the end, which is audible as a pause and is the honest outcome rather than a
+    /// silently narrowed span.
+    #[test]
+    fn a_sweep_wider_than_the_cascade_allows_stops_at_the_bound() {
+        let low = swept_break_hz(MIN_BREAK_HZ * 1.5, 8.0, -1.0);
+        assert_eq!(low, MIN_BREAK_HZ, "the floor did not hold");
+
+        let high = swept_break_hz(MAX_BREAK_HZ * 0.75, 8.0, 1.0);
+        assert_eq!(high, MAX_BREAK_HZ, "the ceiling did not hold");
     }
 }

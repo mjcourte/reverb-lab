@@ -6,6 +6,7 @@
 //! claims the panel and its comments make.
 
 use super::*;
+use crate::editor::SCOPE_POINTS;
 use dsp_core::controls::character::Flavour;
 
 const SR: f32 = 48_000.0;

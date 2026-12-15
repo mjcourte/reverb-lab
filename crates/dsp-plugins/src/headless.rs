@@ -313,7 +313,7 @@ impl FrontEnd {
             FrontEnd::Phaser => {
                 let params = crate::front::phaser::PhaserParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::phaser::panel(ui, &params, setter));
+                    content.set(crate::front::phaser::panel(ui, &params, setter, &mut None));
                 })
             }
         };
@@ -392,7 +392,9 @@ impl FrontEnd {
             }
             FrontEnd::Phaser => {
                 out.extend(param_text(&crate::front::phaser::PhaserParams::default()));
-                out.extend(literals(include_str!("front/phaser.rs")));
+                out.extend(literals(include_str!("front/phaser/mod.rs")));
+                out.extend(literals(include_str!("front/phaser/notch.rs")));
+                out.extend(literals(include_str!("front/phaser/presets.rs")));
             }
         }
         // Every panel is built from the same helpers, so their labels can reach any of

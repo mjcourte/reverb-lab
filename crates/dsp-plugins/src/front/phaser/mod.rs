@@ -1,31 +1,28 @@
 //! The Phaser front end: an allpass cascade and nothing else.
 //!
-//! Split out of Modulation, which carried it beside a swept delay. ADR-0056 established
-//! that the two are different structures — a comb nulls at `(2k+1)/2tau`, evenly spaced,
-//! and an allpass cascade nulls where its phase passes an odd half turn, which is `arctan`
-//! in frequency and so at ratios no delay produces; `--bin phaser` reads 0.35 to 0.42 comb
-//! coherence against the Flange preset's 0.983, and neither reaches the other by tuning.
-//! Carrying both in one plugin was the consequence of that finding. Giving each its own is
-//! the consequence of the next one: the swept delay grew the controls a chorus actually
-//! needs — voices, bias, jitter, a shape axis — and a panel holding all of that beside a
-//! cascade is two instruments sharing a window rather than one instrument.
+//! Notches and not stages, because a null needs two sections and an odd count cannot reach
+//! one. Depth sums against a dry path held at unity rather than crossfading away from it,
+//! because the notches *are* the interference between the cascade and the dry and a full-wet
+//! allpass passes everything. The sweep is a centre and a span in octaves, because what the
+//! ear hears is the ratio. `docs/applications/phaser.md` has the reasoning for each of
+//! those; what is repeated here is only what a reader of this file needs in order not to
+//! undo one of them.
 //!
-//! **Nothing here is new.** The parameters keep their ids, their ranges and their
-//! defaults, so a patch written against Modulation's Phase section reads back identically
-//! here. What changed is which plugin owns them, and that is a host-contract change: the
-//! ids are the same but the class id is not, so a saved session reaching for Modulation
-//! does not find this. That is the cost of the split and the reason it is recorded.
+//! The parameters keep the ids, ranges and defaults Modulation's Phase section had, so a
+//! patch written there reads back identically here. The class id does not, so a saved
+//! session reaching for Modulation does not find this — the cost of the split, recorded.
 //!
-//! **Notches and not stages.** Each allpass section is a quarter turn at its break
-//! frequency, so a null needs two of them; exposing the pair count leaves nothing to
-//! round, and `every_notch_count_the_panel_offers_is_a_stage_count_the_cascade_keeps`
-//! stands over it.
-//!
-//! **Depth is a sum against a dry path held at unity**, not a crossfade away from one. A
-//! cascade at full wet has no notches at all, since the notches *are* the interference
-//! between the cascade and the dry — so a crossfade's far end would be an allpass passing
-//! everything, which sounds like nothing. Zero depth is therefore the input bit for bit,
-//! and full depth is the deepest notch rather than the absence of one.
+//! ADR-0056 for why this is its own plugin rather than a position on Modulation's axis,
+//! ADR-0029 for why the sweep is knobs and not a mode switch, and issue #74 for why the
+//! presets are a local table of figures.
+
+mod notch;
+mod presets;
+#[cfg(test)]
+mod tests;
+
+pub use notch::{configure, notch_setting, notch_trace, NotchSetting, NotchTrace, SCOPE_CYCLES};
+pub use presets::{Preset, PRESETS};
 
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -37,18 +34,34 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::editor::{choice, chrome, knob, knobs, section, steps, title};
+use crate::editor::{
+    chrome, grid_row, knob, knobs, scope, section, steps, title, Trace, KNOB_WIDTH,
+};
 use crate::params::GAIN_SMOOTH_MS;
-use crate::ModShape;
+use crate::units::HALF_TURN_DEGREES;
 use crate::VENDOR_NAME;
 use dsp_core::effects::phaser::{MAX_BREAK_HZ, MIN_BREAK_HZ};
-use dsp_core::{DenormalGuard, Phaser};
+use dsp_core::{DenormalGuard, LfoShape, Phaser};
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Phaser";
 
 /// How small the window may be dragged. Below this the sections start to clip.
-const MIN_SIZE: egui::Vec2 = egui::Vec2::new(320.0, 300.0);
+const MIN_SIZE: egui::Vec2 = egui::Vec2::new(640.0, 320.0);
+
+/// The scope's box, in points.
+///
+/// Wide enough to sit under the controls rather than beside them, which is the shape the
+/// tremolo's cycle has for the same reason: a picture that describes every knob above it
+/// should span them. Shorter than that one, because this panel's controls are a single
+/// row and a square box under them would make the picture the larger half of the window.
+const SCOPE_WIDTH: f32 = 470.0;
+const SCOPE_HEIGHT: f32 = 190.0;
+
+/// Between the picture and the row of controls under it.
+///
+/// The box has a border, and the controls hard against it read as part of the drawing.
+const SCOPE_KNOB_GAP: f32 = 10.0;
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
@@ -65,7 +78,7 @@ pub struct PhaserParams {
     #[id = "phrate"]
     pub rate: FloatParam,
     #[id = "phshape"]
-    pub shape: EnumParam<ModShape>,
+    pub shape: FloatParam,
     #[id = "phskew"]
     pub skew: FloatParam,
     #[id = "phcentre"]
@@ -106,7 +119,31 @@ impl Default for PhaserParams {
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
-            shape: EnumParam::new("Notch Shape", ModShape::Triangle),
+            // The axis, with the three named shapes as places to stand on it: -1
+            // triangle, 0 sine, +1 square. A knob and not a menu, because the places
+            // between them are the point — ADR-0029 and R78, which is why the tremolo's
+            // and the chorus's shapes are knobs too. The readout names a landmark when it
+            // is standing on one, so the panel can still say "Triangle".
+            //
+            // Triangle rather than the tremolo's sine, because that is where the menu
+            // this replaced started and the default sound does not change under a control
+            // that was only meant to gain the places in between.
+            shape: FloatParam::new(
+                "Notch Shape",
+                LfoShape::Triangle.position(),
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(Arc::new(|v| {
+                let name = LfoShape::nearest(v);
+                if (v - name.position()).abs() < 1e-3 {
+                    format!("{name:?}")
+                } else {
+                    format!("{v:+.2}")
+                }
+            })),
 
             skew: FloatParam::new(
                 "Notch Skew",
@@ -157,13 +194,19 @@ impl Default for PhaserParams {
             .with_value_to_string(formatters::v2s_f32_percentage(0))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
+            // Degrees, because that is what a player means by "the other side of the
+            // cycle"; the component takes turns, and `notch_setting` is where the two
+            // meet. Half a turn is the whole travel: beyond it the sides simply swap.
             stereo_phase: FloatParam::new(
                 "Notch Phase",
                 0.0,
-                FloatRange::Linear { min: 0.0, max: 0.5 },
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: HALF_TURN_DEGREES,
+                },
             )
-            .with_unit(" turns")
-            .with_value_to_string(formatters::v2s_f32_rounded(3)),
+            .with_unit(" \u{b0}")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             output_gain: FloatParam::new(
                 "Out Gain",
@@ -252,14 +295,10 @@ impl Plugin for BitShopPhaser {
         // Set once per block, as `Micropitch::set_mix` is in its own front end. Depth is a
         // knob rather than a swept control, so what a block boundary costs it is a step
         // the size of one gesture's worth of movement.
-        self.phase.set_stages(2 * p.notches.value().max(0) as usize);
-        self.phase.set_rate(p.rate.value());
-        self.phase.set_shape(p.shape.value().to_core());
-        self.phase.set_skew(p.skew.value());
-        self.phase.set_sweep(p.centre.value(), p.span.value());
-        self.phase.set_feedback(p.feedback.value());
-        self.phase.set_depth(p.depth.value());
-        self.phase.set_stereo_phase(p.stereo_phase.value());
+        //
+        // Through `configure` rather than setter by setter, so the scope and the tests
+        // drive the same cascade this does.
+        configure(&mut self.phase, &notch_setting(&p));
 
         let channels = buffer.as_slice();
         let (left, right) = channels.split_at_mut(1);
@@ -301,6 +340,13 @@ impl Vst3Plugin for BitShopPhaser {
 pub struct PhaserApp {
     params: Arc<PhaserParams>,
     gui: Option<GuiContext>,
+    /// Which preset the picker is showing, if the patch is still that preset.
+    ///
+    /// Editor state rather than a parameter, for the reason `modulation::ModulationApp`
+    /// gives: which preset a patch came from is not something the host should save or
+    /// automate, and a reloaded session showing no name is telling the truth about a patch
+    /// it cannot know the origin of.
+    preset: Option<usize>,
 }
 
 impl NiceEguiApp for PhaserApp {
@@ -322,39 +368,111 @@ impl NiceEguiApp for PhaserApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter());
+        panel(ui, &self.params, &gui.param_setter(), &mut self.preset);
     }
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
 /// See `tremolo::panel` for why `ui` cannot be that entry point.
-pub fn panel(ui: &mut egui::Ui, p: &PhaserParams, setter: &ParamSetter) -> egui::Vec2 {
+pub fn panel(
+    ui: &mut egui::Ui,
+    p: &PhaserParams,
+    setter: &ParamSetter,
+    preset: &mut Option<usize>,
+) -> egui::Vec2 {
     chrome(ui, "bitshop-phaser", MIN_SIZE, |ui| {
-        title(ui, TITLE, |_| {});
-        section(ui, "Phase", None, |ui| {
-            // A count, so buttons: six values on a knob sit a fifth of a travel apart
-            // and the control reads as though it sticks.
-            steps(ui, "Notches", &p.notches, setter);
-            knobs(ui, |ui| {
-                knob(ui, "Centre", &p.centre, setter);
-                knob(ui, "Span", &p.span, setter);
-            });
-            knobs(ui, |ui| {
-                knob(ui, "Rate", &p.rate, setter);
-                knob(ui, "Skew", &p.skew, setter);
-                knob(ui, "Stereo", &p.stereo_phase, setter);
-            });
-            knobs(ui, |ui| {
-                knob(ui, "Feedback", &p.feedback, setter);
-                knob(ui, "Depth", &p.depth, setter);
-            });
-            choice(ui, "Shape", &p.shape, setter);
-        });
+        title(ui, TITLE, |ui| preset_row(ui, p, setter, preset));
 
-        section(ui, "Output", None, |ui| {
-            knob(ui, "Out Gain", &p.output_gain, setter);
+        ui.horizontal_top(|ui| {
+            section(ui, "Phase", None, |ui| {
+                // A count, so buttons: six values on a knob sit a fifth of a travel apart
+                // and the control reads as though it sticks.
+                steps(ui, "Notches", &p.notches, setter);
+                // Where the sweep goes and how hard it bites. What shape it travels in
+                // belongs under the picture of that shape, which is the Sweep section.
+                knobs(ui, |ui| {
+                    knob(ui, "Centre", &p.centre, setter);
+                    knob(ui, "Span", &p.span, setter);
+                    knob(ui, "Rate", &p.rate, setter);
+                });
+                knobs(ui, |ui| {
+                    knob(ui, "Feedback", &p.feedback, setter);
+                    knob(ui, "Depth", &p.depth, setter);
+                });
+            });
+
+            // The sweep, drawn from the same derivation `process` runs on, with the
+            // controls that decide its shape under the drawing of it as the tremolo's
+            // are. Beside the Phase column rather than under it: the two are the same
+            // height this way, and stacked they make a window twice as tall as it is
+            // wide for a panel of eight controls.
+            section(ui, "Sweep", None, |ui| {
+                let trace = notch_trace(&notch_setting(p));
+                let traces: Vec<Trace<'_>> = trace
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .map(|(i, points)| Trace {
+                        points,
+                        // The left channel is the subject and the right is context, so it
+                        // fades rather than competes.
+                        weight: 1.0 - 0.3 * i as f32,
+                    })
+                    .collect();
+                scope(
+                    ui,
+                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                    &traces,
+                    (trace.low_hz, trace.high_hz),
+                    trace.centre_hz,
+                    trace.cycle_ms,
+                    " Hz",
+                );
+                ui.add_space(SCOPE_KNOB_GAP);
+                // Centred beneath the picture, as the tremolo's four are.
+                const SHAPE_KNOBS: usize = 3;
+                let row = SHAPE_KNOBS as f32 * KNOB_WIDTH;
+                grid_row(ui, ((SCOPE_WIDTH - row) * 0.5).max(0.0), |ui| {
+                    knob(ui, "Shape", &p.shape, setter);
+                    knob(ui, "Skew", &p.skew, setter);
+                    knob(ui, "Stereo", &p.stereo_phase, setter);
+                });
+            });
+
+            section(ui, "Output", None, |ui| {
+                knob(ui, "Out Gain", &p.output_gain, setter);
+            });
         });
     })
+}
+
+/// The preset list, as a dropdown that never shows a selection the controls have left.
+fn preset_row(
+    ui: &mut egui::Ui,
+    p: &PhaserParams,
+    setter: &ParamSetter,
+    showing: &mut Option<usize>,
+) {
+    if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
+        *showing = None;
+    }
+
+    ui.label("Presets");
+    egui::ComboBox::from_id_salt("phaser-presets")
+        .selected_text(showing.map_or("", |i| PRESETS[i].name))
+        .width(180.0)
+        .show_ui(ui, |ui| {
+            for (i, preset) in PRESETS.iter().enumerate() {
+                if ui
+                    .selectable_label(*showing == Some(i), preset.name)
+                    .on_hover_text(preset.note)
+                    .clicked()
+                {
+                    preset.apply(p, setter);
+                    *showing = Some(i);
+                }
+            }
+        });
 }
 
 pub fn create(params: Arc<PhaserParams>) -> Option<EguiEditor<PhaserApp>> {
@@ -363,58 +481,12 @@ pub fn create(params: Arc<PhaserParams>) -> Option<EguiEditor<PhaserApp>> {
         RepaintNotifier::new(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
-                .with_min_logical_size(LogicalSize::new(340.0, 320.0)),
+                .with_min_logical_size(LogicalSize::new(660.0, 340.0)),
         ),
-        PhaserApp { params, gui: None },
+        PhaserApp {
+            params,
+            gui: None,
+            preset: None,
+        },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The front end carries the cascade's parameters and none of the sweep's. The ids are
-    /// the ones Modulation's Phase section had, deliberately: the controls did not change,
-    /// only which plugin owns them.
-    #[test]
-    fn the_phaser_front_end_owns_only_what_it_uses() {
-        let params = PhaserParams::default();
-        let ids: Vec<String> = Params::param_map(&params)
-            .into_iter()
-            .map(|(id, _, _)| id)
-            .collect();
-
-        let mut expected = vec![
-            "phnotch", "phrate", "phshape", "phskew", "phcentre", "phspan", "phfb", "phdepth",
-            "phphase", "outgain",
-        ];
-        expected.sort_unstable();
-        let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();
-        got.sort_unstable();
-        assert_eq!(got, expected, "the phaser front end's parameters");
-    }
-
-    /// Notches and not stages, so there is no setting that cannot make a null.
-    ///
-    /// The control's own range is the guard: every value it can take doubles to an even
-    /// stage count inside the component's own bounds, so `Phaser::set_stages` never has to
-    /// round anything this front end asks for.
-    #[test]
-    fn every_notch_count_the_panel_offers_is_a_stage_count_the_cascade_keeps() {
-        let p = PhaserParams::default();
-        let mut phaser = Phaser::new(48_000.0);
-        for notches in 1..=6 {
-            phaser.set_stages(2 * notches);
-            assert_eq!(phaser.stages(), 2 * notches, "{notches} notches");
-        }
-        assert_eq!(p.notches.default_plain_value(), 2);
-    }
-
-    /// Zero depth is the input and nothing else, which is what lets the cascade sit in a
-    /// chain without being in the way.
-    #[test]
-    fn the_cascade_has_an_off_and_it_is_the_range_reaching_zero() {
-        let p = PhaserParams::default();
-        assert_eq!(p.depth.preview_plain(0.0), 0.0);
-    }
 }

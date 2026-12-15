@@ -9,11 +9,7 @@ use dsp_core::controls::character::CharacterSpine;
 use dsp_core::primitives::multitap::MAX_TAPS;
 use dsp_core::{swept_position, Lfo, ModMapping, Tap};
 
-/// How many points the scope draws per cycle of the sweep.
-///
-/// Enough that a square edge is a step rather than a ramp, and few enough that the whole
-/// curve is rebuilt every frame without anyone noticing.
-pub const SCOPE_POINTS: usize = 192;
+use crate::editor::SCOPE_POINTS;
 
 /// The smallest window the scope will draw, as a share of Delay Time either side.
 ///

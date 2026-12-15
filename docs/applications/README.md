@@ -20,7 +20,8 @@ The split with the rest of the documentation:
 | --- | --- |
 | [Modulation](modulation.md) | Chorus, vibrato and flange over one swept delay |
 | [Tremolo](tremolo.md) | Tremolo, auto-pan and harmonic tremolo, through an amplifier |
+| [Phaser](phaser.md) | An allpass cascade, whose notches sit where no delay can put them |
 
-The other four — Lab, Delay, Reverb, Micropitch and Phaser — still carry their description
-in their module header. They are each under six hundred lines and the header is not yet in
-the way; they move here when they are.
+The other four — Lab, Delay, Reverb and Micropitch — still carry their description in their
+module header. They are each under six hundred lines and the header is not yet in the way;
+they move here when they are.

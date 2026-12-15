@@ -1,5 +1,5 @@
-batch 9
-- modulations: for future modulations application: want more waveforms, and customization eg. vintage analog choruses that are asymmetric sine-ish
-- batch 9 triaged: LFO waveforms into R78, as a skew over the existing sine rather than
-  a longer enum, blocked on a bin that can measure an LFO curve (nothing does) and on
-  R73 saying whether there is a modulation application to put them in.
+- tempo sync option in modulation, tremolo, phaser plugins
+- flesh out micropitch/pitch shifter plugin (n voices, cents, delay, mix)
+- delay plugin
+- spring plugin
+- main reverb plugin

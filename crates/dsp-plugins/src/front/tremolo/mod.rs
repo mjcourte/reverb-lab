@@ -46,9 +46,7 @@ mod presets;
 #[cfg(test)]
 mod tests;
 
-pub use cycle::{
-    cycle_setting, gain_trace, CycleSetting, GainTrace, MEDIA, SCOPE_CYCLES, SCOPE_POINTS,
-};
+pub use cycle::{cycle_setting, gain_trace, CycleSetting, GainTrace, MEDIA, SCOPE_CYCLES};
 pub use presets::{Preset, PRESETS};
 
 use nice_plug::context::gui::GuiContext;
@@ -62,8 +60,11 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::editor::KNOB_WIDTH;
-use crate::editor::{choice, chrome, knob, knob_enabled, knobs, scope, section, title, Trace};
+use crate::editor::{
+    choice, chrome, grid_row, knob, knob_enabled, knobs, scope, section, title, Trace,
+};
 use crate::params::GAIN_SMOOTH_MS;
+use crate::units::HALF_TURN_DEGREES;
 use crate::VENDOR_NAME;
 use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::effects::tremolo::{DEFAULT_CROSSOVER_HZ, MAX_RATE_HZ};
@@ -83,14 +84,6 @@ pub fn size() -> (u32, u32) {
 
 /// How long the dry/wet blend takes to follow the control, in milliseconds.
 const MIX_SMOOTH_MS: f32 = 20.0;
-
-/// Half a cycle, in the units the Stereo control is written in.
-///
-/// The control reads in degrees because that is what a player means by "the other side of
-/// the cycle"; `Tremolo::set_stereo_phase` is in turns, and `cycle` is the only place the
-/// two meet. Half a turn rather than a whole one is the whole travel, because beyond it
-/// the two channels simply swap: 270 degrees is 90 with the sides exchanged.
-pub(super) const HALF_TURN_DEGREES: f32 = 180.0;
 
 /// The damping the signal runs at before a medium darkens it.
 ///
@@ -574,21 +567,6 @@ impl NiceEguiApp for TremoloApp {
     }
 }
 
-/// A row of knobs that does not wrap, with blank space before the first.
-///
-/// `editor::knobs` wraps at four, which is what the row under the scope has exactly — and
-/// no way to say where it should start. `lead` is what centres it beneath a box wider than
-/// itself.
-fn centred_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        if lead > 0.0 {
-            ui.add_space(lead);
-        }
-        body(ui);
-    });
-}
-
 /// The panel itself, taking only what it draws from.
 ///
 /// Separate from `ui` because `ui` is handed a `baseview::Frame`, which wraps a live window
@@ -675,7 +653,7 @@ pub fn panel(
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
                 let lead = (SCOPE_WIDTH - SHAPE_KNOBS as f32 * KNOB_WIDTH) * 0.5;
-                centred_row(ui, lead.max(0.0), |ui| {
+                grid_row(ui, lead.max(0.0), |ui| {
                     knob(ui, "Shape", &p.shape, setter);
                     knob(ui, "Skew", &p.skew, setter);
                     knob(ui, "Bias", &p.bias, setter);

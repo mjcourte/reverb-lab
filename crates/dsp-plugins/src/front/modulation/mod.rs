@@ -17,7 +17,7 @@ mod sweep;
 mod tests;
 
 pub use presets::{Preset, Voice, PRESETS};
-pub use sweep::{sweep_setting, sweep_trace, SweepSetting, SweepTrace, SCOPE_POINTS};
+pub use sweep::{sweep_setting, sweep_trace, SweepSetting, SweepTrace};
 
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -29,7 +29,9 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::editor::{choice, chrome, knob, knob_enabled, scope, section, title, Trace, KNOB_WIDTH};
+use crate::editor::{
+    choice, chrome, grid_row, knob, knob_enabled, scope, section, title, Trace, KNOB_WIDTH,
+};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
 use dsp_core::controls::character::{CharacterSpine, Flavour};
@@ -765,23 +767,6 @@ impl NiceEguiApp for ModulationApp {
         };
         panel(ui, &self.params, &gui.param_setter(), &mut self.preset);
     }
-}
-
-/// A row of knobs that does not wrap.
-///
-/// `editor::knobs` wraps at four, which is what a panel of knobs wants and what the voice
-/// grid cannot have: a row there is five columns wide, and every column has to stay under
-/// its own heading. `lead` is blank space before the first knob, in points, which the
-/// voice grid uses to put a row under the voices rather than under the dry and the scope
-/// uses to centre its four knobs beneath the picture.
-fn grid_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        if lead > 0.0 {
-            ui.add_space(lead);
-        }
-        body(ui);
-    });
 }
 
 /// Set a delay up to be this sweep, which is everything `process` decides before audio.

@@ -3,6 +3,7 @@
 //! Still `#[cfg(test)] mod tests` inside the module they test, which is the convention —
 //! a separate file is not a separate `tests/` directory.
 
+use crate::editor::SCOPE_POINTS;
 use nice_plug::params::InternalParamMut;
 
 use super::sweep::SCOPE_MIN_HALF;

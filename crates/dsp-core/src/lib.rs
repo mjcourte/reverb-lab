@@ -52,7 +52,7 @@ pub use dynamics::follower::Dynamics;
 pub use dynamics::gate::Gate;
 pub use dynamics::limiter::Limiter;
 pub use effects::micropitch::Micropitch;
-pub use effects::phaser::{Phaser, MAX_STAGES as MAX_PHASER_STAGES};
+pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};
 pub use effects::stereo_delay::StereoDelay;
 pub use effects::tremolo::Tremolo;
 pub use fdn::mixer::{Mixer, Topology, MAX_LINES};
