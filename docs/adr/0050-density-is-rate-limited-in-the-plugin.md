@@ -15,11 +15,11 @@ one line-count band measure 99 % to 285 % of output RMS at the boundary they lan
 
 ## Decision
 
-`ReverbLab` carries the density the engine currently has and moves it towards the
+`BitShopLab` carries the density the engine currently has and moves it towards the
 parameter by at most `DENSITY_SLEW_PER_SEC` — one full axis a second — each block.
 `reset` discards it so the next block takes the parameter whole.
 
-It lives in `reverb-plugin`, not in `dsp-core`. `DensitySpine` is a pure function of
+It lives in `dsp-plugins`, not in `dsp-core`. `DensitySpine` is a pure function of
 one number and has to stay one: a smoother inside it would make what a preset *means*
 depend on what was playing before it, and `--bin presets` could no longer play a preset by
 resolving its `Settings` (ADR-0045). R19 said this too, for the same reason.
@@ -66,7 +66,7 @@ the first attempt at this measurement gave 821 % for the *fastest* smoothing.
 
 `--bin zipper`'s jump section, which sweeps the candidate limits over four jumps and counts
 every boundary in the second after each, so a limiter's own ramp is charged to it rather
-than hidden past the end of the window. In `reverb-plugin`,
+than hidden past the end of the window. In `dsp-plugins`,
 `density_never_moves_faster_than_its_limit_however_far_it_is_asked_to` holds the guarantee,
 and `density_takes_the_first_block_whole_and_glides_after_it` and
 `density_takes_a_block_whole_again_after_a_reset` hold the snap. Mutation-tested: passing

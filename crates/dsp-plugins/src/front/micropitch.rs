@@ -1,7 +1,7 @@
 //! The Micropitch front end: the detuner and nothing else (ADR-0053).
 //!
 //! The second front end that is a chain over `dsp-core` rather than a view of
-//! [`crate::ReverbLab`], and the one that could not have been a view at all. `--bin
+//! [`crate::BitShopLab`], and the one that could not have been a view at all. `--bin
 //! micropitch` measured why: inside `Engine` the detuner sits on the summed wet bus —
 //! `trem + delay + late` — and the dry is the one path the inserts never touch, so with
 //! nothing feeding that bus it reads -232.9 dB however wide its own mix is set. A view of
@@ -31,6 +31,7 @@ use std::sync::Arc;
 
 use crate::assets;
 use crate::editor::{chrome, knob, knobs, section, title};
+use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
 use dsp_core::effects::micropitch::MAX_CENTS;
 use dsp_core::{DenormalGuard, Micropitch};
@@ -46,9 +47,6 @@ const MIN_SIZE: egui::Vec2 = egui::Vec2::new(300.0, 160.0);
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Micropitch.measured_size()
 }
-
-/// How long the output gain takes to follow the control, in milliseconds.
-const GAIN_SMOOTH_MS: f32 = 20.0;
 
 #[derive(Params)]
 pub struct MicropitchParams {
@@ -110,7 +108,7 @@ pub fn default_state() -> Arc<EguiEditorState> {
     EguiEditorState::from_size(LogicalSize::new(w as f64, h as f64), 1.0)
 }
 
-pub struct ReverbLabMicropitch {
+pub struct BitShopMicropitch {
     params: Arc<MicropitchParams>,
     micropitch: Micropitch,
     /// The input, copied so the component can read it while writing the host's buffer.
@@ -120,7 +118,7 @@ pub struct ReverbLabMicropitch {
     sample_rate: f32,
 }
 
-impl Default for ReverbLabMicropitch {
+impl Default for BitShopMicropitch {
     fn default() -> Self {
         let sample_rate = 48_000.0;
         Self {
@@ -132,7 +130,7 @@ impl Default for ReverbLabMicropitch {
     }
 }
 
-impl Plugin for ReverbLabMicropitch {
+impl Plugin for BitShopMicropitch {
     const NAME: &'static str = TITLE;
     const VENDOR: &'static str = VENDOR_NAME;
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
@@ -211,7 +209,7 @@ impl Plugin for ReverbLabMicropitch {
     }
 }
 
-impl ClapPlugin for ReverbLabMicropitch {
+impl ClapPlugin for BitShopMicropitch {
     const CLAP_ID: &'static str = "dev.bitshop.micropitch";
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("A few cents of detune, opposite on each side");
@@ -224,7 +222,7 @@ impl ClapPlugin for ReverbLabMicropitch {
     ];
 }
 
-impl Vst3Plugin for ReverbLabMicropitch {
+impl Vst3Plugin for BitShopMicropitch {
     // Exactly 16 bytes, stable forever, and distinct from every other plugin this crate
     // exports: `every_exported_plugin_has_an_identity_of_its_own` is what enforces the last.
     const VST3_CLASS_ID: [u8; 16] = *b"BitShopMicroPtch";

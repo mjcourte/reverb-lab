@@ -20,7 +20,7 @@
 //! Not a mock of the editor: the layout that runs here is the one that ships, down to the
 //! widget. What is stubbed is the host on the other side of it.
 
-use crate::{assets, editor, presets, raster, ReverbLabParams};
+use crate::{assets, editor, presets, raster, LabParams};
 use nice_plug::context::gui::{GuiContext, GuiContextInner};
 use nice_plug::context::PluginApi;
 use nice_plug::params::internals::ParamPtr;
@@ -80,7 +80,7 @@ impl GuiContextInner for OfflineGui {
 /// test to ask which characters resolved.
 ///
 pub fn frame(
-    params: &ReverbLabParams,
+    params: &LabParams,
     size: (f32, f32),
 ) -> (egui::Context, egui::FullOutput, egui::Vec2) {
     let presets = presets::all();
@@ -162,10 +162,7 @@ pub fn frame_with(
 ///
 /// `size` is settable rather than fixed at the window's own, because the editor is
 /// resizable and what it does at another size is the question a picture answers best.
-pub fn render_png(
-    params: &ReverbLabParams,
-    size: (u32, u32),
-) -> Result<(u32, u32, Vec<u8>), String> {
+pub fn render_png(params: &LabParams, size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String> {
     let (width, height) = size;
     let (ctx, output, _) = frame(params, (width as f32, height as f32));
     let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
@@ -272,13 +269,13 @@ impl FrontEnd {
 
         let (ctx, output, _) = match self {
             FrontEnd::Delay => {
-                let params = crate::delay::DelayParams::default();
+                let params = crate::front::delay::DelayParams::default();
                 let presets: Vec<_> = presets::all()
                     .into_iter()
                     .filter(|preset| preset.family == dsp_core::Family::Delay)
                     .collect();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::delay::panel(
+                    content.set(crate::front::delay::panel(
                         ui,
                         &params,
                         &presets,
@@ -288,13 +285,13 @@ impl FrontEnd {
                 })
             }
             FrontEnd::Reverb => {
-                let params = crate::reverb::ReverbParams::default();
+                let params = crate::front::reverb::ReverbParams::default();
                 let presets: Vec<_> = presets::all()
                     .into_iter()
                     .filter(|preset| preset.family == dsp_core::Family::Reverb)
                     .collect();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::reverb::panel(
+                    content.set(crate::front::reverb::panel(
                         ui,
                         &params,
                         &presets,
@@ -304,15 +301,20 @@ impl FrontEnd {
                 })
             }
             FrontEnd::Tremolo => {
-                let params = crate::tremolo::TremoloParams::default();
+                let params = crate::front::tremolo::TremoloParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::tremolo::panel(ui, &params, setter, &mut background));
+                    content.set(crate::front::tremolo::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut background,
+                    ));
                 })
             }
             FrontEnd::Micropitch => {
-                let params = crate::micropitch::MicropitchParams::default();
+                let params = crate::front::micropitch::MicropitchParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::micropitch::panel(
+                    content.set(crate::front::micropitch::panel(
                         ui,
                         &params,
                         setter,
@@ -347,9 +349,9 @@ impl FrontEnd {
         let mut out = Vec::new();
         match self {
             FrontEnd::Delay => {
-                let params = crate::delay::DelayParams::default();
+                let params = crate::front::delay::DelayParams::default();
                 out.extend(param_text(&params));
-                out.extend(literals(include_str!("delay.rs")));
+                out.extend(literals(include_str!("front/delay.rs")));
                 // The preset menu draws these, and nothing in the parameters or the
                 // source reaches them.
                 for preset in presets::all() {
@@ -360,9 +362,9 @@ impl FrontEnd {
                 }
             }
             FrontEnd::Reverb => {
-                let params = crate::reverb::ReverbParams::default();
+                let params = crate::front::reverb::ReverbParams::default();
                 out.extend(param_text(&params));
-                out.extend(literals(include_str!("reverb.rs")));
+                out.extend(literals(include_str!("front/reverb.rs")));
                 for preset in presets::all() {
                     if preset.family == dsp_core::Family::Reverb {
                         out.push(preset.name.to_string());
@@ -371,12 +373,14 @@ impl FrontEnd {
                 }
             }
             FrontEnd::Tremolo => {
-                out.extend(param_text(&crate::tremolo::TremoloParams::default()));
-                out.extend(literals(include_str!("tremolo.rs")));
+                out.extend(param_text(&crate::front::tremolo::TremoloParams::default()));
+                out.extend(literals(include_str!("front/tremolo.rs")));
             }
             FrontEnd::Micropitch => {
-                out.extend(param_text(&crate::micropitch::MicropitchParams::default()));
-                out.extend(literals(include_str!("micropitch.rs")));
+                out.extend(param_text(
+                    &crate::front::micropitch::MicropitchParams::default(),
+                ));
+                out.extend(literals(include_str!("front/micropitch.rs")));
             }
         }
         // Every panel is built from the same helpers, so their labels can reach any of
@@ -443,7 +447,7 @@ fn literals(source: &str) -> Vec<String> {
 /// next control was added. The literals come out of `editor.rs` itself, which is the same
 /// trick the column-count test uses — nothing enumerates the labels at run time, so the
 /// source is the only honest enumeration.
-pub fn drawable_text(params: &ReverbLabParams) -> Vec<String> {
+pub fn drawable_text(params: &LabParams) -> Vec<String> {
     let mut out = vec![
         // Not reachable from the parameters or the source scan: the window title is
         // passed to `ResizableWindow`, and the value column renders whatever a
@@ -481,7 +485,7 @@ mod tests {
     /// glyph coverage distinguishes the two, so that is what this asks.
     #[test]
     fn every_character_the_editor_draws_has_a_glyph() {
-        let params = ReverbLabParams::default();
+        let params = LabParams::default();
         let size = crate::DEFAULT_EDITOR_SIZE;
         let (ctx, out, _) = frame(&params, (size.0 as f32, size.1 as f32));
         let mut textures = out.textures_delta;
@@ -526,7 +530,7 @@ mod tests {
     /// correct and the only symptom was in the pixels.
     #[test]
     fn no_shape_tessellates_to_a_non_finite_vertex() {
-        let params = ReverbLabParams::default();
+        let params = LabParams::default();
         let size = crate::DEFAULT_EDITOR_SIZE;
         let (ctx, out, _) = frame(&params, (size.0 as f32, size.1 as f32));
         let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -562,7 +566,7 @@ mod tests {
     /// opens at, because the cost is per pixel and the question is not about the size.
     #[test]
     fn the_render_is_not_a_blank_field() {
-        let params = ReverbLabParams::default();
+        let params = LabParams::default();
         let (width, height, png) = render_png(&params, (640, 480)).expect("the render failed");
         assert_eq!((width, height), (640, 480));
 

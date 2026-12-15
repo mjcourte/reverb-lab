@@ -1,6 +1,6 @@
 //! The Tremolo front end: the component, the dry, and nothing else (ADR-0053).
 //!
-//! The first front end that is **not** a view of [`crate::ReverbLab`]. ADR-0053 settles
+//! The first front end that is **not** a view of [`crate::BitShopLab`]. ADR-0053 settles
 //! that a front end is a chain over `dsp-core` rather than a view of `Engine`, and this
 //! is what that means in practice: a [`dsp_core::Tremolo`], a dry path to blend it
 //! against, and an output gain. No FDN, no stereo delay, no feed matrix, and no parameters
@@ -123,7 +123,7 @@ pub fn default_state() -> Arc<EguiEditorState> {
     EguiEditorState::from_size(LogicalSize::new(w as f64, h as f64), 1.0)
 }
 
-pub struct ReverbLabTremolo {
+pub struct BitShopTremolo {
     params: Arc<TremoloParams>,
     tremolo: Tremolo,
     /// The dry, kept so the wet can be blended against it. Allocated in `activate` and
@@ -133,7 +133,7 @@ pub struct ReverbLabTremolo {
     sample_rate: f32,
 }
 
-impl Default for ReverbLabTremolo {
+impl Default for BitShopTremolo {
     fn default() -> Self {
         let sample_rate = 48_000.0;
         Self {
@@ -145,7 +145,7 @@ impl Default for ReverbLabTremolo {
     }
 }
 
-impl Plugin for ReverbLabTremolo {
+impl Plugin for BitShopTremolo {
     const NAME: &'static str = TITLE;
     const VENDOR: &'static str = VENDOR_NAME;
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
@@ -230,7 +230,7 @@ impl Plugin for ReverbLabTremolo {
     }
 }
 
-impl ClapPlugin for ReverbLabTremolo {
+impl ClapPlugin for BitShopTremolo {
     const CLAP_ID: &'static str = "dev.bitshop.tremolo";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Stereo tremolo and auto-pan");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
@@ -242,7 +242,7 @@ impl ClapPlugin for ReverbLabTremolo {
     ];
 }
 
-impl Vst3Plugin for ReverbLabTremolo {
+impl Vst3Plugin for BitShopTremolo {
     // Exactly 16 bytes and stable forever: it is how a host finds this plugin inside saved
     // projects, and it must differ from every other plugin this crate exports.
     const VST3_CLASS_ID: [u8; 16] = *b"BitShopTremolo01";

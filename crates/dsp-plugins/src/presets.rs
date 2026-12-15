@@ -21,8 +21,8 @@ use nice_plug::prelude::*;
 
 use crate::{
     ChannelMode, ContinuumGroup, DelayFlavour, DelayRange, DynamicsGroup, EarlyGroup,
-    EarlyMixGroup, GateGroup, GatePosition, LateGroup, LineCount, MicropitchGroup, MixTopology,
-    ModShape, OutputGroup, ReverbLabParams, RoutingGroup, TailGroup, TempoDivision, TremGroup,
+    EarlyMixGroup, GateGroup, GatePosition, LabParams, LateGroup, LineCount, MicropitchGroup,
+    MixTopology, ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision, TremGroup,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -176,7 +176,7 @@ impl Preset {
     /// without one panel (ADR-0053) — must not write that group here. Calling only the
     /// writers for the groups it composes is what makes that structural rather than a rule
     /// somebody remembers.
-    pub fn apply(&self, p: &ReverbLabParams, setter: &ParamSetter) {
+    pub fn apply(&self, p: &LabParams, setter: &ParamSetter) {
         self.apply_early(&p.early, setter);
         self.apply_early_mix(&p.early_mix, setter);
         self.apply_continuum(&p.continuum, setter);

@@ -1,14 +1,17 @@
 [package]
-name = "reverb-plugin"
+name = "dsp-plugins"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license = "GPL-3.0-or-later"
-description = "VST3/CLAP wrapper around the reverb-lab FDN."
-homepage = "https://github.com/mattjc/reverb-lab"
+description = "The BitShop plugins: five VST3/CLAP front ends over one dsp-core."
+homepage = "https://github.com/mjcourte/reverb-lab"
 
+# `homepage` is what every front end reports as `Plugin::URL`, which CLAP hands a host as its
+# manual link, so a typo here is a dead link in five plugins rather than a stale manifest.
+#
 # Note on licensing: nice-plug itself is ISC, as nih-plug was, but its VST3 export path links
-# Steinberg's GPL-licensed VST3 interfaces, so a VST3 build of this plugin is
+# Steinberg's GPL-licensed VST3 interfaces, so a VST3 build of these plugins is
 # GPL-3.0. The CLAP build carries no such restriction.
 
 [lib]
