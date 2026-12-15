@@ -25,26 +25,20 @@ use std::sync::Arc;
 use crate::assets;
 use crate::editor::{choice, chrome, knob, knobs, section, title};
 use crate::ModShape;
+use crate::VENDOR_NAME;
 use reverb_core::{DenormalGuard, Tremolo};
 
-/// The window, which needs to hold one panel and not twelve.
-///
-/// The height was 260 from the day this was written until a render could be taken of it, and
-/// the Output knobs were clipped the whole time.
-/// `every_front_end_fits_the_window_it_asks_for` is what found it, and what re-measured both
-/// figures when `editor::chrome` arrived.
-const WIDTH: u32 = 340;
-const HEIGHT: u32 = 430;
-
 /// The name on the panel and the name the host lists, which are one fact.
-const TITLE: &str = "Reverb Lab Tremolo";
+const TITLE: &str = "BitShop Tremolo";
 
 /// How small the window may be dragged. Below this the two sections start to clip.
 const MIN_SIZE: egui::Vec2 = egui::Vec2::new(360.0, 240.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
-pub const SIZE: (u32, u32) = (WIDTH, HEIGHT);
+pub fn size() -> (u32, u32) {
+    crate::headless::FrontEnd::Tremolo.measured_size()
+}
 
 /// How long the dry/wet blend takes to follow the control, in milliseconds.
 const MIX_SMOOTH_MS: f32 = 20.0;
@@ -118,7 +112,15 @@ impl Default for TremoloParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    EguiEditorState::from_size(LogicalSize::new(WIDTH as f64, HEIGHT as f64), 1.0)
+    // While a panel is being measured the window size is the number being computed, so
+    // it cannot be asked for here. Any size will do then: the editor state does not move
+    // a control.
+    let (w, h) = if crate::editor::measuring() {
+        (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
+    } else {
+        size()
+    };
+    EguiEditorState::from_size(LogicalSize::new(w as f64, h as f64), 1.0)
 }
 
 pub struct ReverbLabTremolo {
@@ -145,7 +147,7 @@ impl Default for ReverbLabTremolo {
 
 impl Plugin for ReverbLabTremolo {
     const NAME: &'static str = TITLE;
-    const VENDOR: &'static str = "Reverb Lab";
+    const VENDOR: &'static str = VENDOR_NAME;
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -229,7 +231,7 @@ impl Plugin for ReverbLabTremolo {
 }
 
 impl ClapPlugin for ReverbLabTremolo {
-    const CLAP_ID: &'static str = "dev.reverb-lab.tremolo";
+    const CLAP_ID: &'static str = "dev.bitshop.tremolo";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Stereo tremolo and auto-pan");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
@@ -243,7 +245,7 @@ impl ClapPlugin for ReverbLabTremolo {
 impl Vst3Plugin for ReverbLabTremolo {
     // Exactly 16 bytes and stable forever: it is how a host finds this plugin inside saved
     // projects, and it must differ from every other plugin this crate exports.
-    const VST3_CLASS_ID: [u8; 16] = *b"RvbLabTremolo001";
+    const VST3_CLASS_ID: [u8; 16] = *b"BitShopTremolo01";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
         &[Vst3SubCategory::Fx, Vst3SubCategory::Modulation];
 }
@@ -290,7 +292,7 @@ pub fn panel(
     setter: &ParamSetter,
     background: &mut assets::Background,
 ) -> egui::Vec2 {
-    chrome(ui, "reverb-lab-tremolo", MIN_SIZE, background, |ui| {
+    chrome(ui, "bitshop-tremolo", MIN_SIZE, background, |ui| {
         title(ui, TITLE);
         section(ui, "Tremolo", None, |ui| {
             knobs(ui, |ui| {

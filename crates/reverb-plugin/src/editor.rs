@@ -962,14 +962,31 @@ pub struct ReverbLabApp {
     background: assets::Background,
 }
 
-/// The whole panel, as a function of the parameters and nothing else.
-///
-/// Split out of `ReverbLabApp::ui` so it can be drawn without a window. `ui` is handed
-/// a `baseview::Frame` the layout never uses, and that signature was the only thing tying
-/// the editor to a real window: with the frame gone, an `egui::Context` and a stub
-/// `GuiContext` are enough, which is what `headless` provides and what lets a test check
-/// the glyphs and `cargo xtask render` produce a picture. R48, and ADR-0021 for the tofu
-/// bug that went unnoticed because nothing here could draw text outside a host.
+thread_local! {
+    /// Set while a panel is being laid out only so that it can be measured.
+    ///
+    /// Two things consult it, both to break the same circle. A front end's window size is
+    /// now *computed* by laying its panel out, and the parameters a layout needs carry the
+    /// window size with them — so without this, measuring a panel would ask for the number
+    /// the measurement is producing. The editor state does not affect layout, so while
+    /// this is set any size will do for it. The ground is skipped for the same reason plus
+    /// a cheaper one: generating a noise field costs real time and cannot move a control.
+    static MEASURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the frame being laid out is a measurement rather than a picture.
+pub(crate) fn measuring() -> bool {
+    MEASURING.with(|m| m.get())
+}
+
+/// Lay something out as a measurement. Not re-entrant, and does not need to be.
+pub(crate) fn while_measuring<R>(f: impl FnOnce() -> R) -> R {
+    MEASURING.with(|m| m.set(true));
+    let out = f();
+    MEASURING.with(|m| m.set(false));
+    out
+}
+
 /// The window, the ground it is painted on, and the inset inside it.
 ///
 /// Everything a panel *sits in* and nothing a panel *draws*, which is the line that lets
@@ -1026,6 +1043,14 @@ pub(crate) fn title(ui: &mut egui::Ui, text: &str) {
     });
 }
 
+/// The whole panel, as a function of the parameters and nothing else.
+///
+/// Split out of `ReverbLabApp::ui` so it can be drawn without a window. `ui` is handed
+/// a `baseview::Frame` the layout never uses, and that signature was the only thing tying
+/// the editor to a real window: with the frame gone, an `egui::Context` and a stub
+/// `GuiContext` are enough, which is what `headless` provides and what lets a test check
+/// the glyphs and `cargo xtask render` produce a picture. R48, and ADR-0021 for the tofu
+/// bug that went unnoticed because nothing here could draw text outside a host.
 pub(crate) fn layout(
     ui: &mut egui::Ui,
     params: &ReverbLabParams,
@@ -1053,7 +1078,7 @@ pub(crate) fn layout(
     // title *and* the way in, and the three front ends have no picker to share with.
     chrome(
         ui,
-        "reverb-lab",
+        "bitshop-lab",
         egui::Vec2::new(420.0, 320.0),
         background,
         |ui| {
@@ -1064,7 +1089,7 @@ pub(crate) fn layout(
             // the least readable text in the editor.
             panel(ui).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.heading("Reverb Lab");
+                    ui.heading(crate::TITLE);
                 });
                 ui.separator();
 

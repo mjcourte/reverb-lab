@@ -19,7 +19,7 @@ Bundling the plugin:
 cargo xtask bundle reverb-plugin --release   # target/bundled/reverb-plugin.{vst3,clap}
 cargo xtask bundle-variants                  # one bundle per instruction set
 cargo xtask render [reverb] [1672x1080]     # editor.png for any of the Lab's columns
-cargo xtask render delay [1120x1140]        # <name>.png for a front end's own panel
+cargo xtask render delay [1120x1140]        # <name>.png for a front end's own panel (size optional)
 cargo xtask background [1672x1080] [seed]   # regenerate the 2-bit background at any size
 ```
 

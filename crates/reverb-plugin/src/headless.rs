@@ -209,11 +209,43 @@ impl FrontEnd {
 
     /// The size its own window opens at.
     pub fn default_size(self) -> (u32, u32) {
-        match self {
-            FrontEnd::Delay => crate::delay::SIZE,
-            FrontEnd::Tremolo => crate::tremolo::SIZE,
-            FrontEnd::Micropitch => crate::micropitch::SIZE,
-        }
+        self.measured_size()
+    }
+
+    /// The window this front end needs, computed by laying its panel out and measuring it.
+    ///
+    /// Not a written-down number, and not arithmetic over row counts the way the Lab sizes
+    /// itself. The Lab can count: it turned its multi-row selectors into drop-downs, so
+    /// "every multi-row selector is one row" holds and a column is a sum. These panels keep
+    /// theirs as wrapped grids of `selectable_label`, and those wrap on the width of each
+    /// variant's *text* — thirteen note divisions come to five rows, six topologies to
+    /// four, and no constant in this crate knows that. It is the same thing the Lab's own
+    /// `PANEL_WIDTH` gives up on, in the same words: measured rather than added up.
+    ///
+    /// So the layout is the source and the number is derived from it, which is what a model
+    /// would have been for. Laid out once per process behind a `OnceLock`, with the ground
+    /// skipped, and rounded up so a window is never a fraction of a point short.
+    pub fn measured_size(self) -> (u32, u32) {
+        static MEASURED: [std::sync::OnceLock<(u32, u32)>; 3] = [
+            std::sync::OnceLock::new(),
+            std::sync::OnceLock::new(),
+            std::sync::OnceLock::new(),
+        ];
+        *MEASURED[self as usize].get_or_init(|| self.measure())
+    }
+
+    fn measure(self) -> (u32, u32) {
+        // Room enough that nothing wraps for want of space: a panel laid out in a window
+        // too small reports the size it was squeezed into, not the one it wants. The
+        // columns and the selectors both bound their own width, so more room than they
+        // ask for changes nothing.
+        const ROOM: (f32, f32) = (4000.0, 4000.0);
+
+        let (_, out, content) = editor::while_measuring(|| self.frame(ROOM));
+        let mut textures = out.textures_delta;
+        textures.clear();
+
+        (content.x.ceil() as u32, content.y.ceil() as u32)
     }
 
     /// One frame of this front end's panel.
@@ -381,7 +413,7 @@ pub fn drawable_text(params: &ReverbLabParams) -> Vec<String> {
         // Not reachable from the parameters or the source scan: the window title is
         // passed to `ResizableWindow`, and the value column renders whatever a
         // parameter's formatter produces.
-        "Reverb Lab".to_string(),
+        crate::TITLE.to_string(),
     ];
 
     out.extend(param_text(params));
@@ -422,7 +454,7 @@ mod tests {
 
         let text = drawable_text(&params);
         assert!(
-            text.iter().any(|s| s.contains("Reverb Lab")),
+            text.iter().any(|s| s.contains(crate::TITLE)),
             "the harvester found nothing, so this test proves nothing"
         );
 
@@ -640,38 +672,50 @@ mod tests {
         }
     }
 
-    /// Every front end's panel fits inside the window that front end asks for.
+    /// Each computed window is a fixed point: the panel laid out *at* that size still
+    /// comes to that size.
     ///
-    /// The one a picture answers and arithmetic does not, which is why it could not exist
-    /// before `FrontEnd` could be drawn. Both of the first two sizes written here were
-    /// wrong: Delay asked for 940x700 and its third column was cut off
-    /// mid-word and its first running off the bottom, and Tremolo had been shipping with
-    /// its Output knobs clipped since the day it was added. Nothing could see either,
-    /// because a clipped panel is a correct layout in a window that is too small.
+    /// Not the tautology it looks like. `measure` lays the panel out in four thousand
+    /// points of room so that nothing wraps for want of space, and then the window is cut
+    /// down to what the panel came to. If any part of the panel wraps differently in the
+    /// smaller window — a selector that had room for four variants across taking five rows
+    /// at the tighter width — the number is a measurement of a layout that no longer
+    /// exists, and the shipped window would clip.
+    ///
+    /// This is what replaced the test that caught Tremolo's 420x260: that one compared a
+    /// written-down number against the layout, and there is no written-down number left to
+    /// be wrong. This asks the question that survived the change.
     #[test]
-    fn every_front_end_fits_the_window_it_asks_for() {
-        // Every one of them, reported together: a window size is cheap to correct and
-        // expensive to discover one run at a time, and the first version of this stopped
-        // at Tremolo and hid whatever Micropitch was doing.
+    fn every_computed_window_is_a_fixed_point() {
         let mut wrong = Vec::new();
+
         for front_end in FrontEnd::ALL {
             let name = front_end.label();
-            let size = front_end.default_size();
-            let (_, out, content) = front_end.frame((size.0 as f32, size.1 as f32));
+            let (w, h) = front_end.measured_size();
+
+            // Sane before exact: a panel that measures nothing, or measures the room it
+            // was given, is a broken measurement rather than a tight window.
+            assert!(
+                (100..3000).contains(&w) && (100..3000).contains(&h),
+                "{name}: computed a {w}x{h} window, which is not a panel"
+            );
+
+            let (_, out, content) =
+                editor::while_measuring(|| front_end.frame((w as f32, h as f32)));
             let mut textures = out.textures_delta;
             textures.clear();
 
-            if content.x > size.0 as f32 || content.y > size.1 as f32 {
+            if content.x.ceil() as u32 > w || content.y.ceil() as u32 > h {
                 wrong.push(format!(
-                    "{name} measures {:.0}x{:.0} in the {}x{} window it asks for",
-                    content.x, content.y, size.0, size.1
+                    "{name} computed {w}x{h} but lays out to {:.0}x{:.0} at that size",
+                    content.x, content.y
                 ));
             }
         }
 
         assert!(
             wrong.is_empty(),
-            "part of these front ends is cut off:\n  {}",
+            "these panels wrap differently in their own windows:\n  {}",
             wrong.join("\n  ")
         );
     }

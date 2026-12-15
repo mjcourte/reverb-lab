@@ -37,6 +37,7 @@ use std::sync::Arc;
 
 use crate::assets;
 use crate::editor::{choice, chrome, knob, knobs, monitor_row, section, title, toggle};
+use crate::VENDOR_NAME;
 use crate::{
     audible_halves, presets, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EngineParams,
     EngineState, GateGroup, LateGroup, MicropitchGroup, OutputGroup, RoutingGroup, TailGroup,
@@ -44,24 +45,17 @@ use crate::{
 };
 use reverb_core::{DenormalGuard, Family};
 
-/// The window, which is the size its panel actually needs.
-///
-/// Not guessed, and not guessable: the first version asked for 940x700 and the render showed
-/// the third column cut off mid-word and the first running off the bottom.
-/// `every_front_end_fits_the_window_it_asks_for` measures it instead, and re-measured it
-/// again when `editor::chrome` added the ground, the inset and the title row.
-const WIDTH: u32 = 1120;
-const HEIGHT: u32 = 1190;
-
 /// The name on the panel and the name the host lists, which are one fact.
-const TITLE: &str = "Reverb Lab Delay";
+const TITLE: &str = "BitShop Delay";
 
 /// How small the window may be dragged, matching the Lab's: below this the columns clip.
 const MIN_SIZE: egui::Vec2 = egui::Vec2::new(420.0, 320.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
-pub const SIZE: (u32, u32) = (WIDTH, HEIGHT);
+pub fn size() -> (u32, u32) {
+    crate::headless::FrontEnd::Delay.measured_size()
+}
 
 #[derive(Params)]
 pub struct DelayParams {
@@ -141,7 +135,15 @@ impl Default for DelayParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    EguiEditorState::from_size(LogicalSize::new(WIDTH as f64, HEIGHT as f64), 1.0)
+    // While a panel is being measured the window size is the number being computed, so
+    // it cannot be asked for here. Any size will do then: the editor state does not move
+    // a control.
+    let (w, h) = if crate::editor::measuring() {
+        (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
+    } else {
+        size()
+    };
+    EguiEditorState::from_size(LogicalSize::new(w as f64, h as f64), 1.0)
 }
 
 pub struct ReverbLabDelay {
@@ -161,7 +163,7 @@ impl Default for ReverbLabDelay {
 
 impl Plugin for ReverbLabDelay {
     const NAME: &'static str = TITLE;
-    const VENDOR: &'static str = "Reverb Lab";
+    const VENDOR: &'static str = VENDOR_NAME;
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -220,7 +222,7 @@ impl Plugin for ReverbLabDelay {
 }
 
 impl ClapPlugin for ReverbLabDelay {
-    const CLAP_ID: &'static str = "dev.reverb-lab.delay";
+    const CLAP_ID: &'static str = "dev.bitshop.delay";
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("Stereo delay that walks to a cloud, on the same network as the reverb");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
@@ -235,7 +237,7 @@ impl ClapPlugin for ReverbLabDelay {
 impl Vst3Plugin for ReverbLabDelay {
     /// Permanent, and never reused: a host keys a saved session on this, so a collision
     /// loads the wrong plugin's state into this one.
-    const VST3_CLASS_ID: [u8; 16] = *b"RvbLabDelay00001";
+    const VST3_CLASS_ID: [u8; 16] = *b"BitShopDelay0001";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
         &[Vst3SubCategory::Fx, Vst3SubCategory::Delay];
 }
@@ -291,7 +293,7 @@ pub fn panel(
     setter: &ParamSetter,
     background: &mut assets::Background,
 ) -> egui::Vec2 {
-    chrome(ui, "reverb-lab-delay", MIN_SIZE, background, |ui| {
+    chrome(ui, "bitshop-delay", MIN_SIZE, background, |ui| {
         title(ui, TITLE);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {

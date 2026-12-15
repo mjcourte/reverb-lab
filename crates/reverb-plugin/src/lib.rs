@@ -33,6 +33,17 @@ mod presets;
 pub(crate) mod raster;
 pub mod tremolo;
 
+/// The vendor every front end in the suite reports to the host.
+///
+/// One copy, because a host groups plugins by it, and a suite that disagrees with itself
+/// about its own vendor is listed twice.
+pub const VENDOR_NAME: &str = "BitShop";
+
+/// The Lab's name on its panel and in the host.
+///
+/// The front ends are `BitShop <module>`; this is the one that is all of them at once.
+pub const TITLE: &str = "BitShop Lab";
+
 /// The size the editor opens at, which is the size of its background artwork.
 ///
 /// Public because `cargo xtask render` draws at this size by default, and a build tool
@@ -2143,8 +2154,8 @@ impl ReverbLab {
 }
 
 impl Plugin for ReverbLab {
-    const NAME: &'static str = "Reverb Lab FDN";
-    const VENDOR: &'static str = "Reverb Lab";
+    const NAME: &'static str = TITLE;
+    const VENDOR: &'static str = VENDOR_NAME;
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -2202,7 +2213,7 @@ impl Plugin for ReverbLab {
 }
 
 impl ClapPlugin for ReverbLab {
-    const CLAP_ID: &'static str = "dev.reverb-lab.fdn-delay";
+    const CLAP_ID: &'static str = "dev.bitshop.lab";
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("Feedback delay network reverb with a full stereo delay front end");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
@@ -2218,7 +2229,7 @@ impl ClapPlugin for ReverbLab {
 impl Vst3Plugin for ReverbLab {
     // Must be exactly 16 bytes and stable forever: it is how a host finds this plugin
     // inside saved projects.
-    const VST3_CLASS_ID: [u8; 16] = *b"RvbLabFdn4Delay1";
+    const VST3_CLASS_ID: [u8; 16] = *b"BitShopLab000001";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[
         Vst3SubCategory::Fx,
         Vst3SubCategory::Reverb,

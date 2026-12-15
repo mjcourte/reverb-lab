@@ -31,21 +31,20 @@ use std::sync::Arc;
 
 use crate::assets;
 use crate::editor::{chrome, knob, knobs, section, title};
+use crate::VENDOR_NAME;
 use reverb_core::{micropitch::MAX_CENTS, DenormalGuard, Micropitch};
 
-/// The window, which needs to hold one panel of three knobs.
-const WIDTH: u32 = 320;
-const HEIGHT: u32 = 240;
-
 /// The name on the panel and the name the host lists, which are one fact.
-const TITLE: &str = "Reverb Lab Micropitch";
+const TITLE: &str = "BitShop Micropitch";
 
 /// How small the window may be dragged. Below this the three knobs start to clip.
 const MIN_SIZE: egui::Vec2 = egui::Vec2::new(300.0, 160.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
-pub const SIZE: (u32, u32) = (WIDTH, HEIGHT);
+pub fn size() -> (u32, u32) {
+    crate::headless::FrontEnd::Micropitch.measured_size()
+}
 
 /// How long the output gain takes to follow the control, in milliseconds.
 const GAIN_SMOOTH_MS: f32 = 20.0;
@@ -99,7 +98,15 @@ impl Default for MicropitchParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    EguiEditorState::from_size(LogicalSize::new(WIDTH as f64, HEIGHT as f64), 1.0)
+    // While a panel is being measured the window size is the number being computed, so
+    // it cannot be asked for here. Any size will do then: the editor state does not move
+    // a control.
+    let (w, h) = if crate::editor::measuring() {
+        (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
+    } else {
+        size()
+    };
+    EguiEditorState::from_size(LogicalSize::new(w as f64, h as f64), 1.0)
 }
 
 pub struct ReverbLabMicropitch {
@@ -126,7 +133,7 @@ impl Default for ReverbLabMicropitch {
 
 impl Plugin for ReverbLabMicropitch {
     const NAME: &'static str = TITLE;
-    const VENDOR: &'static str = "Reverb Lab";
+    const VENDOR: &'static str = VENDOR_NAME;
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -204,7 +211,7 @@ impl Plugin for ReverbLabMicropitch {
 }
 
 impl ClapPlugin for ReverbLabMicropitch {
-    const CLAP_ID: &'static str = "dev.reverb-lab.micropitch";
+    const CLAP_ID: &'static str = "dev.bitshop.micropitch";
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("A few cents of detune, opposite on each side");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
@@ -219,7 +226,7 @@ impl ClapPlugin for ReverbLabMicropitch {
 impl Vst3Plugin for ReverbLabMicropitch {
     // Exactly 16 bytes, stable forever, and distinct from every other plugin this crate
     // exports: `every_exported_plugin_has_an_identity_of_its_own` is what enforces the last.
-    const VST3_CLASS_ID: [u8; 16] = *b"RvbLabMicroPtch1";
+    const VST3_CLASS_ID: [u8; 16] = *b"BitShopMicroPtch";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
         &[Vst3SubCategory::Fx, Vst3SubCategory::PitchShift];
 }
@@ -262,7 +269,7 @@ pub fn panel(
     setter: &ParamSetter,
     background: &mut assets::Background,
 ) -> egui::Vec2 {
-    chrome(ui, "reverb-lab-micropitch", MIN_SIZE, background, |ui| {
+    chrome(ui, "bitshop-micropitch", MIN_SIZE, background, |ui| {
         title(ui, TITLE);
         section(ui, "Micropitch", None, |ui| {
             knobs(ui, |ui| {

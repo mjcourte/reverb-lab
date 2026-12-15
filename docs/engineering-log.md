@@ -3944,3 +3944,48 @@ showed those windows were too wide, the same way rendering showed the others wer
 One change to the test rather than the code: it collects every front end that does not fit
 and reports them together. The first version stopped at the first failure, which during this
 change would have meant three runs to learn three numbers that one run had already computed.
+
+## The suite becomes BitShop, and the windows start computing themselves
+
+Two changes that are one change: the plugins are `BitShop <module>` now — Lab, Delay,
+Tremolo, Micropitch — with one `VENDOR_NAME` so a host lists them together, fresh CLAP ids
+under `dev.bitshop.*` and fresh VST3 class ids. The old ids are gone rather than kept, which
+means a session saved against `dev.reverb-lab.delay` will not find its plugin. That is the
+right trade while nothing has shipped, and it is the last moment it is free. The crates, the
+repository and the bundle are still `reverb-lab`; only the plugin-facing names moved.
+
+The sizes stopped being written down. They had been corrected twice by hand — once when the
+first render showed them clipped, once when `editor::chrome` added the ground and the inset —
+and a number that has to be corrected every time the layout moves is a number the layout
+should be producing.
+
+The Lab computes its own size from row counts, and the obvious move was to copy that. It does
+not transfer, for a reason the Lab's own model states: `choice` draws a wrapped grid of
+`selectable_label`, so its height depends on how wide each variant's *text* is. Thirteen note
+divisions come to five rows, six topologies to four, four channel modes to four. The Lab
+avoided this by turning its selectors into drop-downs — "every multi-row selector is one row
+now that the enums are drop-downs" — and that is what makes its arithmetic possible. A
+thirteen-item drop-down for note divisions would be a worse control than the grid, so the
+front ends keep the grid and give up the arithmetic.
+
+What is left is to measure, which this crate already does everywhere else and which the Lab
+itself falls back on for `PANEL_WIDTH` ("measured rather than added up"). A front end's size
+is now one layout pass in four thousand points of room, rounded up, cached per process:
+
+```
+  delay       1120x1190 -> 1080x1181
+  tremolo      340x430  ->  284x421
+  micropitch   320x240  ->  284x232
+```
+
+Measuring a panel wants the parameters, and the parameters carry the window size, so the
+measurement would have asked for the number it was computing. A `MEASURING` flag breaks that
+circle: while it is set the editor state takes any size, and the ground is not painted, since
+generating a noise field costs real time and cannot move a control.
+
+The fit test had to be replaced rather than kept. It compared a written-down number against
+the layout, and there is no written-down number left to be wrong — it had become a tautology.
+What survived the change is the question the big measuring room raises: the panel is measured
+with room to spare and then the window is cut to what it came to, so does it still lay out
+the same way at that tighter size? `every_computed_window_is_a_fixed_point` asks exactly
+that, and shrinking the computed width by sixty points makes all three fail.
