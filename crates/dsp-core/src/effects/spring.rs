@@ -160,14 +160,20 @@ pub struct Spring {
     dispersion: Dispersion,
     damping: OnePoleLp,
     delay_samples: f32,
+    max_delay_samples: f32,
     feedback: f32,
 }
 
 impl Spring {
-    pub fn new(delay_ms: f32, sections: usize, profile: Profile, sample_rate: f32) -> Self {
-        let delay_samples = delay_ms * 1e-3 * sample_rate;
+    /// `max_delay_ms` sizes the line, and the length is set within it afterwards. Sized
+    /// for the longest tank rather than the current one, so that moving the size control
+    /// is a tap moving and not an allocation on the audio thread.
+    pub fn new(max_delay_ms: f32, sections: usize, profile: Profile, sample_rate: f32) -> Self {
+        let capacity = (max_delay_ms * 1e-3 * sample_rate) as usize + 8;
+        let delay_samples = max_delay_ms * 1e-3 * sample_rate;
         Self {
-            line: DelayLine::new(delay_samples as usize + 8),
+            line: DelayLine::new(capacity),
+            max_delay_samples: delay_samples,
             dispersion: Dispersion::new(sections, profile, sample_rate),
             // Springs are bandwidth limited well below Nyquist, which is most of why they
             // sound wiry: there is nothing up there to be metallic with.
@@ -175,6 +181,16 @@ impl Spring {
             delay_samples,
             feedback: 0.8,
         }
+    }
+
+    /// The spring's length. Clamped to what the line was built to hold.
+    pub fn set_delay_ms(&mut self, delay_ms: f32, sample_rate: f32) {
+        let want = delay_ms * 1e-3 * sample_rate;
+        self.delay_samples = want.clamp(2.0, self.max_delay_samples);
+    }
+
+    pub fn delay_samples(&self) -> f32 {
+        self.delay_samples
     }
 
     pub fn set_feedback(&mut self, feedback: f32) {

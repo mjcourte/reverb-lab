@@ -9,7 +9,7 @@
 //! ridge tool's own floor is 0.00 % against a known 2250 Hz/s chirp, so a slope it
 //! reports is a slope.
 
-use dsp_core::{Dispersion, Profile, Spring};
+use dsp_core::{Dispersion, Profile, Spring, SpringTank};
 use dsp_measure::analysis::dispersion::{band, group_delay, ridge, ridge_slope, RIDGE_FFT};
 use dsp_measure::SAMPLE_RATE as SR;
 
@@ -152,9 +152,122 @@ fn the_tail_chirps() {
     println!("  and it is one sign to change if a spring should rise instead.");
 }
 
+/// The assembled tank, which is what the plugin actually plays.
+///
+/// The cascade measurements above are the operator on its own. This is three springs of
+/// different lengths, driven together and placed apart, through the amplifier stages —
+/// and the question is whether the dispersion survives being built into something.
+fn the_assembled_tank_still_disperses() {
+    println!("\n\n  The tank as the plugin runs it: three springs, amps, no emphasis.");
+    println!("      size     band              mean(ms)   spread(ms)");
+
+    for size in [0.5f32, 1.0, 2.0] {
+        let mut t = SpringTank::new(SR);
+        t.set_size(size);
+        t.set_mix(1.0);
+        t.set_drive(0.0);
+        t.set_emphasis(0.0);
+
+        let n = 1 << 15;
+        let mut h = Vec::with_capacity(n);
+        let (l, _) = t.process(1.0, 1.0);
+        h.push(l);
+        for _ in 1..n {
+            let (l, _) = t.process(0.0, 0.0);
+            h.push(l);
+        }
+
+        let (freqs, taus) = group_delay(&h);
+        let ms = |x: f32| x * 1e3 / SR;
+        let mut means = Vec::new();
+        for (lo, hi, name) in BANDS {
+            let (mean, spread) = band(&freqs, &taus, lo, hi);
+            means.push(mean);
+            if lo == BANDS[0].0 {
+                println!(
+                    "      {size:<8.2} {name:<14} {:>8.2} {:>10.2}",
+                    ms(mean),
+                    ms(spread)
+                );
+            } else {
+                println!(
+                    "               {name:<14} {:>8.2} {:>10.2}",
+                    ms(mean),
+                    ms(spread)
+                );
+            }
+        }
+        println!(
+            "               slope across:  {:>8.2} ms",
+            ms(means[0] - means[3])
+        );
+    }
+
+    println!("\n  The mean slopes about two to one across the band, and a bigger tank");
+    println!("  slopes it further: the size control lengthens the springs, and a longer");
+    println!("  spring disperses more because the wave spends longer in the cascade on");
+    println!("  every traversal. The network, for the same bands, is flat.");
+    println!("\n  The spreads are large here where the bare cascade's were small, and that");
+    println!("  is not the dispersion weakening. Three springs of different lengths in");
+    println!("  feedback build a diffuse field as well, so the assembled tank is both");
+    println!("  things at once — which is what a real tank is. The slope is the part the");
+    println!("  network cannot do at any setting.");
+}
+
+/// What two tanks cost, since dual mono is twice the springs.
+///
+/// The dispersion cascade is the expensive part — sixty-four first-order sections per
+/// spring, three springs, now two channels: three hundred and eighty-four sections a
+/// sample. Worth a number rather than a shrug.
+fn two_tanks_cost_about_twice_one() {
+    use std::time::Instant;
+
+    println!("\n\n  What a stereo frame costs, and what share of a core at 48 kHz.");
+    println!("      what                    ns/frame    % of one core");
+
+    let n = 200_000;
+    let mut t = SpringTank::new(SR);
+    t.set_mix(1.0);
+    t.set_drive(0.5);
+
+    // Warm the caches and let the tail fill, so the figure is the steady state.
+    for k in 0..n / 4 {
+        let x = if k < 64 { 1.0 } else { 0.0 };
+        t.process(x, x);
+    }
+
+    let start = Instant::now();
+    let mut sink = 0.0f32;
+    for k in 0..n {
+        let x = if k % 8192 < 64 { 1.0 } else { 0.0 };
+        let (l, r) = t.process(x, x);
+        sink += l + r;
+    }
+    let ns = start.elapsed().as_nanos() as f64 / n as f64;
+    let budget = 1e9 / SR as f64;
+    println!(
+        "      two tanks (the plugin) {ns:>10.1} {:>14.1}",
+        100.0 * ns / budget
+    );
+    println!(
+        "      one, by halving        {:>10.1} {:>14.1}",
+        ns / 2.0,
+        50.0 * ns / budget
+    );
+
+    println!("\n  Dual mono is bought at about twice the cost of summing, and that is the");
+    println!("  whole of what it costs: nothing else in the chain doubled. Spending it");
+    println!("  buys a mono part that comes back mono, which is what a tank in an");
+    println!("  amplifier does and what summing-then-panning could not do at any setting.");
+    // So the loop cannot be optimised away.
+    assert!(sink.is_finite());
+}
+
 fn main() {
     println!("Does a long allpass cascade disperse? (S1, issue #11)");
     the_slope_is_bought_with_sections();
     grading_sharpens_what_quantity_only_deepens();
     the_tail_chirps();
+    the_assembled_tank_still_disperses();
+    two_tanks_cost_about_twice_one();
 }

@@ -17,4 +17,5 @@ pub mod micropitch;
 pub mod modulation;
 pub mod phaser;
 pub mod reverb;
+pub mod spring;
 pub mod tremolo;

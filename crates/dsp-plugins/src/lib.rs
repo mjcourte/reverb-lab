@@ -96,7 +96,8 @@ nice_export_clap!(
     front::micropitch::BitShopMicropitch,
     front::reverb::BitShopReverb,
     front::modulation::BitShopModulation,
-    front::phaser::BitShopPhaser
+    front::phaser::BitShopPhaser,
+    front::spring::BitShopSpring
 );
 nice_export_vst3!(
     front::lab::BitShopLab,
@@ -105,7 +106,8 @@ nice_export_vst3!(
     front::micropitch::BitShopMicropitch,
     front::reverb::BitShopReverb,
     front::modulation::BitShopModulation,
-    front::phaser::BitShopPhaser
+    front::phaser::BitShopPhaser,
+    front::spring::BitShopSpring
 );
 
 #[cfg(test)]
@@ -136,6 +138,7 @@ mod tests {
         use crate::front::modulation::BitShopModulation;
         use crate::front::phaser::BitShopPhaser;
         use crate::front::reverb::BitShopReverb;
+        use crate::front::spring::BitShopSpring;
         use crate::front::tremolo::BitShopTremolo;
 
         let clap_ids = [
@@ -146,6 +149,7 @@ mod tests {
             <BitShopReverb as ClapPlugin>::CLAP_ID,
             <BitShopModulation as ClapPlugin>::CLAP_ID,
             <BitShopPhaser as ClapPlugin>::CLAP_ID,
+            <BitShopSpring as ClapPlugin>::CLAP_ID,
         ];
         let class_ids = [
             <BitShopLab as Vst3Plugin>::VST3_CLASS_ID,
@@ -155,6 +159,7 @@ mod tests {
             <BitShopReverb as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopModulation as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopPhaser as Vst3Plugin>::VST3_CLASS_ID,
+            <BitShopSpring as Vst3Plugin>::VST3_CLASS_ID,
         ];
         let names = [
             <BitShopLab as Plugin>::NAME,
@@ -164,14 +169,22 @@ mod tests {
             <BitShopReverb as Plugin>::NAME,
             <BitShopModulation as Plugin>::NAME,
             <BitShopPhaser as Plugin>::NAME,
+            <BitShopSpring as Plugin>::NAME,
         ];
-        // Guards shrinkage only, and says so rather than reading as more than it is: the
-        // length of a literal array is a compile-time fact, so this cannot notice a front
-        // end added to `nice_export_clap!` and not to these three lists. Nothing here can
-        // — the macro takes types and exposes no list to compare against. What it does
-        // catch is an entry deleted from the lists, which would silently stop checking a
-        // plugin that is still shipping.
-        assert_eq!(clap_ids.len(), 7, "a front end stopped being checked here");
+        // This once guarded shrinkage only, against a hardcoded count, and said that
+        // nothing could notice a front end exported but missing from these lists because
+        // the macro exposes no list to compare against. True of the macro, false of the
+        // crate: `FrontEnd::ALL` is that list, since a front end has to be in it to be
+        // drawn, rendered, or scanned for glyphs. The spring is why this changed — it was
+        // written, tested and documented, then left out of `nice_export_clap!`, and the
+        // whole suite passed, because the one place that counts plugins was counting a
+        // literal. Lab is the `+ 1`: it is the whole parameter set rather than a view of
+        // some of it, so it is not in the enum.
+        assert_eq!(
+            clap_ids.len(),
+            crate::headless::FrontEnd::ALL.len() + 1,
+            "a front end is exported but unchecked here, or stopped being checked"
+        );
 
         for i in 0..clap_ids.len() {
             for j in (i + 1)..clap_ids.len() {

@@ -22,6 +22,7 @@ The split with the rest of the documentation:
 | [Tremolo](tremolo.md) | Tremolo, auto-pan and harmonic tremolo, through an amplifier |
 | [Phaser](phaser.md) | An allpass cascade, whose notches sit where no delay can put them |
 | [Micropitch](micropitch.md) | Two voices, each detuned a little and each able to start late |
+| [Spring](spring.md) | A spring tank, and the one operator the network does not have |
 
 The other three — Lab, Delay and Reverb — still carry their description in their
 module header. They are each under six hundred lines and the header is not yet in the way;

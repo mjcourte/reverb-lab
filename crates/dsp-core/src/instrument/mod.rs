@@ -12,4 +12,5 @@ pub mod engine;
 pub mod presets;
 pub mod regions;
 pub mod settings;
+pub mod spring_tank;
 pub mod tank;

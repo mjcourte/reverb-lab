@@ -4,3 +4,13 @@
 - delay plugin
 - spring plugin
 - main reverb plugin
+
+
+think about comical plugin naming for public release?
+- micropitch: double short shift
+- modulation: seasick simulator
+- phaser: airsick simulator
+- spring: fish tank
+- tremolo: carsick simulator
+- delay: 
+- reverb:  late bloomer

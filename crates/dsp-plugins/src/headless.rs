@@ -191,16 +191,18 @@ pub enum FrontEnd {
     Micropitch,
     Modulation,
     Phaser,
+    Spring,
 }
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 6] = [
+    pub const ALL: [FrontEnd; 7] = [
         FrontEnd::Delay,
         FrontEnd::Reverb,
         FrontEnd::Tremolo,
         FrontEnd::Micropitch,
         FrontEnd::Modulation,
         FrontEnd::Phaser,
+        FrontEnd::Spring,
     ];
 
     /// What to type on the command line, and what the test calls it when it fails.
@@ -212,6 +214,7 @@ impl FrontEnd {
             FrontEnd::Micropitch => "micropitch",
             FrontEnd::Modulation => "modulation",
             FrontEnd::Phaser => "phaser",
+            FrontEnd::Spring => "spring",
         }
     }
 
@@ -318,6 +321,12 @@ impl FrontEnd {
                     content.set(crate::front::phaser::panel(ui, &params, setter, &mut None));
                 })
             }
+            FrontEnd::Spring => {
+                let params = crate::front::spring::SpringParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::spring::panel(ui, &params, setter, &mut None));
+                })
+            }
         };
 
         (ctx, output, content.get())
@@ -399,6 +408,11 @@ impl FrontEnd {
                 out.extend(literals(include_str!("front/phaser/mod.rs")));
                 out.extend(literals(include_str!("front/phaser/notch.rs")));
                 out.extend(literals(include_str!("front/phaser/presets.rs")));
+            }
+            FrontEnd::Spring => {
+                out.extend(param_text(&crate::front::spring::SpringParams::default()));
+                out.extend(literals(include_str!("front/spring/mod.rs")));
+                out.extend(literals(include_str!("front/spring/presets.rs")));
             }
         }
         // Every panel is built from the same helpers, so their labels can reach any of

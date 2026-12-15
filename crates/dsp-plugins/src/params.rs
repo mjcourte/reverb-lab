@@ -1680,7 +1680,25 @@ mod tests {
             "Phaser",
             &crate::front::phaser::PhaserParams::default(),
         ));
+        all.extend(named(
+            "Spring",
+            &crate::front::spring::SpringParams::default(),
+        ));
         maps.clear();
+
+        // The list above is written by hand, so adding a plugin and forgetting to add it
+        // here leaves the new front end unchecked and this still green. That happened —
+        // the spring landed with four unexplained controls and nothing noticed — so the
+        // count is now tied to the enum every front end is registered in anyway. Lab is
+        // the one that is not in it, being the whole parameter set rather than a view of
+        // some of it.
+        let covered: std::collections::BTreeSet<&str> =
+            all.iter().map(|(front, _)| front.as_str()).collect();
+        assert_eq!(
+            covered.len(),
+            crate::headless::FrontEnd::ALL.len() + 1,
+            "a front end is missing from this test: covered {covered:?}"
+        );
 
         let total = all.len();
         let mut unexplained: Vec<String> = all

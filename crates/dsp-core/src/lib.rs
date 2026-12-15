@@ -64,6 +64,7 @@ pub use instrument::regions::{
     by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS,
 };
 pub use instrument::settings::{Channels, DuckSettings, GateSettings, Settings, TremSettings};
+pub use instrument::spring_tank::{SpringTank, SIZE_RANGE as SPRING_SIZE_RANGE, SPRINGS};
 pub use instrument::tank::TankAmps;
 pub use primitives::allpass::{LatticeAllpass, SchroederAllpass};
 pub use primitives::delay::{swept_position, DelayLine, ModMapping};
