@@ -1,15 +1,10 @@
-//! Schroeder allpass, the diffusion workhorse.
+//! Schroeder's allpass, the diffusion workhorse.
 //!
 //! Schroeder, "Natural Sounding Artificial Reverberation", JAES, 1962.
-//!
-//! `H(z) = (z^-M - g) / (1 - g * z^-M)` has unit magnitude at every frequency, so it
-//! smears a transient in time without colouring it. Cascading several with coprime
-//! delays is how you turn a sparse set of echoes into the dense early section a listener
-//! hears as a room rather than as a set of slapbacks.
 
 use crate::primitives::delay::DelayLine;
 
-/// Shortest delay [`Allpass::process`] interpolates at instead of rounding to a whole
+/// Shortest delay [`SchroederAllpass::process`] interpolates at instead of rounding to a whole
 /// sample.
 ///
 /// [`DelayLine::tap_cubic`] needs a tap either side of the pair it interpolates between,
@@ -22,7 +17,7 @@ pub const MIN_INTERPOLATED_DELAY: f32 = 2.0;
 
 /// A single allpass section with an owned delay line.
 #[derive(Clone, Debug)]
-pub struct Allpass {
+pub struct SchroederAllpass {
     line: DelayLine,
     /// Fractional, because the diffusion macro sweeps it. Truncating to whole samples
     /// made every stage re-land as the control moved, which measured at 27 % of output
@@ -32,7 +27,7 @@ pub struct Allpass {
     g: f32,
 }
 
-impl Allpass {
+impl SchroederAllpass {
     /// Allocate for `max_delay` but start at `delay`, so the tap can be moved
     /// later with [`set_delay`](Self::set_delay) without reallocating.
     pub fn with_capacity(max_delay: usize, delay: usize, g: f32) -> Self {
@@ -149,7 +144,7 @@ mod tests {
     #[test]
     fn a_zero_gain_allpass_is_a_pure_delay_and_not_a_bypass() {
         const M: usize = 7;
-        let mut ap = Allpass::new(M, 0.0);
+        let mut ap = SchroederAllpass::new(M, 0.0);
         let input: Vec<f32> = (0..48).map(|i| (i as f32 * 0.37).sin()).collect();
         let out: Vec<f32> = input.iter().map(|&x| ap.process(x)).collect();
         for i in M..input.len() {
@@ -170,7 +165,7 @@ mod tests {
         const M: usize = 11;
         let input: Vec<f32> = (0..64).map(|i| (i as f32 * 0.41).sin()).collect();
         let run = |g: f32| -> Vec<f32> {
-            let mut ap = Allpass::new(M, g);
+            let mut ap = SchroederAllpass::new(M, g);
             input.iter().map(|&x| ap.process(x)).collect()
         };
         let zero = run(0.0);
@@ -187,7 +182,7 @@ mod tests {
     fn allpass_preserves_energy() {
         // An allpass has unit magnitude everywhere, so by Parseval the output energy of
         // a finite input equals its input energy once the tail has rung out.
-        let mut ap = Allpass::new(31, 0.7);
+        let mut ap = SchroederAllpass::new(31, 0.7);
         let input: Vec<f32> = (0..64).map(|i| (i as f32 * 0.7).sin()).collect();
         let in_energy: f32 = input.iter().map(|x| x * x).sum();
         let mut out_energy = 0.0;
@@ -210,7 +205,7 @@ mod tests {
         // back out: at a whole delay the echo is one sample, at a half delay it straddles
         // two. A test on `delay()` alone would pass with the read still rounding.
         let echo = |d: f32| {
-            let mut ap = Allpass::with_capacity(64, 8, 0.6);
+            let mut ap = SchroederAllpass::with_capacity(64, 8, 0.6);
             ap.set_delay(d);
             (0..16)
                 .map(|k| ap.process(if k == 0 { 1.0 } else { 0.0 }))
@@ -242,8 +237,8 @@ mod tests {
         // The interpolating read is exact at whole delays, so this is about cost and
         // about keeping the untouched path bit-for-bit: a network nobody has swept must
         // measure exactly as it did before the fractional delay existed.
-        let mut rounded = Allpass::new(31, 0.7);
-        let mut exact = Allpass::new(31, 0.7);
+        let mut rounded = SchroederAllpass::new(31, 0.7);
+        let mut exact = SchroederAllpass::new(31, 0.7);
         exact.set_delay(31.0);
         for k in 0..200 {
             let x = (k as f32 * 0.37).sin();

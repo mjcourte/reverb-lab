@@ -191,14 +191,16 @@ pub enum FrontEnd {
     Reverb,
     Tremolo,
     Micropitch,
+    Modulation,
 }
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 4] = [
+    pub const ALL: [FrontEnd; 5] = [
         FrontEnd::Delay,
         FrontEnd::Reverb,
         FrontEnd::Tremolo,
         FrontEnd::Micropitch,
+        FrontEnd::Modulation,
     ];
 
     /// What to type on the command line, and what the test calls it when it fails.
@@ -208,6 +210,7 @@ impl FrontEnd {
             FrontEnd::Reverb => "reverb",
             FrontEnd::Tremolo => "tremolo",
             FrontEnd::Micropitch => "micropitch",
+            FrontEnd::Modulation => "modulation",
         }
     }
 
@@ -230,7 +233,8 @@ impl FrontEnd {
     /// would have been for. Laid out once per process behind a `OnceLock`, with the ground
     /// skipped, and rounded up so a window is never a fraction of a point short.
     pub fn measured_size(self) -> (u32, u32) {
-        static MEASURED: [std::sync::OnceLock<(u32, u32)>; 4] = [
+        static MEASURED: [std::sync::OnceLock<(u32, u32)>; 5] = [
+            std::sync::OnceLock::new(),
             std::sync::OnceLock::new(),
             std::sync::OnceLock::new(),
             std::sync::OnceLock::new(),
@@ -322,6 +326,17 @@ impl FrontEnd {
                     ));
                 })
             }
+            FrontEnd::Modulation => {
+                let params = crate::front::modulation::ModulationParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::modulation::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut background,
+                    ));
+                })
+            }
         };
 
         (ctx, output, content.get())
@@ -381,6 +396,12 @@ impl FrontEnd {
                     &crate::front::micropitch::MicropitchParams::default(),
                 ));
                 out.extend(literals(include_str!("front/micropitch.rs")));
+            }
+            FrontEnd::Modulation => {
+                out.extend(param_text(
+                    &crate::front::modulation::ModulationParams::default(),
+                ));
+                out.extend(literals(include_str!("front/modulation.rs")));
             }
         }
         // Every panel is built from the same helpers, so their labels can reach any of

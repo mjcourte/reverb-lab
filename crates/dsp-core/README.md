@@ -17,8 +17,8 @@ what to do with one.
 
 | Tier | Holds | Knows about |
 | --- | --- | --- |
-| `primitives/` | `delay`, `allpass`, `filter`, `envelope`, `lfo`, `multitap` | nothing above it |
-| `effects/` | `stereo_delay`, `tremolo`, `micropitch` | primitives |
+| `primitives/` | `delay`, `allpass` (`schroeder`, `lattice`), `filter`, `envelope`, `lfo`, `multitap` | nothing above it |
+| `effects/` | `stereo_delay`, `tremolo`, `micropitch`, `phaser` | primitives |
 | `dynamics/` | `follower` (duck and swell), `gate`, `limiter` | primitives |
 | `fdn/` | `network` (the feedback delay network), `mixer` (the matrix) | primitives |
 | `controls/` | `density`, `character`, `tone` | the components each one drives |

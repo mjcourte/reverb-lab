@@ -52,14 +52,14 @@
 //! ADR-0042; `decayspread` is the measurement.
 
 use crate::fdn::mixer::{Mixer, Topology, MAX_LINES};
-use crate::primitives::allpass::Allpass;
+use crate::primitives::allpass::SchroederAllpass;
 use crate::primitives::delay::DelayLine;
 use crate::primitives::filter::{DcBlocker, LowShelf, OnePoleLp};
 use crate::primitives::lfo::Lfo;
 use crate::util::{feedback_gain, is_prime, prime_avoiding};
 use crate::Reverb;
 
-/// Allpass diffusers per delay line.
+/// SchroederAllpass diffusers per delay line.
 pub const DIFFUSERS_PER_LINE: usize = 4;
 
 /// Input diffuser count, shared by all lines. Public so the `diffusers` measurement can
@@ -80,7 +80,7 @@ const MAX_DIFFUSION: f32 = 0.8;
 
 /// Shortest a diffuser delay is allowed to get as its amount falls to zero.
 ///
-/// Taken from [`Allpass`]'s own bound rather than chosen here: it is the shortest delay
+/// Taken from [`SchroederAllpass`]'s own bound rather than chosen here: it is the shortest delay
 /// the stage reads fractionally, and a floor below it leaves the bottom of the sweep
 /// quantised however well the rest of it interpolates. Both diffuser chains use it, so
 /// `zero diffusion` means the same length in each. ADR-0049.
@@ -104,7 +104,7 @@ const DIFFUSER_FRACTION: [f32; DIFFUSERS_PER_LINE] = [1.0 / 3.0, 1.0 / 7.0, 1.0 
 
 /// Input diffusion at which the input chain reaches its full length.
 ///
-/// The ramp exists only to cross the bypass boundary: `Allpass::process` returns its
+/// The ramp exists only to cross the bypass boundary: `SchroederAllpass::process` returns its
 /// input untouched at `g = 0`, so without one the input path steps from 0 ms to 30 ms as
 /// the control leaves zero. It stops well below [`MAX_DIFFUSION`] because the chain's job
 /// is to smear, and stretching the ramp across the whole range leaves it short wherever
@@ -144,7 +144,7 @@ struct Line {
     gain: f32,
     damp: OnePoleLp,
     lf: LowShelf,
-    diffusers: [Allpass; DIFFUSERS_PER_LINE],
+    diffusers: [SchroederAllpass; DIFFUSERS_PER_LINE],
     base_diffuser: [f32; DIFFUSERS_PER_LINE],
     pan: f32,
     pan_gain_l: f32,
@@ -165,7 +165,9 @@ impl Line {
             gain: 0.0,
             damp: OnePoleLp::new(6_000.0, sample_rate),
             lf: LowShelf::new(DEFAULT_LF_CROSSOVER_HZ, 1.0, sample_rate),
-            diffusers: std::array::from_fn(|_| Allpass::with_capacity(max_diffuser, 2, 0.0)),
+            diffusers: std::array::from_fn(|_| {
+                SchroederAllpass::with_capacity(max_diffuser, 2, 0.0)
+            }),
             base_diffuser: [2.0; DIFFUSERS_PER_LINE],
             pan: 0.0,
             pan_gain_l: core::f32::consts::FRAC_1_SQRT_2,
@@ -199,7 +201,7 @@ pub struct Fdn {
     lines: Vec<Line>,
     n: usize,
     mixer: Mixer,
-    input_diffusers: [Allpass; INPUT_DIFFUSERS],
+    input_diffusers: [SchroederAllpass; INPUT_DIFFUSERS],
     /// Delay each input diffuser has at full diffusion, in samples. The primes chosen
     /// in `prepare`, kept so the amount can scale them back down.
     input_diffuser_full: [usize; INPUT_DIFFUSERS],
@@ -212,7 +214,7 @@ pub struct Fdn {
     /// into the right ring at -4.4 dB. An identical second chain fixes it exactly,
     /// because a hard-panned input has mid and side equal, so after identical filters
     /// they still are.
-    input_diffusers_side: [Allpass; INPUT_DIFFUSERS],
+    input_diffusers_side: [SchroederAllpass; INPUT_DIFFUSERS],
     dc: [DcBlocker; 2],
     lfo: Lfo,
     t60: f32,
@@ -362,9 +364,11 @@ impl Default for Fdn {
             lines: Vec::new(),
             n: 8,
             mixer: Mixer::new(8),
-            input_diffusers: std::array::from_fn(|_| Allpass::with_capacity(2, 1, 0.0)),
+            input_diffusers: std::array::from_fn(|_| SchroederAllpass::with_capacity(2, 1, 0.0)),
             input_diffuser_full: [1; INPUT_DIFFUSERS],
-            input_diffusers_side: std::array::from_fn(|_| Allpass::with_capacity(2, 1, 0.0)),
+            input_diffusers_side: std::array::from_fn(|_| {
+                SchroederAllpass::with_capacity(2, 1, 0.0)
+            }),
             dc: [DcBlocker::new(48_000.0); 2],
             lfo: Lfo::new(0.7, 48_000.0),
             t60: 1.8,
@@ -555,7 +559,7 @@ impl Fdn {
 
     /// Set both input chains' gain, and scale their delays by it.
     ///
-    /// Not for latency: `Allpass::process` already returns the input untouched at `g = 0`,
+    /// Not for latency: `SchroederAllpass::process` already returns the input untouched at `g = 0`,
     /// so a bypassed chain costs nothing. This is for the step either side of that
     /// bypass. The four delays sum to about 30 ms, and they used to be at full length for
     /// any amount above zero, so the input path went from 0 ms to 30 ms the instant the
@@ -1074,7 +1078,7 @@ impl Reverb for Fdn {
         self.input_diffuser_full = chosen;
         let full = self.input_diffuser_full;
         let build_diffusers =
-            || std::array::from_fn(|i| Allpass::with_capacity(full[i] + 4, full[i], 0.0));
+            || std::array::from_fn(|i| SchroederAllpass::with_capacity(full[i] + 4, full[i], 0.0));
         // Identical coefficients in both chains: cancellation depends on it.
         self.input_diffusers = build_diffusers();
         self.input_diffusers_side = build_diffusers();
@@ -2649,7 +2653,7 @@ mod tests {
         //
         // At zero the chain is its floor, one `DIFFUSER_FLOOR` per stage, and it is
         // travelled rather than bypassed (ADR-0049). An earlier version of this comment
-        // said a bypassed chain costs nothing, which was true of `Allpass::process` then
+        // said a bypassed chain costs nothing, which was true of `SchroederAllpass::process` then
         // and is the assumption the zipper measurement eventually contradicted.
         let floor = INPUT_DIFFUSERS as f32 * DIFFUSER_FLOOR;
         rev.set_input_diffusion(0.0);
