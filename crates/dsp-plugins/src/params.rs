@@ -1641,20 +1641,59 @@ mod tests {
         // cannot be caught at the call site, because a control helper that is given no
         // text still compiles and still draws its row. Here it is a failing test that
         // names the gap.
-        let params = LabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
-        let mut unexplained = Vec::new();
-        for (_, ptr, _) in params.param_map() {
-            // Safe: `params` outlives this loop, which is the whole of the requirement.
-            let name = unsafe { ptr.name() };
-            if crate::help::help(name).is_none() {
-                unexplained.push(name.to_string());
-            }
-        }
+        // Every front end, not only the Lab. The others reach the same `help` table
+        // through the same control helpers, so a parameter of theirs with no entry draws
+        // a control that explains nothing — and the gap was invisible while this looked
+        // at one parameter set.
+        let lab = LabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
+        let mut maps: Vec<(&str, Vec<(String, String)>)> = Vec::new();
+        let named = |label: &'static str, params: &dyn Params| {
+            let rows = params
+                .param_map()
+                .into_iter()
+                // Safe: the parameter set outlives this call, which is the whole of the
+                // requirement.
+                .map(|(_, ptr, _)| unsafe { ptr.name() }.to_string())
+                .map(|name| (label.to_string(), name))
+                .collect::<Vec<_>>();
+            rows
+        };
+        let mut all: Vec<(String, String)> = named("Lab", &lab);
+        all.extend(named("Delay", &crate::front::delay::DelayParams::default()));
+        all.extend(named(
+            "Reverb",
+            &crate::front::reverb::ReverbParams::default(),
+        ));
+        all.extend(named(
+            "Tremolo",
+            &crate::front::tremolo::TremoloParams::default(),
+        ));
+        all.extend(named(
+            "Micropitch",
+            &crate::front::micropitch::MicropitchParams::default(),
+        ));
+        all.extend(named(
+            "Modulation",
+            &crate::front::modulation::ModulationParams::default(),
+        ));
+        all.extend(named(
+            "Phaser",
+            &crate::front::phaser::PhaserParams::default(),
+        ));
+        maps.clear();
+
+        let total = all.len();
+        let mut unexplained: Vec<String> = all
+            .into_iter()
+            .filter(|(_, name)| crate::help::help(name).is_none())
+            .map(|(front, name)| format!("{front}/{name}"))
+            .collect();
+        unexplained.sort_unstable();
+        unexplained.dedup();
         assert!(
             unexplained.is_empty(),
-            "{} of {} parameters have no hover text: {}",
+            "{} of {total} parameters have no hover text: {}",
             unexplained.len(),
-            params.param_map().len(),
             unexplained.join(", ")
         );
     }

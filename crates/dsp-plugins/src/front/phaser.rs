@@ -96,7 +96,7 @@ impl Default for PhaserParams {
             notches: IntParam::new("Notches", 2, IntRange::Linear { min: 1, max: 6 }),
 
             rate: FloatParam::new(
-                "Rate",
+                "Notch Rate",
                 0.3,
                 FloatRange::Skewed {
                     min: 0.02,
@@ -107,10 +107,10 @@ impl Default for PhaserParams {
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
-            shape: EnumParam::new("Shape", ModShape::Triangle),
+            shape: EnumParam::new("Notch Shape", ModShape::Triangle),
 
             skew: FloatParam::new(
-                "Skew",
+                "Notch Skew",
                 0.0,
                 FloatRange::Linear {
                     min: -1.0,
@@ -120,7 +120,7 @@ impl Default for PhaserParams {
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
             centre: FloatParam::new(
-                "Centre",
+                "Notch Centre",
                 600.0,
                 FloatRange::Skewed {
                     min: MIN_BREAK_HZ,
@@ -133,12 +133,12 @@ impl Default for PhaserParams {
 
             // Octaves because the sweep is geometric: a span that is right at 200 Hz is
             // inaudible at 2 kHz written in hertz.
-            span: FloatParam::new("Span", 4.0, FloatRange::Linear { min: 0.0, max: 8.0 })
+            span: FloatParam::new("Notch Span", 4.0, FloatRange::Linear { min: 0.0, max: 8.0 })
                 .with_unit(" oct")
                 .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
             feedback: FloatParam::new(
-                "Feedback",
+                "Notch Feedback",
                 0.0,
                 FloatRange::Linear {
                     min: 0.0,
@@ -149,14 +149,22 @@ impl Default for PhaserParams {
             .with_value_to_string(formatters::v2s_f32_percentage(0))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            depth: FloatParam::new("Depth", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
+            depth: FloatParam::new(
+                "Notch Depth",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            stereo_phase: FloatParam::new("Stereo", 0.0, FloatRange::Linear { min: 0.0, max: 0.5 })
-                .with_unit(" turns")
-                .with_value_to_string(formatters::v2s_f32_rounded(3)),
+            stereo_phase: FloatParam::new(
+                "Notch Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 0.5 },
+            )
+            .with_unit(" turns")
+            .with_value_to_string(formatters::v2s_f32_rounded(3)),
 
             output_gain: FloatParam::new(
                 "Out Gain",

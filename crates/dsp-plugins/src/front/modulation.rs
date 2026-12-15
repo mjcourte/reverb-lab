@@ -57,13 +57,22 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::assets;
-use crate::editor::{choice, chrome, knob, knobs, scope, section, title, Trace};
+use crate::editor::{choice, chrome, knob, knobs, scope, section, steps, title, Trace};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::DelayFlavour;
 use crate::VENDOR_NAME;
 use dsp_core::controls::character::CharacterSpine;
+use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 use dsp_core::primitives::multitap::MAX_TAPS;
-use dsp_core::{swept_position, DenormalGuard, Lfo, LfoShape, ModMapping, StereoDelay, Tap};
+use dsp_core::{
+    swept_position, Biquad, DenormalGuard, Lfo, LfoShape, ModMapping, StereoDelay, Tap,
+};
+
+/// The post filter's own bounds, borrowed from the Lab's so there is one answer in the
+/// suite to "how low does a low-cut go". Each reaches a value at which it is off, which is
+/// why neither needs a switch beside it.
+const HP_MAX_HZ: f32 = 1_000.0;
+const LP_MIN_HZ: f32 = 1_000.0;
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Modulation";
@@ -145,6 +154,11 @@ pub struct ModulationParams {
     #[id = "swchar"]
     pub character: FloatParam,
 
+    #[id = "swhp"]
+    pub high_pass: FloatParam,
+    #[id = "swlp"]
+    pub low_pass: FloatParam,
+
     #[id = "outgain"]
     pub output_gain: FloatParam,
 }
@@ -158,7 +172,7 @@ impl Default for ModulationParams {
             // of the range: a flange is a millisecond or two, a chorus is ten to
             // twenty-five, and everything above that is a doubler.
             sweep_time: FloatParam::new(
-                "Time",
+                "Sweep Time",
                 14.0,
                 FloatRange::Skewed {
                     min: 0.5,
@@ -172,7 +186,7 @@ impl Default for ModulationParams {
             // A share of the time rather than a figure in milliseconds, so no setting can
             // ask the read pointer for a position it does not have. See MAX_DEPTH_SHARE.
             sweep_depth: FloatParam::new(
-                "Depth",
+                "Sweep Depth",
                 0.11,
                 FloatRange::Skewed {
                     min: 0.0,
@@ -185,7 +199,7 @@ impl Default for ModulationParams {
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
             sweep_rate: FloatParam::new(
-                "Rate",
+                "Sweep Rate",
                 0.8,
                 FloatRange::Skewed {
                     min: 0.02,
@@ -201,7 +215,7 @@ impl Default for ModulationParams {
             // between them are the point. The readout names a landmark when it is
             // standing on one, so the panel can still say "Sine".
             sweep_shape: FloatParam::new(
-                "Shape",
+                "Sweep Shape",
                 0.0,
                 FloatRange::Linear {
                     min: -1.0,
@@ -218,7 +232,7 @@ impl Default for ModulationParams {
             })),
 
             sweep_skew: FloatParam::new(
-                "Skew",
+                "Sweep Skew",
                 0.0,
                 FloatRange::Linear {
                     min: -1.0,
@@ -230,7 +244,7 @@ impl Default for ModulationParams {
             // Shifts where the sweep sits without widening how far it reaches, which is
             // why a depth chosen to clear the floor still clears it at any bias.
             sweep_bias: FloatParam::new(
-                "Bias",
+                "Sweep Bias",
                 0.0,
                 FloatRange::Linear {
                     min: -1.0,
@@ -241,16 +255,20 @@ impl Default for ModulationParams {
 
             // A blend into the sweep and not an addition to it: at one there is no
             // oscillator left and the delay wanders on its own.
-            sweep_jitter: FloatParam::new("Jitter", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
+            sweep_jitter: FloatParam::new(
+                "Sweep Jitter",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             // Half a turn is the two sides opposed, which is what makes a Dimension a
             // Dimension rather than a chorus: the width comes from the sides disagreeing
             // about when, so the range reaches it deliberately.
             sweep_stereo_phase: FloatParam::new(
-                "Stereo",
+                "Sweep Phase",
                 0.25,
                 FloatRange::Linear { min: 0.0, max: 0.5 },
             )
@@ -260,7 +278,7 @@ impl Default for ModulationParams {
             // The control that turns a chorus into a flanger, and the reason it stops
             // short of unity is `StereoDelay`'s own stability bound.
             sweep_feedback: FloatParam::new(
-                "Feedback",
+                "Sweep Feedback",
                 0.0,
                 FloatRange::Linear {
                     min: 0.0,
@@ -273,7 +291,7 @@ impl Default for ModulationParams {
 
             // Half is the deepest notch, since a null needs equal parts; full wet is
             // vibrato, which is the one place the whole range earns its top end.
-            sweep_mix: FloatParam::new("Mix", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
+            sweep_mix: FloatParam::new("Sweep Mix", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_smoother(SmoothingStyle::Linear(MIX_SMOOTH_MS))
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(0))
@@ -292,32 +310,80 @@ impl Default for ModulationParams {
 
             // Trims, not levels. The first voice is the reference and has none: a depth
             // control for it would be the Depth knob said twice.
-            voice_2_depth: FloatParam::new("V2", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
-            voice_3_depth: FloatParam::new("V3", 0.6, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
-            voice_4_depth: FloatParam::new("V4", 0.3, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
+            voice_2_depth: FloatParam::new(
+                "Voice 2 Depth",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+            voice_3_depth: FloatParam::new(
+                "Voice 3 Depth",
+                0.6,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+            voice_4_depth: FloatParam::new(
+                "Voice 4 Depth",
+                0.3,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            spread: FloatParam::new("Spread", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
+            spread: FloatParam::new(
+                "Voice Spread",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            flavour: EnumParam::new("Flavour", DelayFlavour::Analog),
+            flavour: EnumParam::new("Sweep Flavour", DelayFlavour::Analog),
 
             // At zero every flavour is clean, which is the one point they share, so this
             // is also the control that takes the flavour out of the picture.
-            character: FloatParam::new("Character", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
+            character: FloatParam::new(
+                "Sweep Character",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+
+            // At the very end, so it catches the dry as well as the wet. A chorus on a
+            // bass is the case that wants it: the dry and the swept copy beat against
+            // each other hardest at the bottom, where the ear reads it as the level
+            // moving rather than as the pitch.
+            high_pass: FloatParam::new(
+                "Low Cut",
+                POST_HP_MIN_HZ,
+                FloatRange::Skewed {
+                    min: POST_HP_MIN_HZ,
+                    max: HP_MAX_HZ,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
+
+            low_pass: FloatParam::new(
+                "High Cut",
+                POST_LP_MAX_HZ,
+                FloatRange::Skewed {
+                    min: LP_MIN_HZ,
+                    max: POST_LP_MAX_HZ,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             output_gain: FloatParam::new(
                 "Out Gain",
@@ -438,30 +504,52 @@ pub struct SweepSetting {
     pub trims: [f32; MAX_TAPS],
 }
 
-/// What a parameter set adds up to.
-pub fn sweep_setting(p: &ModulationParams) -> SweepSetting {
-    let centre_ms = p.sweep_time.value();
-    let flavour = p.flavour.value();
-    let spine = CharacterSpine::new(flavour.to_core(), p.character.value());
-    let (voices, trims) = voice_request(p);
-    SweepSetting {
-        centre_ms,
+/// The three figures that are not simply copied off a control.
+///
+/// A free function because both a parameter set and a preset need them, and a second copy
+/// of this arithmetic is a second answer to what Depth means.
+fn derived(
+    centre_ms: f32,
+    depth_share: f32,
+    flavour: DelayFlavour,
+    character: f32,
+) -> (f32, ModMapping, CharacterSpine) {
+    let spine = CharacterSpine::new(flavour.to_core(), character);
+    (
         // The flavour's own modulation on top of the knob's: a tape transport has wow
         // whatever the sweep is set to, and the spine reports it rather than applying it,
         // because the shape and the stereo phase are this front end's business.
-        depth_ms: centre_ms * p.sweep_depth.value() + spine.settings().mod_depth_ms,
+        centre_ms * depth_share + spine.settings().mod_depth_ms,
+        // A bucket brigade has a clock and no read pointer, so the mapping is part of the
+        // flavour rather than a preference beside it.
+        match flavour {
+            DelayFlavour::Analog => ModMapping::Clock,
+            _ => ModMapping::Linear,
+        },
+        spine,
+    )
+}
+
+/// What a parameter set adds up to.
+pub fn sweep_setting(p: &ModulationParams) -> SweepSetting {
+    let centre_ms = p.sweep_time.value();
+    let (voices, trims) = voice_request(p);
+    let (depth_ms, mapping, spine) = derived(
+        centre_ms,
+        p.sweep_depth.value(),
+        p.flavour.value(),
+        p.character.value(),
+    );
+    SweepSetting {
+        centre_ms,
+        depth_ms,
         rate_hz: p.sweep_rate.value(),
         shape: p.sweep_shape.value(),
         skew: p.sweep_skew.value(),
         bias: p.sweep_bias.value(),
         jitter: p.sweep_jitter.value(),
         stereo_phase_turns: p.sweep_stereo_phase.value(),
-        // A bucket brigade has a clock and no read pointer, so the mapping is part of the
-        // flavour rather than a preference beside it.
-        mapping: match flavour {
-            DelayFlavour::Analog => ModMapping::Clock,
-            _ => ModMapping::Linear,
-        },
+        mapping,
         spine,
         voices,
         trims,
@@ -542,6 +630,282 @@ pub fn sweep_trace(s: &SweepSetting) -> SweepTrace {
     }
 }
 
+/// A named starting point for this front end.
+///
+/// Its own type, holding figures rather than a `dsp_core::Settings`. The core's presets
+/// are settings for `Engine`, and this front end is a chain over components with no engine
+/// in it (ADR-0053), so there is nothing here for one to resolve against. What a shared
+/// preset would mean for a front end of this kind is issue #74; until that is answered,
+/// re-cut is the honest word for these and a local table is the honest shape.
+///
+/// Every field is a control on the panel, deliberately: a preset that set something the
+/// panel does not show would be a patch the user cannot get back to by hand.
+pub struct Preset {
+    pub name: &'static str,
+    pub note: &'static str,
+    pub time_ms: f32,
+    /// A share of `time_ms`, the same quantity the Depth knob carries.
+    pub depth: f32,
+    pub rate_hz: f32,
+    pub shape: f32,
+    pub skew: f32,
+    pub bias: f32,
+    pub jitter: f32,
+    pub stereo: f32,
+    pub feedback: f32,
+    pub mix: f32,
+    pub voices: i32,
+    /// Voices two, three and four. The first is the reference and has no trim.
+    pub trims: [f32; 3],
+    pub spread: f32,
+    pub flavour: DelayFlavour,
+    pub character: f32,
+    pub hp_hz: f32,
+    pub lp_hz: f32,
+}
+
+impl Preset {
+    /// The sweep this preset asks for, so what it does can be read without a host.
+    ///
+    /// Through `derived`, the same way a parameter set reaches one: a preset that worked
+    /// out its own depth could disagree with the panel about what its own numbers mean.
+    pub fn sweep(&self) -> SweepSetting {
+        let (depth_ms, mapping, spine) =
+            derived(self.time_ms, self.depth, self.flavour, self.character);
+        SweepSetting {
+            centre_ms: self.time_ms,
+            depth_ms,
+            rate_hz: self.rate_hz,
+            shape: self.shape,
+            skew: self.skew,
+            bias: self.bias,
+            jitter: self.jitter,
+            stereo_phase_turns: self.stereo,
+            mapping,
+            spine,
+            voices: self.voices.max(0) as usize,
+            trims: [1.0, self.trims[0], self.trims[1], self.trims[2]],
+        }
+    }
+
+    /// Write every control, through the host, as one gesture each.
+    pub fn apply(&self, p: &ModulationParams, setter: &ParamSetter) {
+        let set_f = |param: &FloatParam, v: f32| {
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, v);
+            setter.end_set_parameter(param);
+        };
+        set_f(&p.sweep_time, self.time_ms);
+        set_f(&p.sweep_depth, self.depth);
+        set_f(&p.sweep_rate, self.rate_hz);
+        set_f(&p.sweep_shape, self.shape);
+        set_f(&p.sweep_skew, self.skew);
+        set_f(&p.sweep_bias, self.bias);
+        set_f(&p.sweep_jitter, self.jitter);
+        set_f(&p.sweep_stereo_phase, self.stereo);
+        set_f(&p.sweep_feedback, self.feedback);
+        set_f(&p.sweep_mix, self.mix);
+        set_f(&p.voice_2_depth, self.trims[0]);
+        set_f(&p.voice_3_depth, self.trims[1]);
+        set_f(&p.voice_4_depth, self.trims[2]);
+        set_f(&p.spread, self.spread);
+        set_f(&p.character, self.character);
+        set_f(&p.high_pass, self.hp_hz);
+        set_f(&p.low_pass, self.lp_hz);
+
+        setter.begin_set_parameter(&p.voices);
+        setter.set_parameter(&p.voices, self.voices);
+        setter.end_set_parameter(&p.voices);
+
+        setter.begin_set_parameter(&p.flavour);
+        setter.set_parameter(&p.flavour, self.flavour);
+        setter.end_set_parameter(&p.flavour);
+        // Out Gain is left where it is. A preset is a sound, and a preset that reached the
+        // output level would undo a level the user set for the track rather than for the
+        // patch.
+    }
+}
+
+/// Every named starting point, in the order the list shows them.
+///
+/// Arranged from least to most movement rather than alphabetically, so the list reads as a
+/// walk along the one axis these effects share: width, then depth, then the comb.
+pub const PRESETS: &[Preset] = &[
+    Preset {
+        name: "Chorus",
+        note: "The plain one. Two voices half a cycle apart, shallow and slow.",
+        time_ms: 14.0,
+        depth: 0.11,
+        rate_hz: 0.8,
+        shape: 0.0,
+        skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
+        stereo: 0.25,
+        feedback: 0.0,
+        mix: 0.5,
+        voices: 2,
+        trims: [1.0, 0.6, 0.3],
+        spread: 1.0,
+        flavour: DelayFlavour::Digital,
+        character: 0.0,
+        hp_hz: 20.0,
+        lp_hz: 20_000.0,
+    },
+    Preset {
+        name: "Dimension",
+        note: "Two voices in opposition, barely moving: width with no audible wobble.",
+        time_ms: 11.0,
+        depth: 0.05,
+        rate_hz: 0.4,
+        shape: 0.0,
+        skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
+        stereo: 0.5,
+        feedback: 0.0,
+        mix: 0.5,
+        voices: 2,
+        trims: [1.0, 0.6, 0.3],
+        spread: 1.0,
+        flavour: DelayFlavour::Analog,
+        character: 0.22,
+        hp_hz: 20.0,
+        lp_hz: 20_000.0,
+    },
+    Preset {
+        name: "Ensemble",
+        note: "A bucket brigade swept in clock space: thick, dark, and leaning long.",
+        time_ms: 8.0,
+        depth: 0.3,
+        rate_hz: 0.6,
+        shape: -0.6,
+        skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
+        stereo: 0.25,
+        feedback: 0.0,
+        mix: 0.5,
+        voices: 2,
+        trims: [1.0, 0.6, 0.3],
+        spread: 1.0,
+        flavour: DelayFlavour::Analog,
+        character: 0.5,
+        hp_hz: 80.0,
+        lp_hz: 8_000.0,
+    },
+    Preset {
+        name: "Tri-Stereo",
+        note: "Three voices a third of a cycle apart at falling depths, spread across \
+               the field.",
+        time_ms: 14.0,
+        depth: 0.25,
+        rate_hz: 0.35,
+        shape: 0.0,
+        skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
+        stereo: 0.0,
+        feedback: 0.0,
+        mix: 0.5,
+        voices: 3,
+        trims: [1.0, 0.62, 0.3],
+        spread: 1.0,
+        flavour: DelayFlavour::Analog,
+        character: 0.3,
+        hp_hz: 20.0,
+        lp_hz: 20_000.0,
+    },
+    Preset {
+        name: "Symphonic",
+        note: "Four voices, slow and wide, with a little jitter so they never quite \
+               line up. More a wash than a wobble.",
+        time_ms: 22.0,
+        depth: 0.18,
+        rate_hz: 0.22,
+        shape: 0.0,
+        skew: 0.0,
+        bias: 0.0,
+        jitter: 0.15,
+        stereo: 0.25,
+        feedback: 0.0,
+        mix: 0.45,
+        voices: 4,
+        trims: [0.8, 0.55, 0.3],
+        spread: 1.0,
+        flavour: DelayFlavour::Tape,
+        character: 0.25,
+        hp_hz: 20.0,
+        lp_hz: 9_000.0,
+    },
+    Preset {
+        name: "Vibrato",
+        note: "Full wet and one voice, so there is no dry left to beat against it: \
+               pitch on its own.",
+        time_ms: 6.0,
+        depth: 0.3,
+        rate_hz: 5.0,
+        shape: 0.0,
+        skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
+        stereo: 0.0,
+        feedback: 0.0,
+        mix: 1.0,
+        voices: 1,
+        trims: [1.0, 0.6, 0.3],
+        spread: 0.0,
+        flavour: DelayFlavour::Digital,
+        character: 0.0,
+        hp_hz: 20.0,
+        lp_hz: 20_000.0,
+    },
+    Preset {
+        name: "Flange",
+        note: "A sweep short enough that the comb is the sound, fed back so the peaks \
+               ring.",
+        time_ms: 2.5,
+        depth: 0.6,
+        rate_hz: 0.3,
+        shape: -0.6,
+        skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
+        stereo: 0.0,
+        feedback: 0.65,
+        mix: 0.5,
+        voices: 1,
+        trims: [1.0, 0.6, 0.3],
+        spread: 0.0,
+        flavour: DelayFlavour::Digital,
+        character: 0.0,
+        hp_hz: 20.0,
+        lp_hz: 20_000.0,
+    },
+    Preset {
+        name: "Jet Flange",
+        note: "Feedback near the limit and a sweep that nearly closes the gap. Skewed, \
+               so the climb is slower than the fall.",
+        time_ms: 1.2,
+        depth: 0.85,
+        rate_hz: 0.12,
+        shape: -1.0,
+        skew: 0.45,
+        bias: 0.0,
+        jitter: 0.0,
+        stereo: 0.0,
+        feedback: 0.92,
+        mix: 0.5,
+        voices: 1,
+        trims: [1.0, 0.6, 0.3],
+        spread: 0.0,
+        flavour: DelayFlavour::Digital,
+        character: 0.0,
+        hp_hz: 120.0,
+        lp_hz: 20_000.0,
+    },
+];
+
 pub struct BitShopModulation {
     params: Arc<ModulationParams>,
     sweep: StereoDelay,
@@ -549,6 +913,14 @@ pub struct BitShopModulation {
     /// from a buffer it is not writing. Allocated in `activate` and never on the audio
     /// thread, which is `dsp-core`'s contract and holds here too.
     dry: (Vec<f32>, Vec<f32>),
+    /// Two biquads a side, after the mix. Retuned only when the control moves and reset
+    /// when it reaches the end of its range, which is how `Engine` runs its own pair: a
+    /// filter nobody asked for should cost nothing and change nothing.
+    post_hp: [Biquad; 2],
+    post_lp: [Biquad; 2],
+    post_hp_hz: f32,
+    post_lp_hz: f32,
+    sample_rate: f32,
 }
 
 impl Default for BitShopModulation {
@@ -558,6 +930,11 @@ impl Default for BitShopModulation {
             params: Arc::new(ModulationParams::default()),
             sweep: StereoDelay::new(sample_rate, MAX_SWEEP_SECS),
             dry: (Vec::new(), Vec::new()),
+            post_hp: [Biquad::highpass(POST_HP_MIN_HZ, BUTTERWORTH_Q, sample_rate); 2],
+            post_lp: [Biquad::lowpass(POST_LP_MAX_HZ, BUTTERWORTH_Q, sample_rate); 2],
+            post_hp_hz: POST_HP_MIN_HZ,
+            post_lp_hz: POST_LP_MAX_HZ,
+            sample_rate,
         }
     }
 }
@@ -595,6 +972,11 @@ impl Plugin for BitShopModulation {
     ) -> bool {
         self.sweep
             .set_sample_rate(buffer_config.sample_rate, MAX_SWEEP_SECS);
+        self.sample_rate = buffer_config.sample_rate;
+        // Forced out of step so the first block redesigns both at the new rate: the
+        // coefficients held here were computed against whatever rate came before.
+        self.post_hp_hz = f32::NAN;
+        self.post_lp_hz = f32::NAN;
         let max_block = (buffer_config.max_buffer_size as usize).max(1);
         self.dry.0.resize(max_block, 0.0);
         self.dry.1.resize(max_block, 0.0);
@@ -603,6 +985,9 @@ impl Plugin for BitShopModulation {
 
     fn reset(&mut self) {
         self.sweep.clear();
+        for f in self.post_hp.iter_mut().chain(self.post_lp.iter_mut()) {
+            f.reset();
+        }
         // Snapped rather than glided: the delay eases to a new time over tens of
         // milliseconds, which is right for a knob and wrong for the first block after a
         // transport jump, where it would be heard as a pitch dive into the patch.
@@ -642,6 +1027,36 @@ impl Plugin for BitShopModulation {
         self.sweep.set_taps(&voices[..count]);
         self.sweep.set_tap_spread(p.spread.value());
 
+        // Retuned only on a change, because a biquad recomputes five coefficients and a
+        // control that is not moving should not pay for that every block. At the ends of
+        // their ranges both are stepped over outright, so "off" is off rather than nearly
+        // off — `Engine::run` does the same and for the same reason.
+        let (hp_hz, lp_hz) = (p.high_pass.value(), p.low_pass.value());
+        if hp_hz != self.post_hp_hz {
+            self.post_hp_hz = hp_hz;
+            for f in &mut self.post_hp {
+                f.set_highpass(hp_hz, BUTTERWORTH_Q, self.sample_rate);
+            }
+        }
+        if lp_hz != self.post_lp_hz {
+            self.post_lp_hz = lp_hz;
+            for f in &mut self.post_lp {
+                f.set_lowpass(lp_hz, BUTTERWORTH_Q, self.sample_rate);
+            }
+        }
+        let hp_on = hp_hz > POST_HP_MIN_HZ * 1.001;
+        let lp_on = lp_hz < POST_LP_MAX_HZ * 0.999;
+        if !hp_on {
+            for f in &mut self.post_hp {
+                f.reset();
+            }
+        }
+        if !lp_on {
+            for f in &mut self.post_lp {
+                f.reset();
+            }
+        }
+
         let channels = buffer.as_slice();
         let (left, right) = channels.split_at_mut(1);
         let (left, right) = (&mut left[0][..n], &mut right[0][..n]);
@@ -654,8 +1069,22 @@ impl Plugin for BitShopModulation {
         for k in 0..n {
             let mix = p.sweep_mix.smoothed.next();
             let gain = p.output_gain.smoothed.next();
-            left[k] = (self.dry.0[k] * (1.0 - mix) + left[k] * mix) * gain;
-            right[k] = (self.dry.1[k] * (1.0 - mix) + right[k] * mix) * gain;
+            let mut l = self.dry.0[k] * (1.0 - mix) + left[k] * mix;
+            let mut r = self.dry.1[k] * (1.0 - mix) + right[k] * mix;
+            // After the mix, so the filters catch the dry too. A chorus on a bass is the
+            // case that wants the low cut: the dry and the swept copy beat hardest at the
+            // bottom, where the ear reads the beating as the level moving rather than as
+            // the pitch.
+            if hp_on {
+                l = self.post_hp[0].process(l);
+                r = self.post_hp[1].process(r);
+            }
+            if lp_on {
+                l = self.post_lp[0].process(l);
+                r = self.post_lp[1].process(r);
+            }
+            left[k] = l * gain;
+            right[k] = r * gain;
         }
 
         ProcessStatus::Normal
@@ -730,6 +1159,10 @@ pub fn panel(
         title(ui, TITLE);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
+                section(ui, "Presets", None, |ui| {
+                    preset_row(ui, p, setter);
+                });
+
                 section(ui, "Sweep", None, |ui| {
                     knobs(ui, |ui| {
                         knob(ui, "Time", &p.sweep_time, setter);
@@ -752,6 +1185,10 @@ pub fn panel(
                     knobs(ui, |ui| {
                         knob(ui, "Mix", &p.sweep_mix, setter);
                         knob(ui, "Out Gain", &p.output_gain, setter);
+                    });
+                    knobs(ui, |ui| {
+                        knob(ui, "Low Cut", &p.high_pass, setter);
+                        knob(ui, "High Cut", &p.low_pass, setter);
                     });
                 });
             });
@@ -789,8 +1226,9 @@ pub fn panel(
                 // is live, and a knob for a voice that is not running is a control that
                 // does nothing and says nothing about why.
                 section(ui, "Voices", None, |ui| {
+                    // A count is a choice: see `editor::steps` for why this is not a knob.
+                    steps(ui, "Voices", &p.voices, setter);
                     knobs(ui, |ui| {
-                        knob(ui, "Voices", &p.voices, setter);
                         knob(ui, "Spread", &p.spread, setter);
                     });
                     let count = p.voices.value();
@@ -814,6 +1252,31 @@ pub fn panel(
             });
         });
     })
+}
+
+/// The preset list, as a dropdown that never shows a selection.
+///
+/// Nothing selected, ever, for the reason the Lab's own "Start from" gives: a box claiming
+/// a preset is loaded could contradict itself the moment a knob moved, and these are
+/// starting points rather than states the plugin is in.
+fn preset_row(ui: &mut egui::Ui, p: &ModulationParams, setter: &ParamSetter) {
+    ui.horizontal(|ui| {
+        ui.label("Start from");
+        egui::ComboBox::from_id_salt("modulation-presets")
+            .selected_text("")
+            .width(SCOPE_WIDTH - 72.0)
+            .show_ui(ui, |ui| {
+                for preset in PRESETS {
+                    if ui
+                        .selectable_label(false, preset.name)
+                        .on_hover_text(preset.note)
+                        .clicked()
+                    {
+                        preset.apply(p, setter);
+                    }
+                }
+            });
+    });
 }
 
 pub fn create(params: Arc<ModulationParams>) -> Option<EguiEditor<ModulationApp>> {
@@ -849,7 +1312,7 @@ mod tests {
         let mut expected = vec![
             "swtime", "swdepth", "swrate", "swmorph", "swskew", "swbias", "swjit", "swphase",
             "swfb", "swmix", "swvoice", "swv2", "swv3", "swv4", "swsprd", "swflav", "swchar",
-            "outgain",
+            "swhp", "swlp", "outgain",
         ];
         expected.sort_unstable();
         let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -1135,5 +1598,96 @@ mod tests {
                 .any(|(a, b)| (a - b).abs() > 1e-4),
             "jitter changed nothing"
         );
+    }
+
+    /// Every preset asks for values its own controls can actually take.
+    ///
+    /// A figure outside a parameter's range is not an error: the host clamps it, quietly,
+    /// and the preset then sounds like something nobody wrote. The ranges are the only
+    /// place that knows, so this asks them rather than repeating the numbers.
+    #[test]
+    fn every_preset_sets_values_its_own_controls_can_reach() {
+        let p = ModulationParams::default();
+        let within = |name: &str, preset: &str, param: &FloatParam, v: f32| {
+            let (lo, hi) = (param.preview_plain(0.0), param.preview_plain(1.0));
+            assert!(
+                v >= lo && v <= hi,
+                "{preset}'s {name} is {v}, outside {lo}..={hi}"
+            );
+        };
+        for preset in PRESETS {
+            let n = preset.name;
+            within("Time", n, &p.sweep_time, preset.time_ms);
+            within("Depth", n, &p.sweep_depth, preset.depth);
+            within("Rate", n, &p.sweep_rate, preset.rate_hz);
+            within("Shape", n, &p.sweep_shape, preset.shape);
+            within("Skew", n, &p.sweep_skew, preset.skew);
+            within("Bias", n, &p.sweep_bias, preset.bias);
+            within("Jitter", n, &p.sweep_jitter, preset.jitter);
+            within("Stereo", n, &p.sweep_stereo_phase, preset.stereo);
+            within("Feedback", n, &p.sweep_feedback, preset.feedback);
+            within("Mix", n, &p.sweep_mix, preset.mix);
+            within("Spread", n, &p.spread, preset.spread);
+            within("Character", n, &p.character, preset.character);
+            within("Low Cut", n, &p.high_pass, preset.hp_hz);
+            within("High Cut", n, &p.low_pass, preset.lp_hz);
+            for (i, trim) in preset.trims.iter().enumerate() {
+                assert!(
+                    (0.0..=1.0).contains(trim),
+                    "{n}'s voice {} trim is {trim}",
+                    i + 2
+                );
+            }
+            assert!(
+                (1..=MAX_TAPS as i32).contains(&preset.voices),
+                "{n} asks for {} voices",
+                preset.voices
+            );
+        }
+    }
+
+    /// No two presets are the same sound.
+    ///
+    /// The same rule `--regions` holds the landmarks to: a name is only worth having if
+    /// what it names measures differently from its neighbours. Read off the trace rather
+    /// than off the fields, so two presets that differ only in something inaudible would
+    /// still fail — which is the point.
+    #[test]
+    fn no_two_presets_draw_the_same_sweep() {
+        let traces: Vec<(&str, SweepTrace)> = PRESETS
+            .iter()
+            .map(|preset| (preset.name, sweep_trace(&preset.sweep())))
+            .collect();
+
+        for (i, (a_name, a)) in traces.iter().enumerate() {
+            for (b_name, b) in traces.iter().skip(i + 1) {
+                let same_window = (a.high_ms - b.high_ms).abs() < 1e-3
+                    && (a.low_ms - b.low_ms).abs() < 1e-3
+                    && (a.cycle_ms - b.cycle_ms).abs() < 1e-3;
+                let same_voices = a.voices.len() == b.voices.len()
+                    && a.voices
+                        .iter()
+                        .zip(b.voices.iter())
+                        .all(|(x, y)| x.iter().zip(y.iter()).all(|(p, q)| (p - q).abs() < 1e-4));
+                assert!(
+                    !(same_window && same_voices),
+                    "{a_name} and {b_name} are the same sweep"
+                );
+            }
+        }
+    }
+
+    /// Names are what the list is navigated by, so two the same is a list with a hole in
+    /// it: the second is unreachable.
+    #[test]
+    fn every_preset_has_a_name_and_a_note_of_its_own() {
+        let mut names: Vec<&str> = PRESETS.iter().map(|p| p.name).collect();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count, "two presets share a name");
+        for preset in PRESETS {
+            assert!(!preset.note.is_empty(), "{} has no note", preset.name);
+        }
     }
 }

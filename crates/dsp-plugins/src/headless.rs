@@ -422,7 +422,9 @@ impl FrontEnd {
         }
         // Every panel is built from the same helpers, so their labels can reach any of
         // them regardless of whose source the control is written in.
-        out.extend(literals(include_str!("editor.rs")));
+        out.extend(literals(include_str!("editor/mod.rs")));
+        out.extend(literals(include_str!("editor/knob.rs")));
+        out.extend(literals(include_str!("editor/scope.rs")));
         out
     }
 }
@@ -501,7 +503,9 @@ pub fn drawable_text(params: &LabParams) -> Vec<String> {
 
     // Section headings, row labels and the notes paragraph, taken from the layout's own
     // source. Any `"..."` literal in it is something that can reach a label.
-    out.extend(literals(include_str!("editor.rs")));
+    out.extend(literals(include_str!("editor/mod.rs")));
+    out.extend(literals(include_str!("editor/knob.rs")));
+    out.extend(literals(include_str!("editor/scope.rs")));
 
     out
 }

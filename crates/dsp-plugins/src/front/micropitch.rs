@@ -69,7 +69,7 @@ impl Default for MicropitchParams {
             // quotes, so it is where the control starts. The ceiling is the component's
             // own, because past it the splice stops being rare enough to hide.
             cents: FloatParam::new(
-                "Cents",
+                "Micro Cents",
                 9.0,
                 FloatRange::Linear {
                     min: 0.0,
@@ -80,10 +80,14 @@ impl Default for MicropitchParams {
             .with_value_to_string(formatters::v2s_f32_rounded(1)),
 
             // The component's own blend, not a second one over it: see the module note.
-            mix: FloatParam::new("Mix", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
+            mix: FloatParam::new(
+                "Micropitch Mix",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             output_gain: FloatParam::new(
                 "Out Gain",

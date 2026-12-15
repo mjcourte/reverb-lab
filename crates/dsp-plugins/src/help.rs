@@ -359,6 +359,155 @@ pub fn help(name: &str) -> Option<&'static str> {
              tail that fades; short is the abrupt cut-off."
         }
 
+        // ---- Shared by every front end that has one ----
+        "Out Gain" => {
+            "Level at the very end of this plugin, after everything else. Not touched by \
+             a preset: a preset is a sound, and the level is set for the track."
+        }
+
+        // ---- Modulation: the swept delay chorus, vibrato and flanger ----
+        "Sweep Time" => {
+            "How far back the swept copy is read from, with the sweep at rest. This is \
+             the control that decides which of the three effects you are hearing: a \
+             millisecond or two combs and flanges, ten to twenty-five is a chorus, and \
+             past that it stops fusing and becomes a doubler."
+        }
+        "Sweep Depth" => {
+            "How far the sweep moves, as a share of Sweep Time rather than a figure in \
+             milliseconds. That is deliberate: a sweep deeper than the time it is \
+             centred on would ask for a read position that does not exist, and a share \
+             cannot. It also means depth keeps its character when you change the time."
+        }
+        "Sweep Rate" => {
+            "How fast the sweep runs. Slow is width and movement; fast enough and the \
+             sidebands separate and it is heard as vibrato or as a warble rather than \
+             as motion."
+        }
+        "Sweep Shape" => {
+            "A continuous axis rather than a menu, with triangle at one end, sine in the \
+             middle and square at the other. The places between the three are the point \
+             of it: a sweep part-way to square spends longer at each extreme without \
+             the jump. Square is a tanh-limited sine, so the edge is steep but finite."
+        }
+        "Sweep Skew" => {
+            "Leans the sweep so the climb and the fall take unequal time, without \
+             putting a corner in it. The up-down asymmetry old analogue units have, \
+             which is a bigger part of their character than the waveform is."
+        }
+        "Sweep Bias" => {
+            "Shifts where the sweep sits without widening how far it reaches, so a depth \
+             chosen to keep the read pointer clear of the floor still clears it. Pushes \
+             the time the sweep spends toward one end of its travel rather than the \
+             other."
+        }
+        "Sweep Jitter" => {
+            "Mixes filtered noise into the sweep. A blend rather than an addition, so it \
+             takes the oscillator's place rather than widening the excursion: at full it \
+             is the oscillator gone and the delay wandering on its own."
+        }
+        "Sweep Phase" => {
+            "How far apart in the cycle the two sides run. Half a turn is full \
+             opposition, which is where the width comes from: the sides disagree about \
+             when, and the ear reads that as space."
+        }
+        "Sweep Feedback" => {
+            "Returns the swept output to its own input, which is what turns a chorus \
+             into a flanger: the comb's peaks stop being gentle and start to ring. \
+             Stops short of unity because the loop has to stay stable."
+        }
+        "Sweep Mix" => {
+            "Dry against the swept copy. Half is the deepest comb, since a null needs \
+             equal parts of each — a flanger wants it near there. Full wet has no dry \
+             left to beat against, which is vibrato."
+        }
+        "Sweep Flavour" => {
+            "Which kind of machine the sweep pretends to be, and it decides more than \
+             the tone. Analog means a bucket brigade, and a bucket brigade has a clock \
+             rather than a read pointer, so its sweep reaches further out than in. That \
+             asymmetry is part of what a bucket brigade is, which is why it is not a \
+             separate control."
+        }
+        "Sweep Character" => {
+            "How much of the flavour is applied. At zero every flavour is clean, so this \
+             is also what takes the flavour out of the picture."
+        }
+        "Voices" => {
+            "How many swept copies are heard, each at its own place in the cycle and its \
+             own place in the field. Two in opposition is the classic stereo chorus; \
+             three a third of a cycle apart is a tri-chorus, a relationship the line \
+             count itself could never produce."
+        }
+        "Voice 2 Depth" | "Voice 3 Depth" | "Voice 4 Depth" => {
+            "How far this voice sweeps, as a share of Sweep Depth. Depth and not level: \
+             the units these come from gave each voice its own excursion and never a \
+             mixer for them, and voices at unequal depths is what keeps three of them \
+             from sounding like one loud one."
+        }
+        "Voice Spread" => {
+            "The one real trade on this panel. At zero each channel's voices stay on \
+             that channel's side, so a stereo input survives and the voices cannot be \
+             placed. At full every voice sits where its own position puts it, for both \
+             channels, so the voices spread across the field and the input is summed on \
+             the way. No law reaches both."
+        }
+        "Low Cut" => {
+            "A high-pass at the very end, catching the dry as well as the wet. The \
+             control a chorus on a bass wants: dry and swept copy beat hardest at the \
+             bottom, where the ear reads the beating as the level moving rather than as \
+             the pitch. Off at its lowest setting."
+        }
+        "High Cut" => {
+            "A low-pass at the very end. Distinct from what Flavour does, which darkens \
+             by modelling a medium: this darkens uniformly and is simply a tone control. \
+             Off at its highest setting."
+        }
+
+        // ---- Phaser: the allpass cascade ----
+        "Notches" => {
+            "How many nulls the cascade makes. Notches and not stages, because a null \
+             needs two allpass sections — each is a quarter turn at its own break \
+             frequency — so an odd stage count has nowhere to put the leftover."
+        }
+        "Notch Centre" => {
+            "Where the nulls sit when the sweep is at rest. The cascade's nulls fall \
+             where its phase passes an odd half turn, which is arctan in frequency: they \
+             are not evenly spaced, and no delay produces the ratios they land on."
+        }
+        "Notch Span" => {
+            "How far the sweep carries the nulls, in octaves rather than hertz. The \
+             sweep is geometric, so a span that is right down low is inaudible up high \
+             if it is written as a frequency."
+        }
+        "Notch Rate" => "How fast the nulls sweep.",
+        "Notch Shape" => "The waveform the nulls are swept with.",
+        "Notch Skew" => {
+            "Leans the sweep so the climb and the fall take unequal time, without \
+             putting a corner in it."
+        }
+        "Notch Feedback" => {
+            "Returns the cascade's output to its own input, which sharpens the nulls and \
+             raises resonant peaks between them. The difference between a phaser you \
+             notice and one you do not."
+        }
+        "Notch Depth" => {
+            "How much of the cascade is summed against the dry. A sum rather than a \
+             crossfade, because the notches *are* the interference between the two: at \
+             full wet an allpass cascade passes everything and there are no notches at \
+             all. Zero is the input untouched."
+        }
+        "Notch Phase" => {
+            "How far apart in the cycle the two sides sweep. Half a turn is full \
+             opposition: one side's notches are climbing while the other's fall."
+        }
+
+        // ---- Micropitch and Tremolo, in their own plugins ----
+        "Micro Cents" => {
+            "How far the two sides are detuned, one up and one down by this much. Small \
+             is width without an audible pitch change; past a few cents it stops reading \
+             as space and starts reading as out of tune."
+        }
+        "Trem Mix" => "Dry against the modulated signal for the whole plugin.",
+
         _ => return None,
     })
 }

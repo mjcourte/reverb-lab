@@ -69,7 +69,7 @@ impl Default for TremoloParams {
             // Skewed, because the musically useful half of a tremolo's range is the slow
             // half and a linear control spends most of its travel above it.
             rate: FloatParam::new(
-                "Rate",
+                "Trem Rate",
                 4.0,
                 FloatRange::Skewed {
                     min: 0.05,
@@ -80,21 +80,25 @@ impl Default for TremoloParams {
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
-            depth: FloatParam::new("Depth", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
+            depth: FloatParam::new("Trem Depth", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(0))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            shape: EnumParam::new("Shape", ModShape::Sine),
+            shape: EnumParam::new("Trem Shape", ModShape::Sine),
 
             // Half a turn is the two channels in opposition, which is an auto-pan rather
             // than a tremolo: the same control reaching a different effect, so the range
             // goes all the way there deliberately.
-            stereo_phase: FloatParam::new("Stereo", 0.0, FloatRange::Linear { min: 0.0, max: 0.5 })
-                .with_unit(" turns")
-                .with_value_to_string(formatters::v2s_f32_rounded(3)),
+            stereo_phase: FloatParam::new(
+                "Trem Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 0.5 },
+            )
+            .with_unit(" turns")
+            .with_value_to_string(formatters::v2s_f32_rounded(3)),
 
-            mix: FloatParam::new("Mix", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+            mix: FloatParam::new("Trem Mix", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_smoother(SmoothingStyle::Linear(MIX_SMOOTH_MS))
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(0))

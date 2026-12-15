@@ -1,0 +1,403 @@
+//! The knob: the one continuous control this editor paints itself.
+//!
+//! Its own file because it is what gets reached for by hand. Everything the knob's size,
+//! feel and finish depend on is here — the geometry, the gesture travel, the painting — so
+//! tuning it means opening one file instead of finding seven functions spread through a
+//! two-thousand-line layout. Nothing in here knows what a panel or a column is.
+//!
+//! What a knob answers to, and why each gesture is the way it is, is on [`knob`].
+
+use nice_plug::prelude::*;
+
+use super::{explain, secondary, tertiary, ROW_SPACING};
+
+/// Close to `KNOB_WIDTH` on purpose. The end labels sit at the two ends of the arc, so a
+/// dial much narrower than its cell puts them out past the dial where they read as the
+/// neighbouring knob's rather than this one's.
+const KNOB_DIAMETER: f32 = 52.0;
+
+/// The cell a knob occupies across, which is wider than the dial: the labels under it are
+/// what set this, not the dial.
+pub(crate) const KNOB_WIDTH: f32 = 78.0;
+
+/// The label and the value readout. Shorter than `ROW_HEIGHT`: a knob cell stacks four
+/// things, so a couple of points each is a row of knobs per column.
+const KNOB_TEXT_HEIGHT: f32 = 16.0;
+
+/// How thick the track and the filled arc are drawn.
+const KNOB_TRACK: f32 = 4.0;
+
+/// The row of end labels under the dial.
+const END_HEIGHT: f32 = 12.0;
+
+/// How many knobs fit across a panel: `KNOBS_PER_ROW * KNOB_WIDTH` plus the spacing
+/// between them must stay inside `PANEL_WIDTH`, which the layout test checks.
+pub(crate) const KNOBS_PER_ROW: usize = 4;
+
+/// The gap `knobs` leaves under each wrapped row.
+const KNOB_ROW_GAP: f32 = 4.0;
+
+const KNOBS_ROW_WIDTH: f32 =
+    KNOBS_PER_ROW as f32 * KNOB_WIDTH + (KNOBS_PER_ROW as f32 - 1.0) * ROW_SPACING;
+
+/// The fraction of a turn left open at the bottom of the dial.
+const KNOB_GAP_TURNS: f32 = 0.28;
+
+/// Pixels of vertical travel for the full range, so a bigger number is a slower control.
+const COARSE_DRAG: f32 = 200.0;
+const FINE_DRAG: f32 = 1600.0;
+
+/// Wheel travel for the full range, in scroll units. One notch is about 50 of them, so
+/// coarse is roughly forty notches end to end and fine is eight times slower.
+const COARSE_WHEEL: f32 = 2000.0;
+const FINE_WHEEL: f32 = 16000.0;
+
+/// One row of knobs: the dial, its end labels, its name and its value, plus the gap
+/// `knobs` leaves under each wrapped row.
+///
+/// Public because the editor's height model is a sum over rows and this is one of the
+/// terms. That is the only thing outside this file that has any business knowing a knob's
+/// dimensions, which is why it is the only one exported.
+pub(crate) const KNOB_CELL_HEIGHT: f32 =
+    KNOB_DIAMETER + END_HEIGHT + 2.0 * KNOB_TEXT_HEIGHT + 3.0 * KNOB_ROW_GAP;
+
+/// A run of knobs, flowing into as many rows as they need.
+///
+/// `horizontal_wrapped` rather than a hand-rolled grid: each knob allocates a fixed
+/// `KNOB_WIDTH`, so egui's own wrapping puts `KNOBS_PER_ROW` of them in a panel and the
+/// count never has to be written down twice. A section can hold several of these, and
+/// each wraps on its own — which is what keeps a group of two from being pulled onto the
+/// end of a group of four and reading as one run of six.
+pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(ROW_SPACING, KNOB_ROW_GAP);
+        // Wrapping at a stated width rather than at whatever the panel happens to be:
+        // the height model counts knob rows as groups of `KNOBS_PER_ROW`, and that count
+        // is only true if the layout cannot fit a fifth one in when a panel is roomy.
+        ui.set_max_width(KNOBS_ROW_WIDTH);
+        body(ui);
+    });
+    ui.add_space(KNOB_ROW_GAP);
+}
+
+/// A knob, as the sixth primitive beside `row`, `toggle`, `choice`, `dropdown` and
+/// `monitor_row`.
+///
+/// Written rather than taken from a crate, and that was measured rather than assumed:
+/// `egui_knob` 0.6.5 needs rustc 1.95 against this project's 1.80, and the version that
+/// does resolve wants egui ^0.35 while the editor is on 0.37 — a different crate with the
+/// same name, which is the trap the `egui` dependency comment in `Cargo.toml` already
+/// describes. What a crate would have saved is the arc; what it could not supply is
+/// everything below, because none of it is about drawing.
+///
+/// The bar is `ParamSlider`, not a circle. A control that looks better and does less is a
+/// downgrade, so this carries the same gestures:
+///
+/// * **begin / set / end** around every change, which is what lets a host record it as
+///   automation. A control that omits them works under the mouse and is invisible to
+///   automation, which is a bug this project has had.
+/// * **the wheel**, on hover and without clicking first, which is what this project
+///   asked for and what most plugin knobs do.
+/// * **drag** to change, vertically — a circular drag is harder to aim and no more
+///   expressive at this size.
+/// * **shift-drag** for fine adjustment, at `FINE_DRAG`.
+/// * **double-click or ctrl-click** to reset to the default.
+/// * **click the value to type one**, which is the expensive one and the reason this is
+///   not thirty lines. The entry buffer lives in egui memory keyed by the widget's own
+///   id, so two knobs cannot share one.
+///
+/// R39.
+pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
+    // A cell of exactly the size it will occupy, rather than a `vertical` that reports
+    // its width only once its contents are in. `horizontal_wrapped` decides whether the
+    // next widget fits before drawing it, so a container that cannot say how wide it is
+    // never wraps: six knobs ran a 378-point panel out to 480 before this.
+    let cell = egui::vec2(KNOB_WIDTH, KNOB_CELL_HEIGHT);
+    let layout = egui::Layout::top_down(egui::Align::Center);
+    ui.allocate_ui_with_layout(cell, layout, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.set_min_width(KNOB_WIDTH);
+        ui.set_max_width(KNOB_WIDTH);
+
+        let (rect, response) = ui.allocate_exact_size(
+            egui::Vec2::splat(KNOB_DIAMETER),
+            egui::Sense::click_and_drag(),
+        );
+        // Centred in the column rather than left-aligned: a row of knobs reads as a row
+        // only if their centres line up with their labels.
+        let rect = egui::Rect::from_center_size(
+            egui::pos2(ui.min_rect().center().x, rect.center().y),
+            rect.size(),
+        );
+
+        let mut normalized = param.modulated_normalized_value();
+
+        // The wheel turns the knob under the pointer, with no click first. Taken before
+        // the drag arm because the two are independent: you can wheel a knob you are not
+        // holding, which is the point of it.
+        //
+        // The delta is zeroed once used, or the `ScrollArea` around the columns takes it
+        // as well and the whole panel slides while the knob turns.
+        let wheel = if response.hovered() {
+            ui.ctx().input_mut(|i| {
+                let d = i.smooth_scroll_delta.y;
+                if d != 0.0 {
+                    i.smooth_scroll_delta.y = 0.0;
+                }
+                d
+            })
+        } else {
+            0.0
+        };
+
+        if wheel != 0.0 {
+            let fine = ui.input(|i| i.modifiers.shift_only());
+            let travel = if fine { FINE_WHEEL } else { COARSE_WHEEL };
+            normalized = knob_step(normalized, wheel, travel);
+            // A wheel notch is a complete gesture rather than the middle of one: the
+            // host gets a begin and an end around each, which is what makes it record
+            // as a value change instead of as a drag that never finishes.
+            setter.begin_set_parameter(param);
+            setter.set_parameter_normalized(param, normalized);
+            setter.end_set_parameter(param);
+        } else if response.double_clicked()
+            || (response.clicked() && ui.input(|i| i.modifiers.command))
+        {
+            setter.begin_set_parameter(param);
+            setter.set_parameter_normalized(param, param.default_normalized_value());
+            setter.end_set_parameter(param);
+        } else if response.drag_started() {
+            setter.begin_set_parameter(param);
+        } else if response.dragged() {
+            // Vertical and inverted: up is more, which is what a physical knob does
+            // under a finger even though it is rotating.
+            let fine = ui.input(|i| i.modifiers.shift_only());
+            let travel = if fine { FINE_DRAG } else { COARSE_DRAG };
+            normalized = knob_step(normalized, -response.drag_delta().y, travel);
+            setter.set_parameter_normalized(param, normalized);
+        } else if response.drag_stopped() {
+            setter.end_set_parameter(param);
+        }
+
+        paint_knob(ui, rect, normalized, &response);
+        explain(response, param.name());
+
+        knob_ends(ui, param);
+        ui.add_sized(
+            [KNOB_WIDTH, KNOB_TEXT_HEIGHT],
+            egui::Label::new(secondary(ui, label)).truncate(),
+        );
+        knob_value(ui, param, setter);
+    });
+}
+
+/// One cell shared by two parameters, showing whichever of them is live.
+///
+/// Not a space saving, though it is one. `process` picks the delay time from either the
+/// Time parameters or the Div ones depending on Tempo Sync, and the other pair then
+/// contributes nothing at all — so a panel that shows both is showing two controls that
+/// do not reach the audio. Turning one of them does nothing and says nothing about why,
+/// which is worse than it not being there.
+///
+/// This is not the kind of mode ADR-0029 refuses. That rule is about the signal path,
+/// where a second structure has to earn itself; here there is one structure, one live
+/// parameter, and a cell that shows which. The obstruction is real and already in the
+/// code: the `if p.early.delay_sync.value()` in `process` is the mode, and the editor was
+/// simply not reflecting it.
+///
+/// A third source is coming — tap tempo (R62) — so the switch is a `bool` the caller
+/// computes rather than anything this function knows about sync.
+pub(crate) fn dual_knob<A: Param, B: Param>(
+    ui: &mut egui::Ui,
+    label: &str,
+    first: &A,
+    second: &B,
+    show_second: bool,
+    setter: &ParamSetter,
+) {
+    if show_second {
+        knob(ui, label, second, setter);
+    } else {
+        knob(ui, label, first, setter);
+    }
+}
+
+/// The two end values, under the knob and flanking it.
+///
+/// Formatted through the parameter's own `normalized_value_to_string` at 0 and 1 rather
+/// than read off a `FloatRange`, which is what makes a dynamic end work: the delay times
+/// are a plain 0..1 parameter whose formatter runs the value through `DelayRange`, so
+/// these follow the Range drop-down from Flange's 0.1-20 to Long's 100-2000 without
+/// knowing that any of that exists. A parameter whose range really is fixed gets the
+/// fixed numbers from the same call.
+///
+/// The unit is left off. It is on the value readout directly below, and twice in a
+/// 72-point column is noise rather than information.
+fn knob_ends<P: Param>(ui: &mut egui::Ui, param: &P) {
+    let lo = param.normalized_value_to_string(0.0, false);
+    let hi = param.normalized_value_to_string(1.0, false);
+    // `100.0` and `0.0` on a scale are two characters of precision nobody asked for; the
+    // readout below keeps its decimal because that one is a value.
+    let lo = lo.strip_suffix(".0").unwrap_or(&lo);
+    let hi = hi.strip_suffix(".0").unwrap_or(&hi);
+    // A parameter whose ends format the same way has nothing to say here. Freeze and the
+    // mutes are the obvious case, but a percentage rounded to no decimals can do it too.
+    if lo == hi {
+        ui.add_space(END_HEIGHT);
+        return;
+    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let half = egui::vec2(KNOB_WIDTH * 0.5, END_HEIGHT);
+        let mid = egui::Align::Center;
+        ui.allocate_ui_with_layout(half, egui::Layout::left_to_right(mid), |ui| {
+            ui.label(tertiary(ui, lo));
+        });
+        ui.allocate_ui_with_layout(half, egui::Layout::right_to_left(mid), |ui| {
+            ui.label(tertiary(ui, hi));
+        });
+    });
+}
+
+/// One nudge of a knob, as a normalized position.
+///
+/// Shared by the wheel and the drag so the two cannot drift apart, and a free function so
+/// the clamping is testable: a knob that runs past its own ends feeds the host a value
+/// outside 0..1, which it will clamp silently and differently from how the editor drew
+/// it.
+fn knob_step(normalized: f32, delta: f32, travel: f32) -> f32 {
+    (normalized + delta / travel).clamp(0.0, 1.0)
+}
+
+/// The knob's value, as a label that becomes a text field when clicked.
+///
+/// Separate from `knob` because the entry state machine is the whole of it: the buffer
+/// has to survive between frames, be addressed by this widget and no other, and be
+/// abandoned on Escape without writing anything.
+fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
+    let id = ui.scope_id().with("entry");
+    let editing: Option<String> = ui.memory(|m| m.data.get_temp(id));
+
+    match editing {
+        Some(mut text) => {
+            let edit = ui.add_sized(
+                [KNOB_WIDTH, KNOB_TEXT_HEIGHT],
+                egui::TextEdit::singleline(&mut text)
+                    .font(egui::TextStyle::Monospace)
+                    .align(egui::Align2::CENTER_CENTER),
+            );
+            edit.request_focus();
+
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) || edit.lost_focus() {
+                let committed = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if committed {
+                    if let Some(v) = param.string_to_normalized_value(&text) {
+                        setter.begin_set_parameter(param);
+                        setter.set_parameter_normalized(param, v);
+                        setter.end_set_parameter(param);
+                    }
+                }
+                ui.memory_mut(|m| m.data.remove::<String>(id));
+            } else {
+                ui.memory_mut(|m| m.data.insert_temp(id, text));
+            }
+        }
+        None => {
+            let shown = param.normalized_value_to_string(param.modulated_normalized_value(), true);
+            // Truncated rather than wrapped. A value that wraps makes its cell taller
+            // than the others in the row, and the whole row of knobs stops lining up:
+            // the offsets read "0.0 % of time", which is two lines at this width.
+            let label = ui.add_sized(
+                [KNOB_WIDTH, KNOB_TEXT_HEIGHT],
+                egui::Button::new(secondary(ui, &shown)).truncate(),
+            );
+            if label.clicked() {
+                ui.memory_mut(|m| m.data.insert_temp(id, shown));
+            }
+        }
+    }
+}
+
+/// Clearspace, a track, a filled arc and a pointer.
+///
+/// The gap at the bottom is deliberate and is what makes a knob readable at a glance:
+/// with a full circle there is no "off", and the eye has nothing to measure the pointer
+/// against. `KNOB_GAP_TURNS` is the fraction of a turn left open.
+fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui::Response) {
+    use std::f32::consts::TAU;
+
+    let painter = ui.painter_at(rect.expand(2.0));
+    let visuals = ui.style().interact(response);
+    let centre = rect.center();
+    let radius = rect.width() * 0.5 - 2.0;
+
+    // Straight down is TAU/4 in egui's y-down coordinates; the sweep is symmetric
+    // about straight up.
+    let sweep = TAU * (1.0 - KNOB_GAP_TURNS);
+    let start = TAU * 0.25 + (TAU - sweep) * 0.5;
+
+    let arc = |from: f32, to: f32, width: f32, colour: egui::Color32| {
+        let steps = 48;
+        let points: Vec<egui::Pos2> = (0..=steps)
+            .map(|i| {
+                let a = from + (to - from) * i as f32 / steps as f32;
+                centre + egui::vec2(a.cos(), a.sin()) * radius
+            })
+            .collect();
+        painter.add(egui::Shape::line(points, egui::Stroke::new(width, colour)));
+    };
+
+    let filled = normalized.clamp(0.0, 1.0);
+    let end = start + sweep * filled;
+    arc(
+        start,
+        start + sweep,
+        KNOB_TRACK,
+        ui.visuals().widgets.inactive.bg_fill,
+    );
+    // Not at zero. A polyline whose points are all the same has zero-length segments,
+    // and epaint takes a normal from each one: the normals come out NaN and the shape
+    // rasterises as a filled square over the whole knob. Every knob at its minimum was
+    // a black box until this guard went in.
+    if filled > 1e-4 {
+        arc(start, end, KNOB_TRACK, ui.visuals().selection.bg_fill);
+    }
+
+    // The pointer stops short of the track so the two do not merge into a blob at the
+    // small end of the size range.
+    let tip = centre + egui::vec2(end.cos(), end.sin()) * (radius - KNOB_TRACK);
+    painter.line_segment(
+        [centre + (tip - centre) * 0.35, tip],
+        egui::Stroke::new(2.0, visuals.fg_stroke.color),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A knob cannot be driven past its own ends.
+    ///
+    /// Both the wheel and the drag go through `knob_step`, so this covers both. The
+    /// clamp matters beyond tidiness: a normalized value outside 0..1 is clamped by the
+    /// host, silently, and not necessarily where the editor drew the pointer.
+    #[test]
+    fn a_knob_stops_at_both_ends_however_hard_it_is_pushed() {
+        for travel in [COARSE_DRAG, FINE_DRAG, COARSE_WHEEL] {
+            assert_eq!(knob_step(1.0, 10.0 * travel, travel), 1.0);
+            assert_eq!(knob_step(0.0, -10.0 * travel, travel), 0.0);
+            // Half the travel moves half the range, which is the claim the constants
+            // are named for.
+            let half = knob_step(0.0, travel * 0.5, travel);
+            assert!((half - 0.5).abs() < 1e-6, "half the travel moved to {half}");
+        }
+        // Fine is slower than coarse, in both gestures. If these ever swap, shift-drag
+        // becomes the fast one and nothing else notices. A const block, so this is the
+        // compiler rather than the test suite: the constants are known at compile time
+        // and there is no reason to wait for a run to hear about it.
+        const {
+            assert!(FINE_DRAG > COARSE_DRAG);
+            assert!(FINE_WHEEL > COARSE_WHEEL);
+        }
+    }
+}
