@@ -684,6 +684,12 @@ pub fn help(name: &str) -> Option<&'static str> {
              passes through every detune between the two ends; a square spends its time \
              at the ends and steps between them."
         }
+        "Detune Jitter" => {
+            "How unsteady the drift is. At zero it is a clean cycle, which is still a \
+             pattern the ear can learn; turning it up makes the wander arrive late and \
+             early and never twice at the same place, which is what a second player does \
+             and an oscillator does not."
+        }
         "Detune Skew" => {
             "How far the drift's rise and fall are from equal. At zero it takes as long \
              to widen as to narrow; away from zero one of the two is quick and the other \

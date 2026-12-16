@@ -45,8 +45,8 @@ ways is two curves either side of zero.
 
 ## Consequences
 
-Depth and Rate are a preset's business and are written by one; Shape and Skew are the
-player's hand on the waveform and are not. A detune that sits still and one that breathes
+Depth and Rate are a preset's business and are written by one; Shape, Skew and Jitter are
+the player's hand on the waveform and are not. A detune that sits still and one that breathes
 are different sounds, which is the test for whether a preset should have an opinion.
 
 `EVH` carries a cent at 0.18 Hz. That preset is the case this was built for: it is the one

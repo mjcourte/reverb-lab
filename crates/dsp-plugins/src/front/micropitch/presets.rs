@@ -47,6 +47,7 @@ impl Preset {
             // does not say what the curve between the two ends looks like.
             mod_shape: 0.0,
             mod_skew: 0.0,
+            mod_jitter: 0.0,
         }
     }
 

@@ -98,7 +98,12 @@ the same wobble are one voice twice as loud, which is the thing a doubler exists
 
 **Shape** runs the drift from a triangle, which passes through every detune between the two
 ends, to a square, which spends its time at the ends. **Skew** makes the widening and the
-narrowing take different lengths of time.
+narrowing take different lengths of time. **Jitter** is the one that matters most for the
+illusion: shape and skew change the curve, but the curve still comes round the same every
+cycle and the ear learns it. Jitter makes the wander arrive late and early and never twice
+at the same place, which is what a second player does and an oscillator does not. It
+perturbs the wobble's timing rather than adding one of its own, so at no Depth it does
+nothing.
 
 Slow is the setting. A wander over several seconds reads as two players; the same depth at a
 few hertz is vibrato, which is a different effect with a different name. The picture above

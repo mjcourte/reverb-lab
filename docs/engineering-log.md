@@ -4387,3 +4387,38 @@ impulse through each preset from a mono source and requires the outputs to diffe
 somewhere. It failed on exactly one preset, which is the shape a good guard's first run
 has. The preset's right line reads at 540 ms against the left's 360 now — with identical
 writes, a different read is the only thing that can part two lines.
+
+## The blow-up that was the harness, three times running
+
+Chasing a reported level imbalance on `Split Ensemble`, a bench harness said the Modulation
+plugin's BBD character stage grew without bound on broadband input. The figure was 76x. The
+harness was corrected and it became 99x. Corrected again — proper block sizes this time,
+since the module header says the LFO is evaluated at block edges and ramped across the
+block, and the first version had handed `process` the whole two-second buffer as one block —
+and it became **170x**. Each correction made the number worse, which should have been the
+tell much earlier than it was: a quantity that moves that way under scrutiny is being
+measured, not observed.
+
+Nothing was wrong. Run in `dsp-core` directly — `StereoDelay` at feedback zero, BBD
+character 0.35, post placement, clock mapping, the preset's own shape and skew — the output
+peaks at 0.21 from an input peak of 0.125 and the second half measures 0.99 of the first.
+Run through the plugin's own `configure`, the real path: peak 0.15, no growth. The component
+and the front end were both clean the whole time.
+
+The harness was rebuilding the signal chain by hand outside `configure`, and a chain
+rebuilt by hand is a second implementation of it. That is the same mistake as a scope widget
+drawing its own idea of a waveform, which this project already has a rule against — and the
+rule had not been read as applying to test harnesses, which is where it bites hardest,
+because a wrong picture is at least visible.
+
+The guard that came out of it runs the **real** `configure` over every preset, at three
+levels three decades apart and three block sizes, and checks that nothing is still building
+after two seconds. Its first run found one thing worth knowing and no bug: `Jet Flange`
+reaches six times its input, which is a resonant flanger doing what a resonant flanger does.
+It holds that gain rather than building on it, and the figures scale with the input to three
+figures across two decades, so the peak bound is loose and the growth bound is tight. That
+is the right shape for this guard: what is being guarded against is a runaway, and a
+flanger's resonance is not one.
+
+**Measure the thing, not a copy of the thing.** Where a path already exists in the code, the
+test calls it.

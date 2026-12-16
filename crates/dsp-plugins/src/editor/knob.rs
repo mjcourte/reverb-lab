@@ -139,7 +139,8 @@ pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 /// * **double-click or ctrl-click** to reset to the default.
 /// * **click the value to type one**, which is the expensive one and the reason this is
 ///   not thirty lines. The entry buffer lives in egui memory keyed by the widget's own
-///   id, so two knobs cannot share one.
+///   id *and its parameter's name*, so two knobs cannot share one. See `entry_id`: the
+///   id alone was not enough and a whole row of readouts shared one buffer.
 ///
 /// R39.
 pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
@@ -456,13 +457,26 @@ fn knob_step(normalized: f32, delta: f32, travel: f32) -> f32 {
     (normalized + delta / travel).clamp(0.0, 1.0)
 }
 
+/// Where one knob's entry buffer lives in egui memory.
+///
+/// The scope id alone is not enough, and the comment on `knob` said for a long time that
+/// it was. Sibling knobs drawn in one row can land on the same scope id, and then every
+/// readout in the row shares one buffer: clicking one readout put all of them into entry
+/// at once, showing the same text, so a panel of cents and milliseconds and bipolar pans
+/// all read "100 %" together. The parameter's own name is what makes it one knob's,
+/// since a panel cannot hold two parameters of one name — the labels repeat ("V1" sits
+/// under Detune, Delay, Level and Pan) but the names do not.
+fn entry_id(scope: egui::Id, name: &str) -> egui::Id {
+    scope.with(("entry", name))
+}
+
 /// The knob's value, as a label that becomes a text field when clicked.
 ///
 /// Separate from `knob` because the entry state machine is the whole of it: the buffer
 /// has to survive between frames, be addressed by this widget and no other, and be
 /// abandoned on Escape without writing anything.
 fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
-    let id = ui.scope_id().with("entry");
+    let id = entry_id(ui.scope_id(), param.name());
     let editing: Option<String> = ui.memory(|m| m.data.get_temp(id));
 
     match editing {
@@ -617,5 +631,39 @@ mod tests {
         // And the labels stay inside the dial: a lift past the arc's end would put the
         // scale over the stroke rather than in the gap under it.
         const { assert!(END_LIFT > 0.0 && END_LIFT < KNOB_DIAMETER * 0.5) };
+    }
+}
+
+#[cfg(test)]
+mod entry_tests {
+    use super::*;
+
+    /// Two knobs in one row address different entry buffers.
+    ///
+    /// The failure this is written against shipped: the buffer was keyed by the scope id
+    /// alone, sibling knobs in a row share one, and clicking any readout put the whole row
+    /// into entry against a single buffer — a panel of cents, milliseconds and bipolar pans
+    /// all reading "100 %" at once. The same scope is the case that matters, since a
+    /// differing scope was never the problem.
+    #[test]
+    fn two_knobs_in_one_scope_do_not_share_an_entry_buffer() {
+        let scope = egui::Id::NULL.with("a row of knobs");
+        let ids: Vec<egui::Id> = ["V1 Cents", "V1 Delay", "V1 Level", "V1 Pan"]
+            .into_iter()
+            .map(|name| entry_id(scope, name))
+            .collect();
+
+        for (i, a) in ids.iter().enumerate() {
+            for (j, b) in ids.iter().enumerate() {
+                assert!(
+                    i == j || a != b,
+                    "two parameters in one scope address the same buffer"
+                );
+            }
+        }
+
+        // And one knob keeps its own buffer between frames, which is the other half: an
+        // id that varied per frame would drop the text the moment it was typed.
+        assert_eq!(entry_id(scope, "V1 Cents"), entry_id(scope, "V1 Cents"));
     }
 }

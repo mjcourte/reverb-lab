@@ -94,6 +94,8 @@ pub struct MicropitchParams {
     pub mod_shape: FloatParam,
     #[id = "mskew"]
     pub mod_skew: FloatParam,
+    #[id = "mjit"]
+    pub mod_jitter: FloatParam,
 }
 
 impl Default for MicropitchParams {
@@ -140,6 +142,14 @@ impl Default for MicropitchParams {
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            mod_jitter: FloatParam::new(
+                "Detune Jitter",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
             mod_skew: FloatParam::new(
                 "Detune Skew",
                 0.0,
@@ -492,12 +502,13 @@ pub fn panel(
                     " \u{a2}",
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
-                let lead = (SCOPE_WIDTH - 4.0 * KNOB_WIDTH) * 0.5;
+                let lead = (SCOPE_WIDTH - 5.0 * KNOB_WIDTH) * 0.5;
                 grid_row(ui, lead.max(0.0), |ui| {
                     knob(ui, "Depth", &p.mod_depth, setter);
                     knob(ui, "Rate", &p.mod_rate, setter);
                     knob(ui, "Shape", &p.mod_shape, setter);
                     knob(ui, "Skew", &p.mod_skew, setter);
+                    knob(ui, "Jitter", &p.mod_jitter, setter);
                 });
             });
         });

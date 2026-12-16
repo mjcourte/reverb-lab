@@ -806,3 +806,63 @@ fn a_hard_panned_voice_arrives_at_twice_a_hard_panned_dry() {
     );
     assert!(peak(&wr) < 1e-3, "a voice at hard left reaches the right");
 }
+
+/// No preset can run away, and none has a gain its own controls cannot explain.
+///
+/// This exists because a bench harness said the BBD character stage grew without bound on
+/// broadband input — 76x, then 99x, then 170x as the harness was corrected — and the
+/// figure was wrong every time. The chain was being rebuilt by hand outside `configure`,
+/// and the first version handed the whole two-second buffer to `process` as one block,
+/// which ramps a clock-space sweep linearly across a full second. Nothing in the component
+/// did it.
+///
+/// So the guard runs the **real** `configure`, over every preset, at three levels three
+/// decades apart and three block sizes. Growth between the halves is the runaway check and
+/// is the tight one. The peak bound is loose on purpose: `Jet Flange` legitimately reaches
+/// six times its input, which is a resonant flanger doing what a resonant flanger does, and
+/// it holds that gain rather than building on it — the figures scale with the input to
+/// three figures across two decades.
+#[test]
+fn no_preset_runs_away_or_finds_a_gain_its_controls_cannot_explain() {
+    const SR: f32 = 48_000.0;
+    let rms = |v: &[f32]| (v.iter().map(|x| x * x).sum::<f32>() / v.len() as f32).sqrt();
+
+    for preset in PRESETS {
+        for level in [1.0f32, 0.125, 0.01] {
+            for block in [512usize, 64, 4096] {
+                let p = ModulationParams::default();
+                let recorder = Recorder::default();
+                preset.apply(&p, &ParamSetter::new(&recorder));
+                let mut d = dsp_core::StereoDelay::new(SR, 0.5);
+                super::configure(&mut d, &super::sweep_setting(&p), p.sweep_feedback.value());
+
+                let n = (SR * 2.0) as usize;
+                let mut seed = 0x9E37_79B9u32;
+                let mut sig = vec![0.0f32; n];
+                for v in sig.iter_mut() {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    *v = ((seed >> 8) as f32 / 8_388_608.0 - 1.0) * level;
+                }
+                let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+                for (i, o) in sig
+                    .chunks(block)
+                    .zip(l.chunks_mut(block).zip(r.chunks_mut(block)))
+                {
+                    d.process(i, i, o.0, o.1);
+                }
+
+                let peak = l.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+                let growth = rms(&l[n / 2..]) / rms(&l[..n / 2]).max(1e-30);
+                let what = format!("{} at level {level} in blocks of {block}", preset.name);
+                assert!(
+                    growth < 1.1,
+                    "{what} is still building after two seconds: {growth:.3}x between halves"
+                );
+                assert!(
+                    peak < level * 12.0,
+                    "{what} reaches {peak:.3} from an input of {level}"
+                );
+            }
+        }
+    }
+}

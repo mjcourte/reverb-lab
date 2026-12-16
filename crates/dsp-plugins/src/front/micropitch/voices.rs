@@ -43,6 +43,8 @@ pub struct VoiceSetting {
     /// square, and how far its rise and fall are from equal.
     pub mod_shape: f32,
     pub mod_skew: f32,
+    /// How unsteady the drift is. See `Lfo::set_jitter`.
+    pub mod_jitter: f32,
 }
 
 pub fn voice_setting(p: &MicropitchParams) -> VoiceSetting {
@@ -56,6 +58,7 @@ pub fn voice_setting(p: &MicropitchParams) -> VoiceSetting {
         mod_rate_hz: p.mod_rate.value(),
         mod_shape: p.mod_shape.value(),
         mod_skew: p.mod_skew.value(),
+        mod_jitter: p.mod_jitter.value(),
     }
 }
 
@@ -73,7 +76,7 @@ pub fn configure(m: &mut Micropitch, s: &VoiceSetting) {
     }
     m.set_mix(s.mix);
     m.set_detune_mod(s.mod_depth, s.mod_rate_hz);
-    m.set_detune_mod_shape(s.mod_shape, s.mod_skew);
+    m.set_detune_mod_shape(s.mod_shape, s.mod_skew, s.mod_jitter);
 }
 
 /// What the wobble does to each voice's detune, over one cycle.
@@ -99,6 +102,7 @@ pub fn detune_trace(s: &VoiceSetting) -> DetuneTrace {
     let mut lfo = Lfo::new(rate, SCOPE_POINTS as f32 * rate);
     lfo.set_shape_axis(s.mod_shape);
     lfo.set_skew(s.mod_skew);
+    lfo.set_jitter(s.mod_jitter);
 
     let mut voices: Vec<Vec<f32>> = (0..VOICES)
         .map(|_| Vec::with_capacity(SCOPE_POINTS + 1))

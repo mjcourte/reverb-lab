@@ -341,9 +341,13 @@ impl Micropitch {
     }
 
     /// The shape the wobble follows, as `Lfo` states it.
-    pub fn set_detune_mod_shape(&mut self, axis: f32, skew: f32) {
+    pub fn set_detune_mod_shape(&mut self, axis: f32, skew: f32, jitter: f32) {
         self.mod_lfo.set_shape_axis(axis);
         self.mod_lfo.set_skew(skew);
+        // What makes the drift a player rather than an oscillator. A periodic wobble is
+        // still a pattern and the ear learns it; jitter is what stops the pitch arriving
+        // at the same place at the same time twice.
+        self.mod_lfo.set_jitter(jitter);
     }
 
     pub fn process(&mut self, in_l: &[f32], in_r: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
@@ -883,5 +887,82 @@ mod detune_mod_tests {
             m.process_sample(0.0, 0.0);
             assert_eq!(m.step[0], 0.0, "an undetuned side started drifting");
         }
+    }
+}
+
+#[cfg(test)]
+mod detune_jitter_tests {
+    use super::*;
+
+    /// Jitter makes the drift unsteady rather than merely different.
+    ///
+    /// The claim is about *repeats*, not about the waveform: a shape or a skew changes the
+    /// curve and the curve still comes round the same every cycle, which the ear learns.
+    /// So this compares one cycle against the next. Without jitter they match; with it they
+    /// do not, and that is the whole difference between a second player and an oscillator.
+    #[test]
+    fn jitter_stops_the_drift_arriving_at_the_same_place_each_cycle() {
+        const SR: f32 = 48_000.0;
+        const RATE: f32 = 2.0;
+
+        let cycle_of = |jitter: f32| {
+            let mut m = Micropitch::new(SR);
+            m.set_side_cents(0, 8.0);
+            m.set_side_cents(1, -8.0);
+            m.set_mix(1.0);
+            m.set_detune_mod(2.0, RATE);
+            m.set_detune_mod_shape(0.0, 0.0, jitter);
+
+            // Four cycles, keeping the first side's wobble at each sample.
+            let n = (SR * 4.0 / RATE) as usize;
+            let mut seen = Vec::with_capacity(n);
+            for _ in 0..n {
+                m.process_sample(0.0, 0.0);
+                seen.push(m.wobble[0]);
+            }
+            seen
+        };
+
+        // Cycle two against cycle three, so the first one's settling is behind us.
+        let span = (SR / RATE) as usize;
+        let apart = |v: &[f32]| {
+            v[span..2 * span]
+                .iter()
+                .zip(&v[2 * span..3 * span])
+                .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()))
+        };
+
+        let steady = apart(&cycle_of(0.0));
+        let jittered = apart(&cycle_of(1.0));
+        assert!(
+            steady < 1e-4,
+            "the unjittered drift already varies between cycles by {steady}"
+        );
+        assert!(
+            jittered > 0.05,
+            "jitter left the drift repeating: {jittered} between cycles"
+        );
+    }
+
+    /// And it is still a drift, not a new detune: jitter alone moves nothing.
+    ///
+    /// `Lfo::set_jitter` perturbs the wobble's timing, and the wobble is scaled by the
+    /// depth. At no depth there is nothing to perturb, and a jitter that detuned a voice
+    /// on its own would be a second depth control wearing another name.
+    #[test]
+    fn jitter_at_no_depth_leaves_the_detune_alone() {
+        const SR: f32 = 48_000.0;
+        let mut m = Micropitch::new(SR);
+        m.set_side_cents(0, 8.0);
+        m.set_side_cents(1, -8.0);
+        m.set_mix(1.0);
+        let plain = m.step;
+
+        m.set_detune_mod(0.0, 2.0);
+        m.set_detune_mod_shape(0.0, 0.0, 1.0);
+        for _ in 0..(SR * 0.5) as usize {
+            m.process_sample(0.0, 0.0);
+        }
+        assert_eq!(m.step, plain, "jitter detuned a voice with no depth set");
     }
 }
