@@ -147,11 +147,13 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         name: "EVH",
-        note: "A sharp side close and a flat side much further off. Past a certain \
-               distance the ear stops hearing one thicker player and starts hearing two, \
-               and the detune is what keeps them from phasing",
-        cents: [9.0, -9.0],
-        delay_ms: [275.0, 475.0],
+        note: "The sharp side sits on top of the dry and the flat side a hair behind it. \
+               Both offsets are short enough that the ear takes the three as one wide \
+               player rather than as a player and an echo, which is the whole trick: the \
+               detune does the widening and the delay only keeps the two sides from \
+               landing on the same transient",
+        cents: [8.0, -8.0],
+        delay_ms: [0.0, 20.0],
         level: [1.0, 1.0],
         pan: [-1.0, 1.0],
         mix: 0.5,

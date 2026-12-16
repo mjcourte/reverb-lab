@@ -120,24 +120,37 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
 /// The EVH setting is reachable, and it is the one that needed per-side everything.
 ///
 /// It is the reason the component stopped pairing a lowering left with a raising right:
-/// this leans the sharp side left, and puts the two a quarter and a half second back,
-/// which the fixed pairing and the window-sized line could neither of them express.
+/// this leans the sharp side left and gives the two sides *different* offsets, one of them
+/// none at all, which a fixed pairing cannot express.
+///
+/// Both offsets are short, and that is the correction this carries. It shipped at 275 and
+/// 475 ms, which is two echoes rather than one wide player: past roughly 30 ms the ear
+/// stops fusing a voice with the dry and starts counting it, and the patch this is named
+/// for is a doubler.
 #[test]
 fn the_evh_setting_is_one_the_controls_can_reach() {
     let evh = PRESETS
         .iter()
         .find(|p| p.name == "EVH")
         .expect("the EVH preset");
-    assert_eq!(evh.cents, [9.0, -9.0], "sharp left, flat right");
-    assert_eq!(evh.delay_ms, [275.0, 475.0]);
+    assert_eq!(evh.cents, [8.0, -8.0], "sharp left, flat right");
+    assert_eq!(
+        evh.delay_ms,
+        [0.0, 20.0],
+        "one side on the dry, the other just behind"
+    );
+    assert!(
+        evh.delay_ms.iter().all(|d| *d < 30.0),
+        "an offset past fusion makes this an echo patch rather than a doubler"
+    );
 
     // And it arrives at the component intact rather than being clamped on the way.
     let mut m = Micropitch::new(48_000.0);
     configure(&mut m, &evh.setting());
-    assert_eq!(m.side_cents(0), 9.0);
-    assert_eq!(m.side_cents(1), -9.0);
-    assert!((m.delay_ms(0) - 275.0).abs() < 0.05, "{}", m.delay_ms(0));
-    assert!((m.delay_ms(1) - 475.0).abs() < 0.05, "{}", m.delay_ms(1));
+    assert_eq!(m.side_cents(0), 8.0);
+    assert_eq!(m.side_cents(1), -8.0);
+    assert!((m.delay_ms(0) - 0.0).abs() < 0.05, "{}", m.delay_ms(0));
+    assert!((m.delay_ms(1) - 20.0).abs() < 0.05, "{}", m.delay_ms(1));
 }
 
 /// What a preset writes and what the audio reads are the same four numbers.
