@@ -362,3 +362,61 @@ pub fn all() -> Vec<Preset> {
         })
         .collect()
 }
+
+/// A `ParamSetter` with nothing behind it, so a test can call a real `apply`.
+///
+/// `apply` is the half of a preset that decides *which* controls it touches, and until
+/// this nothing could see that list: a test that re-declares the writes by hand proves its
+/// own table and not the code, which is how three front ends came to state a rate in hertz
+/// and leave Sync alone. The write lands on the parameter as a host's would, and the
+/// parameter's own `name()` goes on the list — keyed on the parameter for the reason
+/// `every_parameter_explains_itself` is (ADR-0018): it is the only thing that knows, so a
+/// gap is a failing test rather than an omission nobody sees.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct Recorder {
+    touched: std::sync::Mutex<Vec<String>>,
+}
+
+#[cfg(test)]
+impl Recorder {
+    /// Every control this preset wrote, in the order it wrote them.
+    pub(crate) fn touched(&self) -> Vec<String> {
+        self.touched.lock().unwrap().clone()
+    }
+
+    /// Whether a named control was written at all.
+    pub(crate) fn wrote(&self, name: &str) -> bool {
+        self.touched().iter().any(|n| n == name)
+    }
+}
+
+#[cfg(test)]
+impl GuiContextInner for Recorder {
+    fn plugin_api(&self) -> PluginApi {
+        PluginApi::Standalone
+    }
+
+    /// The gesture a host sees begin is the gesture that names the control, so the list is
+    /// built here and the value arrives next.
+    unsafe fn raw_begin_set_parameter(&self, param: ParamPtr) {
+        let name = unsafe { param.name() }.to_owned();
+        self.touched.lock().unwrap().push(name);
+    }
+
+    unsafe fn raw_set_parameter_normalized(&self, param: ParamPtr, normalized: f32) {
+        unsafe { param._internal_set_normalized_value(normalized) };
+    }
+
+    unsafe fn raw_end_set_parameter(&self, _param: ParamPtr) {}
+
+    fn get_state(&self) -> PluginState {
+        unimplemented!("a preset recall asks the host for nothing")
+    }
+
+    fn set_state(&self, _state: PluginState) {
+        unimplemented!("a preset recall asks the host for nothing")
+    }
+
+    fn request_restart(&self) {}
+}

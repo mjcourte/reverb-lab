@@ -106,8 +106,17 @@ impl Preset {
         setter.begin_set_parameter(&p.flavour);
         setter.set_parameter(&p.flavour, self.flavour);
         setter.end_set_parameter(&p.flavour);
+
+        // Left on, the division would decide the rate and `rate_hz` above would reach
+        // nothing — and `knob_switched` draws the division in that cell instead, so the
+        // knob holding the figure is not even on the panel to disagree with.
+        setter.begin_set_parameter(&p.sync);
+        setter.set_parameter(&p.sync, false);
+        setter.end_set_parameter(&p.sync);
+
         // Out Gain is left where it is. A preset is a sound, and one that reached the
         // output level would undo a level set for the track rather than for the patch.
+        // Sync goes the other way because the rate is the patch and not the track.
     }
 }
 
@@ -435,7 +444,9 @@ impl Preset {
             (a - b).abs() <= 1e-3 * b.abs().max(1.0)
         }
 
-        if p.flavour.value() != self.flavour {
+        // A synced patch is not this preset however the Rate knob reads: the figure in
+        // the table is out of the path, and the control holding it is off the panel.
+        if p.sync.value() || p.flavour.value() != self.flavour {
             return false;
         }
         let scalars = [

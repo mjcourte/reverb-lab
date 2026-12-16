@@ -8,6 +8,7 @@ use nice_plug::params::InternalParamMut;
 use super::notch::{SCOPE_CYCLES, SCOPE_MIN_OCTAVES};
 use super::*;
 use crate::editor::SCOPE_POINTS;
+use crate::presets::Recorder;
 use crate::units::{set_host_tempo, TempoDivision};
 use dsp_core::LfoShape;
 
@@ -400,4 +401,69 @@ fn a_division_past_the_rate_range_stops_at_its_end() {
         "the test no longer reaches past the range"
     );
     assert_eq!(got, top, "a division past the top was not held at it");
+}
+
+/// A preset states its rate in hertz, so loading one takes the Rate knob back from Sync.
+///
+/// Left on, the division decides the rate — `a_synced_sweep_ignores_the_rate_knob` is that
+/// claim — and `knob_switched` draws the division in that cell, so the control holding the
+/// preset's figure is not even on the panel to disagree with. Three of these are named for
+/// a speed, and under Sync none of them would be it.
+///
+/// This calls the real `apply` through [`Recorder`] rather than re-declaring its writes,
+/// which is the point: the gap this closes was in the list `apply` keeps, and a test that
+/// kept its own copy of that list would have passed throughout.
+#[test]
+fn every_preset_takes_the_rate_knob_back_from_sync() {
+    for preset in PRESETS {
+        let p = PhaserParams::default();
+        unsafe { p.sync._internal_set_plain_value(true) };
+
+        let recorder = Recorder::default();
+        preset.apply(&p, &ParamSetter::new(&recorder));
+
+        assert!(
+            recorder.wrote("Notch Sync"),
+            "{} leaves Sync wherever it found it",
+            preset.name
+        );
+        assert!(!p.sync.value(), "{} loads synced", preset.name);
+        assert!(
+            preset.still_applies(&p),
+            "{} does not read back as itself",
+            preset.name
+        );
+
+        // And the name goes the moment the division takes the rate back.
+        unsafe { p.sync._internal_set_plain_value(true) };
+        assert!(
+            !preset.still_applies(&p),
+            "{} still claims a synced patch",
+            preset.name
+        );
+    }
+}
+
+/// Every control is either a preset's business or declared not to be.
+///
+/// Walks `param_map` rather than a list written here, so a control added later is a
+/// failing test until someone says which it is (ADR-0018). Out Gain is the track's level
+/// and not the patch's; Notch Div is read only by a synced patch, which the test above
+/// establishes no preset here loads.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    const EXEMPT: [&str; 2] = ["Out Gain", "Notch Div"];
+
+    let p = PhaserParams::default();
+    let recorder = Recorder::default();
+    PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
+
+    for (_, ptr, _) in p.param_map() {
+        // Safe: the parameter set outlives this call, which is the whole requirement.
+        let name = unsafe { ptr.name() };
+        assert!(
+            recorder.wrote(name) || EXEMPT.contains(&name),
+            "{name} is neither written by a preset nor declared exempt"
+        );
+    }
 }

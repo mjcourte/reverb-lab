@@ -119,9 +119,20 @@ as a walk along the one axis these effects share: width, then depth, then the co
 Out Gain is deliberately left alone by every preset. A preset is a sound, and one that
 reached the output level would undo a level set for the track rather than for the patch.
 
-Three tests hold the table: every value inside its own control's range (a figure outside it
-is not an error, it is a silent clamp), no two drawing the same sweep, and no two sharing a
-name.
+Sync goes the other way and every preset turns it off. A chorus and a flange are told apart
+by their speed, so a rate stated in hertz is the patch; with Sync on the division decides it
+and the knob carrying the preset's figure is not drawn at all. `still_applies` reads Sync
+too, so a patch synced after the fact stops claiming the name.
+
+Five tests hold the table: every value inside its own control's range (a figure outside it
+is not an error, it is a silent clamp), no two drawing the same sweep, no two sharing a name,
+every control either written by a preset or declared exempt — `param_map` walked and the
+code asked what `apply` touched, with Out Gain and Sweep Div the exemptions — and nothing on
+Clean leaving Character turned up behind a greyed knob.
+
+Only that last direction, though. A flavour carries a `mapping` as well as a `spine`, so
+Chorus takes Dig for how it scales the sweep and wants none of its grit; the tremolo, where
+a medium is the amplifier and nothing else, can fairly require the converse and this cannot.
 
 ## Still open
 

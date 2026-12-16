@@ -28,7 +28,9 @@ const SQUARE: f32 = LfoShape::Square.position();
 ///
 /// Its own type holding figures, for the reason the module header gives. Out Gain is
 /// absent on purpose: a preset is a sound, and one that reached the output level would
-/// undo a level set for the track rather than for the patch.
+/// undo a level set for the track rather than for the patch. Sync is absent for the
+/// opposite reason and is still written: the rate is the patch, so a preset stating one
+/// in hertz turns Sync off rather than leaving its own figure out of the path.
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
@@ -79,6 +81,14 @@ impl Preset {
         setter.begin_set_parameter(&p.notches);
         setter.set_parameter(&p.notches, self.notches);
         setter.end_set_parameter(&p.notches);
+
+        // Left on, the division would decide the rate and `rate_hz` above would reach
+        // nothing — `a_synced_sweep_ignores_the_rate_knob` is that claim — and
+        // `knob_switched` draws the division in that cell, so the knob holding the figure
+        // is not even on the panel to disagree with. Three of these are named for a speed.
+        setter.begin_set_parameter(&p.sync);
+        setter.set_parameter(&p.sync, false);
+        setter.end_set_parameter(&p.sync);
     }
 
     /// Whether the patch on the panel is still this preset, so the picker can stop
@@ -97,7 +107,9 @@ impl Preset {
             (a - b).abs() <= 1e-3 * b.abs().max(1.0)
         }
 
-        if p.notches.value() != self.notches {
+        // A synced patch is not this preset however the Rate knob reads: the figure in
+        // the table is out of the path, and the control holding it is off the panel.
+        if p.sync.value() || p.notches.value() != self.notches {
             return false;
         }
         [

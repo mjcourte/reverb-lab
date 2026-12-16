@@ -1,6 +1,7 @@
 use nice_plug::params::InternalParamMut;
 
 use super::*;
+use crate::presets::Recorder;
 
 /// The front end carries the detuner's parameters and none of the engine's.
 ///
@@ -189,4 +190,32 @@ fn every_voice_has_a_detune_and_a_distance() {
     assert_eq!(m.level(1), 0.25);
     assert_eq!(m.pan(0), -0.5);
     assert_eq!(m.pan(1), 0.25);
+}
+
+/// Every control is either a preset's business or declared not to be.
+///
+/// Walks `param_map` rather than a list written here, so a control added later is a
+/// failing test until someone says which it is (ADR-0018). Out Gain is the only exemption:
+/// it is where the player set their level and no preset here is about loudness.
+///
+/// This calls the real `apply` through [`Recorder`], so what it checks is the list the
+/// code keeps rather than a copy of that list written beside it. The failure it guards is
+/// a preset writing a control the panel does not draw — a setting nobody could get back to
+/// by hand, with nothing to say it had moved.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    const EXEMPT: [&str; 1] = ["Out Gain"];
+
+    let p = MicropitchParams::default();
+    let recorder = Recorder::default();
+    PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
+
+    for (_, ptr, _) in p.param_map() {
+        // Safe: the parameter set outlives this call, which is the whole requirement.
+        let name = unsafe { ptr.name() };
+        assert!(
+            recorder.wrote(name) || EXEMPT.contains(&name),
+            "{name} is neither written by a preset nor declared exempt"
+        );
+    }
 }

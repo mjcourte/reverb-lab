@@ -4,6 +4,7 @@
 //! a separate file is not a separate `tests/` directory.
 
 use crate::editor::SCOPE_POINTS;
+use crate::presets::Recorder;
 use nice_plug::params::InternalParamMut;
 
 use super::sweep::SCOPE_MIN_HALF;
@@ -658,4 +659,89 @@ fn the_amplifier_flavours_sweep_the_way_a_clean_path_does() {
         );
     }
     assert_ne!(SweepFlavour::Bbd.mapping(), SweepFlavour::Clean.mapping());
+}
+
+/// A preset states its rate in hertz, so loading one takes the Rate knob back from Sync.
+///
+/// Left on, the division decides the rate and the preset's own figure reaches nothing,
+/// while `knob_switched` draws the division in that cell — so the control holding the
+/// figure is not even on the panel to disagree with. A chorus and a flange are told apart
+/// by their speed, so this is not a detail of presentation.
+///
+/// This calls the real `apply` through [`Recorder`] rather than re-declaring its writes,
+/// which is the point: the gap this closes was in the list `apply` keeps, and a test that
+/// kept its own copy of that list would have passed throughout.
+#[test]
+fn every_preset_takes_the_rate_knob_back_from_sync() {
+    for preset in PRESETS {
+        let p = ModulationParams::default();
+        unsafe { p.sync._internal_set_plain_value(true) };
+
+        let recorder = Recorder::default();
+        preset.apply(&p, &ParamSetter::new(&recorder));
+
+        assert!(
+            recorder.wrote("Sweep Sync"),
+            "{} leaves Sync wherever it found it",
+            preset.name
+        );
+        assert!(!p.sync.value(), "{} loads synced", preset.name);
+        assert!(
+            preset.still_applies(&p),
+            "{} does not read back as itself",
+            preset.name
+        );
+
+        // And the name goes the moment the division takes the rate back.
+        unsafe { p.sync._internal_set_plain_value(true) };
+        assert!(
+            !preset.still_applies(&p),
+            "{} still claims a synced patch",
+            preset.name
+        );
+    }
+}
+
+/// Every control is either a preset's business or declared not to be.
+///
+/// Walks `param_map` rather than a list written here, so a control added later is a
+/// failing test until someone says which it is (ADR-0018). Out Gain is the track's level
+/// and not the patch's; Sweep Div is read only by a synced patch, which the test above
+/// establishes no preset here loads.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    const EXEMPT: [&str; 2] = ["Out Gain", "Sweep Div"];
+
+    let p = ModulationParams::default();
+    let recorder = Recorder::default();
+    PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
+
+    for (_, ptr, _) in p.param_map() {
+        // Safe: the parameter set outlives this call, which is the whole requirement.
+        let name = unsafe { ptr.name() };
+        assert!(
+            recorder.wrote(name) || EXEMPT.contains(&name),
+            "{name} is neither written by a preset nor declared exempt"
+        );
+    }
+}
+
+/// Character is greyed on Clean, so a preset choosing Clean may not leave it turned up.
+///
+/// The panel disables the knob there because the medium it drives is not in the path, and
+/// `character_moves_a_medium_and_does_nothing_at_all_on_clean` is the measurement. A preset
+/// landing on Clean with Character up would be asking for a control nobody can see or move.
+///
+/// Only that direction. The tremolo's version of this also requires a chosen medium to be
+/// turned up, which cannot hold here: a flavour carries a `mapping` as well as a `spine`,
+/// so Chorus takes Dig for how it scales the sweep and wants none of its grit. On the
+/// tremolo a medium is the amplifier and nothing else, which is why the converse is fair
+/// there and not here.
+#[test]
+fn a_preset_on_clean_leaves_character_alone() {
+    for preset in PRESETS {
+        if preset.flavour == SweepFlavour::Clean {
+            assert_eq!(preset.character, 0.0, "{} drives nothing", preset.name);
+        }
+    }
 }

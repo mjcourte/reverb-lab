@@ -163,8 +163,20 @@ would be a patch nobody could get back to by hand.
 Out Gain is the one control a preset never writes. A preset is a sound, and one that reached
 the output level would undo a level set for the track rather than for the patch.
 
+Sync is the other side of that argument and lands the other way: every preset turns it off.
+The rate is the patch and not the track, and with Sync on the division decides it while the
+knob carrying the preset's figure is not drawn at all — so the patch would be a speed nobody
+wrote, under a name that claims one.
+
 The picker shows a name for as long as the patch is still that preset, and the name is read
-back through `Preset::still_applies` rather than trusted.
+back through `Preset::still_applies` rather than trusted. Sync is part of that comparison,
+so a patch synced after the fact stops claiming the name.
+
+Two tests hold the contract. `every_control_is_either_a_presets_business_or_declared_exempt`
+walks `param_map` and asks the code what `apply` touched, so a control added later fails
+until someone declares which it is; the exemptions are Out Gain and Trem Div. The greyed
+knobs are the other half: a preset on Clean leaves Character at zero, and one with Bands at
+zero leaves Split where the knob already stood.
 
 ## Still open
 

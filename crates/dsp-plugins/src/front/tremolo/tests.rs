@@ -5,8 +5,11 @@
 //! that wants a figure quoted still belongs in `--bin trem`; what is here is the set of
 //! claims the panel and its comments make.
 
+use nice_plug::params::InternalParamMut;
+
 use super::*;
 use crate::editor::SCOPE_POINTS;
+use crate::presets::Recorder;
 use dsp_core::controls::character::Flavour;
 
 const SR: f32 = 48_000.0;
@@ -610,4 +613,93 @@ fn the_scope_is_as_wide_as_the_row_of_sections_above_it() {
          move SCOPE_WIDTH by {}",
         total - shape
     );
+}
+
+/// A preset states its rate in hertz, so loading one takes the Rate knob back from Sync.
+///
+/// Left on, `TempoDivision` decides the rate and the preset's own figure reaches nothing,
+/// while `knob_switched` draws the division in that cell — so the control holding the
+/// figure is not even on the panel to disagree with. A patch that loaded that way would be
+/// a speed nobody wrote, under a name that claims one.
+///
+/// This calls the real `apply` through [`Recorder`] rather than re-declaring its writes,
+/// which is the point: the gap this closes was in the list `apply` keeps, and a test that
+/// kept its own copy of that list would have passed throughout.
+#[test]
+fn every_preset_takes_the_rate_knob_back_from_sync() {
+    for preset in PRESETS {
+        let p = TremoloParams::default();
+        // Safe: there is no host here, so there is nothing to tell that a parameter moved.
+        unsafe { p.sync._internal_set_plain_value(true) };
+
+        let recorder = Recorder::default();
+        preset.apply(&p, &ParamSetter::new(&recorder));
+
+        assert!(
+            recorder.wrote("Trem Sync"),
+            "{} leaves Sync wherever it found it",
+            preset.name
+        );
+        assert!(!p.sync.value(), "{} loads synced", preset.name);
+        assert!(
+            preset.still_applies(&p),
+            "{} does not read back as itself",
+            preset.name
+        );
+
+        // And the name goes the moment the division takes the rate back, because from
+        // there on the patch is not this preset however the Rate knob reads.
+        unsafe { p.sync._internal_set_plain_value(true) };
+        assert!(
+            !preset.still_applies(&p),
+            "{} still claims a synced patch",
+            preset.name
+        );
+    }
+}
+
+/// Every control is either a preset's business or declared not to be.
+///
+/// Walks `param_map` rather than a list written here, so a control added later is a
+/// failing test until someone says which it is (ADR-0018). The two exemptions are the ones
+/// that are not the patch: Out Gain is the track's level, and Trem Div is read only by a
+/// synced patch, which the test above establishes no preset here loads.
+///
+/// The failure this guards is a preset writing a control the panel does not draw — a
+/// setting nobody could get back to by hand, and nothing would say it had moved.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    const EXEMPT: [&str; 2] = ["Out Gain", "Trem Div"];
+
+    let p = TremoloParams::default();
+    let recorder = Recorder::default();
+    PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
+
+    for (_, ptr, _) in p.param_map() {
+        // Safe: the parameter set outlives this call, which is the whole requirement.
+        let name = unsafe { ptr.name() };
+        assert!(
+            recorder.wrote(name) || EXEMPT.contains(&name),
+            "{name} is neither written by a preset nor declared exempt"
+        );
+    }
+}
+
+/// Split is the tremolo's other greyed knob, and a preset may not move it unseen.
+///
+/// With Bands at zero there is one band, the crossover decides nothing and the panel greys
+/// the knob. A preset landing there may still write it — every one of them does — but only
+/// to the figure the knob already holds, so nothing changes behind the grey. The sibling
+/// claim for Character is in `every_preset_is_a_patch_of_its_own`.
+#[test]
+fn a_preset_that_greys_the_split_knob_leaves_it_where_it_was() {
+    for preset in PRESETS {
+        if preset.bands == 0.0 {
+            assert_eq!(
+                preset.crossover_hz, DEFAULT_CROSSOVER_HZ,
+                "{} moves Split with the knob greyed",
+                preset.name
+            );
+        }
+    }
 }

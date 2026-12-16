@@ -1,6 +1,7 @@
 use nice_plug::params::InternalParamMut;
 
 use super::*;
+use crate::presets::Recorder;
 
 /// The front end carries the tank's parameters and none of the engine's.
 #[test]
@@ -139,4 +140,32 @@ fn the_plugin_opens_on_a_tank_you_can_hear_and_play_through() {
         (0.1..0.5).contains(&mix),
         "the default mix is {mix}, which is not a send-level tank"
     );
+}
+
+/// Every control is either a preset's business or declared not to be.
+///
+/// Walks `param_map` rather than a list written here, so a control added later is a
+/// failing test until someone says which it is (ADR-0018). Out Gain is the only exemption:
+/// it is where the player set their level and no preset here is about loudness.
+///
+/// This calls the real `apply` through [`Recorder`], which is what makes it a check on the
+/// code and not on a copy of the code's list kept beside it. It also replaces what
+/// `applying_a_preset_leaves_the_output_level_alone` can say, since that one reaches no
+/// parameter at all.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    const EXEMPT: [&str; 1] = ["Out Gain"];
+
+    let p = SpringParams::default();
+    let recorder = Recorder::default();
+    PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
+
+    for (_, ptr, _) in p.param_map() {
+        // Safe: the parameter set outlives this call, which is the whole requirement.
+        let name = unsafe { ptr.name() };
+        assert!(
+            recorder.wrote(name) || EXEMPT.contains(&name),
+            "{name} is neither written by a preset nor declared exempt"
+        );
+    }
 }

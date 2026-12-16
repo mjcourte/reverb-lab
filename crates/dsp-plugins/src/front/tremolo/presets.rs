@@ -7,6 +7,10 @@
 //!
 //! Out Gain is the one control a preset never writes. A preset is a sound, and one that
 //! reached the output level would undo a level set for the track rather than for the patch.
+//!
+//! Sync is the other side of that argument and lands the other way. The rate is the patch,
+//! not the track, so a preset stating one in hertz turns Sync off to put that figure back
+//! in the path and its knob back on the panel.
 
 use nice_plug::prelude::*;
 
@@ -72,6 +76,13 @@ impl Preset {
         setter.begin_set_parameter(&p.medium);
         setter.set_parameter(&p.medium, self.medium);
         setter.end_set_parameter(&p.medium);
+
+        // Left on, the division would decide the rate and `rate_hz` above would reach
+        // nothing — and `knob_switched` draws the division in that cell instead, so the
+        // knob holding the figure is not even on the panel to disagree with.
+        setter.begin_set_parameter(&p.sync);
+        setter.set_parameter(&p.sync, false);
+        setter.end_set_parameter(&p.sync);
     }
 
     /// Whether the patch is still this preset, control for control.
@@ -80,7 +91,9 @@ impl Preset {
             (a - b).abs() <= 1e-3 * b.abs().max(1.0)
         }
 
-        if p.medium.value() != self.medium {
+        // A synced patch is not this preset however the Rate knob reads: the figure in
+        // the table is out of the path, and the control holding it is off the panel.
+        if p.sync.value() || p.medium.value() != self.medium {
             return false;
         }
         [

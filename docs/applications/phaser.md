@@ -136,6 +136,16 @@ end that is a chain over components has no engine for one to resolve against, wh
 #74. Out Gain is absent on purpose — a preset is a sound, and one that reached the output
 level would undo a level set for the track rather than for the patch.
 
+Sync goes the other way and every preset turns it off. The rate is the patch, three of these
+are named for a speed, and the section below is why leaving it on would mean loading a speed
+nobody wrote under a name that claims one: the division decides the rate and the knob
+carrying the preset's figure is not on the panel. `still_applies` reads Sync too, so a patch
+synced after the fact stops claiming the name.
+
+`every_control_is_either_a_presets_business_or_declared_exempt` holds that contract from the
+other end: it walks `param_map` and asks the code what `apply` touched, so a control added
+later fails until someone declares which it is. The exemptions are Out Gain and Notch Div.
+
 ## Tempo sync lives in the Rate knob
 
 Sync is a switch in the Rate cell's own upper-left corner, not a row elsewhere on the
