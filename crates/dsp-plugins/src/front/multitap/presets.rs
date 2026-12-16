@@ -112,19 +112,19 @@ impl Preset {
             setter.end_set_parameter(param);
         };
 
-        set(&p.time, self.time_ms);
-        set(&p.offset, self.offset);
-        set(&p.feedback, self.feedback);
-        set(&p.crossfeed, self.crossfeed);
-        set(&p.damping, self.damping_hz);
-        set(&p.tap_spread, self.tap_spread);
-        set(&p.character, self.character);
-        set(&p.mod_depth, self.mod_depth);
-        set(&p.mod_rate, self.mod_rate_hz);
-        set(&p.mod_shape, self.mod_shape);
-        set(&p.mod_skew, self.mod_skew);
-        set(&p.mod_bias, self.mod_bias);
-        set(&p.mod_jitter, self.mod_jitter);
+        set(&p.engine.time, self.time_ms);
+        set(&p.engine.offset, self.offset);
+        set(&p.engine.feedback, self.feedback);
+        set(&p.engine.crossfeed, self.crossfeed);
+        set(&p.engine.damping, self.damping_hz);
+        set(&p.engine.tap_spread, self.tap_spread);
+        set(&p.engine.character, self.character);
+        set(&p.engine.mod_depth, self.mod_depth);
+        set(&p.engine.mod_rate, self.mod_rate_hz);
+        set(&p.engine.mod_shape, self.mod_shape);
+        set(&p.engine.mod_skew, self.mod_skew);
+        set(&p.engine.mod_bias, self.mod_bias);
+        set(&p.engine.mod_jitter, self.mod_jitter);
         set(&p.duck_amount, self.duck_db);
         set(&p.duck_threshold, self.duck_threshold_db);
         set(&p.duck_release, self.duck_release_ms);
@@ -133,7 +133,7 @@ impl Preset {
         set(&p.mix, self.mix);
 
         for ((spacing, level, pan, send, depth, phase), figures) in
-            p.taps().into_iter().zip(self.taps.iter())
+            p.engine.taps().into_iter().zip(self.taps.iter())
         {
             set(spacing, figures.spacing);
             set(level, figures.level);
@@ -143,17 +143,17 @@ impl Preset {
             set(phase, figures.phase);
         }
 
-        set_bool(&p.sync, self.sync);
+        set_bool(&p.engine.sync, self.sync);
 
-        setter.begin_set_parameter(&p.div);
-        setter.set_parameter(&p.div, self.div);
-        setter.end_set_parameter(&p.div);
-        setter.begin_set_parameter(&p.tap_count);
-        setter.set_parameter(&p.tap_count, self.tap_count);
-        setter.end_set_parameter(&p.tap_count);
-        setter.begin_set_parameter(&p.device);
-        setter.set_parameter(&p.device, self.device);
-        setter.end_set_parameter(&p.device);
+        setter.begin_set_parameter(&p.engine.div);
+        setter.set_parameter(&p.engine.div, self.div);
+        setter.end_set_parameter(&p.engine.div);
+        setter.begin_set_parameter(&p.engine.tap_count);
+        setter.set_parameter(&p.engine.tap_count, self.tap_count);
+        setter.end_set_parameter(&p.engine.tap_count);
+        setter.begin_set_parameter(&p.engine.device);
+        setter.set_parameter(&p.engine.device, self.device);
+        setter.end_set_parameter(&p.engine.device);
         setter.begin_set_parameter(&p.input);
         setter.set_parameter(&p.input, self.input);
         setter.end_set_parameter(&p.input);
@@ -166,28 +166,28 @@ impl Preset {
         }
 
         if p.input.value() != self.input
-            || p.device.value() != self.device
-            || p.tap_count.value() != self.tap_count
-            || p.sync.value() != self.sync
-            || p.div.value() != self.div
+            || p.engine.device.value() != self.device
+            || p.engine.tap_count.value() != self.tap_count
+            || p.engine.sync.value() != self.sync
+            || p.engine.div.value() != self.div
         {
             return false;
         }
 
         let scalars = [
-            (p.time.value(), self.time_ms),
-            (p.offset.value(), self.offset),
-            (p.feedback.value(), self.feedback),
-            (p.crossfeed.value(), self.crossfeed),
-            (p.damping.value(), self.damping_hz),
-            (p.tap_spread.value(), self.tap_spread),
-            (p.character.value(), self.character),
-            (p.mod_depth.value(), self.mod_depth),
-            (p.mod_rate.value(), self.mod_rate_hz),
-            (p.mod_shape.value(), self.mod_shape),
-            (p.mod_skew.value(), self.mod_skew),
-            (p.mod_bias.value(), self.mod_bias),
-            (p.mod_jitter.value(), self.mod_jitter),
+            (p.engine.time.value(), self.time_ms),
+            (p.engine.offset.value(), self.offset),
+            (p.engine.feedback.value(), self.feedback),
+            (p.engine.crossfeed.value(), self.crossfeed),
+            (p.engine.damping.value(), self.damping_hz),
+            (p.engine.tap_spread.value(), self.tap_spread),
+            (p.engine.character.value(), self.character),
+            (p.engine.mod_depth.value(), self.mod_depth),
+            (p.engine.mod_rate.value(), self.mod_rate_hz),
+            (p.engine.mod_shape.value(), self.mod_shape),
+            (p.engine.mod_skew.value(), self.mod_skew),
+            (p.engine.mod_bias.value(), self.mod_bias),
+            (p.engine.mod_jitter.value(), self.mod_jitter),
             (p.duck_amount.value(), self.duck_db),
             (p.duck_threshold.value(), self.duck_threshold_db),
             (p.duck_release.value(), self.duck_release_ms),
@@ -199,7 +199,7 @@ impl Preset {
             return false;
         }
 
-        p.taps().iter().zip(self.taps.iter()).all(
+        p.engine.taps().iter().zip(self.taps.iter()).all(
             |((spacing, level, pan, send, depth, phase), want)| {
                 same(spacing.value(), want.spacing)
                     && same(level.value(), want.level)

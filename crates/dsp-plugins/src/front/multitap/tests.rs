@@ -131,10 +131,14 @@ fn every_tap_can_be_swept_to_its_own_depth_at_its_own_phase() {
     use nice_plug::params::InternalParamMut;
 
     let p = MultitapParams::default();
-    unsafe { p.tap_count._internal_set_plain_value(MAX_TAPS as i32) };
+    unsafe {
+        p.engine
+            .tap_count
+            ._internal_set_plain_value(MAX_TAPS as i32)
+    };
 
     let wanted: [(f32, f32); MAX_TAPS] = [(1.0, 0.0), (0.75, 0.25), (0.5, 0.5), (0.25, 0.75)];
-    for ((_, _, _, _, depth, phase), (d, ph)) in p.taps().into_iter().zip(wanted.iter()) {
+    for ((_, _, _, _, depth, phase), (d, ph)) in p.engine.taps().into_iter().zip(wanted.iter()) {
         unsafe { depth._internal_set_plain_value(*d) };
         unsafe { phase._internal_set_plain_value(*ph) };
     }
@@ -183,16 +187,16 @@ fn every_preset_sets_values_its_own_controls_can_reach() {
 
     for preset in PRESETS {
         let n = preset.name;
-        within("Time", n, &p.time, preset.time_ms);
-        within("Offset", n, &p.offset, preset.offset);
-        within("Feedback", n, &p.feedback, preset.feedback);
-        within("Crossfeed", n, &p.crossfeed, preset.crossfeed);
-        within("Damping", n, &p.damping, preset.damping_hz);
-        within("Spread", n, &p.tap_spread, preset.tap_spread);
-        within("Character", n, &p.character, preset.character);
-        within("Mod Depth", n, &p.mod_depth, preset.mod_depth);
-        within("Mod Rate", n, &p.mod_rate, preset.mod_rate_hz);
-        within("Mod Shape", n, &p.mod_shape, preset.mod_shape);
+        within("Time", n, &p.engine.time, preset.time_ms);
+        within("Offset", n, &p.engine.offset, preset.offset);
+        within("Feedback", n, &p.engine.feedback, preset.feedback);
+        within("Crossfeed", n, &p.engine.crossfeed, preset.crossfeed);
+        within("Damping", n, &p.engine.damping, preset.damping_hz);
+        within("Spread", n, &p.engine.tap_spread, preset.tap_spread);
+        within("Character", n, &p.engine.character, preset.character);
+        within("Mod Depth", n, &p.engine.mod_depth, preset.mod_depth);
+        within("Mod Rate", n, &p.engine.mod_rate, preset.mod_rate_hz);
+        within("Mod Shape", n, &p.engine.mod_shape, preset.mod_shape);
         within("Mix", n, &p.mix, preset.mix);
 
         assert!(
@@ -200,7 +204,9 @@ fn every_preset_sets_values_its_own_controls_can_reach() {
             "{n} asks for {} taps",
             preset.tap_count
         );
-        for (i, (spacing, level, pan, send, depth, phase)) in p.taps().into_iter().enumerate() {
+        for (i, (spacing, level, pan, send, depth, phase)) in
+            p.engine.taps().into_iter().enumerate()
+        {
             let t = &preset.taps[i];
             within("a tap spacing", n, spacing, t.spacing);
             within("a tap level", n, level, t.level);
@@ -287,14 +293,15 @@ fn a_grid_with_nothing_heard_still_has_a_picture() {
     use nice_plug::params::InternalParamMut;
 
     let p = MultitapParams::default();
-    for (_, level, ..) in p.taps() {
+    for (_, level, ..) in p.engine.taps() {
         unsafe { level._internal_set_plain_value(0.0) };
     }
     // Reaching the same code the panel does, without a window to draw into: what matters is
     // that the voice list it builds is never empty.
-    let time = resolved_time(&p, 120.0);
-    let live = p.tap_count.value() as usize;
+    let time = engine_time(&p.engine, 120.0);
+    let live = p.engine.tap_count.value() as usize;
     let heard = p
+        .engine
         .taps()
         .iter()
         .take(live)

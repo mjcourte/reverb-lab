@@ -22,6 +22,7 @@
 
 pub mod delay;
 pub mod lab;
+pub mod mega;
 pub mod micropitch;
 pub mod modulation;
 pub mod mono;

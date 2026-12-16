@@ -1671,6 +1671,7 @@ mod tests {
             "Micropitch",
             &crate::front::micropitch::MicropitchParams::default(),
         ));
+        all.extend(named("Mega", &crate::front::mega::MegaParams::default()));
         all.extend(named("Mono", &crate::front::mono::MonoParams::default()));
         all.extend(named(
             "Multitap",

@@ -94,6 +94,8 @@ nice_export_clap!(
     front::delay::BitShopDelay,
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
+    front::mega::BitShopMega,
+    front::mega::BitShopMega,
     front::mono::BitShopMono,
     front::multitap::BitShopMultitap,
     front::reverb::BitShopReverb,
@@ -138,6 +140,7 @@ mod tests {
     #[test]
     fn every_exported_plugin_has_an_identity_of_its_own() {
         use crate::front::delay::BitShopDelay;
+        use crate::front::mega::BitShopMega;
         use crate::front::micropitch::BitShopMicropitch;
         use crate::front::modulation::BitShopModulation;
         use crate::front::mono::BitShopMono;
@@ -152,6 +155,7 @@ mod tests {
             <BitShopDelay as ClapPlugin>::CLAP_ID,
             <BitShopTremolo as ClapPlugin>::CLAP_ID,
             <BitShopMicropitch as ClapPlugin>::CLAP_ID,
+            <BitShopMega as ClapPlugin>::CLAP_ID,
             <BitShopMono as ClapPlugin>::CLAP_ID,
             <BitShopMultitap as ClapPlugin>::CLAP_ID,
             <BitShopReverb as ClapPlugin>::CLAP_ID,
@@ -164,6 +168,7 @@ mod tests {
             <BitShopDelay as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopTremolo as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopMicropitch as Vst3Plugin>::VST3_CLASS_ID,
+            <BitShopMega as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopMono as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopMultitap as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopReverb as Vst3Plugin>::VST3_CLASS_ID,
@@ -176,6 +181,7 @@ mod tests {
             <BitShopDelay as Plugin>::NAME,
             <BitShopTremolo as Plugin>::NAME,
             <BitShopMicropitch as Plugin>::NAME,
+            <BitShopMega as Plugin>::NAME,
             <BitShopMono as Plugin>::NAME,
             <BitShopMultitap as Plugin>::NAME,
             <BitShopReverb as Plugin>::NAME,

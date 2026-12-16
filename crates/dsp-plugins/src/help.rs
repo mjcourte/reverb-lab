@@ -20,6 +20,11 @@ pub fn help(name: &str) -> Option<&'static str> {
              is the usual choice on a mono source."
         }
         "Mix" => "Dry against wet for the whole plugin, after both the delay and the reverb.",
+        "Engine A Level" | "Engine B Level" => {
+            "How much of this engine reaches the output. The two engines run in parallel and \
+             neither hears the other, so these balance two patterns rather than feeding one \
+             into the next."
+        }
         "Output" => "Level at the very end, after Mix.",
         "Duck" => {
             "How far the wet steps back while the source is playing, so a long tail can \

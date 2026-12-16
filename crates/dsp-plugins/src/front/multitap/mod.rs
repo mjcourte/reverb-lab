@@ -99,7 +99,7 @@ pub(crate) const MAX_SPACING: f32 = 3.0;
 /// sweep's own excursion after it. The delay clamps a read it cannot serve rather than
 /// failing, so getting this wrong is silent: the furthest tap would quietly collapse onto
 /// the end of the line and sound like a tap that had stopped moving.
-const MAX_DELAY_SECS: f32 = (2.0 + MAX_SPACING) * MAX_TIME_MS / 1000.0 + 0.5;
+pub(crate) const MAX_DELAY_SECS: f32 = (2.0 + MAX_SPACING) * MAX_TIME_MS / 1000.0 + 0.5;
 
 /// The widest sweep the Depth control will ask for, whatever the time is.
 const MAX_SWEEP_MS: f32 = 60.0;
@@ -125,19 +125,19 @@ pub fn size() -> (u32, u32) {
 const SCOPE_SIZE: egui::Vec2 = egui::Vec2::new(4.0 * KNOB_WIDTH, 2.0 * KNOB_CELL_HEIGHT);
 
 /// The gap between the picture and the knobs under it.
-const SCOPE_KNOB_GAP: f32 = 6.0;
+pub(crate) const SCOPE_KNOB_GAP: f32 = 6.0;
 
 /// How wide the preset menu is drawn, so the longest name does not set the header's width.
 const PRESET_MENU_WIDTH: f32 = 4.0 * KNOB_WIDTH;
 
+/// One tap engine: a line, the grid that reads it, the medium it runs through and the
+/// sweep over it.
+///
+/// Split out so the Mega Delay can hold two (ADR-0066). Everything a second engine would
+/// need its own copy of is here; everything the plugin has one of — the input mode, the
+/// ducker, the output stage — stays outside.
 #[derive(Params)]
-pub struct MultitapParams {
-    pub editor_state: Arc<EguiEditorState>,
-
-    /// What the line is fed. The dry path is untouched by it.
-    #[id = "input"]
-    pub input: EnumParam<ChannelMode>,
-
+pub struct TapEngine {
     // ---- The line ----
     #[id = "mtime"]
     pub time: FloatParam,
@@ -232,6 +232,29 @@ pub struct MultitapParams {
     #[id = "modjit"]
     pub mod_jitter: FloatParam,
 
+    /// The resolved base time in milliseconds, for the offset readout and the per-tap
+    /// spacing readouts — all of which are closures with no parameters to read. See the
+    /// Dual Delay's own note for why the *resolve* does not touch this.
+    #[persist = "timems"]
+    pub time_state: Arc<AtomicU32>,
+}
+
+#[derive(Params)]
+pub struct MultitapParams {
+    pub editor_state: Arc<EguiEditorState>,
+
+    /// What the line is fed. The dry path is untouched by it.
+    #[id = "input"]
+    pub input: EnumParam<ChannelMode>,
+
+    /// One engine: a line, its grid, its medium and its sweep.
+    ///
+    /// Nested without an id prefix, so every control keeps the id it shipped with and a
+    /// saved patch still loads. The Mega Delay nests two of these *with* prefixes, which is
+    /// what makes it two of this plugin rather than a copy of its field list (ADR-0066).
+    #[nested]
+    pub engine: TapEngine,
+
     // ---- Ducking ----
     #[id = "duckamt"]
     pub duck_amount: FloatParam,
@@ -253,12 +276,6 @@ pub struct MultitapParams {
     /// The host's tempo, shared back so the panel reads the same one `process` played.
     #[persist = "tempo"]
     pub tempo: Arc<AtomicU32>,
-
-    /// The resolved base time in milliseconds, for the offset readout and the per-tap
-    /// spacing readouts — all of which are closures with no parameters to read. See the
-    /// Dual Delay's own note for why the *resolve* does not touch this.
-    #[persist = "timems"]
-    pub time_state: Arc<AtomicU32>,
 }
 
 /// One tap's six controls.
@@ -354,7 +371,45 @@ fn clamp_axis(name: &'static str, default: f32) -> FloatParam {
     .with_value_to_string(formatters::v2s_f32_rounded(2))
 }
 
-impl MultitapParams {
+impl TapEngine {
+    /// The grid, in order, so a caller can walk it instead of naming twenty-four fields.
+    pub fn taps(&self) -> [TapRefs<'_>; MAX_TAPS] {
+        [
+            (
+                &self.t1_spacing,
+                &self.t1_level,
+                &self.t1_pan,
+                &self.t1_send,
+                &self.t1_depth,
+                &self.t1_phase,
+            ),
+            (
+                &self.t2_spacing,
+                &self.t2_level,
+                &self.t2_pan,
+                &self.t2_send,
+                &self.t2_depth,
+                &self.t2_phase,
+            ),
+            (
+                &self.t3_spacing,
+                &self.t3_level,
+                &self.t3_pan,
+                &self.t3_send,
+                &self.t3_depth,
+                &self.t3_phase,
+            ),
+            (
+                &self.t4_spacing,
+                &self.t4_level,
+                &self.t4_pan,
+                &self.t4_send,
+                &self.t4_depth,
+                &self.t4_phase,
+            ),
+        ]
+    }
+
     pub fn new(time_state: Arc<AtomicU32>) -> Self {
         // Tap one is the read the delay already had: spacing zero, unity, centre. Every
         // other starts silent, so turning one up gives a tap rather than a tap that has to
@@ -369,10 +424,6 @@ impl MultitapParams {
             tap_params(4, 3.0, 0.0, -1.0, Arc::clone(&time_state));
 
         Self {
-            editor_state: default_state(),
-
-            input: EnumParam::new("Delay Input", ChannelMode::MonoToStereo),
-
             time: FloatParam::new(
                 "Delay Time",
                 300.0,
@@ -520,6 +571,20 @@ impl MultitapParams {
             .with_value_to_string(formatters::v2s_f32_percentage(0))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
+            time_state,
+        }
+    }
+}
+
+impl MultitapParams {
+    pub fn new(time_state: Arc<AtomicU32>) -> Self {
+        Self {
+            editor_state: default_state(),
+
+            engine: TapEngine::new(Arc::clone(&time_state)),
+
+            input: EnumParam::new("Delay Input", ChannelMode::MonoToStereo),
+
             duck_amount: FloatParam::new(
                 "Duck",
                 0.0,
@@ -597,46 +662,7 @@ impl MultitapParams {
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
             tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
-            time_state,
         }
-    }
-
-    /// The grid, in order, so a caller can walk it instead of naming twenty-four fields.
-    pub fn taps(&self) -> [TapRefs<'_>; MAX_TAPS] {
-        [
-            (
-                &self.t1_spacing,
-                &self.t1_level,
-                &self.t1_pan,
-                &self.t1_send,
-                &self.t1_depth,
-                &self.t1_phase,
-            ),
-            (
-                &self.t2_spacing,
-                &self.t2_level,
-                &self.t2_pan,
-                &self.t2_send,
-                &self.t2_depth,
-                &self.t2_phase,
-            ),
-            (
-                &self.t3_spacing,
-                &self.t3_level,
-                &self.t3_pan,
-                &self.t3_send,
-                &self.t3_depth,
-                &self.t3_phase,
-            ),
-            (
-                &self.t4_spacing,
-                &self.t4_level,
-                &self.t4_pan,
-                &self.t4_send,
-                &self.t4_depth,
-                &self.t4_phase,
-            ),
-        ]
     }
 }
 
@@ -655,19 +681,25 @@ pub(crate) fn sweep_ceiling_ms(time_ms: f32) -> f32 {
     (time_ms * SWEEP_SHARE).min(MAX_SWEEP_MS)
 }
 
-/// Where the line rests, in milliseconds, whichever control is deciding.
-fn resolved_time(p: &MultitapParams, bpm: f32) -> f32 {
-    if p.sync.value() {
-        p.div.value().time_ms(bpm)
+/// Where one engine's line rests, whichever control is deciding.
+pub(crate) fn engine_time(e: &TapEngine, bpm: f32) -> f32 {
+    if e.sync.value() {
+        e.div.value().time_ms(bpm)
     } else {
-        p.time.value()
+        e.time.value()
     }
 }
 
 /// Publish the resolved time for the offset and spacing readouts.
 fn publish_time(p: &MultitapParams) {
-    let t = resolved_time(p, host_tempo(&p.tempo));
-    p.time_state.store(t.to_bits(), Ordering::Relaxed);
+    publish_engine_time(&p.engine, host_tempo(&p.tempo));
+}
+
+/// Publish one engine's resolved time, for the readouts that are closures with nothing to
+/// read. A plugin with two engines publishes each.
+pub(crate) fn publish_engine_time(e: &TapEngine, bpm: f32) {
+    e.time_state
+        .store(engine_time(e, bpm).to_bits(), Ordering::Relaxed);
 }
 
 /// Every setting this panel holds, as the one thing `dsp-core` applies.
@@ -676,11 +708,20 @@ fn publish_time(p: &MultitapParams) {
 /// delay has two and they are held together here, so a tap's arrival is one time and the
 /// image is the grid's to decide.
 pub fn multitap_setting(p: &MultitapParams) -> DelaySetting {
-    let time = resolved_time(p, host_tempo(&p.tempo));
-    let channels = p.input.value().to_core();
+    tap_engine_setting(&p.engine, host_tempo(&p.tempo), p.input.value().to_core())
+}
+
+/// Resolve one engine on its own, so a plugin holding two of them resolves each the same
+/// way this one resolves its only one (ADR-0066).
+pub(crate) fn tap_engine_setting(
+    e: &TapEngine,
+    bpm: f32,
+    channels: dsp_core::Channels,
+) -> DelaySetting {
+    let time = engine_time(e, bpm);
 
     let mut taps = [Tap::default(); MAX_TAPS];
-    for (slot, (spacing, level, pan, send, depth, phase)) in taps.iter_mut().zip(p.taps()) {
+    for (slot, (spacing, level, pan, send, depth, phase)) in taps.iter_mut().zip(e.taps()) {
         *slot = Tap {
             spacing: spacing.value(),
             gain: level.value(),
@@ -693,21 +734,21 @@ pub fn multitap_setting(p: &MultitapParams) -> DelaySetting {
 
     DelaySetting {
         time_ms: (time, time),
-        offset: (p.offset.value(), p.offset.value()),
-        feedback: (p.feedback.value(), p.feedback.value()),
+        offset: (e.offset.value(), e.offset.value()),
+        feedback: (e.feedback.value(), e.feedback.value()),
         crossfeed: if channels.isolate_sides() {
             (0.0, 0.0)
         } else {
             // One value both ways. The asymmetric pair is a two-line idea, and here the two
             // lines are held at one time on purpose.
-            (p.crossfeed.value(), p.crossfeed.value())
+            (e.crossfeed.value(), e.crossfeed.value())
         },
-        damping_hz: p.damping.value(),
+        damping_hz: e.damping.value(),
         // Clean is the absence of a medium, so it reaches a clean path through an amount of
         // zero rather than through a set of blocks of its own.
-        flavour: p.device.value().to_core().unwrap_or(Flavour::Digital),
-        character: match p.device.value().to_core() {
-            Some(_) => p.character.value(),
+        flavour: e.device.value().to_core().unwrap_or(Flavour::Digital),
+        character: match e.device.value().to_core() {
+            Some(_) => e.character.value(),
             None => 0.0,
         },
         // Always inside the loop. Outside it the blocks colour the summed output once, so
@@ -715,14 +756,14 @@ pub fn multitap_setting(p: &MultitapParams) -> DelaySetting {
         // of repeats, and not what anyone reached for this plugin to hear.
         character_in_loop: true,
         taps,
-        tap_count: p.tap_count.value() as usize,
-        tap_spread: p.tap_spread.value(),
-        mod_depth_ms: p.mod_depth.value() * sweep_ceiling_ms(time),
-        mod_rate_hz: p.mod_rate.value(),
-        mod_skew: p.mod_skew.value(),
-        mod_shape_axis: p.mod_shape.value(),
-        mod_bias: p.mod_bias.value(),
-        mod_jitter: p.mod_jitter.value(),
+        tap_count: e.tap_count.value() as usize,
+        tap_spread: e.tap_spread.value(),
+        mod_depth_ms: e.mod_depth.value() * sweep_ceiling_ms(time),
+        mod_rate_hz: e.mod_rate.value(),
+        mod_skew: e.mod_skew.value(),
+        mod_shape_axis: e.mod_shape.value(),
+        mod_bias: e.mod_bias.value(),
+        mod_jitter: e.mod_jitter.value(),
         // Nothing: the two sides read one line at one time, so a phase offset between them
         // would be a stereo relationship the grid has not been told about. Width here is the
         // taps' own pans, which is the point of the plugin.
@@ -996,6 +1037,8 @@ pub fn panel(
 ) -> egui::Vec2 {
     publish_time(p);
 
+    let coupled = !p.input.value().to_core().isolate_sides();
+
     chrome(ui, "bitshop-multitap", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
@@ -1013,20 +1056,7 @@ pub fn panel(
                     });
                 });
 
-                // Damping sits here beside Character for the reason the Dual Delay gives:
-                // they are the two halves of one question, and the spine already takes the
-                // one as an argument to the other.
-                section(ui, "Medium", None, |ui| {
-                    ui.horizontal_top(|ui| {
-                        choice(ui, "Device", &p.device, setter);
-                        ui.vertical(|ui| {
-                            knobs(ui, |ui| {
-                                knob(ui, "Character", &p.character, setter);
-                                knob(ui, "Damping", &p.damping, setter);
-                            });
-                        });
-                    });
-                });
+                engine_medium(ui, &p.engine, setter);
 
                 section(ui, "Output", None, |ui| {
                     knobs(ui, |ui| {
@@ -1039,81 +1069,132 @@ pub fn panel(
             });
 
             ui.horizontal_top(|ui| {
-                section(ui, "Line", None, |ui| {
-                    knobs(ui, |ui| {
-                        knob_switched(ui, "Time", &p.time, &p.div, &p.sync, setter);
-                        knob(ui, "Offset", &p.offset, setter);
-                    });
-                    knobs(ui, |ui| {
-                        knob(ui, "Feedback", &p.feedback, setter);
-                        let coupled = !p.input.value().to_core().isolate_sides();
-                        knob_enabled(ui, "Cross-feed", &p.crossfeed, setter, coupled);
-                    });
-                });
-
-                // A column per tap, a row per thing a tap has — the Modulation front end's
-                // voice grid, for the same reason: the layout is the sound here, and four
-                // taps described one at a time is the only way to say what it is.
-                section(ui, "Taps", None, |ui| {
-                    ui.vertical(|ui| {
-                        steps(ui, "Count", &p.tap_count, setter);
-                        let taps = p.taps();
-                        let live = p.tap_count.value() as usize;
-                        let row = |ui: &mut egui::Ui,
-                                   label: Option<&str>,
-                                    pick: for<'a> fn(&'a TapRefs<'a>) -> &'a FloatParam| {
-                            grid_row(ui, 0.0, |ui| {
-                                for (i, tap) in taps.iter().enumerate() {
-                                    let text = label
-                                        .map(|l| l.to_string())
-                                        .unwrap_or_else(|| format!("T{}", i + 1));
-                                    knob_enabled(ui, &text, pick(tap), setter, i < live);
-                                }
-                            });
-                        };
-                        row(ui, None, |t| t.0);
-                        row(ui, Some("Level"), |t| t.1);
-                        row(ui, Some("Pan"), |t| t.2);
-                        row(ui, Some("Send"), |t| t.3);
-                        // The two a tap has that the old four-row grid could not fit. They
-                        // are what turns a train of echoes into three machines fed from one
-                        // input, which is what a tri-chorus is.
-                        row(ui, Some("Depth"), |t| t.4);
-                        row(ui, Some("Phase"), |t| t.5);
-                        // Under the grid rather than beside the count: it decides whether
-                        // the row of pans above is heard at all, so it reads as the grid's
-                        // own footer.
-                        grid_row(ui, 0.0, |ui| {
-                            knob(ui, "Spread", &p.tap_spread, setter);
-                        });
-                    });
-                });
-
-                section(ui, "Modulation", None, |ui| {
-                    // Depth and Rate beside the picture they describe, the four that shape
-                    // the curve underneath it, as the Dual Delay and Modulation lay them
-                    // out. No Stereo here: the Phase row in the grid is where a tap says
-                    // where it reads the sweep.
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            knob(ui, "Depth", &p.mod_depth, setter);
-                            knob(ui, "Rate", &p.mod_rate, setter);
-                        });
-                        ui.vertical(|ui| {
-                            sweep_view(ui, p);
-                            ui.add_space(SCOPE_KNOB_GAP);
-                            centred_knobs(ui, 4, |ui| {
-                                knob(ui, "Shape", &p.mod_shape, setter);
-                                knob(ui, "Skew", &p.mod_skew, setter);
-                                knob(ui, "Bias", &p.mod_bias, setter);
-                                knob(ui, "Jitter", &p.mod_jitter, setter);
-                            });
-                        });
-                    });
-                });
+                engine_body(ui, &p.engine, setter, host_tempo(&p.tempo), coupled);
             });
         });
     })
+}
+
+/// The medium section, which both plugins that own a [`TapEngine`] draw.
+pub(crate) fn engine_medium(ui: &mut egui::Ui, e: &TapEngine, setter: &ParamSetter) {
+    // Damping sits here beside Character for the reason the Dual Delay gives:
+    // they are the two halves of one question, and the spine already takes the
+    // one as an argument to the other.
+    section(ui, "Medium", None, |ui| {
+        ui.horizontal_top(|ui| {
+            choice(ui, "Device", &e.device, setter);
+            ui.vertical(|ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Character", &e.character, setter);
+                    knob(ui, "Damping", &e.damping, setter);
+                });
+            });
+        });
+    });
+}
+
+/// One engine's line, grid and sweep, drawn the same way wherever the engine lives.
+///
+/// The Mega Delay draws this twice and the Multitap once, which is what makes the two
+/// plugins the same engine rather than the same code typed twice (ADR-0066).
+/// One engine's line: the time it rests at, the offset and what comes back.
+pub(crate) fn engine_line(ui: &mut egui::Ui, e: &TapEngine, setter: &ParamSetter, coupled: bool) {
+    section(ui, "Line", None, |ui| {
+        knobs(ui, |ui| {
+            knob_switched(ui, "Time", &e.time, &e.div, &e.sync, setter);
+            knob(ui, "Offset", &e.offset, setter);
+        });
+        knobs(ui, |ui| {
+            knob(ui, "Feedback", &e.feedback, setter);
+            knob_enabled(ui, "Cross-feed", &e.crossfeed, setter, coupled);
+        });
+    });
+
+    // A column per tap, a row per thing a tap has — the Modulation front end's
+    // voice grid, for the same reason: the layout is the sound here, and four
+    // taps described one at a time is the only way to say what it is.
+}
+
+/// One engine's grid, which is the tall one: six rows and a footer.
+pub(crate) fn engine_taps(ui: &mut egui::Ui, e: &TapEngine, setter: &ParamSetter) {
+    section(ui, "Taps", None, |ui| {
+        ui.vertical(|ui| {
+            steps(ui, "Count", &e.tap_count, setter);
+            let taps = e.taps();
+            let live = e.tap_count.value() as usize;
+            let row = |ui: &mut egui::Ui,
+                       label: Option<&str>,
+                       pick: for<'a> fn(&'a TapRefs<'a>) -> &'a FloatParam| {
+                grid_row(ui, 0.0, |ui| {
+                    for (i, tap) in taps.iter().enumerate() {
+                        let text = label
+                            .map(|l| l.to_string())
+                            .unwrap_or_else(|| format!("T{}", i + 1));
+                        knob_enabled(ui, &text, pick(tap), setter, i < live);
+                    }
+                });
+            };
+            row(ui, None, |t| t.0);
+            row(ui, Some("Level"), |t| t.1);
+            row(ui, Some("Pan"), |t| t.2);
+            row(ui, Some("Send"), |t| t.3);
+            // The two a tap has that the old four-row grid could not fit. They
+            // are what turns a train of echoes into three machines fed from one
+            // input, which is what a tri-chorus is.
+            row(ui, Some("Depth"), |t| t.4);
+            row(ui, Some("Phase"), |t| t.5);
+            // Under the grid rather than beside the count: it decides whether
+            // the row of pans above is heard at all, so it reads as the grid's
+            // own footer.
+            grid_row(ui, 0.0, |ui| {
+                knob(ui, "Spread", &e.tap_spread, setter);
+            });
+        });
+    });
+}
+
+/// One engine's sweep, and the picture of it.
+pub(crate) fn engine_mod(ui: &mut egui::Ui, e: &TapEngine, setter: &ParamSetter, bpm: f32) {
+    section(ui, "Modulation", None, |ui| {
+        // Depth and Rate beside the picture they describe, the four that shape
+        // the curve underneath it, as the Dual Delay and Modulation lay them
+        // out. No Stereo here: the Phase row in the grid is where a tap says
+        // where it reads the sweep.
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                knob(ui, "Depth", &e.mod_depth, setter);
+                knob(ui, "Rate", &e.mod_rate, setter);
+            });
+            ui.vertical(|ui| {
+                sweep_view(ui, e, bpm);
+                ui.add_space(SCOPE_KNOB_GAP);
+                centred_knobs(ui, 4, |ui| {
+                    knob(ui, "Shape", &e.mod_shape, setter);
+                    knob(ui, "Skew", &e.mod_skew, setter);
+                    knob(ui, "Bias", &e.mod_bias, setter);
+                    knob(ui, "Jitter", &e.mod_jitter, setter);
+                });
+            });
+        });
+    });
+}
+
+/// One engine's line, grid and sweep, laid out the way both plugins want them.
+///
+/// The short boxes stack in a column beside the grid, which is six rows tall: side by side
+/// they left a hole under the short ones as deep as the grid.
+pub(crate) fn engine_body(
+    ui: &mut egui::Ui,
+    e: &TapEngine,
+    setter: &ParamSetter,
+    bpm: f32,
+    coupled: bool,
+) {
+    ui.vertical(|ui| {
+        engine_line(ui, e, setter, coupled);
+        engine_mod(ui, e, setter, bpm);
+    });
+    engine_taps(ui, e, setter);
 }
 
 /// Centre a row of `n` knobs under the picture above it.
@@ -1133,12 +1214,12 @@ fn centred_knobs(ui: &mut egui::Ui, n: usize, body: impl FnOnce(&mut egui::Ui)) 
 /// One trace per tap that is heard, because each has its own depth and its own place in the
 /// cycle — which is the whole of what the two new rows buy, and the only way to see at a
 /// glance whether four voices are spread around the turn or stacked on top of each other.
-fn sweep_view(ui: &mut egui::Ui, p: &MultitapParams) {
-    let time = resolved_time(p, host_tempo(&p.tempo));
-    let depth = p.mod_depth.value() * sweep_ceiling_ms(time);
-    let live = p.tap_count.value() as usize;
+fn sweep_view(ui: &mut egui::Ui, e: &TapEngine, bpm: f32) {
+    let time = engine_time(e, bpm);
+    let depth = e.mod_depth.value() * sweep_ceiling_ms(time);
+    let live = e.tap_count.value() as usize;
 
-    let voices: Vec<SweepVoice> = p
+    let voices: Vec<SweepVoice> = e
         .taps()
         .iter()
         .take(live)
@@ -1165,11 +1246,11 @@ fn sweep_view(ui: &mut egui::Ui, p: &MultitapParams) {
     let picture = sweep_picture(
         &voices,
         depth,
-        p.mod_rate.value(),
-        p.mod_shape.value(),
-        p.mod_skew.value(),
-        p.mod_bias.value(),
-        p.mod_jitter.value(),
+        e.mod_rate.value(),
+        e.mod_shape.value(),
+        e.mod_skew.value(),
+        e.mod_bias.value(),
+        e.mod_jitter.value(),
         SWEEP_MAPPING,
     );
 

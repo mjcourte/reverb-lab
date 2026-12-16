@@ -1,0 +1,408 @@
+//! The named starting points this front end offers.
+//!
+//! Figures rather than a `dsp_core::Settings`, for the reason the other chain front ends
+//! give: a chain over components has no engine for one to resolve against, which is issue
+//! #74. Every field is a control on the panel, deliberately.
+//!
+//! What a preset here is *for* is the pair. A sound that one engine can make belongs on the
+//! [Multitap](../multitap/index.html); these are the ones that need two times at once, which
+//! is the only thing this plugin can say that the Multitap cannot.
+//!
+//! Out Gain is the one control no preset writes. A preset is a sound, and one that reached
+//! the output level would undo a level set for the track rather than for the patch.
+
+use nice_plug::prelude::*;
+
+use super::MegaParams;
+use crate::front::multitap::TapEngine;
+use crate::units::{ChannelMode, Medium, TempoDivision};
+use dsp_core::primitives::multitap::MAX_TAPS;
+
+/// One tap's figures, in the units its own knobs read.
+#[derive(Clone, Copy)]
+pub struct TapFigures {
+    pub spacing: f32,
+    pub level: f32,
+    pub pan: f32,
+    pub send: f32,
+    pub depth: f32,
+    pub phase: f32,
+}
+
+const fn off(spacing: f32, pan: f32) -> TapFigures {
+    TapFigures {
+        spacing,
+        level: 0.0,
+        pan,
+        send: 0.0,
+        depth: 1.0,
+        phase: 0.0,
+    }
+}
+
+const fn tap(spacing: f32, level: f32, pan: f32) -> TapFigures {
+    TapFigures {
+        spacing,
+        level,
+        pan,
+        send: 0.0,
+        depth: 1.0,
+        phase: 0.0,
+    }
+}
+
+/// One engine's figures: a line, its grid, its medium and its sweep.
+#[derive(Clone, Copy)]
+pub struct EngineFigures {
+    pub time_ms: f32,
+    pub sync: bool,
+    pub div: TempoDivision,
+    pub offset: f32,
+    pub feedback: f32,
+    pub crossfeed: f32,
+    pub damping_hz: f32,
+
+    pub tap_count: i32,
+    pub tap_spread: f32,
+    pub taps: [TapFigures; MAX_TAPS],
+
+    pub character: f32,
+    pub device: Medium,
+
+    pub mod_depth: f32,
+    pub mod_rate_hz: f32,
+    pub mod_shape: f32,
+    pub mod_skew: f32,
+    pub mod_bias: f32,
+    pub mod_jitter: f32,
+}
+
+/// What an engine that is only a delay leaves alone.
+const PLAIN_ENGINE: EngineFigures = EngineFigures {
+    time_ms: 300.0,
+    sync: false,
+    div: TempoDivision::Eighth,
+    offset: 0.0,
+    feedback: 0.35,
+    crossfeed: 0.0,
+    damping_hz: 8_000.0,
+    tap_count: 1,
+    tap_spread: 0.0,
+    taps: [
+        tap(0.0, 1.0, 0.0),
+        off(1.0, -1.0),
+        off(2.0, 1.0),
+        off(3.0, -1.0),
+    ],
+    character: 0.0,
+    device: Medium::Tape,
+    mod_depth: 0.0,
+    mod_rate_hz: 0.3,
+    mod_shape: 0.0,
+    mod_skew: 0.0,
+    mod_bias: 0.0,
+    mod_jitter: 0.0,
+};
+
+/// A named starting point for this front end.
+pub struct Preset {
+    pub name: &'static str,
+    pub note: &'static str,
+
+    pub input: ChannelMode,
+    pub a: EngineFigures,
+    pub b: EngineFigures,
+
+    pub level_a: f32,
+    pub level_b: f32,
+
+    pub duck_db: f32,
+    pub duck_threshold_db: f32,
+    pub duck_release_ms: f32,
+
+    pub post_hp_hz: f32,
+    pub post_lp_hz: f32,
+    pub mix: f32,
+}
+
+fn write_engine(e: &TapEngine, f: &EngineFigures, setter: &ParamSetter) {
+    let set = |param: &FloatParam, v: f32| {
+        setter.begin_set_parameter(param);
+        setter.set_parameter(param, v);
+        setter.end_set_parameter(param);
+    };
+
+    set(&e.time, f.time_ms);
+    set(&e.offset, f.offset);
+    set(&e.feedback, f.feedback);
+    set(&e.crossfeed, f.crossfeed);
+    set(&e.damping, f.damping_hz);
+    set(&e.tap_spread, f.tap_spread);
+    set(&e.character, f.character);
+    set(&e.mod_depth, f.mod_depth);
+    set(&e.mod_rate, f.mod_rate_hz);
+    set(&e.mod_shape, f.mod_shape);
+    set(&e.mod_skew, f.mod_skew);
+    set(&e.mod_bias, f.mod_bias);
+    set(&e.mod_jitter, f.mod_jitter);
+
+    for ((spacing, level, pan, send, depth, phase), figures) in
+        e.taps().into_iter().zip(f.taps.iter())
+    {
+        set(spacing, figures.spacing);
+        set(level, figures.level);
+        set(pan, figures.pan);
+        set(send, figures.send);
+        set(depth, figures.depth);
+        set(phase, figures.phase);
+    }
+
+    setter.begin_set_parameter(&e.sync);
+    setter.set_parameter(&e.sync, f.sync);
+    setter.end_set_parameter(&e.sync);
+    setter.begin_set_parameter(&e.div);
+    setter.set_parameter(&e.div, f.div);
+    setter.end_set_parameter(&e.div);
+    setter.begin_set_parameter(&e.tap_count);
+    setter.set_parameter(&e.tap_count, f.tap_count);
+    setter.end_set_parameter(&e.tap_count);
+    setter.begin_set_parameter(&e.device);
+    setter.set_parameter(&e.device, f.device);
+    setter.end_set_parameter(&e.device);
+}
+
+fn engine_matches(e: &TapEngine, f: &EngineFigures) -> bool {
+    fn same(a: f32, b: f32) -> bool {
+        (a - b).abs() <= 1e-3 * b.abs().max(1.0)
+    }
+
+    if e.device.value() != f.device
+        || e.tap_count.value() != f.tap_count
+        || e.sync.value() != f.sync
+        || e.div.value() != f.div
+    {
+        return false;
+    }
+
+    let scalars = [
+        (e.time.value(), f.time_ms),
+        (e.offset.value(), f.offset),
+        (e.feedback.value(), f.feedback),
+        (e.crossfeed.value(), f.crossfeed),
+        (e.damping.value(), f.damping_hz),
+        (e.tap_spread.value(), f.tap_spread),
+        (e.character.value(), f.character),
+        (e.mod_depth.value(), f.mod_depth),
+        (e.mod_rate.value(), f.mod_rate_hz),
+        (e.mod_shape.value(), f.mod_shape),
+        (e.mod_skew.value(), f.mod_skew),
+        (e.mod_bias.value(), f.mod_bias),
+        (e.mod_jitter.value(), f.mod_jitter),
+    ];
+    if !scalars.iter().all(|&(now, want)| same(now, want)) {
+        return false;
+    }
+
+    e.taps()
+        .iter()
+        .zip(f.taps.iter())
+        .all(|((spacing, level, pan, send, depth, phase), want)| {
+            same(spacing.value(), want.spacing)
+                && same(level.value(), want.level)
+                && same(pan.value(), want.pan)
+                && same(send.value(), want.send)
+                && same(depth.value(), want.depth)
+                && same(phase.value(), want.phase)
+        })
+}
+
+impl Preset {
+    /// Write every control, through the host, as one gesture each.
+    pub fn apply(&self, p: &MegaParams, setter: &ParamSetter) {
+        let set = |param: &FloatParam, v: f32| {
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, v);
+            setter.end_set_parameter(param);
+        };
+
+        write_engine(&p.a, &self.a, setter);
+        write_engine(&p.b, &self.b, setter);
+
+        set(&p.level_a, self.level_a);
+        set(&p.level_b, self.level_b);
+        set(&p.duck_amount, self.duck_db);
+        set(&p.duck_threshold, self.duck_threshold_db);
+        set(&p.duck_release, self.duck_release_ms);
+        set(&p.post_highpass, self.post_hp_hz);
+        set(&p.post_lowpass, self.post_lp_hz);
+        set(&p.mix, self.mix);
+
+        setter.begin_set_parameter(&p.input);
+        setter.set_parameter(&p.input, self.input);
+        setter.end_set_parameter(&p.input);
+    }
+
+    /// Whether the patch on the panel is still this preset, control for control.
+    pub fn still_applies(&self, p: &MegaParams) -> bool {
+        fn same(a: f32, b: f32) -> bool {
+            (a - b).abs() <= 1e-3 * b.abs().max(1.0)
+        }
+
+        p.input.value() == self.input
+            && same(p.level_a.value(), self.level_a)
+            && same(p.level_b.value(), self.level_b)
+            && same(p.duck_amount.value(), self.duck_db)
+            && same(p.duck_threshold.value(), self.duck_threshold_db)
+            && same(p.duck_release.value(), self.duck_release_ms)
+            && same(p.post_highpass.value(), self.post_hp_hz)
+            && same(p.post_lowpass.value(), self.post_lp_hz)
+            && same(p.mix.value(), self.mix)
+            && engine_matches(&p.a, &self.a)
+            && engine_matches(&p.b, &self.b)
+    }
+}
+
+/// What a preset that is only a pair of delays leaves alone.
+const PLAIN: Preset = Preset {
+    name: "",
+    note: "",
+    input: ChannelMode::MonoToStereo,
+    a: PLAIN_ENGINE,
+    b: PLAIN_ENGINE,
+    level_a: 1.0,
+    level_b: 1.0,
+    duck_db: 0.0,
+    duck_threshold_db: -24.0,
+    duck_release_ms: 180.0,
+    post_hp_hz: 20.0,
+    post_lp_hz: 20_000.0,
+    mix: 0.35,
+};
+
+/// Every named starting point, in the order the list shows them.
+///
+/// Each one needs both engines. A patch whose second engine is silent, or whose two engines
+/// are set alike, is a Multitap patch on a bigger panel —
+/// `every_preset_needs_both_engines` is what keeps one out of this list.
+pub const PRESETS: &[Preset] = &[
+    Preset {
+        name: "Three Against Four",
+        note: "A triplet figure against a straight one, both locked to the host. Neither \
+               engine can hear the other, so the two patterns cross without smearing.",
+        a: EngineFigures {
+            sync: true,
+            div: TempoDivision::EighthTriplet,
+            feedback: 0.42,
+            damping_hz: 7_000.0,
+            tap_count: 3,
+            tap_spread: 1.0,
+            taps: [
+                tap(0.0, 1.0, -0.8),
+                tap(1.0, 0.7, 0.0),
+                tap(2.0, 0.5, 0.8),
+                off(3.0, -1.0),
+            ],
+            ..PLAIN_ENGINE
+        },
+        b: EngineFigures {
+            sync: true,
+            div: TempoDivision::Sixteenth,
+            feedback: 0.3,
+            damping_hz: 4_500.0,
+            tap_count: 4,
+            tap_spread: 1.0,
+            taps: [
+                tap(0.0, 0.8, 0.9),
+                tap(1.0, 0.6, -0.3),
+                tap(2.0, 0.45, 0.3),
+                tap(3.0, 0.3, -0.9),
+            ],
+            character: 0.4,
+            device: Medium::Bbd,
+            ..PLAIN_ENGINE
+        },
+        level_b: 0.7,
+        mix: 0.4,
+        ..PLAIN
+    },
+    Preset {
+        name: "Near and Far",
+        note: "A short bright figure in front of a long dark one. The two times are an \
+               octave apart in the only sense a delay has, so the far one lands on every \
+               second arrival of the near.",
+        a: EngineFigures {
+            time_ms: 220.0,
+            feedback: 0.45,
+            damping_hz: 11_000.0,
+            tap_count: 2,
+            tap_spread: 1.0,
+            taps: [
+                tap(0.0, 1.0, -0.6),
+                tap(0.5, 0.6, 0.6),
+                off(2.0, 1.0),
+                off(3.0, -1.0),
+            ],
+            ..PLAIN_ENGINE
+        },
+        b: EngineFigures {
+            time_ms: 440.0,
+            feedback: 0.68,
+            damping_hz: 2_800.0,
+            tap_count: 2,
+            tap_spread: 1.0,
+            taps: [
+                tap(0.0, 1.0, 0.9),
+                tap(-0.5, 0.5, -0.9),
+                off(2.0, 1.0),
+                off(3.0, -1.0),
+            ],
+            character: 0.7,
+            device: Medium::Tape,
+            mod_depth: 0.1,
+            mod_rate_hz: 0.4,
+            mod_jitter: 0.3,
+            ..PLAIN_ENGINE
+        },
+        level_b: 0.8,
+        mix: 0.42,
+        ..PLAIN
+    },
+    Preset {
+        name: "Two Circles",
+        note: "Circular Delays twice over, at two lap lengths. Each engine's base read is \
+               the end of its own cluster, so neither pattern averages into the other.",
+        a: EngineFigures {
+            time_ms: 900.0,
+            feedback: 0.6,
+            damping_hz: 8_000.0,
+            tap_count: 3,
+            tap_spread: 1.0,
+            taps: [
+                tap(0.0, 1.0, 0.0),
+                tap(-0.675, 1.0, -1.0),
+                tap(-0.335, 0.707, 1.0),
+                off(3.0, -1.0),
+            ],
+            ..PLAIN_ENGINE
+        },
+        b: EngineFigures {
+            time_ms: 600.0,
+            feedback: 0.55,
+            damping_hz: 5_500.0,
+            tap_count: 3,
+            tap_spread: 1.0,
+            taps: [
+                tap(0.0, 0.9, 0.0),
+                tap(-0.667, 0.9, 1.0),
+                tap(-0.333, 0.65, -1.0),
+                off(3.0, -1.0),
+            ],
+            character: 0.5,
+            device: Medium::Dig,
+            ..PLAIN_ENGINE
+        },
+        level_b: 0.75,
+        mix: 0.45,
+        ..PLAIN
+    },
+];

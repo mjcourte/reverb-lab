@@ -189,6 +189,7 @@ pub enum FrontEnd {
     Reverb,
     Tremolo,
     Micropitch,
+    Mega,
     Mono,
     Multitap,
     Modulation,
@@ -197,11 +198,12 @@ pub enum FrontEnd {
 }
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 9] = [
+    pub const ALL: [FrontEnd; 10] = [
         FrontEnd::Delay,
         FrontEnd::Reverb,
         FrontEnd::Tremolo,
         FrontEnd::Micropitch,
+        FrontEnd::Mega,
         FrontEnd::Mono,
         FrontEnd::Multitap,
         FrontEnd::Modulation,
@@ -216,6 +218,7 @@ impl FrontEnd {
             FrontEnd::Reverb => "reverb",
             FrontEnd::Tremolo => "tremolo",
             FrontEnd::Micropitch => "micropitch",
+            FrontEnd::Mega => "mega",
             FrontEnd::Mono => "mono",
             FrontEnd::Multitap => "multitap",
             FrontEnd::Modulation => "modulation",
@@ -241,6 +244,7 @@ impl FrontEnd {
             FrontEnd::Reverb => crate::front::reverb::MIN_SIZE,
             FrontEnd::Tremolo => crate::front::tremolo::MIN_SIZE,
             FrontEnd::Micropitch => crate::front::micropitch::MIN_SIZE,
+            FrontEnd::Mega => crate::front::mega::MIN_SIZE,
             FrontEnd::Mono => crate::front::mono::MIN_SIZE,
             FrontEnd::Multitap => crate::front::multitap::MIN_SIZE,
             FrontEnd::Modulation => crate::front::modulation::MIN_SIZE,
@@ -328,6 +332,12 @@ impl FrontEnd {
                     content.set(crate::front::micropitch::panel(
                         ui, &params, setter, &mut None,
                     ));
+                })
+            }
+            FrontEnd::Mega => {
+                let params = crate::front::mega::MegaParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::mega::panel(ui, &params, setter, &mut None))
                 })
             }
             FrontEnd::Mono => {
@@ -427,6 +437,15 @@ impl FrontEnd {
                 out.extend(literals(include_str!("front/micropitch/mod.rs")));
                 out.extend(literals(include_str!("front/micropitch/presets.rs")));
                 out.extend(literals(include_str!("front/micropitch/voices.rs")));
+            }
+            FrontEnd::Mega => {
+                out.extend(param_text(&crate::front::mega::MegaParams::default()));
+                out.extend(literals(include_str!("front/mega/mod.rs")));
+                out.extend(literals(include_str!("front/mega/presets.rs")));
+                for preset in crate::front::mega::PRESETS {
+                    out.push(preset.name.to_string());
+                    out.push(preset.note.to_string());
+                }
             }
             FrontEnd::Mono => {
                 out.extend(param_text(&crate::front::mono::MonoParams::default()));

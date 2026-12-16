@@ -97,3 +97,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0063](0063-a-dual-delay-and-a-multitap-are-two-plugins.md) | Two lines and a tap grid are two plugins, not two halves of one | Accepted |
 | [0064](0064-cross-feed-is-a-pair-not-a-scalar.md) | Cross-feed is a pair, because the sides need not agree | Accepted |
 | [0065](0065-the-cores-preset-list-is-the-networks-reverb-sounds.md) | The core's preset list is the network's reverb sounds, so a circulating delay left it | Accepted |
+| [0066](0066-two-engines-is-the-only-honest-way-to-two-times.md) | Two tap engines, because widening one is what ADR-0063 closed | Accepted |
