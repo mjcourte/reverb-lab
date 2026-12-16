@@ -1,5 +1,4 @@
-//! The Reverb front end: the tail, and only as much of the delay as a reverb has an
-//! opinion about (ADR-0053).
+//! The Reverb front end: the tail, and nothing in front of it (ADR-0053).
 //!
 //! A view of [`dsp_core::Engine`], like the Delay and unlike the Tremolo and Micropitch
 //! front ends. It is the Delay seen from the other end of the one axis this project is
@@ -7,26 +6,26 @@
 //! instead of the identity end. Nothing here is a second signal path, which is the rule
 //! ADR-0028 and ADR-0029 set.
 //!
-//! Thirty-seven of the seventy-eight parameters: the continuum's seven, the tail's five,
-//! the network's six, the gate's seven, the dynamics' four, the output's six and the early
-//! stage's two. The other forty-one are held — the delay's own controls, the tremolo, the
-//! feed matrix and the detuner.
+//! Thirty-five of the seventy-eight parameters: the continuum's seven, the tail's five,
+//! the network's six, the gate's seven, the dynamics' four and the output's six. The other
+//! forty-three are held — the delay's own controls, the early stage and its mix, the
+//! tremolo, the feed matrix and the detuner.
 //!
-//! **What "no full delay controls" means here.** The panel has no delay times, divisions,
-//! taps, feedback or character: the early reflections are the network's, which is what the
-//! density axis is for — walked down, the same structure *is* a pattern of discrete early
-//! reflections rather than a wash. What it does keep is [`crate::EarlyMixGroup`]: how loud
-//! the stereo delay is and how hard it drives the tail. Those two are not delay controls,
-//! they are the amount of a stage, and a reverb has an opinion about them even when it has
-//! none about what that stage is doing.
+//! **There are no early reflections here, and that is the whole shape of this front end.**
+//! Not "no controls for them": none at all. The early stage is held at a default that is
+//! silent, so what reaches the output is the network and only the network. A room's early
+//! pattern is the network walked *down* the density axis — the same structure at a lower
+//! density is a pattern of discrete reflections rather than a wash — which is why a
+//! separate early stage would be a second way to make the same sound, and ADR-0029 is
+//! about exactly that.
 //!
-//! That split was expected to be forced by the presets and was not. Every reverb preset
-//! leaves both of those at the base value, because `Settings::default` already has the
-//! early stage silent and the network up — the reverb presets restate it rather than
-//! change it. So unlike `TailGroup`, which a failing test dragged out of `LateGroup`,
-//! `EarlyMixGroup` exists for the control surface alone. That is the thinner of the two
-//! reasons and is worth saying plainly: nothing would load wrong without it.
-
+//! [`crate::EarlyMixGroup`] was on this panel for a while, as the two controls that say
+//! how loud the early stage is and how hard it drives the tail. It is held now. The
+//! argument for keeping it had already admitted its own weakness: every reverb preset
+//! leaves both at the base value, because `Settings::default` has the early stage silent,
+//! so the presets restated the default rather than changing it, and the module header said
+//! plainly that nothing would load wrong without it. A control that no preset moves, on a
+//! stage this front end does not have, is a control for a stage that belongs to the Lab.
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -74,9 +73,6 @@ pub struct ReverbParams {
     pub late: LateGroup,
 
     #[nested]
-    pub early_mix: EarlyMixGroup,
-
-    #[nested]
     pub gate: GateGroup,
 
     #[nested]
@@ -91,6 +87,7 @@ pub struct ReverbParams {
     // every group; each stays at its default for the life of the instance. Writing one
     // through the setter would fault rather than be ignored: see the Delay's module header.
     pub early: EarlyGroup,
+    pub early_mix: EarlyMixGroup,
     pub trem: TremGroup,
     pub routing: RoutingGroup,
     pub micro: MicropitchGroup,
@@ -107,12 +104,12 @@ impl ReverbParams {
             continuum: ContinuumGroup::default(),
             tail: TailGroup::default(),
             late: LateGroup::default(),
-            early_mix: EarlyMixGroup::default(),
             gate: GateGroup::default(),
             dynamics: DynamicsGroup::default(),
             output: OutputGroup::default(),
 
             early: EarlyGroup::new(range_state),
+            early_mix: EarlyMixGroup::default(),
             trem: TremGroup::default(),
             routing: RoutingGroup::default(),
             micro: MicropitchGroup::default(),
@@ -320,21 +317,6 @@ pub fn panel(
                     choice(ui, "Lines", &p.continuum.late_lines, setter);
                     choice(ui, "Topology", &p.continuum.late_topology, setter);
                 });
-
-                // The whole of the delay stage this panel has an opinion about: how loud
-                // it is, and how hard it drives the tail. No controls for what it is
-                // doing — that is the Delay front end's panel. See the module header.
-                //
-                // Under the Reverb section rather than beside the gate, because `Early
-                // Out` and `Reverb Out` are the same kind of control — the two halves of
-                // the wet signal — and reading them together is worth more than the
-                // thirteen points a tighter packing of the columns would save.
-                section(ui, "Early", None, |ui| {
-                    knobs(ui, |ui| {
-                        knob(ui, "Early Out", &p.early_mix.delay_level, setter);
-                        knob(ui, "Early -> Rev", &p.early_mix.delay_send, setter);
-                    });
-                });
             });
 
             ui.vertical(|ui| {
@@ -387,7 +369,9 @@ pub fn panel(
                 });
 
                 section(ui, "Output", None, |ui| {
-                    choice(ui, "Channels", &p.output.channel_mode, setter);
+                    // "Input" as the four delays label it: the menu says what arrives,
+                    // and what leaves is decided by the pans and the width (ADR-0069).
+                    choice(ui, "Input", &p.output.channel_mode, setter);
                     knobs(ui, |ui| {
                         knob(ui, "Mix", &p.output.mix, setter);
                         knob(ui, "Out Gain", &p.output.output_gain, setter);
@@ -428,13 +412,13 @@ mod tests {
     use super::*;
     use nice_plug::params::Params;
 
-    /// The host sees the seven groups this panel shows and none of the four it holds.
+    /// The host sees the six groups this panel shows and none of the five it holds.
     ///
-    /// Thirty-seven of the seventy-eight, and the ids are the Lab's own: `#[nested]`
+    /// Thirty-five of the seventy-eight, and the ids are the Lab's own: `#[nested]`
     /// without an `id_prefix` inlines a child's fields unprefixed, which is what lets a
     /// front end expose a subset without renaming anything.
     #[test]
-    fn the_reverb_front_end_shows_the_seven_groups_it_owns() {
+    fn the_reverb_front_end_shows_the_six_groups_it_owns() {
         let params = ReverbParams::default();
         let ids: Vec<String> = params
             .param_map()
@@ -444,21 +428,18 @@ mod tests {
 
         assert_eq!(
             ids.len(),
-            37,
-            "the panel's groups came to {} parameters, not 37: {ids:?}",
+            35,
+            "the panel's groups came to {} parameters, not 35: {ids:?}",
             ids.len()
         );
 
-        // The two `EarlyMixGroup` exists for. No preset needs them — see the module
-        // header — but a reverb with no control over how much early reflection it has is
-        // missing a control, which is why they are here.
-        for owed in ["dlevel", "dsend"] {
-            assert!(ids.iter().any(|id| id == owed), "{owed} is not exposed");
-        }
-
-        // A sample of each held group. If one of these appears, a group stopped being
-        // held and the panel owes it controls.
-        for hidden in ["dtimel", "dtaps", "dflav", "tremrate", "in2dly", "mpcents"] {
+        // A sample of each held group, `EarlyMixGroup` included. If one of these appears,
+        // a group stopped being held and the panel owes it controls. `dlevel` and
+        // `dsend` are the early stage's level and its drive into the tail: this front
+        // end has no early reflections at all, so it has no amount of them either.
+        for hidden in [
+            "dlevel", "dsend", "dtimel", "dtaps", "dflav", "tremrate", "in2dly", "mpcents",
+        ] {
             assert!(
                 !ids.iter().any(|id| id == hidden),
                 "{hidden} is exposed, but nothing on this panel writes it"

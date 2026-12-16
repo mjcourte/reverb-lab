@@ -95,7 +95,6 @@ nice_export_clap!(
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
     front::mega::BitShopMega,
-    front::mega::BitShopMega,
     front::mono::BitShopMono,
     front::multitap::BitShopMultitap,
     front::reverb::BitShopReverb,
@@ -108,6 +107,7 @@ nice_export_vst3!(
     front::delay::BitShopDelay,
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
+    front::mega::BitShopMega,
     front::mono::BitShopMono,
     front::multitap::BitShopMultitap,
     front::reverb::BitShopReverb,
@@ -215,5 +215,64 @@ mod tests {
                 assert_ne!(names[i], names[j], "two front ends share a name");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    /// Both export macros name every front end, once each.
+    ///
+    /// The test above this one hand-writes the list it checks, so it cannot see the macro
+    /// at all — and the macro is where the failure lives. It shipped twice. The spring was
+    /// written, tested and documented and left out of `nice_export_clap!`; then the Mega
+    /// was listed **twice** in the CLAP list and left out of the VST3 one entirely, so it
+    /// had no VST3 at all while every test passed, including the one whose comment says it
+    /// exists to stop exactly this.
+    ///
+    /// The only thing that sees a macro invocation is its text, so this reads the source.
+    /// Unusual, and the alternative is another hand-written list — which is the thing that
+    /// has now failed twice for the same reason.
+    #[test]
+    fn both_export_macros_name_every_front_end_exactly_once() {
+        let src = include_str!("lib.rs");
+
+        let list = |macro_name: &str| -> Vec<String> {
+            let start = src
+                .find(&format!("{macro_name}!("))
+                .unwrap_or_else(|| panic!("{macro_name} is not invoked"));
+            let body = &src[start + macro_name.len() + 2..];
+            let end = body.find(");").expect("the invocation is not closed");
+            body[..end]
+                .split(',')
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+
+        let clap = list("nice_export_clap");
+        let vst3 = list("nice_export_vst3");
+
+        // Lab is the + 1: it is the whole parameter set rather than a view of some of it,
+        // so it is not in the enum.
+        let want = crate::headless::FrontEnd::ALL.len() + 1;
+        for (which, got) in [("CLAP", &clap), ("VST3", &vst3)] {
+            assert_eq!(
+                got.len(),
+                want,
+                "{which} exports {} plugins, not {want}: {got:?}",
+                got.len()
+            );
+            for (i, a) in got.iter().enumerate() {
+                assert!(
+                    !got[..i].contains(a),
+                    "{which} exports {a} twice, so the host sees one plugin at two places"
+                );
+            }
+        }
+        assert_eq!(
+            clap, vst3,
+            "the two formats export different plugins, so one of them is missing a front end"
+        );
     }
 }
