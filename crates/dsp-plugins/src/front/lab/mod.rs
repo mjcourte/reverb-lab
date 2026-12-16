@@ -1,9 +1,9 @@
 //! The Lab: every column and every preset family at once (ADR-0053).
 //!
-//! The one front end that registers all of [`crate::LabParams`] rather than a cut of it, and
-//! the only one with an [`Application`] selector, which chooses which of the editor's columns
-//! are on screen without changing what the plugin is (ADR-0047, superseded in part by
-//! ADR-0053: the other four front ends are products, an application is a view).
+//! The one front end that registers all of [`crate::LabParams`] rather than a cut of it.
+//! It used to carry an `Application` selector that showed one slice of its columns at a
+//! time; the slices are plugins of their own now (ADR-0053), so the selector was a menu
+//! whose every entry led somewhere the host already lists.
 
 pub(crate) mod presets;
 
@@ -16,7 +16,7 @@ use crate::params::{audible_halves, LabParams};
 use crate::units::DelayRange;
 use crate::units::DEFAULT_TEMPO;
 use crate::VENDOR_NAME;
-use dsp_core::{DenormalGuard, Family};
+use dsp_core::DenormalGuard;
 use nice_plug::prelude::*;
 use std::num::NonZeroU32;
 use std::sync::atomic::AtomicU32;
@@ -26,88 +26,6 @@ use std::sync::Arc;
 ///
 /// The front ends are `BitShop <module>`; this is the one that is all of them at once.
 pub const TITLE: &str = "BitShop Lab";
-
-/// Which application the editor is showing.
-///
-/// **Not a mode, and not a different effect.** Every application plays the same engine
-/// with the same parameters, and nothing is switched off: Density still walks from a
-/// delay to a wash wherever you are standing. What an application decides is which part
-/// of the panel is on screen and which presets the menu offers, because the panel is one
-/// instrument's worth of controls and the complaint it draws is that all of it is always
-/// visible (D11, R70). ADR-0047.
-///
-/// It is persisted editor state rather than a parameter: a view is not a sound, a host
-/// should not automate it, and a preset should not move the user's window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Application {
-    /// Everything, which is what the plugin has always shown.
-    Lab,
-    Delay,
-    Modulation,
-    Reverb,
-}
-
-impl Application {
-    pub const ALL: [Application; 4] = [Self::Lab, Self::Delay, Self::Modulation, Self::Reverb];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Lab => "Lab (everything)",
-            Self::Delay => "Delay",
-            Self::Modulation => "Modulation",
-            Self::Reverb => "Reverb",
-        }
-    }
-
-    /// Which of the editor's four columns this application draws.
-    ///
-    /// The column is the unit because the window's height model is per column and a test
-    /// recounts it from the source: gating a column leaves that model exact, where gating
-    /// a section inside one would make every count depend on which application is open.
-    ///
-    /// Which columns an application shows, now that each column is a set of modules
-    /// rather than a kind of control. Early owns its own modulation, late owns Structure
-    /// and its own, and what is left — tremolo, micropitch, dynamics — is in the third,
-    /// which is why Modulation now asks for it and for Early both: chorus is a position
-    /// of the delay, and the tremolo is not.
-    pub fn columns(self) -> [bool; 4] {
-        match self {
-            // Early, late, the standalone modules, and the tail of the chain.
-            Self::Lab => [true, true, true, true],
-            Self::Delay => [true, false, false, true],
-            Self::Modulation => [true, false, true, true],
-            Self::Reverb => [false, true, true, true],
-        }
-    }
-
-    /// Which presets the menu offers. The Lab offers all of them.
-    pub fn shows(self, family: Family) -> bool {
-        match self {
-            Self::Lab => true,
-            Self::Delay => matches!(family, Family::Delay),
-            Self::Modulation => matches!(family, Family::Modulation),
-            Self::Reverb => matches!(family, Family::Reverb),
-        }
-    }
-
-    pub fn to_u32(self) -> u32 {
-        match self {
-            Self::Lab => 0,
-            Self::Delay => 1,
-            Self::Modulation => 2,
-            Self::Reverb => 3,
-        }
-    }
-
-    pub fn from_u32(value: u32) -> Self {
-        match value {
-            1 => Self::Delay,
-            2 => Self::Modulation,
-            3 => Self::Reverb,
-            _ => Self::Lab,
-        }
-    }
-}
 
 pub struct BitShopLab {
     params: Arc<LabParams>,
@@ -144,6 +62,7 @@ impl LabParams {
             early_mix: &self.early_mix,
             continuum: &self.continuum,
             network_shape: &self.network_shape,
+            taps: &self.taps,
             late_mix: &self.late_mix,
             tail: &self.tail,
             late: &self.late,
@@ -190,6 +109,11 @@ impl Plugin for BitShopLab {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        // Before anything else: a held group is not in `param_map`, so the wrapper never
+        // wakes its smoothers and they read zero for the life of the instance. The
+        // tremolo's level is one of them, and zero there is silence where the parameter
+        // says unity.
+        self.params.wake_held_smoothers(buffer_config.sample_rate);
         self.state.activate(
             buffer_config.sample_rate,
             (buffer_config.max_buffer_size as usize).max(1),

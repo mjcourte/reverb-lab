@@ -6,7 +6,6 @@
 //! end can own in part is doing half the job of being a group, which is what cut `TailGroup`
 //! out of `LateGroup` and `EarlyMixGroup` out of `EarlyGroup`.
 
-use crate::front::lab::Application;
 use crate::units::{
     format_ms, parse_leading_f32, DelayRange, Device, GatePosition, InputMode, LineCount,
     MixTopology, ModShape, TempoDivision,
@@ -42,7 +41,7 @@ pub(crate) const LATE_SIZE_MAX: f32 = 2.0;
 /// Solo used to live here too, solo-in-place, with the desk's rule that mute wins over
 /// solo on the same half. It was removed when the signal path became a feed matrix: a
 /// mute on every send and every output says the same thing and more, since what solo was
-/// for â hearing one path on its own â is any other path muted, and the matrix makes that
+/// for Ã¢ÂÂ hearing one path on its own Ã¢ÂÂ is any other path muted, and the matrix makes that
 /// reachable without a second control that can contradict the first (R90).
 pub(crate) fn audible_halves(early_mute: bool, late_mute: bool) -> (bool, bool) {
     (!early_mute, !late_mute)
@@ -128,14 +127,6 @@ pub struct EarlyGroup {
     pub delay_input_focus: FloatParam,
     #[id = "dcross"]
     pub delay_crossfeed: FloatParam,
-    #[id = "dtaps"]
-    pub delay_taps: IntParam,
-    #[id = "dtapsp"]
-    pub delay_tap_spacing: FloatParam,
-    #[id = "dtapdk"]
-    pub delay_tap_decay: FloatParam,
-    #[id = "dtapspr"]
-    pub delay_tap_spread: FloatParam,
     #[id = "dchar"]
     pub delay_character: FloatParam,
     #[id = "dflav"]
@@ -168,7 +159,7 @@ pub struct EarlyGroup {
 /// reflection is in the sound and how hard it drives the tail.
 ///
 /// Unlike the `TailGroup` split, no preset forced this one. The reverb presets were
-/// checked first and every one of them leaves both at the base value â `Settings::default`
+/// checked first and every one of them leaves both at the base value Ã¢ÂÂ `Settings::default`
 /// already has the early stage silent and the network up, "so a preset that writes nothing
 /// about the halves still arrives as a reverb rather than as a delay". The boundary moved
 /// for the control surface alone, which is the thinner reason of the two and is recorded
@@ -180,7 +171,7 @@ pub struct EarlyMixGroup {
     // Taken from the delay ahead of its level, so it is pre-fader: muting the delay to
     // listen to the tail must not also stop feeding the tail. It belongs to the delay
     // rather than to the feed matrix it was drawn beside, which is why it outlives the
-    // matrix ADR-0053 deletes â a DAW chain can express the matrix, but not a send taken
+    // matrix ADR-0053 deletes Ã¢ÂÂ a DAW chain can express the matrix, but not a send taken
     // from inside a stage.
     #[id = "dsend"]
     pub delay_send: FloatParam,
@@ -306,46 +297,6 @@ impl EarlyGroup {
 
             delay_crossfeed: FloatParam::new(
                 "Delay Cross-feed",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // The output pattern. One tap is the delay as it was before taps existed, so
-            // the defaults here are what every existing patch already sounds like.
-            delay_taps: IntParam::new("Taps", 1, IntRange::Linear { min: 1, max: 4 }),
-
-            // Signed, and the sign is the whole point: forwards the pattern fills the
-            // time after the first repeat, backwards it fills the time before it and the
-            // lap becomes the figure (ADR-0046). Far enough backwards a tap would read
-            // ahead of the input, which the line clamps rather than refuses â the usable
-            // depth is a count of taps at a time.
-            delay_tap_spacing: FloatParam::new(
-                "Tap Spacing",
-                1.0,
-                FloatRange::Linear {
-                    min: -1.0,
-                    max: 2.0,
-                },
-            )
-            .with_unit(" x")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            delay_tap_decay: FloatParam::new(
-                "Tap Decay",
-                3.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 12.0,
-                },
-            )
-            .with_unit(" dB")
-            .with_value_to_string(formatters::v2s_f32_rounded(1)),
-
-            delay_tap_spread: FloatParam::new(
-                "Tap Spread",
                 0.0,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
@@ -578,15 +529,6 @@ pub struct RoutingGroup {
     pub input_to_delay: FloatParam,
     #[id = "infeedr"]
     pub input_to_reverb: FloatParam,
-    // The tremolo's row of the same matrix: fed from the input, sending to the two
-    // inserts after it, with a level of its own. Forward-only, which is what keeps the
-    // three a DAG and so needs no stability argument.
-    #[id = "infeedt"]
-    pub input_to_trem: FloatParam,
-    #[id = "tremdel"]
-    pub trem_to_delay: FloatParam,
-    #[id = "tremrev"]
-    pub trem_to_reverb: FloatParam,
     #[id = "inout"]
     pub input_to_out: FloatParam,
 }
@@ -625,6 +567,60 @@ impl Default for RoutingGroup {
             // The tremolo's row of the feed matrix. Its input feed defaults to zero and
             // the rest with it, so the chain opens as the two-insert one it was before
             // the tremolo existed, and nothing a preset does not mention changes.
+            // The dry's own level, so every path out of the matrix has one. It scales
+            // the dry before Mix blends it, which is two controls over one path: whether
+            // that reads well is a play-testing question, not one the chain settles.
+            input_to_out: FloatParam::new(
+                "In -> Out",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
+}
+
+/// The tremolo, which the standalone Tremolo plugin does not use.
+///
+/// Its own front end is a chain over `dsp_core::Tremolo` with six parameters of its own
+/// (ADR-0053), so this group exists for the engine-backed front ends that keep the tremolo
+/// as an insert. `trem_level` travels with it rather than with the feed matrix, matching
+/// `delay_level` and `late_level` sitting with their own stages.
+#[derive(Params)]
+pub struct TremGroup {
+    // ---- Input modulation (tremolo) ----
+    // Amplitude rather than delay time, so it belongs to the input and not to the delay
+    // the block above modulates. Where it sits is not here: it is the feeds, with the
+    // other two inserts' (S5, R90).
+    // The tremolo's row of the feed matrix, here rather than in `RoutingGroup` because a
+    // feed is only meaningful where the stage it feeds is. A panel that does not draw the
+    // tremolo must not leave a host able to automate what the tremolo sends, and holding
+    // one group is how that is said once. Forward-only, which keeps the three a DAG and
+    // so needs no stability argument.
+    #[id = "infeedt"]
+    pub input_to_trem: FloatParam,
+    #[id = "tremdel"]
+    pub trem_to_delay: FloatParam,
+    #[id = "tremrev"]
+    pub trem_to_reverb: FloatParam,
+    #[id = "tremrate"]
+    pub trem_rate: FloatParam,
+    #[id = "tremdepth"]
+    pub trem_depth: FloatParam,
+    #[id = "tremshape"]
+    pub trem_shape: EnumParam<ModShape>,
+    #[id = "tremphase"]
+    pub trem_stereo_phase: FloatParam,
+    #[id = "tremlvl"]
+    pub trem_level: FloatParam,
+}
+
+impl Default for TremGroup {
+    fn default() -> Self {
+        Self {
             input_to_trem: FloatParam::new(
                 "Input -> Trem",
                 0.0,
@@ -655,49 +651,6 @@ impl Default for RoutingGroup {
             .with_value_to_string(formatters::v2s_f32_percentage(1))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            // The dry's own level, so every path out of the matrix has one. It scales
-            // the dry before Mix blends it, which is two controls over one path: whether
-            // that reads well is a play-testing question, not one the chain settles.
-            input_to_out: FloatParam::new(
-                "In -> Out",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
-        }
-    }
-}
-
-/// The tremolo, which the standalone Tremolo plugin does not use.
-///
-/// Its own front end is a chain over `dsp_core::Tremolo` with six parameters of its own
-/// (ADR-0053), so this group exists for the engine-backed front ends that keep the tremolo
-/// as an insert. `trem_level` travels with it rather than with the feed matrix, matching
-/// `delay_level` and `late_level` sitting with their own stages.
-#[derive(Params)]
-pub struct TremGroup {
-    // ---- Input modulation (tremolo) ----
-    // Amplitude rather than delay time, so it belongs to the input and not to the delay
-    // the block above modulates. Where it sits is not here: it is the feeds, with the
-    // other two inserts' (S5, R90).
-    #[id = "tremrate"]
-    pub trem_rate: FloatParam,
-    #[id = "tremdepth"]
-    pub trem_depth: FloatParam,
-    #[id = "tremshape"]
-    pub trem_shape: EnumParam<ModShape>,
-    #[id = "tremphase"]
-    pub trem_stereo_phase: FloatParam,
-    #[id = "tremlvl"]
-    pub trem_level: FloatParam,
-}
-
-impl Default for TremGroup {
-    fn default() -> Self {
-        Self {
             trem_rate: FloatParam::new(
                 "Trem Rate",
                 4.0,
@@ -723,7 +676,7 @@ impl Default for TremGroup {
             trem_shape: EnumParam::new("Trem Shape", ModShape::Sine),
 
             // Half a turn is the two channels in opposition, which is an auto-pan and not
-            // a tremolo at all â the same control reaching a different effect, so it is
+            // a tremolo at all Ã¢ÂÂ the same control reaching a different effect, so it is
             // one knob and not a mode (ADR-0029).
             trem_stereo_phase: FloatParam::new(
                 "Trem Phase",
@@ -866,7 +819,7 @@ impl ContinuumGroup {
     /// silent.
     ///
     /// An FDN whose mixing matrix is the identity is a bank of independent delay lines,
-    /// so density at zero is not the reverb turned down â it is the delay (ADR-0028).
+    /// so density at zero is not the reverb turned down Ã¢ÂÂ it is the delay (ADR-0028).
     /// The level is zero with it, because a delay that opened with a tail would be a
     /// reverb that happens to have a delay panel, which is the product confusion the
     /// suite exists to end. Both controls are on the panel, so walking to a cloud is one
@@ -889,7 +842,7 @@ impl Default for ContinuumGroup {
 /// Split out of [`LateGroup`] on the presets, not on taste. Building the Delay front end
 /// on the continuum alone failed its own check: `Circulating Delay` wanted no pre-delay,
 /// one injection point and no modulation, and `Dual Mono Delay` wants the rings fully
-/// separated. Those are not the network interior â they are how a delay places and feeds
+/// separated. Those are not the network interior Ã¢ÂÂ they are how a delay places and feeds
 /// a tail, and a front end that could not reach them would load those presets quietly
 /// wrong. The first of the two has since left the list (ADR-0065); the split it argued for
 /// is unchanged, because the second still asks for it.
@@ -948,7 +901,7 @@ impl Default for TailGroup {
             .with_value_to_string(formatters::v2s_f32_rounded(3)),
 
             // Movement without pitch movement. Delay modulation resamples, so it shifts
-            // pitch â and in a feedback loop every pass shifts it again: 0.5 ms measured
+            // pitch Ã¢ÂÂ and in a feedback loop every pass shifts it again: 0.5 ms measured
             late_mod_rate: FloatParam::new(
                 "Reverb Mod Rate",
                 0.7,
@@ -1008,8 +961,8 @@ impl Default for TailGroup {
 /// apart the groups are held.
 ///
 /// Its own group because the Reverb holds all four while the Lab shows them. Measured
-/// against Scatter at sixteen lines they move nothing an ear is given to notice — density,
-/// mixing time and T60 come out flat across every ring count — and the first three only
+/// against Scatter at sixteen lines they move nothing an ear is given to notice â density,
+/// mixing time and T60 come out flat across every ring count â and the first three only
 /// do anything once the fourth is up (`--bin topology`). The ids are the ones they had in
 /// `ContinuumGroup`, `TailGroup` and `LateGroup`, so a patch written before the move still
 /// loads: a group is where a parameter is declared, and an id is what a host stores.
@@ -1050,6 +1003,71 @@ impl Default for NetworkShapeGroup {
 
             late_group_separation: FloatParam::new(
                 "Ring Separation",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
+}
+
+/// The early stage's tap train, which only the tap plugins draw.
+///
+/// Its own group because the Lab is a dual delay now, and a dual delay has one tap a
+/// side: the trains went to the Multitap and the Mega, where a layout is the subject
+/// rather than a row of four knobs under a delay (ADR-0063). Held at a count of one,
+/// which is what the default already was, so holding it changes no sound — only who can
+/// reach it. The ids are unchanged, so a patch written before the move still loads.
+#[derive(Params)]
+pub struct TapsGroup {
+    #[id = "dtaps"]
+    pub delay_taps: IntParam,
+    #[id = "dtapsp"]
+    pub delay_tap_spacing: FloatParam,
+    #[id = "dtapdk"]
+    pub delay_tap_decay: FloatParam,
+    #[id = "dtapspr"]
+    pub delay_tap_spread: FloatParam,
+}
+
+impl Default for TapsGroup {
+    fn default() -> Self {
+        Self {
+            // The output pattern. One tap is the delay as it was before taps existed, so
+            // the defaults here are what every existing patch already sounds like.
+            delay_taps: IntParam::new("Taps", 1, IntRange::Linear { min: 1, max: 4 }),
+
+            // Signed, and the sign is the whole point: forwards the pattern fills the
+            // time after the first repeat, backwards it fills the time before it and the
+            // lap becomes the figure (ADR-0046). Far enough backwards a tap would read
+            // ahead of the input, which the line clamps rather than refuses Ã¢ÂÂ the usable
+            // depth is a count of taps at a time.
+            delay_tap_spacing: FloatParam::new(
+                "Tap Spacing",
+                1.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 2.0,
+                },
+            )
+            .with_unit(" x")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            delay_tap_decay: FloatParam::new(
+                "Tap Decay",
+                3.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 12.0,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(formatters::v2s_f32_rounded(1)),
+
+            delay_tap_spread: FloatParam::new(
+                "Tap Spread",
                 0.0,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
@@ -1136,7 +1154,7 @@ impl Default for LateGroup {
             // Unipolar, and the panel calls it Spread rather than Focus: it rests at the
             // input spread over every line and reaches toward one, so what the control
             // does is take the spread away and give it back. Focus itself is held at rest
-            // on this panel â standing still it measures close to a level trade, and only
+            // on this panel Ã¢ÂÂ standing still it measures close to a level trade, and only
             // moving does it become a character (`--bin distribution`).
             late_dist_depth: FloatParam::new(
                 "Spread Mod Depth",
@@ -1342,7 +1360,7 @@ impl Default for DynamicsGroup {
 #[derive(Params)]
 pub struct LabParams {
     /// No longer persisted. The framework stopped saving window size with preset state,
-    /// and `Arc<EguiEditorState>` is no longer a `PersistentField` â so a `#[persist]`
+    /// and `Arc<EguiEditorState>` is no longer a `PersistentField` Ã¢ÂÂ so a `#[persist]`
     /// here is not a lost nicety but a compile error.
     pub editor_state: std::sync::Arc<nice_plug_egui::EguiEditorState>,
 
@@ -1354,8 +1372,8 @@ pub struct LabParams {
     pub limiter: LimiterGroup,
 
     // ---- Post tone, outside every feedback loop ----
-    #[nested]
     pub micro: MicropitchGroup,
+    pub taps: TapsGroup,
 
     // ---- Delay section ----
     #[nested]
@@ -1363,14 +1381,9 @@ pub struct LabParams {
     #[nested]
     pub early_mix: EarlyMixGroup,
 
-    /// Which application the editor shows. Persisted rather than automated: see
-    /// [`Application`].
-    #[persist = "application"]
-    pub application: Arc<AtomicU32>,
     #[nested]
     pub routing: RoutingGroup,
 
-    #[nested]
     pub trem: TremGroup,
 
     // ---- Late reflections (FDN) ----
@@ -1393,11 +1406,38 @@ pub struct LabParams {
     pub monitor: MonitorGroup,
 
     // ---- Gate / expander ----
-    #[nested]
     pub gate: GateGroup,
 
     #[nested]
     pub dynamics: DynamicsGroup,
+}
+
+impl LabParams {
+    /// Every group this panel holds, as `Params`, for walking their parameters.
+    ///
+    /// The tremolo, the micropitch and the gate still run; what they no longer are is
+    /// controls, here or in a host. The Lab is the delay and the reverb now, built up
+    /// from the two front ends that earned their own plugins, and a stage with no panel
+    /// must not be left automatable from a host where the player cannot see it.
+    fn held_groups(&self) -> [&dyn Params; 4] {
+        [&self.micro, &self.trem, &self.gate, &self.taps]
+    }
+
+    /// Bring the held groups' smoothers to their parameters' values.
+    ///
+    /// The wrapper does this at activate for everything in `param_map`, and a held group
+    /// is by definition not in it, so without this their smoothers read zero for the life
+    /// of the instance. That is not a quiet stage: `trem_level` at zero is silence where
+    /// the parameter says unity, and the Reverb front end shipped mute for exactly this
+    /// reason before anyone noticed.
+    pub(crate) fn wake_held_smoothers(&self, sample_rate: f32) {
+        for group in self.held_groups() {
+            for (_, ptr, _) in group.param_map() {
+                // Safe: the parameter set outlives this call, which is the requirement.
+                unsafe { ptr._internal_update_smoother(sample_rate, true) };
+            }
+        }
+    }
 }
 
 impl Default for LabParams {
@@ -1411,14 +1451,11 @@ impl LabParams {
         Self {
             editor_state: crate::editor::default_state(),
 
-            // The Lab: everything on screen, which is what the plugin showed before
-            // applications existed, so an old session opens where it left off.
-            application: Arc::new(AtomicU32::new(Application::Lab.to_u32())),
-
             output: OutputGroup::default(),
             limiter: LimiterGroup::default(),
 
             micro: MicropitchGroup::default(),
+            taps: TapsGroup::default(),
 
             early: EarlyGroup::new(range_state),
             early_mix: EarlyMixGroup::default(),
@@ -1451,7 +1488,7 @@ mod tests {
     ///
     /// An ID is a permanent promise: a project stores it, so changing, dropping or
     /// prefixing one silently loads a session with that control at its default. This list
-    /// exists so the suite split can be proven not to touch them â the parameters are being
+    /// exists so the suite split can be proven not to touch them Ã¢ÂÂ the parameters are being
     /// regrouped into nested `Params` structs so each front end can own a subset, and plain
     /// `#[nested]` inlines fields without prefixing precisely so that this test keeps
     /// passing (ADR-0053).
@@ -1460,91 +1497,15 @@ mod tests {
     /// reorder, and it was a count alone that let `Surface::for_name` go wrong.
     #[test]
     fn the_host_sees_exactly_these_parameter_ids() {
-        const PINNED: [&str; 84] = [
-            "chanmode",
-            "dchar",
-            "dcloop",
-            "dcross",
-            "ddamp",
-            "ddivl",
-            "ddivr",
-            "dfb",
-            "dfblink",
-            "dfbr",
-            "dflav",
-            "dinfocus",
-            "dlevel",
-            "dlink",
-            "dmute",
-            "doffl",
-            "doffr",
-            "dsend",
-            "dsync",
-            "dtapdk",
-            "dtaps",
-            "dtapsp",
-            "dtapspr",
-            "dtimel",
-            "dtimer",
-            "duckamt",
-            "duckrel",
-            "duckthr",
-            "gateatk",
-            "gatehld",
-            "gatepos",
-            "gaterat",
-            "gaterel",
-            "gaterng",
-            "gatethr",
-            "infeedd",
-            "infeedr",
-            "infeedt",
-            "inout",
-            "ldecay",
-            "ldensity",
-            "ldstdep",
-            "ldstrate",
-            "lfreeze",
-            "lgsep",
-            "linfocus",
-            "llevel",
-            "llines",
-            "lmoddep",
-            "lmodbia",
-            "lmodjit",
-            "lmodshp",
-            "lmodskw",
-            "lmodrate",
-            "lmtxdep",
-            "lmtxrate",
-            "lmute",
-            "lpre",
-            "lringamt",
-            "lsize",
-            "ltone",
-            "ltopo",
-            "lwidth",
-            "mix",
-            "moddepth",
-            "modphase",
-            "modrate",
-            "modshape",
-            "modskew",
-            "mpcents",
-            "mpmix",
-            "outceil",
-            "outgain",
-            "posthp",
-            "postlp",
-            "range",
-            "swell",
-            "tremdel",
-            "tremdepth",
-            "tremlvl",
-            "tremphase",
-            "tremrate",
-            "tremrev",
-            "tremshape",
+        const PINNED: [&str; 63] = [
+            "chanmode", "dchar", "dcloop", "dcross", "ddamp", "ddivl", "ddivr", "dfb", "dfblink",
+            "dfbr", "dflav", "dinfocus", "dlevel", "dlink", "dmute", "doffl", "doffr", "dsend",
+            "dsync", "dtimel", "dtimer", "duckamt", "duckrel", "duckthr", "infeedd", "infeedr",
+            "inout", "ldecay", "ldensity", "ldstdep", "ldstrate", "lfreeze", "lgsep", "linfocus",
+            "llevel", "llines", "lmoddep", "lmodbia", "lmodjit", "lmodshp", "lmodskw", "lmodrate",
+            "lmtxdep", "lmtxrate", "lmute", "lpre", "lringamt", "lsize", "ltone", "ltopo",
+            "lwidth", "mix", "moddepth", "modphase", "modrate", "modshape", "modskew", "outceil",
+            "outgain", "posthp", "postlp", "range", "swell",
         ];
 
         let params = LabParams::default();
@@ -1810,7 +1771,7 @@ mod tests {
         // names the gap.
         // Every front end, not only the Lab. The others reach the same `help` table
         // through the same control helpers, so a parameter of theirs with no entry draws
-        // a control that explains nothing â and the gap was invisible while this looked
+        // a control that explains nothing Ã¢ÂÂ and the gap was invisible while this looked
         // at one parameter set.
         let lab = LabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let mut maps: Vec<(&str, Vec<(String, String)>)> = Vec::new();
@@ -1865,8 +1826,8 @@ mod tests {
         maps.clear();
 
         // The list above is written by hand, so adding a plugin and forgetting to add it
-        // here leaves the new front end unchecked and this still green. That happened â
-        // the spring landed with four unexplained controls and nothing noticed â so the
+        // here leaves the new front end unchecked and this still green. That happened Ã¢ÂÂ
+        // the spring landed with four unexplained controls and nothing noticed Ã¢ÂÂ so the
         // count is now tied to the enum every front end is registered in anyway. Lab is
         // the one that is not in it, being the whole parameter set rather than a view of
         // some of it.
@@ -1904,7 +1865,7 @@ mod tests {
         let params = LabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 84,
+            exposed, 63,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );
@@ -1940,7 +1901,7 @@ mod tests {
 
     /// The gate has to ramp, not switch. A `BoolParam` carries no smoother, so the
     /// obvious implementation multiplies the level by 0 or 1 and clicks on a sounding
-    /// tail â which is exactly when a mute gets pressed. This asserts the ramp exists
+    /// tail Ã¢ÂÂ which is exactly when a mute gets pressed. This asserts the ramp exists
     /// and lasts about as long as the levels' own.
     #[test]
     fn a_mute_ramps_rather_than_steps() {
@@ -1967,14 +1928,14 @@ mod tests {
     ///
     /// Two of them did. Plate claimed it mixed in 72 ms and Hall in 412 ms, "5.7x slower
     /// than Plate"; the pair were consistent with each other and with no measurement that
-    /// can be reproduced now â the landmark centres read 52 and 102 ms, and the settings
+    /// can be reproduced now Ã¢ÂÂ the landmark centres read 52 and 102 ms, and the settings
     /// rebuilt over `Fdn` and the density spine read 48 and 118. Neither is the chain a
     /// preset actually describes, which is assembled here in `BitShopLab` and so cannot be
     /// reached from `dsp-measure` at all. See R53.
     ///
     /// A figure in a note is user-visible, has no test behind it and ages silently, which
     /// is the whole argument for keeping it out. Relative claims are fine and the other
-    /// seventeen notes are already written that way. Settings are fine too â "nine cents",
+    /// seventeen notes are already written that way. Settings are fine too Ã¢ÂÂ "nine cents",
     /// "8-bit", "1/8D" are all checkable against the preset beside them, and none of them
     /// puts a unit after a digit.
     ///
@@ -1985,7 +1946,7 @@ mod tests {
         // This used to forbid figures outright, because a preset was a pile of parameters
         // and nothing could check one: two notes had quoted mixing times that reproduce
         // under no method available (R52). A preset is a config now (ADR-0045), so the
-        // ban becomes a check â a note may say what the preset is set to, and may not say
+        // ban becomes a check Ã¢ÂÂ a note may say what the preset is set to, and may not say
         // anything else.
         //
         // Only figures carrying a unit are checked, because a bare number in prose is

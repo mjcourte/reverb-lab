@@ -18,20 +18,11 @@ pub(crate) use crate::presets::Preset;
 use crate::presets as core_presets;
 use crate::LabParams;
 
-use super::Application;
-
-/// Every preset, in the core's order, whatever is on screen.
-///
-/// Filtering happens when the menu is drawn rather than here, because the application can
-/// change while the editor is open and the list is built once when it opens. [`offered`]
-/// is the predicate that menu uses.
+/// Every preset, in the core's order. The Lab offers all of them: it is the front end
+/// that holds every group, and the Delay and the Reverb that were views of it now ship
+/// as plugins of their own.
 pub(crate) fn all() -> Vec<Preset> {
     core_presets::all()
-}
-
-/// Whether this application's menu offers this preset.
-pub(crate) fn offered(application: Application, preset: &Preset) -> bool {
-    application.shows(preset.family)
 }
 
 /// Write a preset into the Lab, which is every group it has.

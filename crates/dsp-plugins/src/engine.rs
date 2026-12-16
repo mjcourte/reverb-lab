@@ -8,7 +8,7 @@
 use crate::params::{
     audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LateGroup,
     LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
-    RoutingGroup, TailGroup, TremGroup, GAIN_SMOOTH_MS,
+    RoutingGroup, TailGroup, TapsGroup, TremGroup, GAIN_SMOOTH_MS,
 };
 use crate::units::GatePosition;
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
@@ -240,10 +240,10 @@ impl EngineState {
             flavour: ep.early.delay_device.value().to_core(),
             character_in_loop: ep.early.delay_char_in_loop.value(),
             delay_input_focus: ep.early.delay_input_focus.value(),
-            taps: ep.early.delay_taps.value() as usize,
-            tap_spacing: ep.early.delay_tap_spacing.value(),
-            tap_decay_db: ep.early.delay_tap_decay.value(),
-            tap_spread: ep.early.delay_tap_spread.value(),
+            taps: ep.taps.delay_taps.value() as usize,
+            tap_spacing: ep.taps.delay_tap_spacing.value(),
+            tap_decay_db: ep.taps.delay_tap_decay.value(),
+            tap_spread: ep.taps.delay_tap_spread.value(),
             mod_depth_ms: ep.early.mod_depth.value() * range.max_mod_depth_ms(),
             mod_rate_hz: ep.early.mod_rate.value(),
             mod_shape: ep.early.mod_shape.value().to_core(),
@@ -331,9 +331,9 @@ impl EngineState {
                 ramps.late_level[k] = ep.late_mix.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = ep.output.mix.smoothed.next();
                 ramps.output_gain[k] = ep.output.output_gain.smoothed.next();
-                ramps.input_to_trem[k] = ep.routing.input_to_trem.smoothed.next();
-                ramps.trem_to_delay[k] = ep.routing.trem_to_delay.smoothed.next();
-                ramps.trem_to_reverb[k] = ep.routing.trem_to_reverb.smoothed.next();
+                ramps.input_to_trem[k] = ep.trem.input_to_trem.smoothed.next();
+                ramps.trem_to_delay[k] = ep.trem.trem_to_delay.smoothed.next();
+                ramps.trem_to_reverb[k] = ep.trem.trem_to_reverb.smoothed.next();
                 ramps.trem_level[k] = ep.trem.trem_level.smoothed.next();
                 ramps.input_to_out[k] = ep.routing.input_to_out.smoothed.next();
             }
@@ -365,6 +365,7 @@ pub(crate) struct EngineParams<'a> {
     pub early_mix: &'a EarlyMixGroup,
     pub continuum: &'a ContinuumGroup,
     pub network_shape: &'a NetworkShapeGroup,
+    pub taps: &'a TapsGroup,
     pub late_mix: &'a LateMixGroup,
     pub tail: &'a TailGroup,
     pub late: &'a LateGroup,

@@ -23,7 +23,7 @@ use crate::{
     ContinuumGroup, DelayRange, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup,
     GatePosition, InputMode, LabParams, LateGroup, LateMixGroup, LimiterGroup, LineCount,
     MicropitchGroup, MixTopology, ModShape, NetworkShapeGroup, OutputGroup, RoutingGroup,
-    TailGroup, TempoDivision, TremGroup,
+    TailGroup, TapsGroup, TempoDivision, TremGroup,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -146,6 +146,19 @@ impl Surface {
             | Plate | Hall | Cathedral | Cloud | Undertow | Glassworks | Driftwood | Nebula => {
                 Self::default()
             }
+            // The Lab's own. Every one of them reaches past 400 ms on at least one side,
+            // so none can be written in the Short range; and every one has the two
+            // feedbacks disagreeing, which is what keeps the two sides from decaying as
+            // one voice, so the link has to be off for the panel to show what is there.
+            Shatter => Self {
+                fb_link: false,
+                ..Self::default()
+            },
+            Cascade | GravityWell | BreathingRoom | TapeCathedral => Self {
+                range: DelayRange::Long,
+                fb_link: false,
+                ..Self::default()
+            },
         }
     }
 }
@@ -184,6 +197,7 @@ impl Preset {
         self.apply_early_mix(&p.early_mix, setter);
         self.apply_continuum(&p.continuum, setter);
         self.apply_network_shape(&p.network_shape, setter);
+        self.apply_taps(&p.taps, setter);
         self.apply_tail(&p.tail, setter);
         self.apply_late(&p.late, setter);
         self.apply_trem(&p.trem, setter);
@@ -229,10 +243,7 @@ impl Preset {
         set!(setter, &g.delay_feedback_r, s.feedback.1);
         set!(setter, &g.delay_fb_link, surface.fb_link);
         set!(setter, &g.delay_input_focus, s.delay_input_focus);
-        set!(setter, &g.delay_taps, s.taps as i32);
-        set!(setter, &g.delay_tap_spacing, s.tap_spacing);
-        set!(setter, &g.delay_tap_decay, s.tap_decay_db);
-        set!(setter, &g.delay_tap_spread, s.tap_spread);
+
         set!(setter, &g.delay_crossfeed, s.crossfeed);
         set!(setter, &g.delay_damping, s.delay_damping_hz);
         set!(setter, &g.delay_character, s.character);
@@ -306,11 +317,23 @@ impl Preset {
     /// The tremolo insert.
     pub fn apply_trem(&self, g: &TremGroup, setter: &ParamSetter) {
         let s = &self.settings;
+        set!(setter, &g.input_to_trem, s.levels.input_to_trem);
+        set!(setter, &g.trem_to_delay, s.levels.trem_to_delay);
+        set!(setter, &g.trem_to_reverb, s.levels.trem_to_reverb);
         set!(setter, &g.trem_level, s.levels.trem_level);
         set!(setter, &g.trem_rate, s.trem.rate_hz);
         set!(setter, &g.trem_depth, s.trem.depth);
         set!(setter, &g.trem_shape, ModShape::from_core(s.trem.shape));
         set!(setter, &g.trem_stereo_phase, s.trem.stereo_phase * 360.0);
+    }
+
+    /// The tap train, which only the tap plugins draw.
+    pub fn apply_taps(&self, g: &TapsGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.delay_taps, s.taps as i32);
+        set!(setter, &g.delay_tap_spacing, s.tap_spacing);
+        set!(setter, &g.delay_tap_decay, s.tap_decay_db);
+        set!(setter, &g.delay_tap_spread, s.tap_spread);
     }
 
     /// The feed matrix, for as long as there is one.
@@ -319,9 +342,7 @@ impl Preset {
 
         set!(setter, &g.input_to_delay, s.levels.input_to_delay);
         set!(setter, &g.input_to_reverb, s.levels.input_to_reverb);
-        set!(setter, &g.input_to_trem, s.levels.input_to_trem);
-        set!(setter, &g.trem_to_delay, s.levels.trem_to_delay);
-        set!(setter, &g.trem_to_reverb, s.levels.trem_to_reverb);
+
         set!(setter, &g.input_to_out, s.levels.input_to_out);
     }
 

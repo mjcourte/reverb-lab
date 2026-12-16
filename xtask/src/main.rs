@@ -50,14 +50,6 @@ fn parse_size(arg: &str) -> nice_plug_xtask::Result<(u32, u32)> {
     Ok((w.trim().parse()?, h.trim().parse()?))
 }
 
-/// Which application a name on the command line asks for.
-fn parse_application(arg: &str) -> Option<dsp_plugins::Application> {
-    let arg = arg.strip_prefix("lab:").unwrap_or(arg).to_lowercase();
-    dsp_plugins::Application::ALL
-        .into_iter()
-        .find(|app| app.label().to_lowercase().starts_with(&arg))
-}
-
 /// Write a picture of the editor to `target/render/editor.png`.
 ///
 /// The point is that a layout change becomes something you can look at without building
@@ -68,15 +60,10 @@ fn render() -> nice_plug_xtask::Result<()> {
     // opens at, and a target, because what each front end shows is a layout question that
     // should not need a host to answer either (R48, ADR-0053).
     let mut front_end = None;
-    let mut application = None;
     let mut size = None;
     for arg in std::env::args().skip(2) {
         if let Some(fe) = parse_front_end(&arg) {
             front_end = Some(fe);
-            continue;
-        }
-        if let Some(app) = parse_application(&arg) {
-            application = Some(app);
             continue;
         }
         if arg == "swatch" {
@@ -104,21 +91,16 @@ fn render() -> nice_plug_xtask::Result<()> {
         return Ok(());
     }
 
-    let (path, width, height, png) = match (front_end, application) {
-        (Some(fe), _) => {
+    let (path, width, height, png) = match front_end {
+        Some(fe) => {
             let size = size.unwrap_or_else(|| fe.default_size());
             let (w, h, png) = fe
                 .render_png(size)
                 .map_err(|e| anyhow::anyhow!("rendering the {} panel failed: {e}", fe.label()))?;
             (out.join(format!("{}.png", fe.label())), w, h, png)
         }
-        (None, app) => {
+        None => {
             let params = dsp_plugins::LabParams::default();
-            if let Some(app) = app {
-                params
-                    .application
-                    .store(app.to_u32(), std::sync::atomic::Ordering::Relaxed);
-            }
             let size = size.unwrap_or(dsp_plugins::DEFAULT_EDITOR_SIZE);
             let (w, h, png) = dsp_plugins::headless::render_png(&params, size)
                 .map_err(|e| anyhow::anyhow!("rendering the editor failed: {e}"))?;
@@ -137,12 +119,10 @@ fn render() -> nice_plug_xtask::Result<()> {
 
 /// Which front end a name on the command line asks for, if any.
 ///
-/// Checked before [`parse_application`], and `lab:` is how the Lab's own columns are asked
-/// for past the one name they share.
+/// The Lab's columns used to be selectable here too, back when `Application` made four
+/// views of one window. They are plugins of their own now, so a name is a front end or
+/// it is the Lab.
 fn parse_front_end(arg: &str) -> Option<dsp_plugins::headless::FrontEnd> {
-    if arg.starts_with("lab:") {
-        return None;
-    }
     dsp_plugins::headless::FrontEnd::ALL
         .into_iter()
         .find(|fe| fe.label().starts_with(&arg.to_lowercase()))
