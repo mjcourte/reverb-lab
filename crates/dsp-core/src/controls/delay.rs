@@ -58,6 +58,12 @@ pub struct DelaySetting {
     /// of its own. No symmetric setting reaches that (ADR-0064).
     pub crossfeed: (f32, f32),
     pub damping_hz: f32,
+    /// Allpass diffusion in the feedback path, 0 to 1.
+    ///
+    /// Beside damping and not inside `character`, because a diffuser is the geometry of
+    /// the medium and the character axis is a choice of device (ADR-0058, ADR-0067). A
+    /// tape machine in a stairwell is two facts.
+    pub diffusion: f32,
     pub flavour: Flavour,
     pub character: f32,
     /// In the loop every repeat passes the blocks again, so grain accumulates as the echo
@@ -102,6 +108,7 @@ impl Default for DelaySetting {
             feedback: (0.0, 0.0),
             crossfeed: (0.0, 0.0),
             damping_hz: 8_000.0,
+            diffusion: 0.0,
             flavour: Flavour::Tape,
             character: 0.0,
             character_in_loop: true,
@@ -159,6 +166,8 @@ impl DelaySetting {
         let count = self.tap_count.clamp(1, MAX_TAPS);
         delay.set_taps(&self.taps[..count]);
         delay.set_tap_spread(self.tap_spread);
+
+        delay.set_diffusion(self.diffusion);
 
         let character = CharacterSpine::new(self.flavour, self.character);
         character.apply_to(delay, self.damping_hz);

@@ -49,6 +49,7 @@ pub struct Preset {
     pub cross_r: f32,
     pub cf_link: bool,
     pub damping_hz: f32,
+    pub diffusion: f32,
 
     pub character: f32,
     pub device: Medium,
@@ -94,6 +95,7 @@ impl Preset {
         set(&p.cross_l, self.cross_l);
         set(&p.cross_r, self.cross_r);
         set(&p.damping, self.damping_hz);
+        set(&p.diffusion, self.diffusion);
         set(&p.character, self.character);
         set(&p.mod_depth, self.mod_depth);
         set(&p.mod_rate, self.mod_rate_hz);
@@ -158,6 +160,7 @@ impl Preset {
             (p.cross_l.value(), self.cross_l),
             (p.cross_r.value(), self.cross_r),
             (p.damping.value(), self.damping_hz),
+            (p.diffusion.value(), self.diffusion),
             (p.character.value(), self.character),
             (p.mod_depth.value(), self.mod_depth),
             (p.mod_rate.value(), self.mod_rate_hz),
@@ -198,6 +201,7 @@ const PLAIN: Preset = Preset {
     cross_r: 0.0,
     cf_link: true,
     damping_hz: 8_000.0,
+    diffusion: 0.0,
     character: 0.0,
     device: Medium::Tape,
     mod_depth: 0.0,

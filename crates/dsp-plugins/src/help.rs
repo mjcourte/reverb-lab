@@ -262,6 +262,12 @@ pub fn help(name: &str) -> Option<&'static str> {
             "Low-pass inside the delay's feedback path, so every repeat is darker than \
              the last. Scaled further by Character Device."
         }
+        "Delay Diffusion" => {
+            "Smears each repeat in time, so a clean echo becomes a soft one and then a \
+             wash. It is in the feedback path, so the smearing accumulates: the first \
+             repeat is sharp and the last is a cloud. The repeats stay where the Time \
+             knob put them whatever this is set to."
+        }
         "Delay -> Out" => "How loud the delay is in the output, independent of the reverb.",
         "Mute Delay" => {
             "Silences the delay in the output while leaving its level where it was. The \

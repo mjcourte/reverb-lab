@@ -73,6 +73,7 @@ pub struct Preset {
     pub feedback: f32,
     pub crossfeed: f32,
     pub damping_hz: f32,
+    pub diffusion: f32,
 
     pub tap_count: i32,
     pub tap_spread: f32,
@@ -117,6 +118,7 @@ impl Preset {
         set(&p.engine.feedback, self.feedback);
         set(&p.engine.crossfeed, self.crossfeed);
         set(&p.engine.damping, self.damping_hz);
+        set(&p.engine.diffusion, self.diffusion);
         set(&p.engine.tap_spread, self.tap_spread);
         set(&p.engine.character, self.character);
         set(&p.engine.mod_depth, self.mod_depth);
@@ -180,6 +182,7 @@ impl Preset {
             (p.engine.feedback.value(), self.feedback),
             (p.engine.crossfeed.value(), self.crossfeed),
             (p.engine.damping.value(), self.damping_hz),
+            (p.engine.diffusion.value(), self.diffusion),
             (p.engine.tap_spread.value(), self.tap_spread),
             (p.engine.character.value(), self.character),
             (p.engine.mod_depth.value(), self.mod_depth),
@@ -224,6 +227,7 @@ const PLAIN: Preset = Preset {
     feedback: 0.35,
     crossfeed: 0.0,
     damping_hz: 8_000.0,
+    diffusion: 0.0,
     tap_count: 1,
     tap_spread: 0.0,
     taps: ONE_TAP,
@@ -302,6 +306,10 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 876.0,
         feedback: 0.5,
         damping_hz: 10_000.0,
+        // The part #76 was filed over. The taps are read from the line and the diffusers
+        // sit in the loop, so the three arrivals stay at 292, 584 and 876 ms and each lap
+        // of them is softer than the last. ADR-0067.
+        diffusion: 0.55,
         tap_count: 3,
         // The taps make the image, which is the whole sound: at zero they would all be heard
         // where the input already is.

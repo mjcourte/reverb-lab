@@ -80,6 +80,15 @@ halves of what dulls a repeat, and `CharacterSpine` already takes the damping cu
 argument and scales it. Character at zero reads `Clean`. **In Loop** places the blocks inside
 the feedback path, so each lap is worked on again.
 
+**Diffusion** is in the same box and is not about dulling: four allpasses in the feedback
+path, so each lap is smeared again and the cluster softens into a wash as it circulates.
+`Circular Delays` is the preset that earns it — the PCM70 writing behind issue #25 calls
+diffusion the thing that layout is actually known for, and it shipped without any. The
+arrivals keep their places with it running, because they are taps read from the line while
+the diffusers are in the loop, and ADR-0067's loop-length correction is what keeps those two
+independent.
+
+
 ## The sweep
 
 One oscillator, read by every tap at its own phase and scaled by its own depth. Depth in

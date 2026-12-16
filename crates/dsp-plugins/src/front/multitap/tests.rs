@@ -422,3 +422,95 @@ fn ping_pong_alternates_because_it_is_a_layout_and_not_a_crossfeed() {
         "the early read lands at {early} ms, not midway through a {base} ms lap"
     );
 }
+
+/// The claim `Circular Delays` now makes in its own comment, tested end to end: the three
+/// arrivals keep their places with the diffusers running.
+///
+/// Worth rendering rather than reading off the setting, because this is the one path
+/// nothing else covers — preset to setting to engine to audio.
+///
+/// The cluster is checked on **two** laps, and the second one is the one that means
+/// something. The three arrivals are taps, read from the line, so no loop length can move
+/// them and the first lap is insensitive to ADR-0067's correction by construction — which
+/// the first version of this test discovered by passing with the correction taken out. The
+/// second lap is the cluster recirculated, so it lands a loop length later and is where a
+/// correction that is wrong, absent or applied twice shows up.
+#[test]
+fn circular_delays_keeps_its_cluster_once_the_diffusers_are_running() {
+    use dsp_core::effects::stereo_delay::StereoDelay;
+
+    let preset = PRESETS
+        .iter()
+        .find(|p| p.name == "Circular Delays")
+        .expect("the preset is in the table");
+    assert!(
+        preset.diffusion > 0.0,
+        "the preset stopped diffusing, so this test is measuring the plain one"
+    );
+
+    let p = MultitapParams::default();
+    let recorder = Recorder::default();
+    preset.apply(&p, &ParamSetter::new(&recorder));
+    let s = multitap_setting(&p);
+
+    let fs = 48_000.0;
+    let mut d = StereoDelay::new(fs, 4.0);
+    s.apply_to(&mut d);
+    assert!(
+        d.diffusion() > 0.0,
+        "the setting did not carry the amount down to the engine"
+    );
+    d.clear();
+
+    let n = (fs * 2.0) as usize;
+    let (mut il, silence) = (vec![0.0f32; n], vec![0.0f32; n]);
+    il[0] = 1.0;
+    let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+    d.process(&il, &silence, &mut ol, &mut or_);
+
+    // Each arrival is a tap, so it is one smeared event rather than a train: the energy
+    // centroid of its own window is where it landed. The last two are the second lap, a
+    // loop length on from the first, and they are the ones the correction decides.
+    let lap = s.time_ms.0;
+    for want in [292.0f32, 584.0, 876.0, lap + 292.0, lap + 584.0] {
+        let a = ((want - 60.0) * 1e-3 * fs) as usize;
+        let b = (((want + 60.0) * 1e-3 * fs) as usize).min(n);
+        let energy: f32 = ol[a..b]
+            .iter()
+            .zip(or_[a..b].iter())
+            .map(|(l, r)| l * l + r * r)
+            .sum();
+        assert!(energy > 0.0, "nothing arrived anywhere near {want} ms");
+        let centroid = ol[a..b]
+            .iter()
+            .zip(or_[a..b].iter())
+            .enumerate()
+            .map(|(i, (l, r))| ((a + i) as f32 / fs * 1000.0) * (l * l + r * r))
+            .sum::<f32>()
+            / energy;
+        assert!(
+            (centroid - want).abs() < 12.0,
+            "the arrival meant for {want} ms is centred at {centroid:.1} ms, so diffusion \
+             has moved the cluster"
+        );
+    }
+}
+
+/// A control nothing reaches for is a control nobody finds.
+///
+/// Diffusion is the whole of #76 and it would be entirely possible to ship it with every
+/// preset at zero, which is the state this table was in for one commit. The named sound
+/// that earns it is `Circular Delays`; `Circulating`'s note says sparse on purpose and is
+/// deliberately not in this count.
+#[test]
+fn at_least_one_preset_actually_diffuses() {
+    let diffusing: Vec<&str> = PRESETS
+        .iter()
+        .filter(|p| p.diffusion > 0.0)
+        .map(|p| p.name)
+        .collect();
+    assert!(
+        !diffusing.is_empty(),
+        "no preset diffuses, so nothing on the panel demonstrates the control"
+    );
+}

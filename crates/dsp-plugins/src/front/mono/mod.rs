@@ -137,6 +137,8 @@ pub struct MonoParams {
     pub feedback: FloatParam,
     #[id = "mdamp"]
     pub damping: FloatParam,
+    #[id = "mdiff"]
+    pub diffusion: FloatParam,
 
     // ---- The medium ----
     #[id = "mchar"]
@@ -250,6 +252,15 @@ impl MonoParams {
             )
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
+
+            diffusion: FloatParam::new(
+                "Delay Diffusion",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             character: FloatParam::new(
                 "Delay Character",
@@ -419,6 +430,7 @@ pub fn mono_setting(p: &MonoParams) -> DelaySetting {
         offset: (p.offset.value(), p.offset.value()),
         feedback: (p.feedback.value(), p.feedback.value()),
         damping_hz: p.damping.value(),
+        diffusion: p.diffusion.value(),
         // Clean is the absence of a medium, so it reaches a clean path through an amount of
         // zero rather than through a set of blocks of its own.
         flavour: p.device.value().to_core().unwrap_or(Flavour::Digital),
@@ -736,6 +748,7 @@ pub fn panel(
                             knobs(ui, |ui| {
                                 knob(ui, "Character", &p.character, setter);
                                 knob(ui, "Damping", &p.damping, setter);
+                                knob(ui, "Diffusion", &p.diffusion, setter);
                             });
                         });
                     });

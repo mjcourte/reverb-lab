@@ -78,6 +78,23 @@ stores, moving every saved Device value by one.
 **In Loop** places the character blocks inside the feedback path rather than after it, so
 each lap is worked on again — ADR-0007 and ADR-0022.
 
+**Diffusion** is the third knob in that box and the one that is not about dulling. It is a
+chain of four allpasses in the feedback path, so each lap is smeared again and a clean echo
+becomes a soft one and then a wash. It is beside Character rather than inside it because a
+diffuser is the geometry of the medium and the Character axis is a choice of device — a tape
+machine in a stairwell is two facts (ADR-0067).
+
+Two things about it are worth knowing before reaching for it. **The repeats do not move.**
+Four allpasses lengthen the loop by their summed lengths, which would walk a dotted eighth
+off the beat; the delay reads its feedback tap that much early so the loop closes where the
+Time knob says, and the taps, which are read from the line and not from the loop, never
+notice. **And the control stops well short of the reverb's.** A Schroeder section passes a
+little of its input with no delay at all, so a chain of four passes that copy a chain-length
+ahead of the repeat as a pre-echo; the network buries it under sixteen lines and a matrix
+and a single delay line has nothing to bury it behind. The ceiling is a third of the
+network's, which is where density stops being bought and the precursor starts being heard.
+
+
 ## The sweep
 
 Depth in milliseconds, rate in hertz, and five controls over the shape: axis, skew, bias,

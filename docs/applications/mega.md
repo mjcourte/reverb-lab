@@ -56,7 +56,11 @@ Three, and each one needs both engines:
 | --- | --- |
 | Three Against Four | A triplet figure against a straight one, both locked to the host |
 | Near and Far | A short bright figure in front of a long dark one, at twice the time |
-| Two Circles | Circular Delays twice over, at two lap lengths |
+| Two Circles | Circular Delays twice over, at two lap lengths, each diffused |
 
 A preset that silenced an engine, or set the two alike, would be a Multitap patch on a panel
 twice the size. `every_preset_needs_both_engines` keeps one out of the list.
+
+`Two Circles` diffuses its two engines by different amounts — more on the long lap than the
+short one, so the far cluster keeps the softer edge and stays the far one rather than merely
+the quieter one. The control itself is the Multitap's, since the engine is.

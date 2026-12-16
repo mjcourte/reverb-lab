@@ -32,6 +32,7 @@ pub struct Preset {
     pub offset: f32,
     pub feedback: f32,
     pub damping_hz: f32,
+    pub diffusion: f32,
 
     pub character: f32,
     pub device: Medium,
@@ -71,6 +72,7 @@ impl Preset {
         set(&p.offset, self.offset);
         set(&p.feedback, self.feedback);
         set(&p.damping, self.damping_hz);
+        set(&p.diffusion, self.diffusion);
         set(&p.character, self.character);
         set(&p.mod_depth, self.mod_depth);
         set(&p.mod_rate, self.mod_rate_hz);
@@ -117,6 +119,7 @@ impl Preset {
             (p.offset.value(), self.offset),
             (p.feedback.value(), self.feedback),
             (p.damping.value(), self.damping_hz),
+            (p.diffusion.value(), self.diffusion),
             (p.character.value(), self.character),
             (p.mod_depth.value(), self.mod_depth),
             (p.mod_rate.value(), self.mod_rate_hz),
@@ -150,6 +153,7 @@ const PLAIN: Preset = Preset {
     offset: 0.0,
     feedback: 0.35,
     damping_hz: 8_000.0,
+    diffusion: 0.0,
     character: 0.0,
     device: Medium::Tape,
     mod_depth: 0.0,

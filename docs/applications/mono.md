@@ -54,6 +54,12 @@ both its lines alike is a mono delay on a dual panel, which six of them turned o
 Damping sits in Medium beside Character rather than in Line, because `CharacterSpine`
 already takes the one as an argument to the other: they are two halves of one question.
 
+**Diffusion** is beside them and is the one control in the box that does not dull anything:
+four allpasses in the feedback path smear each lap again, so a clean echo goes soft and then
+washes out. The repeats stay where Time put them whatever it is set to — ADR-0067 is the
+correction that makes that true, and the reason the ceiling here is a third of the reverb's.
+
+
 The filters are **wet only** — the dry path never reaches them, which is what the Wet
 prefix is for.
 

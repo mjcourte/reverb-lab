@@ -61,6 +61,7 @@ pub struct EngineFigures {
     pub feedback: f32,
     pub crossfeed: f32,
     pub damping_hz: f32,
+    pub diffusion: f32,
 
     pub tap_count: i32,
     pub tap_spread: f32,
@@ -86,6 +87,7 @@ const PLAIN_ENGINE: EngineFigures = EngineFigures {
     feedback: 0.35,
     crossfeed: 0.0,
     damping_hz: 8_000.0,
+    diffusion: 0.0,
     tap_count: 1,
     tap_spread: 0.0,
     taps: [
@@ -137,6 +139,7 @@ fn write_engine(e: &TapEngine, f: &EngineFigures, setter: &ParamSetter) {
     set(&e.feedback, f.feedback);
     set(&e.crossfeed, f.crossfeed);
     set(&e.damping, f.damping_hz);
+    set(&e.diffusion, f.diffusion);
     set(&e.tap_spread, f.tap_spread);
     set(&e.character, f.character);
     set(&e.mod_depth, f.mod_depth);
@@ -190,6 +193,7 @@ fn engine_matches(e: &TapEngine, f: &EngineFigures) -> bool {
         (e.feedback.value(), f.feedback),
         (e.crossfeed.value(), f.crossfeed),
         (e.damping.value(), f.damping_hz),
+        (e.diffusion.value(), f.diffusion),
         (e.tap_spread.value(), f.tap_spread),
         (e.character.value(), f.character),
         (e.mod_depth.value(), f.mod_depth),
@@ -375,6 +379,10 @@ pub const PRESETS: &[Preset] = &[
             time_ms: 900.0,
             feedback: 0.6,
             damping_hz: 8_000.0,
+            // Both engines diffuse, at different amounts: the two clusters are the same
+            // figure at two lap lengths, and giving the long one the softer edge is what
+            // keeps it the far one rather than the loud one.
+            diffusion: 0.6,
             tap_count: 3,
             tap_spread: 1.0,
             taps: [
@@ -389,6 +397,7 @@ pub const PRESETS: &[Preset] = &[
             time_ms: 600.0,
             feedback: 0.55,
             damping_hz: 5_500.0,
+            diffusion: 0.35,
             tap_count: 3,
             tap_spread: 1.0,
             taps: [
