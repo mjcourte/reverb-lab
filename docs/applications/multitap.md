@@ -28,15 +28,25 @@ cannot be.
 | Sync, Div | The same time as a note division of the host tempo |
 | Offset | A second read a fraction of the time past the first |
 | Feedback | How much of the line is written back into itself |
-| Cross-feed | How much the two sides feed each other, one value both ways |
+| Damping | How much the repeats lose at the top each lap |
+| Diffusion | How much each lap is smeared on its way round |
 
-Cross-feed is one number here and a pair on the [Dual Delay](delay.md). An asymmetric
-cross-feed is a two-line idea, and these two lines are held at one time on purpose.
+There is no cross-feed. It only moves the output when the two sides carry different
+signals, and these two sides are one line read four times — measured dead everywhere but
+Stereo -> Stereo below full Spread, and the one preset that set it sat at full Spread
+(ADR-0068). The [Dual Delay](delay.md) keeps its own, as a pair, because its two sides
+really are two lines.
 
 ## The grid
 
-Four taps, six controls each. Count says how many are heard, and a tap above the count keeps
-its settings rather than losing them.
+Four taps, six controls each. **Level is the on switch**: the grid runs as far as the last
+tap whose Level or Send is above zero, and a silent tap keeps its settings rather than
+losing them. There is no Count, because a count and four levels are two ways of saying one
+thing and they could disagree (ADR-0068).
+
+Above the Spacing row is a unit toggle. It switches the whole row between multiples of the
+base time and milliseconds, and it is a view select only: it is not a parameter and the
+host never sees it.
 
 | Row | What it is |
 | --- | --- |

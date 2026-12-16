@@ -17,9 +17,9 @@ fn the_multitap_owns_one_time_and_a_full_grid() {
         .collect();
 
     for owed in [
-        "input", "mtime", "msync", "mdiv", "moff", "mfb", "mcross", "mdamp", "mtaps", "mspread",
-        "mchar", "mflav", "moddepth", "modrate", "modaxis", "modskew", "modbias", "modjit",
-        "duckamt", "posthp", "postlp", "mix", "outgain",
+        "input", "mtime", "msync", "mdiv", "moff", "mfb", "mdamp", "mdiff", "mspread", "mchar",
+        "mflav", "moddepth", "modrate", "modaxis", "modskew", "modbias", "modjit", "duckamt",
+        "posthp", "postlp", "mix", "outgain",
     ] {
         assert!(
             ids.contains(&owed.to_string()),
@@ -131,11 +131,10 @@ fn every_tap_can_be_swept_to_its_own_depth_at_its_own_phase() {
     use nice_plug::params::InternalParamMut;
 
     let p = MultitapParams::default();
-    unsafe {
-        p.engine
-            .tap_count
-            ._internal_set_plain_value(MAX_TAPS as i32)
-    };
+    // Level is the on switch now, so every tap has to be heard for the grid to be full.
+    for (_, level, _, _, _, _) in p.engine.taps() {
+        unsafe { level._internal_set_plain_value(1.0) };
+    }
 
     let wanted: [(f32, f32); MAX_TAPS] = [(1.0, 0.0), (0.75, 0.25), (0.5, 0.5), (0.25, 0.75)];
     for ((_, _, _, _, depth, phase), (d, ph)) in p.engine.taps().into_iter().zip(wanted.iter()) {
@@ -190,19 +189,19 @@ fn every_preset_sets_values_its_own_controls_can_reach() {
         within("Time", n, &p.engine.time, preset.time_ms);
         within("Offset", n, &p.engine.offset, preset.offset);
         within("Feedback", n, &p.engine.feedback, preset.feedback);
-        within("Crossfeed", n, &p.engine.crossfeed, preset.crossfeed);
         within("Damping", n, &p.engine.damping, preset.damping_hz);
         within("Spread", n, &p.engine.tap_spread, preset.tap_spread);
-        within("Character", n, &p.engine.character, preset.character);
-        within("Mod Depth", n, &p.engine.mod_depth, preset.mod_depth);
-        within("Mod Rate", n, &p.engine.mod_rate, preset.mod_rate_hz);
-        within("Mod Shape", n, &p.engine.mod_shape, preset.mod_shape);
+        within("Character", n, &p.medium.character, preset.character);
+        within("Mod Depth", n, &p.sweep.mod_depth, preset.mod_depth);
+        within("Mod Rate", n, &p.sweep.mod_rate, preset.mod_rate_hz);
+        within("Mod Shape", n, &p.sweep.mod_shape, preset.mod_shape);
         within("Mix", n, &p.mix, preset.mix);
 
+        // Level is the on switch, so a preset that leaves every tap silent is one that
+        // asks for no delay at all.
         assert!(
-            (1..=MAX_TAPS as i32).contains(&preset.tap_count),
-            "{n} asks for {} taps",
-            preset.tap_count
+            preset.taps.iter().any(|t| t.level > 0.0 || t.send > 0.0),
+            "{n} silences every tap"
         );
         for (i, (spacing, level, pan, send, depth, phase)) in
             p.engine.taps().into_iter().enumerate()
@@ -299,7 +298,7 @@ fn a_grid_with_nothing_heard_still_has_a_picture() {
     // Reaching the same code the panel does, without a window to draw into: what matters is
     // that the voice list it builds is never empty.
     let time = engine_time(&p.engine, 120.0);
-    let live = p.engine.tap_count.value() as usize;
+    let live = live_taps(&p.engine);
     let heard = p
         .engine
         .taps()
@@ -512,5 +511,86 @@ fn at_least_one_preset_actually_diffuses() {
     assert!(
         !diffusing.is_empty(),
         "no preset diffuses, so nothing on the panel demonstrates the control"
+    );
+}
+
+/// Silencing a tap takes it out of the grid, because Level *is* the on switch.
+///
+/// There is no Count any more. A count and four levels are two ways of saying one thing
+/// and they could disagree: a count of two with the third tap at 80 % drew a knob that
+/// was set, lit and silent. What the panel draws and what the resolve reads are now the
+/// same function, so this pins the function rather than the agreement.
+#[test]
+fn a_tap_at_zero_level_is_not_a_tap() {
+    use nice_plug::params::InternalParamMut;
+
+    let p = MultitapParams::default();
+    for (_, level, _, send, _, _) in p.engine.taps() {
+        unsafe { level._internal_set_plain_value(1.0) };
+        unsafe { send._internal_set_plain_value(0.0) };
+    }
+    assert_eq!(live_taps(&p.engine), MAX_TAPS);
+    assert_eq!(multitap_setting(&p).tap_count, MAX_TAPS);
+
+    // The last one goes quiet and the grid is one shorter.
+    let taps = p.engine.taps();
+    unsafe { taps[MAX_TAPS - 1].1._internal_set_plain_value(0.0) };
+    assert_eq!(live_taps(&p.engine), MAX_TAPS - 1);
+    assert_eq!(multitap_setting(&p).tap_count, MAX_TAPS - 1);
+
+    // A silent tap that still sends to the reverb is a tap, which is why Send counts too.
+    unsafe { taps[MAX_TAPS - 1].3._internal_set_plain_value(0.4) };
+    assert_eq!(live_taps(&p.engine), MAX_TAPS);
+
+    // A hole in the middle does not shorten the grid: the last live tap decides, so a
+    // quiet T2 between two loud ones keeps T3 and T4 reachable.
+    unsafe { taps[MAX_TAPS - 1].3._internal_set_plain_value(0.0) };
+    unsafe { taps[1].1._internal_set_plain_value(0.0) };
+    assert_eq!(live_taps(&p.engine), MAX_TAPS - 1);
+}
+
+/// The grid is one line, so there is no second side for cross-feed to reach.
+///
+/// The knob was there and did nothing anyone could hear: cross-feed only moves the output
+/// when the two sides carry different signals, and this plugin's two sides are one line
+/// read twice. The one preset that set it also sat at full Spread, where it is dead
+/// twice over. Removed rather than hidden, and this is what keeps it gone.
+#[test]
+fn the_resolve_asks_for_no_crossfeed() {
+    let s = multitap_setting(&MultitapParams::default());
+    assert_eq!(s.crossfeed, (0.0, 0.0));
+    assert!(!MultitapParams::default()
+        .param_map()
+        .into_iter()
+        .any(|(id, _, _)| id == "mcross" || id == "mtaps"));
+}
+
+/// The spacing dials read in one unit at a time, and the toggle is only a view.
+///
+/// Both bounds on one dial was the thing nobody could read. Switching the unit must not
+/// move the parameter — a view select that edited the patch would be a second way to set
+/// a time, which is the thing ADR-0063 spent a plugin avoiding.
+#[test]
+fn the_unit_toggle_changes_the_reading_and_not_the_tap() {
+    use nice_plug::params::InternalParamMut;
+
+    let p = MultitapParams::default();
+    unsafe { p.engine.time._internal_set_plain_value(400.0) };
+    publish_engine_time(&p.engine, 120.0);
+    let spacing = p.engine.taps()[2].0;
+    unsafe { spacing._internal_set_plain_value(1.5) };
+
+    p.engine.unit_state.store(UNIT_MULTIPLE, Ordering::Relaxed);
+    let as_multiple = spacing.to_string();
+    p.engine.unit_state.store(UNIT_MS, Ordering::Relaxed);
+    let as_ms = spacing.to_string();
+
+    assert!(as_multiple.contains('x'), "{as_multiple} is not a multiple");
+    assert!(as_ms.contains("ms"), "{as_ms} is not a time");
+    // 400 ms at +1.5 of the base is the second arrival a second out.
+    assert!(as_ms.starts_with("1000"), "{as_ms} is not 400 x 2.5");
+    assert!(
+        (spacing.value() - 1.5).abs() < 1e-6,
+        "the toggle moved the tap"
     );
 }

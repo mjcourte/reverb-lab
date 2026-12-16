@@ -45,7 +45,7 @@ use std::sync::Arc;
 use crate::editor::{chrome, default_state, knob, knob_enabled, knobs, picker, section, title};
 use crate::front::multitap::{
     engine_line, engine_medium, engine_mod, engine_taps, publish_engine_time, tap_engine_setting,
-    TapEngine, MAX_DELAY_SECS,
+    TapEngine, TapMedium, TapSweep, MAX_DELAY_SECS,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{host_tempo, set_host_tempo, ChannelMode, DEFAULT_TEMPO};
@@ -79,6 +79,19 @@ pub struct MegaParams {
 
     #[nested(id_prefix = "b", group = "Engine B")]
     pub b: TapEngine,
+
+    /// One medium and one sweep across both engines, nested without a prefix.
+    ///
+    /// ADR-0066 split the engines over tap *times*: a grid needs its own time or every
+    /// tap arrives twice from one point in the image. It says nothing about what the
+    /// repeats are made of, and two engines through one tape machine is an ordinary
+    /// patch. Damping and Diffusion stayed on the line for the case this does not
+    /// cover: `Near and Far` is a bright figure in front of a dark one, and that is a
+    /// damping cutoff rather than a device.
+    #[nested]
+    pub medium: TapMedium,
+    #[nested]
+    pub sweep: TapSweep,
 
     // ---- Balance ----
     #[id = "glvla"]
@@ -119,6 +132,8 @@ impl Default for MegaParams {
             input: EnumParam::new("Delay Input", ChannelMode::MonoToStereo),
             a,
             b,
+            medium: TapMedium::default(),
+            sweep: TapSweep::default(),
 
             level_a: FloatParam::new(
                 "Engine A Level",
@@ -341,8 +356,8 @@ impl Plugin for BitShopMega {
         publish_engine_time(&p.b, bpm);
 
         let channels = p.input.value().to_core();
-        tap_engine_setting(&p.a, bpm, channels).apply_to(&mut self.delays[0]);
-        tap_engine_setting(&p.b, bpm, channels).apply_to(&mut self.delays[1]);
+        tap_engine_setting(&p.a, &p.medium, &p.sweep, bpm, channels).apply_to(&mut self.delays[0]);
+        tap_engine_setting(&p.b, &p.medium, &p.sweep, bpm, channels).apply_to(&mut self.delays[1]);
 
         self.duck.set_amount_db(p.duck_amount.value());
         self.duck.set_threshold_db(p.duck_threshold.value());
@@ -495,7 +510,6 @@ pub fn panel(
     let bpm = host_tempo(&p.tempo);
     publish_engine_time(&p.a, bpm);
     publish_engine_time(&p.b, bpm);
-    let coupled = !p.input.value().to_core().isolate_sides();
 
     chrome(ui, "bitshop-mega", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
@@ -533,25 +547,34 @@ pub fn panel(
                 });
             });
 
-            // One block per engine, each the Multitap's own panel drawn again. A label
-            // above each rather than a tab: both grids are the patch, and a patch half of
-            // which is behind a tab is one nobody can read at a glance.
-            for (label, e) in [("Engine A", &p.a), ("Engine B", &p.b)] {
-                ui.add_space(SECTION_GAP);
-                section(ui, label, None, |ui| {
-                    // The three short boxes stack beside the grid, which is six rows tall.
-                    // In a row they left a hole under each of them as deep as the grid, and
-                    // two engines made that hole twice.
-                    ui.horizontal_top(|ui| {
+            // The medium and the sweep are shared, so they are drawn once, up here with
+            // the rest of what the plugin has one of. Drawing them inside each engine
+            // block would say the two engines each had their own, which was true until
+            // the panel was two of everything and nobody could find the thing they
+            // wanted twice.
+            ui.horizontal_top(|ui| {
+                engine_medium(ui, &p.medium, setter);
+                engine_mod(ui, &p.a, &p.sweep, setter, bpm);
+            });
+
+            // One block per engine: its line and its grid, which is all that is left once
+            // the shared boxes have gone. A label above each rather than a tab, because
+            // both grids are the patch and a patch half of which is behind a tab is one
+            // nobody can read at a glance.
+            ui.add_space(SECTION_GAP);
+            ui.horizontal_top(|ui| {
+                for (label, e) in [("Engine A", &p.a), ("Engine B", &p.b)] {
+                    section(ui, label, None, |ui| {
+                        // Line above grid, and the two engines beside each other. Beside
+                        // the grid the Line box left a hole as deep as six knob rows, and
+                        // stacking the engines made the panel taller than any screen.
                         ui.vertical(|ui| {
-                            engine_medium(ui, e, setter);
-                            engine_line(ui, e, setter, coupled);
-                            engine_mod(ui, e, setter, bpm);
+                            engine_line(ui, e, setter);
+                            engine_taps(ui, e, setter);
                         });
-                        engine_taps(ui, e, setter);
                     });
-                });
-            }
+                }
+            });
         });
     })
 }

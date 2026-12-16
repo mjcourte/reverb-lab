@@ -59,23 +59,11 @@ pub struct EngineFigures {
     pub div: TempoDivision,
     pub offset: f32,
     pub feedback: f32,
-    pub crossfeed: f32,
     pub damping_hz: f32,
     pub diffusion: f32,
 
-    pub tap_count: i32,
     pub tap_spread: f32,
     pub taps: [TapFigures; MAX_TAPS],
-
-    pub character: f32,
-    pub device: Medium,
-
-    pub mod_depth: f32,
-    pub mod_rate_hz: f32,
-    pub mod_shape: f32,
-    pub mod_skew: f32,
-    pub mod_bias: f32,
-    pub mod_jitter: f32,
 }
 
 /// What an engine that is only a delay leaves alone.
@@ -85,10 +73,8 @@ const PLAIN_ENGINE: EngineFigures = EngineFigures {
     div: TempoDivision::Eighth,
     offset: 0.0,
     feedback: 0.35,
-    crossfeed: 0.0,
     damping_hz: 8_000.0,
     diffusion: 0.0,
-    tap_count: 1,
     tap_spread: 0.0,
     taps: [
         tap(0.0, 1.0, 0.0),
@@ -96,14 +82,6 @@ const PLAIN_ENGINE: EngineFigures = EngineFigures {
         off(2.0, 1.0),
         off(3.0, -1.0),
     ],
-    character: 0.0,
-    device: Medium::Tape,
-    mod_depth: 0.0,
-    mod_rate_hz: 0.3,
-    mod_shape: 0.0,
-    mod_skew: 0.0,
-    mod_bias: 0.0,
-    mod_jitter: 0.0,
 };
 
 /// A named starting point for this front end.
@@ -114,6 +92,18 @@ pub struct Preset {
     pub input: ChannelMode,
     pub a: EngineFigures,
     pub b: EngineFigures,
+
+    /// One medium and one sweep across both engines. Each line keeps its own damping
+    /// and diffusion, which is where `Near and Far` gets bright against dark.
+    pub character: f32,
+    pub device: Medium,
+
+    pub mod_depth: f32,
+    pub mod_rate_hz: f32,
+    pub mod_shape: f32,
+    pub mod_skew: f32,
+    pub mod_bias: f32,
+    pub mod_jitter: f32,
 
     pub level_a: f32,
     pub level_b: f32,
@@ -137,17 +127,9 @@ fn write_engine(e: &TapEngine, f: &EngineFigures, setter: &ParamSetter) {
     set(&e.time, f.time_ms);
     set(&e.offset, f.offset);
     set(&e.feedback, f.feedback);
-    set(&e.crossfeed, f.crossfeed);
     set(&e.damping, f.damping_hz);
     set(&e.diffusion, f.diffusion);
     set(&e.tap_spread, f.tap_spread);
-    set(&e.character, f.character);
-    set(&e.mod_depth, f.mod_depth);
-    set(&e.mod_rate, f.mod_rate_hz);
-    set(&e.mod_shape, f.mod_shape);
-    set(&e.mod_skew, f.mod_skew);
-    set(&e.mod_bias, f.mod_bias);
-    set(&e.mod_jitter, f.mod_jitter);
 
     for ((spacing, level, pan, send, depth, phase), figures) in
         e.taps().into_iter().zip(f.taps.iter())
@@ -166,12 +148,6 @@ fn write_engine(e: &TapEngine, f: &EngineFigures, setter: &ParamSetter) {
     setter.begin_set_parameter(&e.div);
     setter.set_parameter(&e.div, f.div);
     setter.end_set_parameter(&e.div);
-    setter.begin_set_parameter(&e.tap_count);
-    setter.set_parameter(&e.tap_count, f.tap_count);
-    setter.end_set_parameter(&e.tap_count);
-    setter.begin_set_parameter(&e.device);
-    setter.set_parameter(&e.device, f.device);
-    setter.end_set_parameter(&e.device);
 }
 
 fn engine_matches(e: &TapEngine, f: &EngineFigures) -> bool {
@@ -179,11 +155,7 @@ fn engine_matches(e: &TapEngine, f: &EngineFigures) -> bool {
         (a - b).abs() <= 1e-3 * b.abs().max(1.0)
     }
 
-    if e.device.value() != f.device
-        || e.tap_count.value() != f.tap_count
-        || e.sync.value() != f.sync
-        || e.div.value() != f.div
-    {
+    if e.sync.value() != f.sync || e.div.value() != f.div {
         return false;
     }
 
@@ -191,17 +163,9 @@ fn engine_matches(e: &TapEngine, f: &EngineFigures) -> bool {
         (e.time.value(), f.time_ms),
         (e.offset.value(), f.offset),
         (e.feedback.value(), f.feedback),
-        (e.crossfeed.value(), f.crossfeed),
         (e.damping.value(), f.damping_hz),
         (e.diffusion.value(), f.diffusion),
         (e.tap_spread.value(), f.tap_spread),
-        (e.character.value(), f.character),
-        (e.mod_depth.value(), f.mod_depth),
-        (e.mod_rate.value(), f.mod_rate_hz),
-        (e.mod_shape.value(), f.mod_shape),
-        (e.mod_skew.value(), f.mod_skew),
-        (e.mod_bias.value(), f.mod_bias),
-        (e.mod_jitter.value(), f.mod_jitter),
     ];
     if !scalars.iter().all(|&(now, want)| same(now, want)) {
         return false;
@@ -232,6 +196,18 @@ impl Preset {
         write_engine(&p.a, &self.a, setter);
         write_engine(&p.b, &self.b, setter);
 
+        // Shared across the two engines, so written once.
+        set(&p.medium.character, self.character);
+        set(&p.sweep.mod_depth, self.mod_depth);
+        set(&p.sweep.mod_rate, self.mod_rate_hz);
+        set(&p.sweep.mod_shape, self.mod_shape);
+        set(&p.sweep.mod_skew, self.mod_skew);
+        set(&p.sweep.mod_bias, self.mod_bias);
+        set(&p.sweep.mod_jitter, self.mod_jitter);
+        setter.begin_set_parameter(&p.medium.device);
+        setter.set_parameter(&p.medium.device, self.device);
+        setter.end_set_parameter(&p.medium.device);
+
         set(&p.level_a, self.level_a);
         set(&p.level_b, self.level_b);
         set(&p.duck_amount, self.duck_db);
@@ -261,6 +237,14 @@ impl Preset {
             && same(p.post_highpass.value(), self.post_hp_hz)
             && same(p.post_lowpass.value(), self.post_lp_hz)
             && same(p.mix.value(), self.mix)
+            && p.medium.device.value() == self.device
+            && same(p.medium.character.value(), self.character)
+            && same(p.sweep.mod_depth.value(), self.mod_depth)
+            && same(p.sweep.mod_rate.value(), self.mod_rate_hz)
+            && same(p.sweep.mod_shape.value(), self.mod_shape)
+            && same(p.sweep.mod_skew.value(), self.mod_skew)
+            && same(p.sweep.mod_bias.value(), self.mod_bias)
+            && same(p.sweep.mod_jitter.value(), self.mod_jitter)
             && engine_matches(&p.a, &self.a)
             && engine_matches(&p.b, &self.b)
     }
@@ -273,6 +257,14 @@ const PLAIN: Preset = Preset {
     input: ChannelMode::MonoToStereo,
     a: PLAIN_ENGINE,
     b: PLAIN_ENGINE,
+    character: 0.0,
+    device: Medium::Tape,
+    mod_depth: 0.0,
+    mod_rate_hz: 0.3,
+    mod_shape: 0.0,
+    mod_skew: 0.0,
+    mod_bias: 0.0,
+    mod_jitter: 0.0,
     level_a: 1.0,
     level_b: 1.0,
     duck_db: 0.0,
@@ -298,7 +290,6 @@ pub const PRESETS: &[Preset] = &[
             div: TempoDivision::EighthTriplet,
             feedback: 0.42,
             damping_hz: 7_000.0,
-            tap_count: 3,
             tap_spread: 1.0,
             taps: [
                 tap(0.0, 1.0, -0.8),
@@ -313,7 +304,6 @@ pub const PRESETS: &[Preset] = &[
             div: TempoDivision::Sixteenth,
             feedback: 0.3,
             damping_hz: 4_500.0,
-            tap_count: 4,
             tap_spread: 1.0,
             taps: [
                 tap(0.0, 0.8, 0.9),
@@ -321,10 +311,13 @@ pub const PRESETS: &[Preset] = &[
                 tap(2.0, 0.45, 0.3),
                 tap(3.0, 0.3, -0.9),
             ],
-            character: 0.4,
-            device: Medium::Bbd,
             ..PLAIN_ENGINE
         },
+        // One medium across both. A bucket brigade couples brightness to delay time, so
+        // the straight figure and the triplet come out at different brightnesses from one
+        // setting — which is the distinction the two engines used to buy with two.
+        character: 0.4,
+        device: Medium::Bbd,
         level_b: 0.7,
         mix: 0.4,
         ..PLAIN
@@ -338,7 +331,6 @@ pub const PRESETS: &[Preset] = &[
             time_ms: 220.0,
             feedback: 0.45,
             damping_hz: 11_000.0,
-            tap_count: 2,
             tap_spread: 1.0,
             taps: [
                 tap(0.0, 1.0, -0.6),
@@ -352,7 +344,6 @@ pub const PRESETS: &[Preset] = &[
             time_ms: 440.0,
             feedback: 0.68,
             damping_hz: 2_800.0,
-            tap_count: 2,
             tap_spread: 1.0,
             taps: [
                 tap(0.0, 1.0, 0.9),
@@ -360,13 +351,16 @@ pub const PRESETS: &[Preset] = &[
                 off(2.0, 1.0),
                 off(3.0, -1.0),
             ],
-            character: 0.7,
-            device: Medium::Tape,
-            mod_depth: 0.1,
-            mod_rate_hz: 0.4,
-            mod_jitter: 0.3,
             ..PLAIN_ENGINE
         },
+        // One tape machine for both figures, at less character than the far one alone
+        // used to carry, since the near one is now running through it too. Near against
+        // far survives as the thing it was always mostly made of: 11 kHz against 2.8.
+        character: 0.45,
+        device: Medium::Tape,
+        mod_depth: 0.1,
+        mod_rate_hz: 0.4,
+        mod_jitter: 0.3,
         level_b: 0.8,
         mix: 0.42,
         ..PLAIN
@@ -383,7 +377,6 @@ pub const PRESETS: &[Preset] = &[
             // figure at two lap lengths, and giving the long one the softer edge is what
             // keeps it the far one rather than the loud one.
             diffusion: 0.6,
-            tap_count: 3,
             tap_spread: 1.0,
             taps: [
                 tap(0.0, 1.0, 0.0),
@@ -398,7 +391,6 @@ pub const PRESETS: &[Preset] = &[
             feedback: 0.55,
             damping_hz: 5_500.0,
             diffusion: 0.35,
-            tap_count: 3,
             tap_spread: 1.0,
             taps: [
                 tap(0.0, 0.9, 0.0),
@@ -406,10 +398,12 @@ pub const PRESETS: &[Preset] = &[
                 tap(-0.333, 0.65, -1.0),
                 off(3.0, -1.0),
             ],
-            character: 0.5,
-            device: Medium::Dig,
             ..PLAIN_ENGINE
         },
+        // The two clusters keep their own diffusion, which is what holds them apart;
+        // the medium they run through is one.
+        character: 0.5,
+        device: Medium::Dig,
         level_b: 0.75,
         mix: 0.45,
         ..PLAIN

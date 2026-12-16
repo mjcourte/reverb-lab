@@ -71,11 +71,9 @@ pub struct Preset {
     pub div: TempoDivision,
     pub offset: f32,
     pub feedback: f32,
-    pub crossfeed: f32,
     pub damping_hz: f32,
     pub diffusion: f32,
 
-    pub tap_count: i32,
     pub tap_spread: f32,
     pub taps: [TapFigures; MAX_TAPS],
 
@@ -116,17 +114,16 @@ impl Preset {
         set(&p.engine.time, self.time_ms);
         set(&p.engine.offset, self.offset);
         set(&p.engine.feedback, self.feedback);
-        set(&p.engine.crossfeed, self.crossfeed);
         set(&p.engine.damping, self.damping_hz);
         set(&p.engine.diffusion, self.diffusion);
         set(&p.engine.tap_spread, self.tap_spread);
-        set(&p.engine.character, self.character);
-        set(&p.engine.mod_depth, self.mod_depth);
-        set(&p.engine.mod_rate, self.mod_rate_hz);
-        set(&p.engine.mod_shape, self.mod_shape);
-        set(&p.engine.mod_skew, self.mod_skew);
-        set(&p.engine.mod_bias, self.mod_bias);
-        set(&p.engine.mod_jitter, self.mod_jitter);
+        set(&p.medium.character, self.character);
+        set(&p.sweep.mod_depth, self.mod_depth);
+        set(&p.sweep.mod_rate, self.mod_rate_hz);
+        set(&p.sweep.mod_shape, self.mod_shape);
+        set(&p.sweep.mod_skew, self.mod_skew);
+        set(&p.sweep.mod_bias, self.mod_bias);
+        set(&p.sweep.mod_jitter, self.mod_jitter);
         set(&p.duck_amount, self.duck_db);
         set(&p.duck_threshold, self.duck_threshold_db);
         set(&p.duck_release, self.duck_release_ms);
@@ -150,12 +147,9 @@ impl Preset {
         setter.begin_set_parameter(&p.engine.div);
         setter.set_parameter(&p.engine.div, self.div);
         setter.end_set_parameter(&p.engine.div);
-        setter.begin_set_parameter(&p.engine.tap_count);
-        setter.set_parameter(&p.engine.tap_count, self.tap_count);
-        setter.end_set_parameter(&p.engine.tap_count);
-        setter.begin_set_parameter(&p.engine.device);
-        setter.set_parameter(&p.engine.device, self.device);
-        setter.end_set_parameter(&p.engine.device);
+        setter.begin_set_parameter(&p.medium.device);
+        setter.set_parameter(&p.medium.device, self.device);
+        setter.end_set_parameter(&p.medium.device);
         setter.begin_set_parameter(&p.input);
         setter.set_parameter(&p.input, self.input);
         setter.end_set_parameter(&p.input);
@@ -168,8 +162,7 @@ impl Preset {
         }
 
         if p.input.value() != self.input
-            || p.engine.device.value() != self.device
-            || p.engine.tap_count.value() != self.tap_count
+            || p.medium.device.value() != self.device
             || p.engine.sync.value() != self.sync
             || p.engine.div.value() != self.div
         {
@@ -180,17 +173,16 @@ impl Preset {
             (p.engine.time.value(), self.time_ms),
             (p.engine.offset.value(), self.offset),
             (p.engine.feedback.value(), self.feedback),
-            (p.engine.crossfeed.value(), self.crossfeed),
             (p.engine.damping.value(), self.damping_hz),
             (p.engine.diffusion.value(), self.diffusion),
             (p.engine.tap_spread.value(), self.tap_spread),
-            (p.engine.character.value(), self.character),
-            (p.engine.mod_depth.value(), self.mod_depth),
-            (p.engine.mod_rate.value(), self.mod_rate_hz),
-            (p.engine.mod_shape.value(), self.mod_shape),
-            (p.engine.mod_skew.value(), self.mod_skew),
-            (p.engine.mod_bias.value(), self.mod_bias),
-            (p.engine.mod_jitter.value(), self.mod_jitter),
+            (p.medium.character.value(), self.character),
+            (p.sweep.mod_depth.value(), self.mod_depth),
+            (p.sweep.mod_rate.value(), self.mod_rate_hz),
+            (p.sweep.mod_shape.value(), self.mod_shape),
+            (p.sweep.mod_skew.value(), self.mod_skew),
+            (p.sweep.mod_bias.value(), self.mod_bias),
+            (p.sweep.mod_jitter.value(), self.mod_jitter),
             (p.duck_amount.value(), self.duck_db),
             (p.duck_threshold.value(), self.duck_threshold_db),
             (p.duck_release.value(), self.duck_release_ms),
@@ -225,10 +217,8 @@ const PLAIN: Preset = Preset {
     div: TempoDivision::Eighth,
     offset: 0.0,
     feedback: 0.35,
-    crossfeed: 0.0,
     damping_hz: 8_000.0,
     diffusion: 0.0,
-    tap_count: 1,
     tap_spread: 0.0,
     taps: ONE_TAP,
     character: 0.0,
@@ -270,7 +260,6 @@ pub const PRESETS: &[Preset] = &[
         feedback: 0.4,
         damping_hz: 4_500.0,
         character: 0.45,
-        tap_count: 4,
         tap_spread: 1.0,
         taps: [
             BASE_TAP,
@@ -310,7 +299,6 @@ pub const PRESETS: &[Preset] = &[
         // sit in the loop, so the three arrivals stay at 292, 584 and 876 ms and each lap
         // of them is softer than the last. ADR-0067.
         diffusion: 0.55,
-        tap_count: 3,
         // The taps make the image, which is the whole sound: at zero they would all be heard
         // where the input already is.
         tap_spread: 1.0,
@@ -343,7 +331,6 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 240.0,
         feedback: 0.55,
         damping_hz: 6_500.0,
-        tap_count: 3,
         tap_spread: 0.7,
         taps: [
             BASE_TAP,
@@ -377,9 +364,7 @@ pub const PRESETS: &[Preset] = &[
         // and a density that washed them together would be a reverb.
         time_ms: 420.0,
         feedback: 0.62,
-        crossfeed: 0.35,
         damping_hz: 9_000.0,
-        tap_count: 4,
         tap_spread: 1.0,
         taps: [
             TapFigures {
@@ -422,7 +407,6 @@ pub const PRESETS: &[Preset] = &[
         div: TempoDivision::Quarter,
         feedback: 0.45,
         damping_hz: 7_500.0,
-        tap_count: 3,
         tap_spread: 0.85,
         taps: [
             BASE_TAP,
@@ -515,7 +499,6 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 600.0,
         feedback: 0.55,
         damping_hz: 6_000.0,
-        tap_count: 2,
         tap_spread: 1.0,
         taps: [
             TapFigures {

@@ -33,20 +33,28 @@ row if that is what is wanted.
 
 ## The panel
 
-It is large: two six-row grids stack to most of two thousand points. That is the cost of
-showing both patterns at once, and it is deliberate — half a patch behind a tab, when the
-point of the patch is how the halves sit against each other, is worse than a tall window.
+It is large: two six-row grids. That is the cost of showing both patterns at once, and it
+is deliberate — half a patch behind a tab, when the point of the patch is how the halves
+sit against each other, is worse than a tall window.
 
 | Section | What it decides |
 | --- | --- |
 | Balance | How much of each engine reaches the output |
 | Ducking | How far the whole wet path steps aside while the part plays |
 | Output | The wet-only filters, the blend and the level |
-| Engine A / B | Each one's medium, line, grid and sweep |
+| Medium | The device both engines run through, and how much of it |
+| Modulation | The sweep over both lines, and the picture of it |
+| Engine A / B | Each one's line and grid |
 
-Within an engine the three short boxes stack in a column beside the grid, which is six rows
-tall; side by side they left a hole under each of them as deep as the grid, and two engines
-made that hole twice.
+**One medium and one sweep, two lines and two grids.** ADR-0066 split the engines over tap
+*times*, and only over those; what the repeats are made of was never part of that argument,
+and two engines through one tape machine is an ordinary patch (ADR-0068). Damping and
+diffusion stayed per engine and sit in its Line box, which is where `Near and Far` gets its
+bright figure in front of a dark one.
+
+Each engine puts its Line box above its grid, and the two engines sit side by side. Beside
+the grid the Line box left a hole six knob rows deep, and stacking the engines made the
+panel taller than a screen.
 
 ## Presets
 
