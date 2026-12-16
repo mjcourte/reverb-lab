@@ -744,3 +744,65 @@ fn a_preset_on_clean_leaves_character_alone() {
         }
     }
 }
+
+/// A hard-panned voice arrives at twice the level a hard-panned dry does, from a mono
+/// source, and `Split Ensemble` is the preset where that is audible as a balance.
+///
+/// A voice is one read of one line summed from **both** input channels and then placed by
+/// hand — `set_tap_spread(1.0)`, which is what lets a mono source hear a panned voice at
+/// all. The dry is panned by the same law but carries one channel. So a voice and a dry
+/// sent to opposite corners at the same level are 6 dB apart, and the voice is the loud
+/// one. Every other preset spreads its voices against a centred dry, where the doubling
+/// reads as width rather than as a level; this one is the case that shows it.
+///
+/// Measured with the medium clean, because the character stage is what the plugin's own
+/// output filters are there to tame and this is a statement about the summing, not about
+/// a bucket brigade.
+#[test]
+fn a_hard_panned_voice_arrives_at_twice_a_hard_panned_dry() {
+    const SR: f32 = 48_000.0;
+    const BLOCK: usize = 512;
+
+    let p = ModulationParams::default();
+    let recorder = Recorder::default();
+    PRESETS
+        .iter()
+        .find(|p| p.name == "Split Ensemble")
+        .expect("the preset is in the list")
+        .apply(&p, &ParamSetter::new(&recorder));
+
+    unsafe {
+        // Clean medium, and still, so the figure is the summing and nothing else.
+        p.character._internal_set_plain_value(0.0);
+        p.v1_depth._internal_set_plain_value(0.0);
+        p.v1_level._internal_set_plain_value(1.0);
+    }
+
+    let mut sweep = dsp_core::StereoDelay::new(SR, 0.5);
+    super::configure(&mut sweep, &super::sweep_setting(&p), 0.0);
+
+    let n = (SR * 0.5) as usize;
+    let mut sig = vec![0.0f32; n];
+    for (i, s) in sig.iter_mut().enumerate() {
+        *s = (i as f32 * 220.0 * std::f32::consts::TAU / SR).sin();
+    }
+    let (mut wl, mut wr) = (vec![0.0f32; n], vec![0.0f32; n]);
+    for (i, o) in sig
+        .chunks(BLOCK)
+        .zip(wl.chunks_mut(BLOCK).zip(wr.chunks_mut(BLOCK)))
+    {
+        sweep.process(i, i, o.0, o.1);
+    }
+
+    // Past the 6.5 ms read, so the line is full and the figure is steady state.
+    let settled = (SR * 0.1) as usize;
+    let peak = |v: &[f32]| v[settled..].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    let ratio = peak(&wl) / peak(&sig);
+
+    assert!(
+        (ratio - 2.0).abs() < 0.05,
+        "a hard-panned voice arrives at {ratio:.3}x a mono source, not the 2x the pan law \
+         and the double sum give it — if this moved, Split Ensemble's half level is stale"
+    );
+    assert!(peak(&wr) < 1e-3, "a voice at hard left reaches the right");
+}

@@ -144,7 +144,13 @@ pub const PRESETS: &[Preset] = &[
         dry_pan: 1.0,
         voices: [
             Voice {
-                level: 1.0,
+                // Half, to sit level with the dry. A voice is one read summed from *both*
+                // input channels and then placed by hand (tap spread is 1 here), so from a
+                // mono source a hard-panned voice arrives at twice the level the dry
+                // arrives at through the same pan law. Every other preset spreads its
+                // voices against a centred dry and the doubling is not audible as a
+                // balance; this one puts voice and dry in opposite corners, where it is.
+                level: 0.5,
                 pan: -1.0,
                 depth: 0.33,
                 phase: 0.0,
