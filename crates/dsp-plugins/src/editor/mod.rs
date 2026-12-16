@@ -904,11 +904,17 @@ pub(crate) fn chrome(
 
 /// Hand the keyboard back to the host unless a value is actually being typed.
 ///
-/// The host asks the editor, through `egui_wants_keyboard_input`, whether it handled a
-/// key; whatever the editor keeps never reaches the DAW. egui answers yes whenever **any**
-/// widget holds focus, and in egui a clicked button or knob keeps focus after the click.
-/// So one click anywhere in the panel took the spacebar away from the transport until the
-/// editor closed — reported from Reaper, where every other plugin passed it through.
+/// `egui-baseview` asks `egui_wants_keyboard_input()` whether the editor handled a key and
+/// reports it to the backend as an `EventStatus`. egui answers yes whenever **any** widget
+/// holds focus, and a clicked button or knob keeps focus after the click, so one click
+/// anywhere took the spacebar from the transport until the editor closed.
+///
+/// **This works where the backend reads that status, which on baseview 0.4.2 means macOS
+/// and not Windows.** The Windows backend hooks keyboard messages addressed to its own
+/// windows, calls the window procedure, discards what it returns and blanks the message,
+/// so no answer given here reaches the host — `set_key_capture` is dropped by the same
+/// line. Kept because it is correct and costs nothing, not because it closes the Reaper
+/// report, which it does not; the engineering log has the trace and what is left to decide.
 ///
 /// The only widget here with a real claim on the keyboard is the knob's value field while
 /// it is being typed into, and `TextEdit::load_state` is how that is recognised without

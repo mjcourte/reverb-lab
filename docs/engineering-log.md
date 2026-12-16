@@ -4422,3 +4422,53 @@ flanger's resonance is not one.
 
 **Measure the thing, not a copy of the thing.** Where a path already exists in the code, the
 test calls it.
+
+## The spacebar fix that only ever worked on one platform
+
+Reported from Reaper: the editor swallows the transport's spacebar, and every other
+plugin passes it through. The diagnosis at the time was egui's — a clicked widget keeps
+focus, `egui_wants_keyboard_input()` answers from whether *any* widget holds focus, so one
+click anywhere took the key until the window closed. `release_the_keyboard` surrenders
+focus at the end of every frame unless a value is being typed, three tests pin it, and the
+report was treated as closed.
+
+It was not closed. Dogfooding found the spacebar still gone, in *all* of the plugins, which
+is the shape of a result that says the mechanism was never the one in play.
+
+Reading down from the host: the VST3 `onKeyDown` path is not it — `on_virtual_key_from_host`
+in `nice-plug-egui` returns `false` unconditionally with a `// TODO`, so the host keeps the
+key. The key that reaches the editor arrives from the OS instead, through baseview's
+Windows message hook. That hook grabs any keyboard message addressed to one of its windows,
+calls the window procedure, **discards what it returns**, and blanks the message so nothing
+downstream sees it:
+
+```rust
+let _ = wnd_proc::<BaseviewWindow>(msg.hwnd, msg.message, msg.wParam, msg.lParam);
+return true;
+```
+
+and in the procedure itself:
+
+```rust
+if let Some(event) = opt_event {
+    window_bv.handle_event(Event::Keyboard(event));   // the EventStatus goes nowhere
+}
+```
+
+`egui-baseview` computes that status with care, consults `egui_wants_keyboard_input()` to
+build it, and comments that this is what lets DAW shortcuts through. On Windows nobody reads
+it. The macOS backend binds it (`let status = Self::trigger_event(...)`), so the fix works
+there and has always been dead on Windows. `Frame::set_key_capture(KeyCapture::IgnoreAll)`
+is discarded by the same line, so the knob the library offers for exactly this does not
+reach either.
+
+Two things worth keeping from this. The first is that **a fix needs to be verified at the
+layer that was failing**, not at the layer the explanation named: three tests passed, they
+were testing a return value that is correct and unread, and no test of ours could have
+caught it because the discard is in a dependency. The second is that a plausible mechanism
+that fits the symptom is not the mechanism — egui really does keep focus after a click, and
+that really would swallow the spacebar if anything downstream were listening.
+
+What remains is a choice rather than a fix, because the lever is in a dependency: honour
+the status in a patched baseview, or stop the window taking Win32 focus so the message is
+never addressed to it. Neither is a line of ours to change.
