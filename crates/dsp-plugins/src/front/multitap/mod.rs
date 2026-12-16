@@ -245,6 +245,52 @@ pub struct TapMedium {
     pub device: EnumParam<Medium>,
 }
 
+/// Where each tap's send goes, for a plugin holding more than one engine.
+///
+/// A tap's Send is a share of its own line's feedback bus; this is a share of the *other*
+/// engine's, weighed in the same sum. So the pair of knobs under a tap is a feed vector
+/// over the two lines, and raising one takes from what the other carries rather than
+/// adding energy the loop has to absorb (ADR-0070).
+///
+/// Its own group, and the Multitap does not nest it: that plugin has one engine, so a
+/// control for routing a tap elsewhere would have nowhere to point. The general case — tap
+/// `j` of line `i` feeding every line — is the network's input matrix, which is the reverb
+/// work and not this; two lines is where one knob per tap still says it.
+#[derive(Params)]
+pub struct TapCross {
+    #[id = "t1x"]
+    pub t1: FloatParam,
+    #[id = "t2x"]
+    pub t2: FloatParam,
+    #[id = "t3x"]
+    pub t3: FloatParam,
+    #[id = "t4x"]
+    pub t4: FloatParam,
+}
+
+impl TapCross {
+    pub fn sends(&self) -> [&FloatParam; MAX_TAPS] {
+        [&self.t1, &self.t2, &self.t3, &self.t4]
+    }
+}
+
+impl Default for TapCross {
+    fn default() -> Self {
+        let one = |name: &str| {
+            FloatParam::new(name, 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+                .with_unit(" %")
+                .with_value_to_string(formatters::v2s_f32_percentage(0))
+                .with_string_to_value(formatters::s2v_f32_percentage())
+        };
+        Self {
+            t1: one("Tap 1 Cross Send"),
+            t2: one("Tap 2 Cross Send"),
+            t3: one("Tap 3 Cross Send"),
+            t4: one("Tap 4 Cross Send"),
+        }
+    }
+}
+
 /// The sweep over an engine's line. One of these on the Mega too, for [`TapMedium`]'s
 /// reason: a sweep is not a time, and each tap still reads it at its own depth and its own
 /// place in the cycle, which is where the per-engine difference lives.
@@ -807,7 +853,8 @@ pub(crate) fn publish_engine_time(e: &TapEngine, bpm: f32) {
 /// delay has two and they are held together here, so a tap's arrival is one time and the
 /// image is the grid's to decide.
 pub fn multitap_setting(p: &MultitapParams) -> DelaySetting {
-    tap_engine_setting(&p.engine, &p.medium, &p.sweep, host_tempo(&p.tempo))
+    // No cross group: one engine, so a tap has nowhere else to send.
+    tap_engine_setting(&p.engine, &p.medium, &p.sweep, None, host_tempo(&p.tempo))
 }
 
 /// Resolve one engine on its own, so a plugin holding two of them resolves each the same
@@ -816,17 +863,21 @@ pub(crate) fn tap_engine_setting(
     e: &TapEngine,
     m: &TapMedium,
     s: &TapSweep,
+    cross: Option<&TapCross>,
     bpm: f32,
 ) -> DelaySetting {
     let time = engine_time(e, bpm);
 
     let mut taps = [Tap::default(); MAX_TAPS];
-    for (slot, (spacing, level, pan, send, depth, phase)) in taps.iter_mut().zip(e.taps()) {
+    for (i, (slot, (spacing, level, pan, send, depth, phase))) in
+        taps.iter_mut().zip(e.taps()).enumerate()
+    {
         *slot = Tap {
             spacing: spacing.value(),
             gain: level.value(),
             pan: pan.value(),
             send: send.value(),
+            cross: cross.map_or(0.0, |c| c.sends()[i].value()),
             depth_scale: depth.value(),
             phase_turns: phase.value(),
         };
@@ -1231,7 +1282,12 @@ fn tap_unit_toggle(ui: &mut egui::Ui, e: &TapEngine) {
 }
 
 /// One engine's grid, which is the tall one: six rows and a footer.
-pub(crate) fn engine_taps(ui: &mut egui::Ui, e: &TapEngine, setter: &ParamSetter) {
+pub(crate) fn engine_taps(
+    ui: &mut egui::Ui,
+    e: &TapEngine,
+    cross: Option<(&str, &str, &TapCross)>,
+    setter: &ParamSetter,
+) {
     section(ui, "Taps", None, |ui| {
         ui.vertical(|ui| {
             let taps = e.taps();
@@ -1258,7 +1314,20 @@ pub(crate) fn engine_taps(ui: &mut egui::Ui, e: &TapEngine, setter: &ParamSetter
             tap_unit_toggle(ui, e);
             row(ui, None, |t| t.0);
             row(ui, Some("Pan"), |t| t.2);
-            row(ui, Some("Send"), |t| t.3);
+            // With a second engine to send to, the one Send becomes a pair and each is
+            // named for where it lands. They are shares of one budget, not two gains:
+            // raising the far one takes from the near one rather than adding (ADR-0070).
+            match cross {
+                Some((near, far, c)) => {
+                    row(ui, Some(&format!("Send {near}")), |t| t.3);
+                    grid_row(ui, 0.0, |ui| {
+                        for (i, send) in c.sends().into_iter().enumerate() {
+                            knob_enabled(ui, &format!("Send {far}"), send, setter, i < live);
+                        }
+                    });
+                }
+                None => row(ui, Some("Send"), |t| t.3),
+            }
             // The two a tap has that the old four-row grid could not fit. They
             // are what turns a train of echoes into three machines fed from one
             // input, which is what a tri-chorus is.
@@ -1321,7 +1390,7 @@ pub(crate) fn engine_body(
         engine_line(ui, e, setter);
         engine_mod(ui, e, s, setter, bpm);
     });
-    engine_taps(ui, e, setter);
+    engine_taps(ui, e, None, setter);
 }
 
 /// Centre a row of `n` knobs under the picture above it.

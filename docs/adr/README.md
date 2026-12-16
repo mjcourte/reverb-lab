@@ -101,3 +101,5 @@ A title should say the decision without needing the project's vocabulary first.
 | [0067](0067-a-delays-diffusion-is-not-the-networks-turned-down.md) | A delay's diffusion is not the network's turned down, and a pre-echo is why | Accepted |
 | [0068](0068-the-engine-split-is-over-times-and-a-level-is-a-switch.md) | The engine split is over times only, and a level is the switch a count was pretending to be | Accepted |
 | [0069](0069-the-channel-menu-says-what-arrives-and-nothing-else.md) | The channel menu says what arrives, and nothing else | Accepted |
+| [0070](0070-a-taps-send-is-a-vector-over-the-lines.md) | A tap's send is a vector over the lines, normalised in one budget | Accepted |
+| [0071](0071-two-lines-are-one-when-their-writes-agree.md) | Two lines are one when their writes agree, not only when their settings do | Accepted |

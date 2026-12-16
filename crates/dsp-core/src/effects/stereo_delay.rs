@@ -621,6 +621,27 @@ impl StereoDelay {
 
     /// Process a block. Output is the delayed signal only, with no dry component.
     pub fn process(&mut self, in_l: &[f32], in_r: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
+        self.process_crossed(in_l, in_r, None, out_l, out_r, None);
+    }
+
+    /// Process a block, exchanging a feedback share with another delay.
+    ///
+    /// `cross_in` joins this delay's feedback write; `cross_out` receives what this
+    /// delay's taps routed away through [`Tap::cross`]. Two delays each handed the
+    /// other's buffer are one two-line network, and the shares are normalised so that
+    /// network's column sums are still Feedback — see [`Tap::cross`] and ADR-0070.
+    ///
+    /// The caller owns the buffers because this crate's `process` must not allocate and
+    /// nothing here knows a maximum block size. They must be as long as the input.
+    pub fn process_crossed(
+        &mut self,
+        in_l: &[f32],
+        in_r: &[f32],
+        cross_in: Option<(&[f32], &[f32])>,
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+        mut cross_out: Option<(&mut [f32], &mut [f32])>,
+    ) {
         let n = out_l.len();
         debug_assert!(in_l.len() == n && in_r.len() == n && out_r.len() == n);
         let cf = self.crossfeed;
@@ -697,17 +718,26 @@ impl StereoDelay {
         // thing a tap is not allowed to do.
         let mut shares = [0.0f32; MAX_TAPS];
         let mut total = 1.0f32;
-        for (share, tap) in shares
+        // A tap's cross share is weighed in the *same* sum as its send, so routing a tap
+        // out of this delay takes from what stays rather than adding to it. That is what
+        // lets two delays read each other's cross bus without the pair being able to run
+        // away: the column sums of the two-line matrix are still one, so the round trip is
+        // still Feedback (ADR-0070).
+        let mut crosses = [0.0f32; MAX_TAPS];
+        for ((share, cross), tap) in shares
             .iter_mut()
+            .zip(crosses.iter_mut())
             .zip(self.taps[..self.tap_count].iter())
             .skip(1)
         {
             *share = tap.send;
-            total += tap.send.abs();
+            *cross = tap.cross;
+            total += tap.send.abs() + tap.cross.abs();
         }
+        let crossing = crosses.iter().any(|c| *c != 0.0);
         let sending = total > 1.0;
         let base_share = 1.0 / total;
-        for share in &mut shares {
+        for share in shares.iter_mut().chain(crosses.iter_mut()) {
             *share /= total;
         }
 
@@ -734,6 +764,33 @@ impl StereoDelay {
 
             // Feedback taps at the base (modulated) position: these set the loop length
             // and therefore the repeat spacing.
+            // What leaves this delay for whoever is reading the cross bus. Read from the
+            // feedback position like a send, not from the output tap, because it is a
+            // share of the feedback bus and the output offset belongs to the output.
+            if crossing {
+                let mut out = [0.0f32; 2];
+                for (share, tap) in crosses
+                    .iter()
+                    .zip(self.taps[..self.tap_count].iter())
+                    .skip(1)
+                {
+                    if *share == 0.0 {
+                        continue;
+                    }
+                    for (ch, o) in out.iter_mut().enumerate() {
+                        let pos = reads[ch] + tap.spacing * self.current[ch];
+                        *o += self.lines[ch].tap_cubic(pos.clamp(2.0, limit[ch])) * share;
+                    }
+                }
+                if let Some((cl, cr)) = cross_out.as_mut() {
+                    cl[k] = out[0] * fb[0];
+                    cr[k] = out[1] * fb[1];
+                }
+            } else if let Some((cl, cr)) = cross_out.as_mut() {
+                cl[k] = 0.0;
+                cr[k] = 0.0;
+            }
+
             let (f0, f1) = if sending {
                 // A sending tap reads its own position on the same line and adds its
                 // share to the bus, so what circulates is a mixture of arrivals rather
@@ -831,8 +888,18 @@ impl StereoDelay {
             }
             let f0 = f0 * fb[0];
             let f1 = f1 * fb[1];
-            self.lines[0].write(in_l[k] + f0 * direct[0] + f1 * cf[0]);
-            self.lines[1].write(in_r[k] + f1 * direct[1] + f0 * cf[1]);
+            // Whatever another delay routed here joins the *feedback*, not the input: it
+            // is already a share of that delay's feedback bus and arrives having been
+            // through its gain, so putting it in the input would let it round the loop at
+            // full Feedback a second time and the pair could grow without bound. Into the
+            // write it goes once, which is what makes the two delays one matrix whose
+            // column sums are still Feedback (ADR-0070).
+            let (xl, xr) = match cross_in {
+                Some((l, r)) => (l[k], r[k]),
+                None => (0.0, 0.0),
+            };
+            self.lines[0].write(in_l[k] + f0 * direct[0] + f1 * cf[0] + xl);
+            self.lines[1].write(in_r[k] + f1 * direct[1] + f0 * cf[1] + xr);
         }
     }
 }
@@ -872,6 +939,7 @@ mod tests {
                     gain: 1.0,
                     pan: -1.0,
                     send: 0.0,
+                    cross: 0.0,
                     depth_scale: 1.0,
                     phase_turns: 0.0,
                 },
@@ -880,6 +948,7 @@ mod tests {
                     gain: 1.0,
                     pan: 1.0,
                     send: 0.0,
+                    cross: 0.0,
                     depth_scale: 1.0,
                     phase_turns: 0.0,
                 },

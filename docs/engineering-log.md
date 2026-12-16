@@ -4318,3 +4318,72 @@ and the divergence had not yet cleared the threshold. At eight seconds the same 
 are unambiguous runaways. The reading had agreed with what I wanted — that a full-range
 knob was fine — which is the condition under which a single capture should be trusted
 least.
+
+## A tap's send is a vector, and that is what makes two engines safe to wire together
+
+The Mega Delay is the Dual Delay with its taps exposed, and the Dual cross-feeds its two
+lines, so the parity move is to cross-feed the two engines. `--bin megacross` measured the
+obvious version — each engine's output into the other's input behind a scalar — and the
+news was mixed. It stays a delay: peak echo density 0.29 against the 0.9 that marks
+uncountable arrivals, so ADR-0028's worry does not bite at two lines. But everything at or
+above 0.5 diverges, at feedback 0.3 as well, and the ceiling falls to 0.40 by feedback 0.9.
+
+That failure has a name in this project. A scalar on top of loops already spending gain on
+feedback and four tap sends is element-wise control of a two-line feedback matrix, which is
+what `fdn/mixer.rs` will not expose and for this exact reason.
+
+The shape that works came from asking what a tap's Send actually is. It is already a
+**share**: the base read is pinned at one, the sends are weighed against it, and the round
+trip is the Feedback value however many taps send (ADR-0043). So the cross is not a second
+control, it is the same one pointing somewhere else. `Tap::cross` joins `Tap::send` in the
+same normalising sum, and what crosses lands on the other delay's *feedback write* rather
+than its input, so it goes round at Feedback once rather than twice. The pair is then one
+two-line matrix whose column sums are still one.
+
+`--bin taproute` is the sweep that had to survive: feedback 0.3 to 1.5, send 0 to 0.8,
+cross 0 to 1, two and four taps. Stable everywhere, above unity included — where the delay
+is already self-oscillating by its own design and the cross cannot be blamed for it. No
+ceiling needed, where the scalar needed one at 0.4.
+
+**The surprise is that density falls.** 0.033 down to 0.016 at four taps as the cross goes
+up. Routing a tap away simplifies its own engine's loop while the pattern crosses over, so
+this buys a change in *where each figure lands*, not more arrivals. The version that raised
+density was the one that could not be held stable. Worth saying out loud, because the
+obvious reason to reach for these knobs is to thicken a tail and they will not do it.
+
+### Two bad measurements on the way
+
+The first `megacross` table called cross 0.75 stable at every feedback. It was a
+four-second capture and the divergence had not cleared the threshold yet; at eight seconds
+the same settings are unambiguous runaways. The reading agreed with what I wanted — a
+full-range knob — which is when a single capture is worth least.
+
+The first `taproute` table said the whole design was unstable. The model multiplied the
+crossing gain by the tap count *and* took it off an output that already summed those taps,
+so it injected several times the real send and every setting diverged. A measurement that
+condemns a design deserves the same suspicion as one that flatters it.
+
+## Found by ear twice, by a test never
+
+`One Way Cross` on the Dual Delay sounded mono from a test bundle. It was: with
+`direct = 1 - crossfeed`, the two lines are written
+
+```text
+  L = in + f_L (1 - c_l) + f_R c_l
+  R = in + f_R (1 - c_r) + f_L c_r
+```
+
+and their coefficient vectors agree whenever `c_l + c_r == 1`. The preset sat at 0 and 1,
+which is the extreme case of that condition rather than an escape from it, so at one time
+and one feedback the two lines held the same samples for ever.
+
+The guard that should have caught it, `every_preset_actually_uses_both_lines`, was written
+after `Ping Pong` shipped centred — and it compares the four pairs a preset can differ in.
+`One Way Cross` differed in its cross-feeds. It passed. A guard over a plugin's parameters
+is a guard over what someone thought the parameters meant.
+
+So the guard now renders: `every_preset_measures_different_on_the_two_sides` plays an
+impulse through each preset from a mono source and requires the outputs to differ
+somewhere. It failed on exactly one preset, which is the shape a good guard's first run
+has. The preset's right line reads at 540 ms against the left's 360 now — with identical
+writes, a different read is the only thing that can part two lines.

@@ -279,10 +279,16 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         name: "One Way Cross",
-        note: "The left keeps its own repeats and the right only echoes them, a lap behind. \
-               No symmetric cross-feed reaches it.",
+        note: "The left keeps its own repeats; the right holds none of its own and only \
+               passes the left's on, read at a longer time, so every arrival lands twice \
+               at two spacings. No symmetric cross-feed reaches it.",
+        // The two times must differ, and not for the usual reason. With `cross_l +
+        // cross_r == 1` the two lines' writes have identical coefficients, so they hold
+        // the same samples for ever and only a different *read* can part them. 0 and 1 is
+        // the extreme case of that rather than an escape from it — this preset shipped at
+        // one time and measured dead centre (ADR-0071).
         time_l_ms: 360.0,
-        time_r_ms: 360.0,
+        time_r_ms: 540.0,
         feedback: 0.6,
         feedback_r: 0.6,
         cross_l: 0.0,

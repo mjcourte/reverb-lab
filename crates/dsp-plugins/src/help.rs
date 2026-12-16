@@ -242,6 +242,13 @@ pub fn help(name: &str) -> Option<&'static str> {
              stability do not move however many taps send. It reaches a different sound \
              from the layout above: a train that multiplies rather than one that circulates."
         }
+        "Tap 1 Cross Send" | "Tap 2 Cross Send" | "Tap 3 Cross Send" | "Tap 4 Cross Send" => {
+            "How much of this tap goes into the other engine's loop instead of its own. \
+             Weighed against this tap's own Send in the same budget, so raising one takes \
+             from the other rather than adding: the pair cannot run away whatever the \
+             eight knobs say. What it buys is each engine's pattern turning up in the \
+             other's train."
+        }
         "Delay Character" => {
             "How hard the delay is driven into its soft clipping, bit reduction and rate \
              reduction. What those are is set by Character Device."

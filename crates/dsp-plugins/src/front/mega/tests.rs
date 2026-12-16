@@ -19,8 +19,8 @@ fn each_engine_holds_its_own_time_with_both_its_lines_together() {
     unsafe { p.a.time._internal_set_plain_value(250.0) };
     unsafe { p.b.time._internal_set_plain_value(700.0) };
 
-    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0);
-    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0);
+    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), 120.0);
+    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, Some(&p.b_cross), 120.0);
 
     assert!((a.time_ms.0 - 250.0).abs() < 1e-3);
     assert!((b.time_ms.0 - 700.0).abs() < 1e-3);
@@ -40,8 +40,8 @@ fn the_two_grids_are_separate() {
     unsafe { a_spacing._internal_set_plain_value(0.25) };
     unsafe { b_spacing._internal_set_plain_value(2.0) };
 
-    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0);
-    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0);
+    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), 120.0);
+    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, Some(&p.b_cross), 120.0);
     assert!((a.taps[1].spacing - 0.25).abs() < 1e-6);
     assert!((b.taps[1].spacing - 2.0).abs() < 1e-6);
 }
@@ -145,8 +145,8 @@ fn one_medium_and_one_sweep_reach_both_engines() {
         p.b.time._internal_set_plain_value(100.0);
     }
 
-    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0);
-    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0);
+    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), 120.0);
+    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, Some(&p.b_cross), 120.0);
 
     assert_ne!(
         a.time_ms, b.time_ms,
@@ -194,5 +194,143 @@ fn near_and_far_keeps_its_distance_through_one_medium() {
         "near {} Hz is not clearly in front of far {} Hz",
         preset.a.damping_hz,
         preset.b.damping_hz
+    );
+}
+
+/// A tap's two sends are one budget, so routing cannot change what the loop spends.
+///
+/// The property the whole structure rests on, and the reason this is a pair of knobs
+/// rather than a second gain: raising Send B takes from Send A, so the pair of engines is
+/// a two-line matrix whose column sums are still Feedback and no setting of the eight
+/// knobs can run away (ADR-0070). `--bin taproute` is the sweep; this is the arithmetic
+/// the sweep rests on.
+#[test]
+fn a_taps_two_sends_are_one_budget() {
+    use nice_plug::params::InternalParamMut;
+
+    let p = MegaParams::default();
+    let taps = p.a.taps();
+    unsafe {
+        taps[1].1._internal_set_plain_value(1.0);
+        taps[1].3._internal_set_plain_value(0.6);
+        p.a_cross.t2._internal_set_plain_value(0.0);
+    }
+    let before = tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), 120.0);
+    let spent = |s: &dsp_core::controls::delay::DelaySetting| -> f32 {
+        s.taps.iter().map(|t| t.send.abs() + t.cross.abs()).sum()
+    };
+
+    // Move half of it across. The budget is what it was; only its destination moved.
+    unsafe {
+        taps[1].3._internal_set_plain_value(0.3);
+        p.a_cross.t2._internal_set_plain_value(0.3);
+    }
+    let after = tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), 120.0);
+
+    assert!(
+        (spent(&before) - spent(&after)).abs() < 1e-6,
+        "routing changed the budget: {} then {}",
+        spent(&before),
+        spent(&after)
+    );
+    assert!(after.taps[1].cross > 0.0, "nothing is crossing");
+
+    // Tap k's cross comes from cross knob k, not from whichever one was read first.
+    unsafe {
+        for (i, send) in p.a_cross.sends().into_iter().enumerate() {
+            send._internal_set_plain_value(0.1 * (i + 1) as f32);
+        }
+    }
+    let spread = tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), 120.0);
+    for (i, t) in spread.taps.iter().enumerate() {
+        assert!(
+            (t.cross - 0.1 * (i + 1) as f32).abs() < 1e-6,
+            "tap {i} took cross {} rather than its own",
+            t.cross
+        );
+    }
+    assert!(
+        after.taps[1].send < before.taps[1].send,
+        "the near send did not give any up"
+    );
+}
+
+/// The Multitap gets no cross sends, because it has one engine to send to.
+#[test]
+fn one_engine_means_no_cross_sends() {
+    let s = crate::front::multitap::multitap_setting(
+        &crate::front::multitap::MultitapParams::default(),
+    );
+    assert!(s.taps.iter().all(|t| t.cross == 0.0));
+
+    let ids: Vec<String> = crate::front::multitap::MultitapParams::default()
+        .param_map()
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .collect();
+    for owed in ["t1x", "t2x", "t3x", "t4x"] {
+        assert!(
+            !ids.iter().any(|id| id == owed),
+            "{owed} has nowhere to point"
+        );
+    }
+    // And the Mega has two sets, one per engine.
+    let mega: Vec<String> = MegaParams::default()
+        .param_map()
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .collect();
+    for owed in ["a_t1x", "b_t1x", "a_t4x", "b_t4x"] {
+        assert!(mega.iter().any(|id| id == owed), "the Mega owes {owed}");
+    }
+}
+
+/// Every control this plugin has is something a preset can set.
+///
+/// The guard the other front ends carry and this one did not, which is how four cross
+/// sends could have shipped with no preset reaching them. Out Gain is the standing
+/// exemption everywhere: a preset is a sound, and one that set the output level would
+/// undo a level set for the track.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    const EXEMPT: [&str; 1] = ["Out Gain"];
+
+    let p = MegaParams::default();
+    let recorder = Recorder::default();
+    PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
+
+    for (_, ptr, _) in p.param_map() {
+        // Safe: the parameter set outlives this call, which is the whole requirement.
+        let name = unsafe { ptr.name() };
+        assert!(
+            recorder.wrote(name) || EXEMPT.contains(&name),
+            "{name} is neither written by a preset nor declared exempt"
+        );
+    }
+}
+
+/// A feature with no preset showing it is a control nobody finds.
+#[test]
+fn at_least_one_preset_trades_taps_between_the_engines() {
+    assert!(
+        PRESETS.iter().any(|p| {
+            p.a.taps.iter().any(|t| t.cross > 0.0) && p.b.taps.iter().any(|t| t.cross > 0.0)
+        }),
+        "no preset sends a tap to the other engine"
+    );
+
+    // And the write reaches the parameters, not only the table: a preset that states a
+    // cross and writes zero would pass the check above and sound like no cross at all.
+    let preset = PRESETS
+        .iter()
+        .find(|p| p.name == "Trading Fours")
+        .expect("the preset is in the list");
+    let p = MegaParams::default();
+    let recorder = Recorder::default();
+    preset.apply(&p, &ParamSetter::new(&recorder));
+    let s = tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), 120.0);
+    assert!(
+        s.taps.iter().any(|t| t.cross > 0.0),
+        "the preset states a cross that the write never delivers"
     );
 }

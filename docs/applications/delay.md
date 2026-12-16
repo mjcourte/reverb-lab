@@ -160,3 +160,23 @@ Bucket Brigade and Dotted 8th.
 `every_preset_actually_uses_both_lines` is the guard. A preset is dual if any of its four
 pairs differ — the times, the offsets, the feedbacks, or the cross-feeds — and that is the
 whole list of ways two lines can be told apart.
+
+### The rule is about writes, not settings
+
+`every_preset_actually_uses_both_lines` compares parameters, and parameters are not what is
+heard. With `direct = 1 - crossfeed` the two lines are written as
+
+```text
+  L = in + f_L (1 - c_l) + f_R c_l
+  R = in + f_R (1 - c_r) + f_L c_r
+```
+
+so their coefficient vectors agree whenever **`c_l + c_r == 1`**, and at equal times and
+equal feedback the lines then hold the same samples for ever. `One Way Cross` sat at 0 and
+1 — the extreme of that condition rather than an escape from it — and shipped mono on a
+dual panel, found by ear from a test bundle. Its right line now reads at 540 ms against the
+left's 360, which is the only thing that can part two lines holding one sequence.
+
+`every_preset_measures_different_on_the_two_sides` renders every preset from a mono source
+and is what decides now; the parameter check stays because it names which pair to reach for
+(ADR-0071).

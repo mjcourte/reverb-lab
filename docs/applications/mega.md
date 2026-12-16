@@ -72,3 +72,25 @@ twice the size. `every_preset_needs_both_engines` keeps one out of the list.
 `Two Circles` diffuses its two engines by different amounts — more on the long lap than the
 short one, so the far cluster keeps the softer edge and stays the far one rather than merely
 the quieter one. The control itself is the Multitap's, since the engine is.
+
+## The taps trade
+
+Each tap carries **two** sends, named for where they land: on Engine A they read Send A and
+Send B, on Engine B the other way round. Send A is the tap's share of its own engine's
+feedback bus — the Multitap's single Send — and Send B is its share of the *other* engine's.
+
+They are one budget, not two gains. The pair is weighed in the same normalising sum as the
+base read, so raising the far one takes from the near one, and the two engines are a
+two-line matrix whose column sums are still Feedback. Nothing the eight knobs can be set to
+runs away; `--bin taproute` sweeps feedback to 1.5 and finds no setting that does
+(ADR-0070). That is worth knowing because the obvious version of this control — each
+engine's output into the other's input — diverges above about 0.4, which `--bin megacross`
+measured before this shape replaced it.
+
+What it buys is each engine's pattern turning up in the other's train. It does **not**
+thicken the tail: routing a tap away simplifies its own engine's loop, so measured echo
+density goes *down* as the cross goes up. `Trading Fours` is the preset that shows it.
+
+The general case — tap `j` of line `i` feeding every line — is the network's input matrix
+and belongs with the reverb, not here. Two lines is where one extra knob per tap still says
+what it does.

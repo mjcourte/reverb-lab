@@ -75,6 +75,8 @@ impl SweepSetting {
                 // Heard and never recirculated, which is what a voice is here. The
                 // feedback that makes a flanger is the base read's, around the one line.
                 send: 0.0,
+                // Nowhere to route to: this plugin holds one delay.
+                cross: 0.0,
                 // A share of the base rather than of the time, because the component
                 // multiplies this by the base: at the deepest voice it is one.
                 depth_scale: if base > 0.0 {

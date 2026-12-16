@@ -393,3 +393,51 @@ fn every_preset_actually_uses_both_lines() {
         );
     }
 }
+
+/// Every preset measures different on the two sides, which the parameter check above
+/// cannot actually tell.
+///
+/// `every_preset_actually_uses_both_lines` compares the four pairs and calls a preset dual
+/// if any differ. `One Way Cross` differed in its cross-feeds — 0 and 1 — and was still
+/// mono, because the two lines' *writes* coincide:
+///
+/// ```text
+///   L = in + f_L (1 - c_l) + f_R c_l
+///   R = in + f_R (1 - c_r) + f_L c_r
+/// ```
+///
+/// The coefficient vectors are equal when `c_l + c_r == 1`, so with equal times and equal
+/// feedback the lines hold the same samples for ever whatever else is set. 0 and 1 is the
+/// extreme case of that, not an escape from it. Parameters cannot see this; samples can,
+/// so this renders.
+#[test]
+fn every_preset_measures_different_on_the_two_sides() {
+    const SR: f32 = 48_000.0;
+
+    for preset in PRESETS {
+        let p = DelayParams::default();
+        let recorder = Recorder::default();
+        preset.apply(&p, &ParamSetter::new(&recorder));
+
+        let mut delay = StereoDelay::new(SR, MAX_DELAY_SECS);
+        delay_setting(&p).apply_to(&mut delay);
+
+        // Mono in, which is what the plugin feeds both lines unless the source is stereo.
+        let n = (SR * 3.0) as usize;
+        let mut input = vec![0.0f32; n];
+        input[0] = 1.0;
+        let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+        delay.process(&input, &input, &mut l, &mut r);
+
+        let apart = l
+            .iter()
+            .zip(&r)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            apart > 1e-3,
+            "{} measures L == R from a mono source: a centred delay on a dual panel",
+            preset.name
+        );
+    }
+}

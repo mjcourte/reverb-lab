@@ -14,7 +14,7 @@
 use nice_plug::prelude::*;
 
 use super::MegaParams;
-use crate::front::multitap::TapEngine;
+use crate::front::multitap::{TapCross, TapEngine};
 use crate::units::{InputMode, Medium, TempoDivision};
 use dsp_core::primitives::multitap::MAX_TAPS;
 
@@ -25,6 +25,8 @@ pub struct TapFigures {
     pub level: f32,
     pub pan: f32,
     pub send: f32,
+    /// Into the *other* engine's loop, weighed against `send` in one budget.
+    pub cross: f32,
     pub depth: f32,
     pub phase: f32,
 }
@@ -35,6 +37,7 @@ const fn off(spacing: f32, pan: f32) -> TapFigures {
         level: 0.0,
         pan,
         send: 0.0,
+        cross: 0.0,
         depth: 1.0,
         phase: 0.0,
     }
@@ -46,6 +49,7 @@ const fn tap(spacing: f32, level: f32, pan: f32) -> TapFigures {
         level,
         pan,
         send: 0.0,
+        cross: 0.0,
         depth: 1.0,
         phase: 0.0,
     }
@@ -117,7 +121,7 @@ pub struct Preset {
     pub mix: f32,
 }
 
-fn write_engine(e: &TapEngine, f: &EngineFigures, setter: &ParamSetter) {
+fn write_engine(e: &TapEngine, c: &TapCross, f: &EngineFigures, setter: &ParamSetter) {
     let set = |param: &FloatParam, v: f32| {
         setter.begin_set_parameter(param);
         setter.set_parameter(param, v);
@@ -142,6 +146,10 @@ fn write_engine(e: &TapEngine, f: &EngineFigures, setter: &ParamSetter) {
         set(phase, figures.phase);
     }
 
+    for (param, figures) in c.sends().into_iter().zip(f.taps.iter()) {
+        set(param, figures.cross);
+    }
+
     setter.begin_set_parameter(&e.sync);
     setter.set_parameter(&e.sync, f.sync);
     setter.end_set_parameter(&e.sync);
@@ -150,7 +158,7 @@ fn write_engine(e: &TapEngine, f: &EngineFigures, setter: &ParamSetter) {
     setter.end_set_parameter(&e.div);
 }
 
-fn engine_matches(e: &TapEngine, f: &EngineFigures) -> bool {
+fn engine_matches(e: &TapEngine, c: &TapCross, f: &EngineFigures) -> bool {
     fn same(a: f32, b: f32) -> bool {
         (a - b).abs() <= 1e-3 * b.abs().max(1.0)
     }
@@ -182,6 +190,10 @@ fn engine_matches(e: &TapEngine, f: &EngineFigures) -> bool {
                 && same(depth.value(), want.depth)
                 && same(phase.value(), want.phase)
         })
+        && c.sends()
+            .into_iter()
+            .zip(f.taps.iter())
+            .all(|(param, want)| same(param.value(), want.cross))
 }
 
 impl Preset {
@@ -193,8 +205,8 @@ impl Preset {
             setter.end_set_parameter(param);
         };
 
-        write_engine(&p.a, &self.a, setter);
-        write_engine(&p.b, &self.b, setter);
+        write_engine(&p.a, &p.a_cross, &self.a, setter);
+        write_engine(&p.b, &p.b_cross, &self.b, setter);
 
         // Shared across the two engines, so written once.
         set(&p.medium.character, self.character);
@@ -245,8 +257,8 @@ impl Preset {
             && same(p.sweep.mod_skew.value(), self.mod_skew)
             && same(p.sweep.mod_bias.value(), self.mod_bias)
             && same(p.sweep.mod_jitter.value(), self.mod_jitter)
-            && engine_matches(&p.a, &self.a)
-            && engine_matches(&p.b, &self.b)
+            && engine_matches(&p.a, &p.a_cross, &self.a)
+            && engine_matches(&p.b, &p.b_cross, &self.b)
     }
 }
 
@@ -363,6 +375,62 @@ pub const PRESETS: &[Preset] = &[
         mod_jitter: 0.3,
         level_b: 0.8,
         mix: 0.42,
+        ..PLAIN
+    },
+    Preset {
+        name: "Trading Fours",
+        note: "Each engine sends its off-beat taps into the other's loop instead of its \
+               own, so the two patterns swap material every lap. The sends are shares of \
+               one budget, so this costs nothing in level and cannot run away: what moves \
+               is where each figure ends up, not how much of it there is.",
+        a: EngineFigures {
+            time_ms: 375.0,
+            feedback: 0.62,
+            damping_hz: 7_500.0,
+            tap_spread: 0.8,
+            taps: [
+                tap(0.0, 1.0, -0.5),
+                // Heard here, fed to the other engine: the pattern leaves without the
+                // arrival leaving with it.
+                TapFigures {
+                    cross: 0.55,
+                    ..tap(0.5, 0.8, 0.9)
+                },
+                TapFigures {
+                    send: 0.2,
+                    cross: 0.4,
+                    ..tap(1.5, 0.55, -0.9)
+                },
+                off(3.0, -1.0),
+            ],
+            ..PLAIN_ENGINE
+        },
+        b: EngineFigures {
+            time_ms: 500.0,
+            feedback: 0.58,
+            damping_hz: 4_200.0,
+            tap_spread: 0.8,
+            taps: [
+                tap(0.0, 0.85, 0.5),
+                TapFigures {
+                    cross: 0.55,
+                    ..tap(0.5, 0.7, -0.9)
+                },
+                TapFigures {
+                    send: 0.2,
+                    cross: 0.4,
+                    ..tap(1.5, 0.5, 0.9)
+                },
+                off(3.0, -1.0),
+            ],
+            ..PLAIN_ENGINE
+        },
+        character: 0.3,
+        device: Medium::Tape,
+        mod_depth: 0.08,
+        mod_rate_hz: 0.22,
+        level_b: 0.9,
+        mix: 0.4,
         ..PLAIN
     },
     Preset {

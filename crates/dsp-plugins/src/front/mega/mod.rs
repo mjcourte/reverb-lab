@@ -45,7 +45,7 @@ use std::sync::Arc;
 use crate::editor::{chrome, default_state, knob, knob_enabled, knobs, picker, section, title};
 use crate::front::multitap::{
     engine_line, engine_medium, engine_mod, engine_taps, publish_engine_time, tap_engine_setting,
-    TapEngine, TapMedium, TapSweep, MAX_DELAY_SECS,
+    TapCross, TapEngine, TapMedium, TapSweep, MAX_DELAY_SECS,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{host_tempo, set_host_tempo, InputMode, DEFAULT_TEMPO};
@@ -88,6 +88,12 @@ pub struct MegaParams {
     /// patch. Damping and Diffusion stayed on the line for the case this does not
     /// cover: `Near and Far` is a bright figure in front of a dark one, and that is a
     /// damping cutoff rather than a device.
+    /// Where each engine's taps send, across to the other one.
+    #[nested(id_prefix = "a", group = "Engine A")]
+    pub a_cross: TapCross,
+    #[nested(id_prefix = "b", group = "Engine B")]
+    pub b_cross: TapCross,
+
     #[nested]
     pub medium: TapMedium,
     #[nested]
@@ -132,6 +138,8 @@ impl Default for MegaParams {
             input: EnumParam::new("Delay Input", InputMode::Mono),
             a,
             b,
+            a_cross: TapCross::default(),
+            b_cross: TapCross::default(),
             medium: TapMedium::default(),
             sweep: TapSweep::default(),
 
@@ -244,6 +252,13 @@ pub struct BitShopMega {
     dry: (Vec<f32>, Vec<f32>),
     /// Engine B's wet, which cannot be written into the output buffer A already holds.
     wet_b: (Vec<f32>, Vec<f32>),
+    /// The feedback share each engine routed to the other, and where the next block's
+    /// goes. Double-buffered: both engines read the pair the previous block wrote, so a
+    /// write must not land on a buffer the other has yet to read.
+    cross_a: (Vec<f32>, Vec<f32>),
+    cross_b: (Vec<f32>, Vec<f32>),
+    next_a: (Vec<f32>, Vec<f32>),
+    next_b: (Vec<f32>, Vec<f32>),
     post_hp: [Biquad; 2],
     post_lp: [Biquad; 2],
     post_hp_hz: f32,
@@ -264,6 +279,10 @@ impl Default for BitShopMega {
             fed: (Vec::new(), Vec::new()),
             dry: (Vec::new(), Vec::new()),
             wet_b: (Vec::new(), Vec::new()),
+            cross_a: (Vec::new(), Vec::new()),
+            cross_b: (Vec::new(), Vec::new()),
+            next_a: (Vec::new(), Vec::new()),
+            next_b: (Vec::new(), Vec::new()),
             post_hp: [Biquad::default(), Biquad::default()],
             post_lp: [Biquad::default(), Biquad::default()],
             post_hp_hz: f32::NAN,
@@ -317,6 +336,14 @@ impl Plugin for BitShopMega {
             &mut self.dry.1,
             &mut self.wet_b.0,
             &mut self.wet_b.1,
+            &mut self.cross_a.0,
+            &mut self.cross_a.1,
+            &mut self.cross_b.0,
+            &mut self.cross_b.1,
+            &mut self.next_a.0,
+            &mut self.next_a.1,
+            &mut self.next_b.0,
+            &mut self.next_b.1,
         ] {
             buf.resize(n, 0.0);
         }
@@ -356,8 +383,10 @@ impl Plugin for BitShopMega {
         publish_engine_time(&p.b, bpm);
 
         let channels = p.input.value().to_core();
-        tap_engine_setting(&p.a, &p.medium, &p.sweep, bpm).apply_to(&mut self.delays[0]);
-        tap_engine_setting(&p.b, &p.medium, &p.sweep, bpm).apply_to(&mut self.delays[1]);
+        tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), bpm)
+            .apply_to(&mut self.delays[0]);
+        tap_engine_setting(&p.b, &p.medium, &p.sweep, Some(&p.b_cross), bpm)
+            .apply_to(&mut self.delays[1]);
 
         self.duck.set_amount_db(p.duck_amount.value());
         self.duck.set_threshold_db(p.duck_threshold.value());
@@ -408,15 +437,39 @@ impl Plugin for BitShopMega {
             }
         }
 
-        // Both engines read the same feed and neither hears the other: parallel, because a
-        // figure against a figure is the point and a chain would make B a treatment of A.
-        self.delays[0].process(&self.fed.0[..n], &self.fed.1[..n], left, right);
-        self.delays[1].process(
+        // Both engines read the same feed: parallel, because a figure against a figure is
+        // the point and a chain would make B a treatment of A.
+        //
+        // What they do share is a feedback share. Each tap's Cross is weighed in the same
+        // sum as its Send, so what crosses is taken out of what circulates here rather
+        // than added on top, and it joins the other engine's feedback write rather than
+        // its input. The pair is then one two-line matrix whose column sums are still
+        // Feedback, which is why no setting of these eight knobs can run away on its own
+        // (ADR-0070).
+        //
+        // The buses are a block old. A sample-accurate exchange would need the two engines
+        // to be one object, and that object is the network this project already has — which
+        // is the generalisation, not this.
+        // Double-buffered because each engine reads what the *other* wrote last block, so
+        // the first engine's write must not land on the buffer the second has yet to read.
+        self.delays[0].process_crossed(
             &self.fed.0[..n],
             &self.fed.1[..n],
+            Some((&self.cross_b.0[..n], &self.cross_b.1[..n])),
+            left,
+            right,
+            Some((&mut self.next_a.0[..n], &mut self.next_a.1[..n])),
+        );
+        self.delays[1].process_crossed(
+            &self.fed.0[..n],
+            &self.fed.1[..n],
+            Some((&self.cross_a.0[..n], &self.cross_a.1[..n])),
             &mut self.wet_b.0[..n],
             &mut self.wet_b.1[..n],
+            Some((&mut self.next_b.0[..n], &mut self.next_b.1[..n])),
         );
+        std::mem::swap(&mut self.cross_a, &mut self.next_a);
+        std::mem::swap(&mut self.cross_b, &mut self.next_b);
 
         for k in 0..n {
             let (ga, gb) = (p.level_a.smoothed.next(), p.level_b.smoothed.next());
@@ -557,14 +610,20 @@ pub fn panel(
             // nobody can read at a glance.
             ui.add_space(SECTION_GAP);
             ui.horizontal_top(|ui| {
-                for (label, e) in [("Engine A", &p.a), ("Engine B", &p.b)] {
+                // Each engine's grid names the two sends for where they land, so the
+                // far one reads as "into the other engine" rather than as a second
+                // amount of the same thing.
+                for (label, e, near, far, cross) in [
+                    ("Engine A", &p.a, "A", "B", &p.a_cross),
+                    ("Engine B", &p.b, "B", "A", &p.b_cross),
+                ] {
                     section(ui, label, None, |ui| {
                         // Line above grid, and the two engines beside each other. Beside
                         // the grid the Line box left a hole as deep as six knob rows, and
                         // stacking the engines made the panel taller than any screen.
                         ui.vertical(|ui| {
                             engine_line(ui, e, setter);
-                            engine_taps(ui, e, setter);
+                            engine_taps(ui, e, Some((near, far, cross)), setter);
                         });
                     });
                 }

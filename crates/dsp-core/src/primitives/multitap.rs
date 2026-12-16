@@ -85,6 +85,18 @@ pub struct Tap {
     /// both. The sends are shares rather than gains — see `StereoDelay::set_taps` for
     /// what they are normalised against and why the loop length does not move.
     pub send: f32,
+    /// How much of this tap leaves its own delay entirely, for a caller holding more than
+    /// one to put somewhere else.
+    ///
+    /// Normalised against [`Tap::send`] and the base read in the same sum, so this is a
+    /// **share of the same budget** rather than a gain on top of it: raising it takes
+    /// from what circulates here and gives it to whoever reads the cross bus. That is the
+    /// whole of why two delays wired to each other's cross bus cannot run away where two
+    /// wired output-to-input can — the column sums of the pair's feedback matrix are still
+    /// the Feedback value, so the round trip is too (ADR-0043, ADR-0070).
+    ///
+    /// Zero, and the delay is exactly the one it was before this field existed.
+    pub cross: f32,
     /// How deep this tap's own sweep is, as a share of the delay's modulation depth.
     ///
     /// One is the depth the delay was given, and is what every tap used to get. Zero is a
@@ -102,6 +114,7 @@ impl Default for Tap {
             gain: 1.0,
             pan: 0.0,
             send: 0.0,
+            cross: 0.0,
             depth_scale: 1.0,
             phase_turns: 0.0,
         }
