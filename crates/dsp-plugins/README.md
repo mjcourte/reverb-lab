@@ -24,13 +24,16 @@ renaming anything else here cannot touch one.
 | Front end | CLAP id | Stands on | Parameters |
 | --- | --- | --- | --- |
 | Lab | `dev.bitshop.lab` | `Engine`, every column | all of them |
-| Delay | `dev.bitshop.delay` | `Engine`, opened at the identity end | 52 over 5 groups |
+| Dual Delay | `dev.bitshop.delay` | `dsp_core::StereoDelay`, two lines, a ducker and an output stage | 32 |
+| Multitap Delay | `dev.bitshop.multitap` | `dsp_core::StereoDelay`, one line and a four-tap grid | 50 |
 | Reverb | `dev.bitshop.reverb` | `Engine`, opened dense | 37 over 7 groups |
-| Tremolo | `dev.bitshop.tremolo` | `dsp_core::Tremolo`, a `Character` block and a dry path | 13 |
-| Micropitch | `dev.bitshop.micropitch` | `dsp_core::Micropitch` on a summed bus | 3 |
-| Modulation | `dev.bitshop.modulation` | `dsp_core::StereoDelay` then `dsp_core::Phaser` | 18 |
+| Tremolo | `dev.bitshop.tremolo` | `dsp_core::Tremolo`, a `Character` block and a dry path | 15 |
+| Micropitch | `dev.bitshop.micropitch` | `dsp_core::Micropitch` on a summed bus | 10 |
+| Modulation | `dev.bitshop.modulation` | `dsp_core::StereoDelay` then `dsp_core::Phaser` | 32 |
+| Phaser | `dev.bitshop.phaser` | `dsp_core::Phaser`, an allpass cascade | 12 |
+| Spring | `dev.bitshop.spring` | `dsp_core::SpringTank` in an amplifier | 5 |
 
-Three are views of the chain and three are chains over core components, and each was placed
+Two are views of the chain and seven are chains over core components, and each was placed
 by measurement rather than taste: `--bin flange`, `--bin micropitch` and R73 are ADR-0053's
 records, and `--bin phaser` is ADR-0056's for the one that carries two structures.
 

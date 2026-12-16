@@ -131,6 +131,47 @@ pub fn help(name: &str) -> Option<&'static str> {
             "How much each line feeds the other rather than itself. With Delay Input up, \
              this is what makes the repeats alternate across the stereo field."
         }
+        "Delay Cross-feed R" => {
+            "How much the right line is written from the left, where Cross L is how much \
+             the left is written from the right. The two need not agree: at full one way \
+             and none the other, one side keeps its own repeats and the other only echoes \
+             them, a lap behind. Turn Link Cross-feed off to reach it."
+        }
+        "Cross-feed Link R to L" => {
+            "Holds the right cross-feed at the left's, which is the symmetric figure every \
+             delay has: the sides either stay apart or swap. Off, the two are set \
+             separately."
+        }
+        "Delay Offset" => {
+            "A second read on the line, placed a fraction of the time past the first, so \
+             each lap arrives twice. At zero there is one arrival a lap."
+        }
+        "Delay Div" => "The note division the time follows while Delay Sync is on.",
+        "Mod Stereo" => {
+            "How far apart the two lines read the sweep, in turns. At zero they swing \
+             together, which moves the image rather than widening it; at half a turn one \
+             rises while the other falls."
+        }
+        "Mod Bias" => {
+            "Shifts the sweep off its resting time, in the same milliseconds the depth is \
+             in. The sweep keeps its width and sits somewhere else, which on two lines \
+             moves the ratio between them rather than both equally."
+        }
+        "Mod Jitter" => {
+            "How much the sweep wanders off its own period. None is a machine and a little \
+             is a mechanism with slack in it; this is what separates a tape from a chorus \
+             set to the same depth and rate."
+        }
+        "Tap 1 Depth" | "Tap 2 Depth" | "Tap 3 Depth" | "Tap 4 Depth" => {
+            "This tap's share of the sweep depth. One is the depth the line was given and \
+             zero holds the tap still while the others move. Four taps at different depths \
+             are four voices rather than four echoes, which is the layout a chorus wants."
+        }
+        "Tap 1 Phase" | "Tap 2 Phase" | "Tap 3 Phase" | "Tap 4 Phase" => {
+            "Where this tap reads the shared sweep, in turns. The taps share one \
+             oscillator, so spreading them around it is what makes them swing against each \
+             other: thirds for three voices, quarters for four."
+        }
         "Mod Skew" => {
             "How lopsided the sweep is. At zero it is the shape the Shape control names. \
              Turned either way the sweep rises faster than it falls, or the reverse, \
@@ -158,6 +199,33 @@ pub fn help(name: &str) -> Option<&'static str> {
             "How much of the pattern's stereo image comes from the taps' own positions \
              rather than from where the input already sits. At zero a tap is heard where \
              its line is; at full the pattern makes the image."
+        }
+
+        // The Delay front end's tap grid: the same four facts about one tap, four times
+        // over. Matched together rather than written out per tap, because the text is about
+        // what the control *is* and that does not change with the number on it.
+        "Tap 1 Spacing" | "Tap 2 Spacing" | "Tap 3 Spacing" | "Tap 4 Spacing" => {
+            "Where this tap reads, as a multiple of the delay time added to the base read. \
+             Zero is the tap the delay always had. Positive reads later, filling the time \
+             after the first repeat: a train. Negative reads earlier on the same line, \
+             which puts the delay time at the end of the figure rather than its first step \
+             — so each lap repeats the pattern instead of averaging it into a wash. That is \
+             the circular delay sound."
+        }
+        "Tap 1 Level" | "Tap 2 Level" | "Tap 3 Level" | "Tap 4 Level" => {
+            "How loud this tap is heard. Independent of Send, because a tap can be trimmed \
+             at the output and still feed the loop whole."
+        }
+        "Tap 1 Pan" | "Tap 2 Pan" | "Tap 3 Pan" | "Tap 4 Pan" => {
+            "Where this tap sits once Tap Spread is up; at zero Spread it is not heard at \
+             all. Two taps hard apart and a third in the centre is what makes a group of \
+             arrivals read as coming round rather than marching away."
+        }
+        "Tap 1 Send" | "Tap 2 Send" | "Tap 3 Send" | "Tap 4 Send" => {
+            "How much of this tap goes back into the loop as well as to the output. A share \
+             of the feedback rather than an addition to it, so the loop's own length and \
+             stability do not move however many taps send. It reaches a different sound \
+             from the layout above: a train that multiplies rather than one that circulates."
         }
         "Delay Character" => {
             "How hard the delay is driven into its soft clipping, bit reduction and rate \

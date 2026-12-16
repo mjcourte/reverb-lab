@@ -466,21 +466,32 @@ mod tests {
         }
     }
 
-    /// The Reverb opens as a reverb and the Delay opens as a delay, from the same group.
+    /// The Reverb opens at the dense end, and the axis still runs the whole way down.
     ///
-    /// One axis, two ends: this is the whole claim of ADR-0028 expressed as two defaults
-    /// rather than as two signal paths.
+    /// This used to read the Delay's own defaults as the other end — one axis, two plugins,
+    /// which was ADR-0028 expressed as two starting points. The Delay is a chain over
+    /// `StereoDelay` now and carries no continuum at all (ADR-0062), so the pair is gone and
+    /// what is left to check is the part that still holds: this front end starts at the
+    /// cloud, and the identity end is a control away rather than a second signal path.
+    /// `engine::tests::every_region_is_reachable_with_the_controls` is where the walk down
+    /// that axis is checked.
     #[test]
     fn the_reverb_opens_at_the_dense_end_of_the_axis() {
         let reverb = ReverbParams::default();
-        let delay = crate::front::delay::DelayParams::default();
 
         assert_eq!(reverb.continuum.late_level.value(), 1.0);
-        assert_eq!(delay.continuum.late_level.value(), 0.0);
-        assert!(reverb.continuum.late_density.value() > delay.continuum.late_density.value());
+        assert_eq!(
+            reverb.continuum.late_density.default_normalized_value(),
+            1.0
+        );
 
-        // And the early stage is silent on both, so the reverb is a tail rather than a
-        // tail with a delay in front of it.
+        // The same control reaches the other end, which is the claim that survives the
+        // Delay leaving: a bank of independent lines is this knob at zero, not another
+        // plugin.
+        assert_eq!(reverb.continuum.late_density.preview_plain(0.0), 0.0);
+
+        // And the early stage is silent, so the reverb is a tail rather than a tail with a
+        // delay in front of it.
         assert_eq!(reverb.early_mix.delay_level.value(), 0.0);
     }
 

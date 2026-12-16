@@ -189,6 +189,28 @@ pub(crate) fn knob_switched<A: Param, B: Param>(
     }
 }
 
+/// A knob with a link in its corner, greyed out while the link holds it.
+///
+/// For the right-hand half of a pair whose left half can drive it: the switch is on the
+/// knob it governs rather than on a row of its own, so the cause is in the same cell as the
+/// effect and the panel is two rows shorter. [`knob_switched`] is the same corner for a
+/// different job — there the switch picks which of two parameters the dial shows, here it
+/// decides whether the dial is in charge at all.
+///
+/// The dial is disabled while linked because the value it shows is then computed, and a
+/// knob that can be turned to a number the next repaint overwrites is worse than one that
+/// visibly cannot turn. The switch stays live, which is the whole reason `knob_inner`
+/// dims the cell *after* drawing it.
+pub(crate) fn knob_linked<P: Param>(
+    ui: &mut egui::Ui,
+    label: &str,
+    param: &P,
+    link: &BoolParam,
+    setter: &ParamSetter,
+) {
+    knob_inner(ui, label, param, setter, !link.value(), Some(link));
+}
+
 fn knob_inner<P: Param>(
     ui: &mut egui::Ui,
     label: &str,
@@ -209,9 +231,6 @@ fn knob_inner<P: Param>(
         // whether the next widget fits before drawing it — so wrapping stops happening
         // and a four-knob row runs on to six. That is the same failure this cell was
         // introduced to fix, and `every_section_panel_is_the_same_width` caught it again.
-        if !enabled {
-            ui.disable();
-        }
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.set_min_width(KNOB_WIDTH);
         ui.set_max_width(KNOB_WIDTH);
@@ -227,8 +246,14 @@ fn knob_inner<P: Param>(
             rect.size(),
         );
 
+        // Before the cell is dimmed, and the reason the dimming moved down here: the switch
+        // is often the control that would *undo* the dimming, so a disabled cell that
+        // included it would be a knob greyed out by a link with no way to unlink it.
         if let Some(switch) = switch {
             corner_switch(ui, rect, switch, setter);
+        }
+        if !enabled {
+            ui.disable();
         }
 
         let mut normalized = param.modulated_normalized_value();
@@ -239,7 +264,10 @@ fn knob_inner<P: Param>(
         //
         // The delta is zeroed once used, or the `ScrollArea` around the columns takes it
         // as well and the whole panel slides while the knob turns.
-        let wheel = if response.hovered() {
+        // `enabled` has to gate these by hand: the response was taken when the cell was
+        // allocated, which is before `ui.disable()` above, so a disabled dial would still
+        // report a drag and move.
+        let wheel = if enabled && response.hovered() {
             ui.ctx().input_mut(|i| {
                 let d = i.smooth_scroll_delta.y;
                 if d != 0.0 {
@@ -251,7 +279,9 @@ fn knob_inner<P: Param>(
             0.0
         };
 
-        if wheel != 0.0 {
+        if !enabled {
+            // Nothing to apply.
+        } else if wheel != 0.0 {
             let fine = ui.input(|i| i.modifiers.shift_only());
             let travel = if fine { FINE_WHEEL } else { COARSE_WHEEL };
             normalized = knob_step(normalized, wheel, travel);

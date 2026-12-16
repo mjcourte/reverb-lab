@@ -1673,6 +1673,10 @@ mod tests {
             &crate::front::micropitch::MicropitchParams::default(),
         ));
         all.extend(named(
+            "Multitap",
+            &crate::front::multitap::MultitapParams::default(),
+        ));
+        all.extend(named(
             "Modulation",
             &crate::front::modulation::ModulationParams::default(),
         ));

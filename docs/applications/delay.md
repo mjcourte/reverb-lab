@@ -1,0 +1,118 @@
+# Dual Delay
+
+Two delay lines, hard left and hard right, with a medium and a sweep over both.
+
+## It is a chain now, and it used to be a network
+
+This front end was a view of `Engine`: it composed parameter groups, resolved through the
+shared engine, and held five groups it never showed — the network's interior, the tremolo,
+the feed matrix, the gate and the detuner — at their defaults for the life of the instance.
+Forty parameters, carried so that one preset could play.
+
+That preset was `Circulating Delay`, which ran entirely on the FDN with the stereo delay
+silent. Issue #25 then measured the layout it was imitating and found the premise was wrong:
+the PCM70's three arrivals are reachable on one line, because the loop is the *whole cluster*
+rather than its first step. Put the base read at the end of the pattern and the earlier
+arrivals at negative spacings — shorter reads on the same line — and the figure comes round
+every lap instead of averaging into a wash.
+
+So the network left, and with it the Continuum and Tail columns. ADR-0062 is the record.
+
+## And the tap grid left too
+
+For a while this panel held two independent times *and* a four-tap grid, because
+`StereoDelay` supports both: the taps are extra reads on each line. What it does not support
+is both being *useful* at once. A tap's read position is per channel and its image is not, so
+with Time L ≠ Time R every tap is heard twice, at one point in the image, at two different
+times. That is a smear rather than a layout.
+
+The grid is now [Multitap Delay](multitap.md), which holds one time and can therefore give
+each tap its own sweep depth and phase. ADR-0063 is the record. This plugin keeps one tap,
+which is the base read every delay has.
+
+## The two lines
+
+| Control | What it is |
+| --- | --- |
+| Time L / Time R | Where each line reads, from a tenth of a millisecond to two seconds |
+| Sync, Div L / Div R | The same two times as note divisions of the host tempo |
+| Offset L / Offset R | A second read a fraction of the time past the first, so each lap arrives twice. Shown as a percentage of that side's own time |
+| Feedback / Fb R | How much of each line is written back into itself |
+| Link Feedback | Holds the right at the gain that makes it decay at the *same rate* as the left, which at a different time is a different number |
+| Cross L / Cross R | How much of the other line each one is written from |
+| Link Cross-feed | Holds the right cross-feed at the left's, which is the symmetric figure every delay has |
+
+One wide logarithmic sweep rather than a range picker. There is no Range control: a skew of
+−2.5 puts the midpoint of the knob near 40 ms and reaches one to ten milliseconds in the
+first third of its travel, so a flange and a two-second echo are the same knob.
+
+### Linking the feedback is not copying it
+
+Two lines at different times with the same feedback gain do not decay at the same rate — the
+shorter one gets more laps in the same second and dies sooner. The link holds the right at
+`g_L ^ (t_R / t_L)`, which is the gain that makes the two decay envelopes coincide. Setting
+them both to 0.6 makes the sides drift apart; linking them makes a stereo delay with two
+times sound like one delay heard from two places.
+
+### The cross-feed is a pair
+
+Both at once is the figure every delay has: the sides stay apart, or they swap. Set
+separately, one side can keep its own train while the other only echoes it a lap behind.
+`One Way Cross` is that layout, and ADR-0064 is why the core had to change for it.
+
+## The medium
+
+Damping and Character sit together, because they are the two halves of one question — what
+dulls a repeat. Damping is the loss coming off the medium, a lowpass inside the loop;
+Character is the electronics after it, and `CharacterSpine` already takes the damping cutoff
+as an argument and scales it, which is how the bucket-brigade device gets brightness that
+follows its own clock.
+
+Character at zero reads `Clean`, on every device, because at zero the device chooser decides
+nothing. There is no sixth "clean" device: that would add a variant to an enum the Lab also
+stores, moving every saved Device value by one.
+
+**In Loop** places the character blocks inside the feedback path rather than after it, so
+each lap is worked on again — ADR-0007 and ADR-0022.
+
+## The sweep
+
+Depth in milliseconds, rate in hertz, and five controls over the shape: axis, skew, bias,
+jitter and stereo phase. The display plots **deviation from each line's own resting time**,
+one trace a line, rather than absolute milliseconds — which is the only way one picture can
+describe two lines at different times.
+
+The depth ceiling follows the *shorter* line, at half its time or sixty milliseconds,
+whichever is less. A sweep deeper than that reaches past the start of the line, and the delay
+clamps a read it cannot serve rather than failing, so the symptom would be a knob that
+stopped doing anything with no indication why.
+
+Under the linear mapping a depth in milliseconds is the same number of milliseconds on both
+lines, so both deviate by the same interval and nothing has to be said per side. Bias is the
+exception: it is absolute, so it moves the *ratio* between the two times rather than both
+equally.
+
+## Input
+
+What feeds the lines, not what reaches the output — the dry path is never summed. Dual Mono
+also forces the cross-feed to zero, because the mode is a promise that the two sides are
+independent and it has to beat a cross-feed left over from the patch before it.
+
+## Output
+
+Post high-pass and post low-pass on the wet path, a dry/wet mix, and Out Gain. Out Gain is
+the one control no preset writes: a preset is a sound, and one that reached the output level
+would undo a level set for the track rather than for the patch.
+
+## What In Loop does when it is off
+
+Both placements run the character blocks; they differ in *where*. With In Loop on, each
+repeat passes through them again on every lap, so the colouring compounds — a tape echo gets
+dirtier as it decays, which is what a tape echo does. With it off the blocks sit on the
+delay's output instead, after every tap has been summed, so the whole wet signal is coloured
+once and every repeat is coloured identically.
+
+One consequence is not cosmetic. A nonlinearity *inside* the loop cuts the loop gain as the
+level rises, so the loop finds a level and sits there — which is why feedback is allowed past
+unity only when In Loop is on and the chosen device bounds a loop. Off, the ceiling stays
+below unity, and a feedback setting above it is held down whatever the knob says.

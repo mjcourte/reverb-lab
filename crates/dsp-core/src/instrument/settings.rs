@@ -13,9 +13,9 @@
 //! came from — those stay with the parameters, because two settings that resolve to the
 //! same figures are the same sound however they were reached.
 
-use crate::controls::character::{CharacterSpine, Flavour, ValveKind};
+use crate::controls::character::{Flavour, ValveKind};
+use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::{Engine, GateAt, Levels, Routing};
-use crate::primitives::multitap::{TapSpine, MAX_TAPS};
 use crate::{DensitySpine, LfoShape, Tone, Topology};
 
 /// The tremolo's numbers, which say nothing about where it sits or whether it is heard.
@@ -304,44 +304,37 @@ impl Settings {
     pub fn apply_to(&self, engine: &mut Engine) -> Routing {
         let isolate = self.channels.isolate_sides();
 
-        // Character: one axis of degradation, with the flavour deciding which blocks it
-        // drives. In the loop, every repeat passes through them again, which is what makes
-        // a tail grainy rather than a filtered copy (ADR-0007, ADR-0022).
-        let character = CharacterSpine::new(self.flavour, self.character);
-        {
-            let delay = engine.delay_mut();
-            delay.set_times_ms(self.delay_ms.0, self.delay_ms.1);
-            delay.set_offsets_ms(
-                self.delay_ms.0 * self.delay_offset.0,
-                self.delay_ms.1 * self.delay_offset.1,
-            );
-            delay.set_feedback_lr(self.feedback.0, self.feedback.1);
-            delay.set_crossfeed(if isolate { 0.0 } else { self.crossfeed });
-            delay.set_placement(if self.character_in_loop {
-                crate::effects::stereo_delay::Placement::InLoop
+        // The whole delay stage, through the one implementation of it. Character, taps and
+        // the modulation sum live in `DelaySetting::apply_to` rather than here, because the
+        // Delay plugin is a chain over `StereoDelay` with no engine under it and needs the
+        // same mapping — two copies of what a delay time means is the drift ADR-0044 is
+        // about. Isolation is resolved on this side: a delay has no opinion about channel
+        // modes, so it is told a crossfeed rather than a mode.
+        DelaySetting {
+            time_ms: self.delay_ms,
+            offset: self.delay_offset,
+            feedback: self.feedback,
+            crossfeed: if isolate {
+                (0.0, 0.0)
             } else {
-                crate::effects::stereo_delay::Placement::Post
-            });
+                // The instrument keeps one cross-feed: an asymmetric pair is a control the
+                // Dual Delay offers and `Settings` has never had an axis for (ADR-0064).
+                (self.crossfeed, self.crossfeed)
+            },
+            damping_hz: self.delay_damping_hz,
+            flavour: self.flavour,
+            character: self.character,
+            character_in_loop: self.character_in_loop,
+            tap_spread: self.tap_spread,
+            mod_depth_ms: self.mod_depth_ms,
+            mod_rate_hz: self.mod_rate_hz,
+            mod_shape: self.mod_shape,
+            mod_skew: self.mod_skew,
+            mod_stereo_phase_turns: self.mod_stereo_phase_turns,
+            ..DelaySetting::default()
         }
-        {
-            // Sliced to the count: the spine fills the whole array whatever it was asked
-            // for, so passing all of it would give every pattern four taps.
-            let pattern = TapSpine::new(self.taps, self.tap_spacing, self.tap_decay_db).taps();
-            let count = self.taps.clamp(1, MAX_TAPS);
-            let delay = engine.delay_mut();
-            delay.set_taps(&pattern[..count]);
-            delay.set_tap_spread(self.tap_spread);
-        }
-        // Damping goes through the character, which scales it rather than replacing it,
-        // and folds in the bucket-brigade clock coupling where the flavour has one.
-        character.apply_to(engine.delay_mut(), self.delay_damping_hz);
-        engine.delay_mut().set_mod_skew(self.mod_skew);
-        engine.delay_mut().set_modulation(
-            self.mod_depth_ms + character.settings().mod_depth_ms,
-            self.mod_rate_hz,
-            self.mod_shape,
-            self.mod_stereo_phase_turns,
-        );
+        .with_tap_spine(self.taps, self.tap_spacing, self.tap_decay_db)
+        .apply_to(engine.delay_mut());
 
         // Swell scales the decay, and `set_t60` recomputes every line's gain, so it is
         // read here rather than per sample: a swell is far slower than a block.

@@ -23,7 +23,9 @@ The split with the rest of the documentation:
 | [Phaser](phaser.md) | An allpass cascade, whose notches sit where no delay can put them |
 | [Micropitch](micropitch.md) | Two voices, each detuned a little and each able to start late |
 | [Spring](spring.md) | A spring tank, and the one operator the network does not have |
+| [Dual Delay](delay.md) | Two delay lines, a medium and a sweep over both |
+| [Multitap Delay](multitap.md) | One line read from four places, each with its own sweep |
 
-The other three — Lab, Delay and Reverb — still carry their description in their
+The other two — Lab and Reverb — still carry their description in their
 module header. They are each under six hundred lines and the header is not yet in the way;
 they move here when they are.

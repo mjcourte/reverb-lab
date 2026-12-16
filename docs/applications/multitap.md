@@ -1,0 +1,90 @@
+# Multitap Delay
+
+One delay line read from four places, each placeable in time, level, image and sweep.
+
+## Why it is its own plugin
+
+It was half of the Delay. `StereoDelay` holds the taps as extra reads on each line, so one
+panel could carry two independent times and the grid at once — and the result is unusable in
+a specific way rather than merely crowded. A tap's read position is per channel:
+
+```rust
+let centre = current[ch] * (1.0 + tap.spacing);
+```
+
+while at full spread its image is not. So with Time L ≠ Time R every tap is heard twice, at
+one point in the image, at two different times. Holding the two times equal is the fix, and
+holding them equal is what this plugin *is*. ADR-0063 is the record.
+
+Two grid rows exist only because the second time left: **Depth** and **Phase** a tap. Four
+taps a third of a turn apart at four depths is a tri-chorus, which one delay line otherwise
+cannot be.
+
+## The line
+
+| Control | What it is |
+| --- | --- |
+| Time | Where the base read sits, up to 1.2 seconds |
+| Sync, Div | The same time as a note division of the host tempo |
+| Offset | A second read a fraction of the time past the first |
+| Feedback | How much of the line is written back into itself |
+| Cross-feed | How much the two sides feed each other, one value both ways |
+
+Cross-feed is one number here and a pair on the [Dual Delay](delay.md). An asymmetric
+cross-feed is a two-line idea, and these two lines are held at one time on purpose.
+
+## The grid
+
+Four taps, six controls each. Count says how many are heard, and a tap above the count keeps
+its settings rather than losing them.
+
+| Row | What it is |
+| --- | --- |
+| Spacing | Where this tap reads, as a signed multiple of the time added to the base read. **Negative is earlier on the same line** |
+| Level | How loud it is heard |
+| Pan | Where it sits, once Spread is up |
+| Send | How much of it is written back into the loop as well as to the output |
+| Depth | Its share of the sweep depth. One is the depth the line was given |
+| Phase | Where it reads the shared oscillator, in turns |
+
+**Spread** is the axis between the two readings of a tap: at zero every tap is heard where
+its own line is, so the Pan row does nothing; at one each tap sits where its Pan says. A tap
+layout with Spread at zero is a rhythm with no image, which is a real thing to want and also
+the most common way to wonder why the panning is not working.
+
+Negative spacings are what make the PCM70 figure reachable. Issue #25 measured it: the loop
+is the whole cluster rather than its first step, so the base read goes at the *end* of the
+pattern and the earlier arrivals are shorter reads on the same line. `Circular Delays` is
+that layout, and its three arrivals land on one line with the first trimmed.
+
+**Send** is a share of the feedback rather than an addition to it, so a tap that feeds the
+loop cannot push it past where the Feedback control already put it. Raising sends makes each
+lap arrive at more places than the last without making it louder.
+
+The line is allocated for the furthest read the grid can ask for — the time, plus a whole
+time of offset, plus three times of spacing, plus the sweep. The delay clamps a read it
+cannot serve rather than failing, so getting this wrong is silent: the last tap would collapse
+onto the end of the line and sound like a tap that had stopped moving.
+
+## The medium
+
+Damping and Character sit together for the reason the Dual Delay gives: they are the two
+halves of what dulls a repeat, and `CharacterSpine` already takes the damping cutoff as an
+argument and scales it. Character at zero reads `Clean`. **In Loop** places the blocks inside
+the feedback path, so each lap is worked on again.
+
+## The sweep
+
+One oscillator, read by every tap at its own phase and scaled by its own depth. Depth in
+milliseconds, rate in hertz, and four controls over the shape: axis, skew, bias and jitter.
+There is no stereo phase: the two sides read one line at one time, so an offset between them
+would be a relationship the grid has not been told about — the Phase row is where that is
+said.
+
+The display draws one trace a tap, as deviation from the base time, which is how a layout
+with three depths looks like three voices rather than one.
+
+## Output
+
+Post high-pass and post low-pass on the wet path, a dry/wet mix, and Out Gain. Out Gain is
+the one control no preset writes.

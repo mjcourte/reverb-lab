@@ -55,7 +55,14 @@ pub struct StereoDelay {
     glide: f32,
     damp: [OnePoleLp; 2],
     feedback: [f32; 2],
-    crossfeed: f32,
+    /// Per side: how much of the *other* line's feedback is written into this one.
+    ///
+    /// Two rather than one because the sides need not agree. One line circulating into the
+    /// other while the other stays independent is a figure a single scalar cannot state, and
+    /// nothing about the loop needed it to be symmetric: each side's own written gain is
+    /// still `(1 - cf) + cf == 1` times its feedback, so the stability criterion is per side
+    /// and unchanged (ADR-0064).
+    crossfeed: [f32; 2],
     max_delay_samples: f32,
     /// Shared LFO; the right channel reads it at `stereo_phase_turns` offset so
     /// the stereo relationship cannot drift.
@@ -104,7 +111,7 @@ impl StereoDelay {
             glide: 0.0,
             damp: [OnePoleLp::new(8_000.0, sample_rate); 2],
             feedback: [0.0; 2],
-            crossfeed: 0.0,
+            crossfeed: [0.0; 2],
             max_delay_samples: max as f32 - 4.0,
             lfo: Lfo::new(0.0, sample_rate),
             stereo_phase_turns: 0.0,
@@ -187,8 +194,24 @@ impl StereoDelay {
     }
 
     /// 0 keeps the channels independent, 0.5 is full ping-pong, 1 fully swaps them.
+    ///
+    /// Both sides at once, which is what every caller wanted before the sides could differ.
     pub fn set_crossfeed(&mut self, crossfeed: f32) {
-        self.crossfeed = crossfeed.clamp(0.0, 1.0);
+        let cf = crossfeed.clamp(0.0, 1.0);
+        self.crossfeed = [cf, cf];
+    }
+
+    /// How much of the other line reaches each one, stated per side.
+    ///
+    /// `left` is what the **left** line is written from the right one, so a left of one and
+    /// a right of zero sends the left side's repeats away into the right and never gets them
+    /// back: a train that crosses once instead of bouncing.
+    pub fn set_crossfeed_lr(&mut self, left: f32, right: f32) {
+        self.crossfeed = [left.clamp(0.0, 1.0), right.clamp(0.0, 1.0)];
+    }
+
+    pub fn crossfeed_lr(&self) -> (f32, f32) {
+        (self.crossfeed[0], self.crossfeed[1])
     }
 
     /// Lowpass cutoff inside the feedback path: each repeat is darker than the last.
@@ -414,7 +437,7 @@ impl StereoDelay {
         let n = out_l.len();
         debug_assert!(in_l.len() == n && in_r.len() == n && out_r.len() == n);
         let cf = self.crossfeed;
-        let direct = 1.0 - cf;
+        let direct = [1.0 - cf[0], 1.0 - cf[1]];
 
         // The LFO is evaluated at the block edges and linearly ramped across the block.
         // Holding it constant per block instead would step the read pointer once per
@@ -597,8 +620,8 @@ impl StereoDelay {
             }
             let f0 = f0 * fb[0];
             let f1 = f1 * fb[1];
-            self.lines[0].write(in_l[k] + f0 * direct + f1 * cf);
-            self.lines[1].write(in_r[k] + f1 * direct + f0 * cf);
+            self.lines[0].write(in_l[k] + f0 * direct[0] + f1 * cf[0]);
+            self.lines[1].write(in_r[k] + f1 * direct[1] + f0 * cf[1]);
         }
     }
 }
@@ -864,6 +887,95 @@ mod tests {
             ratio(&side_full),
             ratio(&mid_full)
         );
+    }
+
+    /// One side may keep its own train while the other only echoes it.
+    ///
+    /// What the pair buys that a scalar cannot reach. Each row of the matrix sums to one, so
+    /// no setting makes a signal leave and vanish — that is the stability property, not a
+    /// limitation to work around. What the sides *can* do is disagree about where their
+    /// feedback comes from: at `(0, 1)` the left is written from its own repeats and the
+    /// right from the left's, so the left circulates and the right is a copy one lap behind
+    /// it with no train of its own. Symmetric cross-feed has no such setting: it either
+    /// keeps the sides apart or swaps them.
+    #[test]
+    fn crossfeed_may_be_asymmetric_so_one_side_only_echoes_the_other() {
+        let fs = 48_000.0;
+        let run = |cf: (f32, f32)| -> (Vec<f32>, Vec<f32>) {
+            let mut d = StereoDelay::new(fs, 1.0);
+            d.set_times_ms(100.0, 100.0);
+            d.set_feedback(0.8);
+            d.set_crossfeed_lr(cf.0, cf.1);
+            d.snap_times();
+            let n = (fs * 0.45) as usize;
+            let (mut il, ir) = (vec![0.0f32; n], vec![0.0f32; n]);
+            il[0] = 1.0;
+            let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+            d.process(&il, &ir, &mut ol, &mut or_);
+            (ol, or_)
+        };
+        let peak = |v: &[f32], around_ms: f32| {
+            let c = (around_ms * 1e-3 * fs) as usize;
+            let (lo, hi) = (c.saturating_sub(64), (c + 64).min(v.len()));
+            v[lo..hi].iter().fold(0.0f32, |a, &x| a.max(x.abs()))
+        };
+
+        // The input is written to the left line, so the first arrival is on the left
+        // whatever the cross-feed is: it acts on what goes *back*, not on the way in.
+        // Symmetric and full, the train then alternates.
+        let (bl, br) = run((1.0, 1.0));
+        assert!(
+            peak(&bl, 100.0) > peak(&br, 100.0),
+            "the input did not land left"
+        );
+        assert!(
+            peak(&br, 200.0) > peak(&bl, 200.0),
+            "the train did not cross"
+        );
+        assert!(peak(&bl, 300.0) > peak(&br, 300.0), "it did not come back");
+
+        // The left written from itself and the right from the left: the left keeps its own
+        // train and the right carries the same train a lap later, so from the second
+        // arrival on, both sides have it and neither alternates.
+        let (ol, or_) = run((0.0, 1.0));
+        assert!(peak(&or_, 100.0) < 1e-6, "the right led the left");
+        for ms in [200.0f32, 300.0] {
+            let (l, r) = (peak(&ol, ms), peak(&or_, ms));
+            assert!(l > 1e-3 && r > 1e-3, "at {ms} ms: left {l}, right {r}");
+            assert!(
+                (l - r).abs() < l * 0.1,
+                "at {ms} ms the sides disagree: {l} against {r}"
+            );
+        }
+    }
+
+    /// An asymmetric pair is as stable as a symmetric one.
+    ///
+    /// The whole of the generalisation's safety argument: each side's written gain is still
+    /// `(1 - c) + c == 1` times its own feedback, so the criterion is per side and a pair
+    /// cannot reach past what one side alone could.
+    #[test]
+    fn an_asymmetric_crossfeed_is_as_stable_as_a_symmetric_one() {
+        let fs = 48_000.0;
+        for cf in [(0.0, 1.0), (1.0, 0.0), (0.2, 0.9), (1.0, 1.0)] {
+            let mut d = StereoDelay::new(fs, 1.0);
+            d.set_times_ms(37.0, 53.0);
+            d.set_feedback(0.95);
+            d.set_crossfeed_lr(cf.0, cf.1);
+            d.snap_times();
+            let n = (fs * 6.0) as usize;
+            let (mut il, mut ir) = (vec![0.0f32; n], vec![0.0f32; n]);
+            il[0] = 1.0;
+            ir[0] = 1.0;
+            let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+            d.process(&il, &ir, &mut ol, &mut or_);
+
+            let sixth = n / 6;
+            let early = ol[..sixth].iter().fold(0.0f32, |a, &x| a.max(x.abs()));
+            let late = ol[n - sixth..].iter().fold(0.0f32, |a, &x| a.max(x.abs()));
+            assert!(late.is_finite(), "{cf:?} diverged");
+            assert!(late <= early, "{cf:?} grew: {early} early, {late} late");
+        }
     }
 
     /// With equal delay times and one channel's output tap offset by half the delay,

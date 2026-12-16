@@ -45,11 +45,13 @@ use crate::{presets, Application, LabParams};
 /// can find them.
 mod knob;
 mod scope;
+mod sweep;
 
 pub(crate) use knob::{
-    dual_knob, knob, knob_enabled, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH,
+    dual_knob, knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 pub(crate) use scope::{scope, Trace, SCOPE_POINTS};
+pub(crate) use sweep::{sweep_picture, SweepVoice};
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.
 const LABEL_WIDTH: f32 = 116.0;
@@ -358,6 +360,46 @@ where
                 }
             }
         });
+    });
+    explain(group.response, param.name());
+}
+
+/// A captioned dropdown for an enum parameter, where [`choice`] would be a row of buttons.
+///
+/// Caption above rather than beside, unlike [`dropdown`], which is the Lab's row form and
+/// wants a column of labels to line up with.
+///
+/// For a chooser whose variants are a *mode* rather than a voicing: the panel reads it once
+/// when setting the patch up and then leaves it alone, so it is worth one line of height
+/// rather than four. `choice` stays for the ones a hand moves about while listening — the
+/// device list, where seeing all five at once is the point.
+pub(crate) fn picker<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, setter: &ParamSetter)
+where
+    T: Enum + PartialEq + Copy + 'static,
+{
+    let group = ui.vertical(|ui| {
+        ui.set_max_width(CHOICE_WIDTH);
+        ui.label(secondary(ui, label));
+        let current = param.value();
+        let names = T::variants();
+        let shown = names
+            .iter()
+            .enumerate()
+            .find(|(i, _)| T::from_index(*i) == current)
+            .map_or("", |(_, name)| *name);
+        egui::ComboBox::from_id_salt(label)
+            .selected_text(shown)
+            .width(CHOICE_WIDTH)
+            .show_ui(ui, |ui| {
+                for (i, name) in names.iter().enumerate() {
+                    let variant = T::from_index(i);
+                    if ui.selectable_label(current == variant, *name).clicked() {
+                        setter.begin_set_parameter(param);
+                        setter.set_parameter(param, variant);
+                        setter.end_set_parameter(param);
+                    }
+                }
+            });
     });
     explain(group.response, param.name());
 }

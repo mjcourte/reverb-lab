@@ -93,3 +93,6 @@ A title should say the decision without needing the project's vocabulary first.
 | [0059](0059-a-harmonic-tremolo-is-a-second-phase-offset.md) | A harmonic tremolo is a second phase offset, not a second effect | Accepted |
 | [0060](0060-a-tank-is-bookended-by-one-block-in-two-placements.md) | A tank is bookended by one block in two placements, not by two stages | Accepted |
 | [0061](0061-dispersion-is-its-own-structure-built-from-the-stretched-allpass.md) | Dispersion is its own structure, and the section it is built from is a stretched allpass | Accepted |
+| [0062](0062-the-delay-is-a-chain-over-the-stereo-delay.md) | The Delay front end is a chain over the stereo delay, and its taps are a grid | Accepted |
+| [0063](0063-a-dual-delay-and-a-multitap-are-two-plugins.md) | Two lines and a tap grid are two plugins, not two halves of one | Accepted |
+| [0064](0064-cross-feed-is-a-pair-not-a-scalar.md) | Cross-feed is a pair, because the sides need not agree | Accepted |

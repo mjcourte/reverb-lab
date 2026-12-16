@@ -9,5 +9,6 @@
 pub mod character;
 #[cfg(test)]
 pub mod checks;
+pub mod delay;
 pub mod density;
 pub mod tone;

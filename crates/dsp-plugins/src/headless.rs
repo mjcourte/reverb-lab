@@ -189,17 +189,19 @@ pub enum FrontEnd {
     Reverb,
     Tremolo,
     Micropitch,
+    Multitap,
     Modulation,
     Phaser,
     Spring,
 }
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 7] = [
+    pub const ALL: [FrontEnd; 8] = [
         FrontEnd::Delay,
         FrontEnd::Reverb,
         FrontEnd::Tremolo,
         FrontEnd::Micropitch,
+        FrontEnd::Multitap,
         FrontEnd::Modulation,
         FrontEnd::Phaser,
         FrontEnd::Spring,
@@ -212,6 +214,7 @@ impl FrontEnd {
             FrontEnd::Reverb => "reverb",
             FrontEnd::Tremolo => "tremolo",
             FrontEnd::Micropitch => "micropitch",
+            FrontEnd::Multitap => "multitap",
             FrontEnd::Modulation => "modulation",
             FrontEnd::Phaser => "phaser",
             FrontEnd::Spring => "spring",
@@ -235,6 +238,7 @@ impl FrontEnd {
             FrontEnd::Reverb => crate::front::reverb::MIN_SIZE,
             FrontEnd::Tremolo => crate::front::tremolo::MIN_SIZE,
             FrontEnd::Micropitch => crate::front::micropitch::MIN_SIZE,
+            FrontEnd::Multitap => crate::front::multitap::MIN_SIZE,
             FrontEnd::Modulation => crate::front::modulation::MIN_SIZE,
             FrontEnd::Phaser => crate::front::phaser::MIN_SIZE,
             FrontEnd::Spring => crate::front::spring::MIN_SIZE,
@@ -294,12 +298,8 @@ impl FrontEnd {
         let (ctx, output, _) = match self {
             FrontEnd::Delay => {
                 let params = crate::front::delay::DelayParams::default();
-                let presets: Vec<_> = presets::all()
-                    .into_iter()
-                    .filter(|preset| preset.family == dsp_core::Family::Delay)
-                    .collect();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::delay::panel(ui, &params, &presets, setter));
+                    content.set(crate::front::delay::panel(ui, &params, setter, &mut None));
                 })
             }
             FrontEnd::Reverb => {
@@ -322,6 +322,14 @@ impl FrontEnd {
                 let params = crate::front::micropitch::MicropitchParams::default();
                 frame_with(size, |ui, setter| {
                     content.set(crate::front::micropitch::panel(
+                        ui, &params, setter, &mut None,
+                    ));
+                })
+            }
+            FrontEnd::Multitap => {
+                let params = crate::front::multitap::MultitapParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::multitap::panel(
                         ui, &params, setter, &mut None,
                     ));
                 })
@@ -373,16 +381,12 @@ impl FrontEnd {
         let mut out = Vec::new();
         match self {
             FrontEnd::Delay => {
-                let params = crate::front::delay::DelayParams::default();
-                out.extend(param_text(&params));
-                out.extend(literals(include_str!("front/delay.rs")));
-                // The preset menu draws these, and nothing in the parameters or the
-                // source reaches them.
-                for preset in presets::all() {
-                    if preset.family == dsp_core::Family::Delay {
-                        out.push(preset.name.to_string());
-                        out.push(preset.note.to_string());
-                    }
+                out.extend(param_text(&crate::front::delay::DelayParams::default()));
+                out.extend(literals(include_str!("front/delay/mod.rs")));
+                out.extend(literals(include_str!("front/delay/presets.rs")));
+                for preset in crate::front::delay::PRESETS {
+                    out.push(preset.name.to_string());
+                    out.push(preset.note.to_string());
                 }
             }
             FrontEnd::Reverb => {
@@ -413,6 +417,17 @@ impl FrontEnd {
                 out.extend(literals(include_str!("front/micropitch/mod.rs")));
                 out.extend(literals(include_str!("front/micropitch/presets.rs")));
                 out.extend(literals(include_str!("front/micropitch/voices.rs")));
+            }
+            FrontEnd::Multitap => {
+                out.extend(param_text(
+                    &crate::front::multitap::MultitapParams::default(),
+                ));
+                out.extend(literals(include_str!("front/multitap/mod.rs")));
+                out.extend(literals(include_str!("front/multitap/presets.rs")));
+                for preset in crate::front::multitap::PRESETS {
+                    out.push(preset.name.to_string());
+                    out.push(preset.note.to_string());
+                }
             }
             FrontEnd::Modulation => {
                 out.extend(param_text(
