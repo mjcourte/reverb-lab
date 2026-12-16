@@ -4282,3 +4282,39 @@ The lesson is narrow and repeatable: a constant copied with its justification wi
 justification long after it stops applying, and the justification is what stops anyone
 rereading it. Comparing the same constant across four sibling plugins found all three in
 one pass.
+
+## Cross-feeding two tap grids stays a delay, and a raw scalar cannot hold it there
+
+The Mega Delay is the Dual Delay with the taps exposed, and the Dual cross-feeds its two
+lines, so the question is whether the same move between two tap *grids* is a delay or a
+reverb. `--bin megacross` runs two engines at 290 and 410 ms, four taps each sending 0.35
+back into their own loop, with each engine's output fed into the other's input a block late
+— which is what a plugin holding two separate `StereoDelay`s can actually do.
+
+It stays a delay, decisively. Peak echo density tops out at **0.29** against the 0.9 that
+marks the point arrivals stop being countable, so the ADR-0028 worry — that cross-coupled
+delay lines are just the reverb written again — does not bite at two lines. What the cross
+does buy is real: density goes from 0.03 uncoupled to 0.20–0.29 at a quarter turn, six to
+eight times as many arrivals in the same window.
+
+**But a plain 0..1 knob cannot be the control.** Every setting at or above 0.5 diverges,
+including at feedback 0.3, and the highest stable cross falls from 0.50 to 0.40 as feedback
+goes 0.3 to 0.9. The engines each already spend loop gain on feedback and on four tap sends;
+a scalar added on top is element-wise control of a two-line feedback matrix, which is the
+thing `fdn/mixer.rs` refuses to expose for exactly this reason (ADR-0001..0004).
+
+The fix the project already owns is a rotation rather than a gain — orthogonal at every
+setting, so it cannot add energy. It does not fit here. A rotation has to *replace* each
+engine's self-feedback, not add to it, and the two engines' feedback is internal to two
+separate objects. Replacing it means the pair becomes one object holding a 2×2 matrix, and
+that object is an FDN with two lines. So the choice is a measured ceiling near 0.4 on an
+external send, or making the Mega's two engines a two-line network — which is the central
+claim of the project arriving from the other direction.
+
+### The window was the bug
+
+The first table said cross 0.75 was stable at every feedback. It was a four-second capture
+and the divergence had not yet cleared the threshold. At eight seconds the same settings
+are unambiguous runaways. The reading had agreed with what I wanted — that a full-range
+knob was fine — which is the condition under which a single capture should be trusted
+least.

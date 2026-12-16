@@ -42,10 +42,10 @@ cargo run --release -p dsp-measure --bin topology                # mixing-matrix
 cargo run --release -p dsp-measure --bin presets                 # every named preset, per band
 ```
 
-`src/bin/` holds twenty-seven more single-purpose bins (`throb`, `ringing`, `matvec`,
+`src/bin/` holds twenty-eight more single-purpose bins (`throb`, `ringing`, `matvec`,
 `character`, `chain`, `chorus`, `diffusers`, `flange`, `cents`, `lfo`, `lofi`, `gate`,
 `groupdelay`, `matrixmod`, `micropitch`, `decayspread`, `mono`, `plate`, `plex`, `presets`,
-`phaser`, `ridge`, `ringpan`, `tank`, `taps`, `trem`, `zipper`).
+`megacross`, `phaser`, `ridge`, `ringpan`, `tank`, `taps`, `trem`, `zipper`).
 Always run these `--release`; debug-build DSP measurement is unusably slow.
 Output goes to `out/`, which is gitignored.
 
