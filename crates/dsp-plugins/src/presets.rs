@@ -16,7 +16,7 @@
 //! There were four, until the feed matrix made a solo redundant (R90).
 
 use dsp_core::instrument::presets::PresetId;
-use dsp_core::{Family, Settings};
+use dsp_core::{Family, LfoShape, Settings};
 use nice_plug::prelude::*;
 
 use crate::{
@@ -228,7 +228,11 @@ impl Preset {
         // ceiling the block rate multiplies it by.
         set!(setter, &g.mod_depth, s.mod_depth_ms / MAX_MOD_DEPTH_MS);
         set!(setter, &g.mod_rate, s.mod_rate_hz);
-        set!(setter, &g.mod_shape, ModShape::from_core(s.mod_shape));
+        set!(
+            setter,
+            &g.mod_shape,
+            ModShape::from_core(LfoShape::nearest(s.mod_shape_axis))
+        );
         set!(setter, &g.mod_skew, s.mod_skew);
         set!(
             setter,

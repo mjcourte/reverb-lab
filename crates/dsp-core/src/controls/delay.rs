@@ -188,6 +188,37 @@ impl DelaySetting {
 
 #[cfg(test)]
 mod tests {
+
+    /// The sweep a `Settings` asks for is the sweep the oscillator runs.
+    ///
+    /// `apply_to` writes the named landmark and then the axis, the axis being the finer
+    /// statement of the same thing. That ordering meant a caller who named a shape and
+    /// left the axis alone had the axis's default written over the landmark: every named
+    /// square and triangle was heard as a sine, in the Lab's early sweep and in
+    /// `dsp-measure --bin lfo` alike. `Settings` carries the axis now, so there is one
+    /// way to say it; this is what notices if a second way comes back.
+    #[test]
+    fn the_shape_a_settings_names_is_the_shape_the_sweep_runs() {
+        use crate::Settings;
+        // Through `Settings::apply_to`, which is the path that was broken: a test that
+        // built the `DelaySetting` by hand would have written both fields and passed.
+        for axis in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            let mut engine = crate::Engine::new(48_000.0, 512, 4.0, 0.2);
+            Settings {
+                mod_shape_axis: axis,
+                mod_depth_ms: 2.0,
+                mod_rate_hz: 1.0,
+                ..Settings::base()
+            }
+            .apply_to(&mut engine);
+            assert_eq!(
+                engine.delay().mod_shape_axis(),
+                axis,
+                "an axis of {axis} arrived as {}",
+                engine.delay().mod_shape_axis()
+            );
+        }
+    }
     use super::*;
 
     /// The two starting points are one starting point.
@@ -211,7 +242,7 @@ mod tests {
         assert_eq!(d.tap_spread, s.tap_spread);
         assert_eq!(d.mod_depth_ms, s.mod_depth_ms);
         assert_eq!(d.mod_rate_hz, s.mod_rate_hz);
-        assert_eq!(d.mod_shape, s.mod_shape);
+        assert_eq!(d.mod_shape_axis, s.mod_shape_axis);
         assert_eq!(d.mod_skew, s.mod_skew);
         assert_eq!(d.mod_stereo_phase_turns, s.mod_stereo_phase_turns);
 
@@ -272,7 +303,7 @@ mod tests {
             tap_spread: settings.tap_spread,
             mod_depth_ms: settings.mod_depth_ms,
             mod_rate_hz: settings.mod_rate_hz,
-            mod_shape: settings.mod_shape,
+            mod_shape_axis: settings.mod_shape_axis,
             mod_skew: settings.mod_skew,
             mod_stereo_phase_turns: settings.mod_stereo_phase_turns,
             ..DelaySetting::default()

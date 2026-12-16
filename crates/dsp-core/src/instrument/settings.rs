@@ -162,7 +162,13 @@ pub struct Settings {
     /// own wow and flutter is added to this rather than replacing it.
     pub mod_depth_ms: f32,
     pub mod_rate_hz: f32,
-    pub mod_shape: LfoShape,
+    /// Where the sweep sits on the shape axis: -1 triangle, 0 sine, +1 square.
+    ///
+    /// An axis rather than a named landmark, as the late sweep.s shape is and as every
+    /// front end.s own shape knob is: the landmark route reached the same oscillator but
+    /// `DelaySetting::apply_to` writes the axis after it, so a `Settings` that named a
+    /// square and left the axis alone was heard as a sine.
+    pub mod_shape_axis: f32,
     /// How asymmetric the sweep is: the vintage chorus shapes are a sine that rises and
     /// falls at different rates (R78).
     pub mod_skew: f32,
@@ -241,7 +247,7 @@ impl Default for Settings {
             tap_spread: 0.0,
             mod_depth_ms: 0.0,
             mod_rate_hz: 0.3,
-            mod_shape: LfoShape::Sine,
+            mod_shape_axis: 0.0,
             mod_skew: 0.0,
             mod_stereo_phase_turns: 0.25,
             predelay_ms: 20.0,
@@ -348,7 +354,10 @@ impl Settings {
             tap_spread: self.tap_spread,
             mod_depth_ms: self.mod_depth_ms,
             mod_rate_hz: self.mod_rate_hz,
-            mod_shape: self.mod_shape,
+            // Both, agreeing: the landmark is what the named route takes and the axis is the
+            // finer statement of the same thing, which `apply_to` writes last.
+            mod_shape: LfoShape::nearest(self.mod_shape_axis),
+            mod_shape_axis: self.mod_shape_axis,
             mod_skew: self.mod_skew,
             mod_stereo_phase_turns: self.mod_stereo_phase_turns,
             ..DelaySetting::default()

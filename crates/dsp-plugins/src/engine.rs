@@ -237,7 +237,10 @@ impl EngineState {
             tap_spread: ep.taps.delay_tap_spread.value(),
             mod_depth_ms: ep.early.mod_depth.value() * MAX_MOD_DEPTH_MS,
             mod_rate_hz: ep.early.mod_rate.value(),
-            mod_shape: ep.early.mod_shape.value().to_core(),
+            // The axis the named landmark stands on, because that is what the oscillator
+            // reads: `DelaySetting::apply_to` writes the axis after the landmark, so a
+            // Settings that named a square and left the axis alone was heard as a sine.
+            mod_shape_axis: ep.early.mod_shape.value().to_core().position(),
             mod_skew: ep.early.mod_skew.value(),
             mod_stereo_phase_turns: ep.early.mod_stereo_phase.value() / 360.0,
 

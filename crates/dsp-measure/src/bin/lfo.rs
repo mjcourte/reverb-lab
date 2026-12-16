@@ -166,7 +166,9 @@ fn played(shape: LfoShape, skew: f32) -> Vec<f32> {
         feedback: (0.0, 0.0),
         mod_depth_ms: DEPTH_MS,
         mod_rate_hz: RATE_HZ,
-        mod_shape: shape,
+        // The axis, which is what the oscillator reads: naming the landmark alone left
+        // `apply_to` to write the default axis over it, so every shape measured as a sine.
+        mod_shape_axis: shape.position(),
         mod_skew: skew,
         levels: Levels {
             input_to_delay: 1.0,
