@@ -9,7 +9,7 @@
 //! ridge tool's own floor is 0.00 % against a known 2250 Hz/s chirp, so a slope it
 //! reports is a slope.
 
-use dsp_core::{Dispersion, Profile, Spring, SpringTank};
+use dsp_core::{Biquad, Dispersion, OnePoleLp, Profile, Spring, SpringTank};
 use dsp_measure::analysis::dispersion::{ridge, ridge_slope, RIDGE_FFT};
 use dsp_measure::SAMPLE_RATE as SR;
 
@@ -283,10 +283,209 @@ fn two_tanks_cost_about_twice_one() {
     assert!(sink.is_finite());
 }
 
+/// How long the drip survives, which is what play-testing is asking about.
+///
+/// The chirp's group delay peaks at fC, so fC is where the drip lives. The loop filter
+/// sits at fC too. Every traversal therefore attenuates the band that chirps most, and
+/// this is the table that says by how much — per pass, and cumulatively.
+fn the_loop_filter_eats_the_band_that_chirps() {
+    println!("\n\n  What one traversal costs each band, in dB, through the loop filter.");
+    println!("      filter                300Hz   1kHz   2kHz   3kHz  4.2kHz   6kHz");
+
+    let probe = |mut f: Box<dyn FnMut(f32) -> f32>, label: &str| {
+        print!("      {label:<20}");
+        for hz in [300.0f32, 1_000.0, 2_000.0, 3_000.0, 4_200.0, 6_000.0] {
+            let step = std::f32::consts::TAU * hz / SR;
+            for k in 0..20_000 {
+                f((k as f32 * step).sin());
+            }
+            let mut peak = 0.0f32;
+            for k in 20_000..40_000 {
+                peak = peak.max(f((k as f32 * step).sin()).abs());
+            }
+            print!("{:>7.1}", 20.0 * peak.max(1e-9).log10());
+        }
+        println!();
+    };
+
+    let mut one_pole = OnePoleLp::new(4_800.0, SR);
+    probe(Box::new(move |x| one_pole.process(x)), "one-pole @4.8k");
+    let mut steep = Biquad::lowpass(6_500.0, 0.707, SR);
+    probe(Box::new(move |x| steep.process(x)), "biquad @6.5k");
+
+    println!("\n  The one-pole is already 3 dB down at the frequency the chirp peaks at,");
+    println!("  and it is only 6 dB an octave, so it is simultaneously too soft to");
+    println!("  suppress the cascade's repeat lobes above fC and too hard on the band");
+    println!("  below it. Over a tail of twenty traversals that 3 dB becomes 60.");
+
+    println!("\n\n  Level left at 4.2 kHz after N traversals, feedback 0.8.");
+    println!("      filter                  1      4      8     16     24 passes");
+    for (label, mut lp) in [(
+        "one-pole @4.8k",
+        Box::new(OnePoleLp::new(4_800.0, SR)) as Box<OnePoleLp>,
+    )] {
+        print!("      {label:<20}");
+        let hz = 4_200.0;
+        let step = std::f32::consts::TAU * hz / SR;
+        let mut gain = 1.0f32;
+        let mut shown = 0;
+        for pass in 1..=24 {
+            // One traversal is the filter once and the feedback gain once.
+            let mut peak = 0.0f32;
+            lp.reset();
+            for k in 0..8_000 {
+                let y = lp.process((k as f32 * step).sin());
+                if k > 4_000 {
+                    peak = peak.max(y.abs());
+                }
+            }
+            gain *= peak * 0.8;
+            if [1, 4, 8, 16, 24].contains(&pass) {
+                print!("{:>7.1}", 20.0 * gain.max(1e-9).log10());
+                shown += 1;
+            }
+        }
+        let _ = shown;
+        println!();
+    }
+    println!("\n  Feedback alone would take 24 passes to -46 dB. With the filter in the");
+    println!("  loop the chirp band is gone well before the tail is, so the drip stops");
+    println!("  while the reverb keeps going — which is the complaint, measured.");
+}
+
+/// How many echoes still carry a chirp: the drip, counted.
+///
+/// A spring's drip is a *sequence* of chirps, so what matters is not how long one is but
+/// how many of them arrive before the chirp band has died. Measured as the level left at
+/// 4.2 kHz, where the chirp peaks, at the time each successive echo arrives.
+fn the_drip_is_counted_in_echoes() {
+    println!("\n\n  Chirp band (4.2 kHz) left at each echo, dB, against the whole tail.");
+    println!("      filter sits            echo 2      4      8     12   drips");
+
+    // Both rows are the second-order section the spring now carries: what differs is
+    // where it sits. The order is the other half of the change and the table above has
+    // it, since a one-pole cannot be fitted here any more.
+    for (label, lp_hz) in [("at fC", 4_800.0f32), ("above fC", 4_800.0 * 1.35)] {
+        let mut s = Spring::new(60.0, 100, Profile::TANK, SR);
+        s.set_delay_ms(37.0, SR);
+        s.set_feedback(0.8);
+        s.set_damping(lp_hz, SR);
+
+        let n = (SR * 2.0) as usize;
+        let mut h = Vec::with_capacity(n);
+        h.push(s.process(1.0));
+        for _ in 1..n {
+            h.push(s.process(0.0));
+        }
+
+        // Envelope at the chirp frequency, read where each echo lands.
+        let step = std::f32::consts::TAU * 4_200.0 / SR;
+        let b = (-std::f32::consts::TAU * 80.0 / SR).exp();
+        let mut lp2 = (0.0f32, 0.0f32);
+        let mut env = Vec::with_capacity(n);
+        for (k, &v) in h.iter().enumerate() {
+            let t = k as f32 * step;
+            lp2.0 = (1.0 - b) * (v * t.cos()) + b * lp2.0;
+            lp2.1 = (1.0 - b) * (v * t.sin()) + b * lp2.1;
+            env.push((lp2.0 * lp2.0 + lp2.1 * lp2.1).sqrt());
+        }
+        let first = env.iter().cloned().fold(0.0f32, f32::max).max(1e-9);
+
+        print!("      {label:<20}");
+        let mut drips = 0;
+        // From the second: at the first echo's nominal arrival the 4.2 kHz band has not
+        // got there yet, because the cascade delays it most — which is the chirp doing
+        // its job, and makes echo one meaningless as a level.
+        for echo in [2usize, 4, 8, 12] {
+            let at = ((echo as f32 * 37.0) * 1e-3 * SR) as usize;
+            let v = env.get(at).copied().unwrap_or(0.0);
+            print!("{:>7.1}", 20.0 * (v / first).max(1e-9).log10());
+        }
+        for echo in 1..40 {
+            let at = ((echo as f32 * 37.0) * 1e-3 * SR) as usize;
+            if env.get(at).copied().unwrap_or(0.0) / first > 10f32.powf(-30.0 / 20.0) {
+                drips = echo;
+            }
+        }
+        println!("{drips:>8}");
+    }
+
+    println!("\n  'drips' is the last echo whose chirp band is still within 30 dB of the");
+    println!("  loudest, which is roughly where one stops being a separate event and");
+    println!("  becomes part of the tail. Moving the filter off fC is what buys them:");
+    println!("  twelve drips becomes twenty-one, at no cost but where the corner sits.");
+}
+
+/// Does throwing more sections at it buy more drip?
+///
+/// The question play-testing asked. A drip is a *sequence of separate events*, so the
+/// chirp has to fit in the gap between echoes. Lengthening it past that gap does not make
+/// a longer drip; it makes one chirp run into the next, which is a smear.
+fn more_sections_stop_buying_drip_once_the_chirp_fills_the_gap() {
+    println!("\n\n  Sections against drip, at a 37 ms spring: the gap is 37 ms.");
+    println!("      sections   chirp (ms)   drips   chirp/gap");
+
+    for sections in [25usize, 50, 100, 128] {
+        let p = Profile::TANK;
+        let probes = [300.0f32, 1_000.0, 2_000.0, 3_000.0, 4_200.0];
+        let arrivals: Vec<f32> = probes.iter().map(|&f| arrival_ms(sections, p, f)).collect();
+        let lo = arrivals.iter().cloned().fold(f32::INFINITY, f32::min);
+        let hi = arrivals.iter().cloned().fold(0.0f32, f32::max);
+        let chirp = hi - lo;
+
+        let mut s = Spring::new(60.0, sections, p, SR);
+        s.set_delay_ms(37.0, SR);
+        s.set_feedback(0.8);
+
+        let n = (SR * 2.0) as usize;
+        let mut h = Vec::with_capacity(n);
+        h.push(s.process(1.0));
+        for _ in 1..n {
+            h.push(s.process(0.0));
+        }
+
+        let step = std::f32::consts::TAU * 4_200.0 / SR;
+        let b = (-std::f32::consts::TAU * 80.0 / SR).exp();
+        let mut lp = (0.0f32, 0.0f32);
+        let mut env = Vec::with_capacity(n);
+        for (k, &v) in h.iter().enumerate() {
+            let t = k as f32 * step;
+            lp.0 = (1.0 - b) * (v * t.cos()) + b * lp.0;
+            lp.1 = (1.0 - b) * (v * t.sin()) + b * lp.1;
+            env.push((lp.0 * lp.0 + lp.1 * lp.1).sqrt());
+        }
+        let first = env.iter().cloned().fold(0.0f32, f32::max).max(1e-9);
+        let mut drips = 0;
+        for echo in 1..40 {
+            let at = ((echo as f32 * 37.0) * 1e-3 * SR) as usize;
+            if env.get(at).copied().unwrap_or(0.0) / first > 10f32.powf(-30.0 / 20.0) {
+                drips = echo;
+            }
+        }
+
+        println!(
+            "      {sections:<10} {chirp:>10.1} {drips:>7} {:>11.2}",
+            chirp / 37.0
+        );
+    }
+
+    println!("\n  Chirp length grows straight with sections; the drip count does not.");
+    println!("  Fifty more sections, from 50 to 100, buys eleven drips. Twenty-eight");
+    println!("  more on top of that buys one. Past about two thirds of the gap each");
+    println!("  chirp is still sounding when the next arrives, so what is bought after");
+    println!("  that is overlap rather than drip, and a hundred is where it turns.");
+    println!("\n  So more sections do still help a little, and they are not what was");
+    println!("  holding the drip back: the loop filter sitting on the band that chirps");
+    println!("  was, and moving it was free.");
+}
+
 fn main() {
     println!("Does a long allpass cascade disperse? (S1, issue #11)");
     the_chirp_climbs_to_the_transition_and_falls_past_it();
     the_drip_is_as_long_as_the_cascade_is();
+    the_loop_filter_eats_the_band_that_chirps();
+    the_drip_is_counted_in_echoes();
+    more_sections_stop_buying_drip_once_the_chirp_fills_the_gap();
     the_tail_chirps();
     the_tank_inherits_the_cascades_shape();
     two_tanks_cost_about_twice_one();

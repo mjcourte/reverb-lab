@@ -83,6 +83,51 @@ the lobe edge — so raising it *trades the skirt for the peak*. At 3 kHz, going
 0.85 shortens the delay from 11.7 ms to 4.6 ms while sharpening the crest. It controls how
 sharp the drip is, not how long. 0.72 happens to give the longest chirp of the three.
 
+## The loop filter must not sit on the band that chirps
+
+The drip lives at the transition frequency, because that is where the group delay peaks.
+The first build put a one-pole lowpass at exactly that frequency, **inside the feedback
+loop**. Per traversal, at 4.2 kHz:
+
+| loop filter | cost per pass at 4.2 kHz |
+| --- | --- |
+| one-pole at fC | −2.4 dB |
+| second-order above fC | −0.6 dB |
+
+Against the 1.9 dB a pass that feedback of 0.8 already costs, the old filter roughly
+doubled the decay rate *in the chirp band only*. The drip was gone by the eighth pass
+while the low end rang past the twenty-fourth: the tail outlived the spring. Play-testing
+described it as only being right with everything maxed, which is what running out of drip
+sounds like.
+
+Two jobs want opposite slopes here. The lobes the stretched cascade repeats above fC want
+suppressing hard; the band below wants leaving alone. 12 dB an octave starting above fC
+does both, where 6 dB an octave starting at fC did neither. Counting echoes whose chirp
+band is still within 30 dB of the loudest: **12 drips became 21**, for no cost but where
+the corner sits.
+
+The corner follows the *achieved* transition rather than the requested one. The stretch is
+whole samples, so a profile asking for 4.4 kHz lands at 4.8; placing the filter off the
+request put it 540 Hz low and cost four of those drips for nothing.
+
+## More sections are not the answer
+
+The obvious lever is a longer cascade. Measured at a 37 ms spring, so the gap between
+echoes is 37 ms:
+
+| sections | chirp length | drips | chirp ÷ gap |
+| --- | --- | --- | --- |
+| 25 | 6.3 ms | 8 | 0.17 |
+| 50 | 12.6 ms | 10 | 0.34 |
+| 100 | 25.2 ms | 21 | 0.68 |
+| 128 | 32.3 ms | 22 | 0.87 |
+
+Chirp length grows straight with sections; the drip count does not. Going 50 → 100 buys
+eleven drips. Twenty-eight more on top of that buys one. Past about two thirds of the gap
+each chirp is still sounding when the next arrives, so what is bought after that is
+overlap rather than drip — and a hundred is where it turns, which is also the figure the
+literature uses.
+
 ## What is not modelled
 
 The second, descending, wideband series is absent — named here so its absence is a

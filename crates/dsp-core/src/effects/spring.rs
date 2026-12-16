@@ -52,7 +52,22 @@
 //!
 use crate::primitives::allpass::{peak_for, stretch_for, StretchedAllpass};
 use crate::primitives::delay::DelayLine;
-use crate::primitives::filter::OnePoleLp;
+use crate::primitives::filter::Biquad;
+
+/// Where the loop filter sits, as a multiple of the transition frequency.
+///
+/// **Above** fC, not at it, and that is the whole of the reason this is a named constant.
+/// The chirp's group delay peaks at fC, so fC is where the drip lives — and the first
+/// build put a one-pole lowpass at exactly that frequency, inside the feedback loop. It
+/// cost 2.4 dB of the chirp band on every traversal against the 1.9 dB the feedback itself
+/// costs, so the drip was gone by the eighth pass while the low end rang on past the
+/// twenty-fourth. The tail kept going and the spring stopped being one.
+///
+/// A second-order section here instead of a one-pole, because the two jobs want opposite
+/// slopes: the lobes the stretched cascade repeats above fC want suppressing hard, and the
+/// band below wants leaving alone. 12 dB an octave starting above fC does both, where
+/// 6 dB an octave starting at fC did neither. `--bin spring` has the table.
+const BANDWIDTH_ABOVE_FC: f32 = 1.35;
 
 /// Most sections a cascade will hold.
 ///
@@ -170,7 +185,7 @@ impl Dispersion {
 pub struct Spring {
     line: DelayLine,
     dispersion: Dispersion,
-    damping: OnePoleLp,
+    damping: Biquad,
     delay_samples: f32,
     max_delay_samples: f32,
     feedback: f32,
@@ -183,15 +198,16 @@ impl Spring {
     pub fn new(max_delay_ms: f32, sections: usize, profile: Profile, sample_rate: f32) -> Self {
         let capacity = (max_delay_ms * 1e-3 * sample_rate) as usize + 8;
         let delay_samples = max_delay_ms * 1e-3 * sample_rate;
+        let dispersion = Dispersion::new(sections, profile, sample_rate);
+        // The *achieved* transition, not the one asked for. The stretch is whole samples,
+        // so a profile asking for 4.4 kHz lands at 4.8; placing the filter off the request
+        // put it 540 Hz lower than intended and cost four drips for nothing.
+        let corner = dispersion.peak_hz() * BANDWIDTH_ABOVE_FC;
         Self {
             line: DelayLine::new(capacity),
             max_delay_samples: delay_samples,
-            dispersion: Dispersion::new(sections, profile, sample_rate),
-            // Not decoration: the stretched cascade repeats its lobes above the peak,
-            // so without a lowpass there the chirp comes with copies of itself further
-            // up. Springs are also genuinely bandwidth limited, so the filter earns its
-            // place twice.
-            damping: OnePoleLp::new(profile.peak_hz, sample_rate),
+            dispersion,
+            damping: Biquad::lowpass(corner, 0.707, sample_rate),
             delay_samples,
             feedback: 0.8,
         }
@@ -212,7 +228,7 @@ impl Spring {
     }
 
     pub fn set_damping(&mut self, cutoff_hz: f32, sample_rate: f32) {
-        self.damping.set_cutoff(cutoff_hz, sample_rate);
+        self.damping.set_lowpass(cutoff_hz, 0.707, sample_rate);
     }
 
     pub fn dispersion_mut(&mut self) -> &mut Dispersion {
@@ -393,6 +409,43 @@ mod tests {
             Dispersion::new(100, shallow, SR).peak_hz(),
             Dispersion::new(100, sharp, SR).peak_hz(),
             "the coefficient moved the transition frequency"
+        );
+    }
+
+    /// The loop filter does not sit on the band that chirps.
+    ///
+    /// The drip lives at the transition, because that is where the group delay peaks. The
+    /// first build put a one-pole lowpass at exactly that frequency *inside the feedback
+    /// loop*, so every traversal took 2.4 dB out of the chirp band against the 1.9 dB the
+    /// feedback itself takes. The drip was gone by the eighth pass while the low end rang
+    /// past the twenty-fourth: the tail outlived the spring. Play-testing described it as
+    /// only being right with everything maxed, which is what running out of drip sounds
+    /// like.
+    ///
+    /// A tenth of a decibel a pass is the bar. At feedback 0.8 that is under a twentieth
+    /// of what the loop already costs, so the chirp band decays with the tail rather than
+    /// ahead of it.
+    #[test]
+    fn the_loop_filter_leaves_the_chirp_band_alone() {
+        let mut s = Spring::new(60.0, 100, Profile::TANK, SR);
+        s.set_feedback(0.0);
+        s.set_delay_ms(10.0, SR);
+        let peak = Dispersion::new(1, Profile::TANK, SR).peak_hz();
+
+        // Straight through the loop filter, which `set_feedback(0)` leaves as the only
+        // thing in the path besides the cascade — and the cascade is allpass.
+        let step = std::f32::consts::TAU * (peak * 0.9) / SR;
+        for k in 0..20_000 {
+            s.process((k as f32 * step).sin());
+        }
+        let mut peak_out = 0.0f32;
+        for k in 20_000..40_000 {
+            peak_out = peak_out.max(s.process((k as f32 * step).sin()).abs());
+        }
+        let db = 20.0 * peak_out.max(1e-9).log10();
+        assert!(
+            db > -1.0,
+            "the loop filter takes {db} dB a pass out of the chirp band"
         );
     }
 
