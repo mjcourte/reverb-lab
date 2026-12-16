@@ -38,7 +38,7 @@ use std::sync::Arc;
 
 use crate::editor::{
     choice, chrome, knob, knob_enabled, knob_switched, knobs, picker, scope, section,
-    sweep_picture, title, SweepVoice, Trace, KNOB_CELL_HEIGHT, KNOB_WIDTH,
+    sweep_picture, title, user_bank_row, SweepVoice, Trace, UserBank, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{
@@ -680,6 +680,9 @@ pub struct MonoApp {
     params: Arc<MonoParams>,
     gui: Option<GuiContext>,
     preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source
+    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for MonoApp {
@@ -701,7 +704,13 @@ impl NiceEguiApp for MonoApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter(), &mut self.preset);
+        panel(
+            ui,
+            &self.params,
+            &gui.param_setter(),
+            &mut self.preset,
+            &mut self.bank,
+        );
     }
 }
 
@@ -710,12 +719,14 @@ pub fn panel(
     p: &MonoParams,
     setter: &ParamSetter,
     preset: &mut Option<usize>,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     publish_time(p);
 
     chrome(ui, "bitshop-mono", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
             picker(ui, "Input", &p.input, setter);
         });
 
@@ -898,6 +909,7 @@ pub fn create(params: Arc<MonoParams>) -> Option<EguiEditor<MonoApp>> {
             params,
             gui: None,
             preset: None,
+            bank: UserBank::new("mono"),
         },
     )
 }

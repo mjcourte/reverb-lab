@@ -62,7 +62,7 @@ use std::sync::Arc;
 use crate::editor::KNOB_WIDTH;
 use crate::editor::{
     choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs, scope, section, title,
-    Trace,
+    user_bank_row, Trace, UserBank,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{set_host_tempo, TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES};
@@ -564,6 +564,9 @@ pub struct TremoloApp {
     /// Which preset the picker is showing, if the patch is still that preset. Editor
     /// state rather than a parameter, for the reason `modulation::ModulationApp` gives.
     preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source
+    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for TremoloApp {
@@ -585,7 +588,13 @@ impl NiceEguiApp for TremoloApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter(), &mut self.preset);
+        panel(
+            ui,
+            &self.params,
+            &gui.param_setter(),
+            &mut self.preset,
+            &mut self.bank,
+        );
     }
 }
 
@@ -600,9 +609,15 @@ pub fn panel(
     p: &TremoloParams,
     setter: &ParamSetter,
     preset: &mut Option<usize>,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-tremolo", MIN_SIZE, |ui| {
-        title(ui, TITLE, |ui| preset_row(ui, p, setter, preset));
+        title(ui, TITLE, |ui| {
+            preset_row(ui, p, setter, preset);
+            // Beside the factory picker, not under it: they answer the same question,
+            // and a player looking for "where are my presets" looks where presets are.
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+        });
 
         ui.horizontal_top(|ui| {
             section(ui, "Tremolo", None, |ui| {
@@ -732,6 +747,7 @@ pub fn create(params: Arc<TremoloParams>) -> Option<EguiEditor<TremoloApp>> {
             params,
             gui: None,
             preset: None,
+            bank: UserBank::new("tremolo"),
         },
     )
 }

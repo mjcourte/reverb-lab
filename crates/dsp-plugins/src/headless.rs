@@ -96,6 +96,7 @@ pub fn frame(
             params,
             &presets,
             &mut last_preset,
+            &mut editor::UserBank::detached(),
             setter,
         ));
     });
@@ -326,7 +327,13 @@ impl FrontEnd {
             FrontEnd::Delay => {
                 let params = crate::front::delay::DelayParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::delay::panel(ui, &params, setter, &mut None));
+                    content.set(crate::front::delay::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ));
                 })
             }
             FrontEnd::Reverb => {
@@ -337,41 +344,72 @@ impl FrontEnd {
                     .collect();
                 frame_with(size, |ui, setter| {
                     content.set(crate::front::reverb::panel(
-                        ui, &params, &presets, setter, &mut None,
+                        ui,
+                        &params,
+                        &presets,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
                     ));
                 })
             }
             FrontEnd::Tremolo => {
                 let params = crate::front::tremolo::TremoloParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::tremolo::panel(ui, &params, setter, &mut None));
+                    content.set(crate::front::tremolo::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ));
                 })
             }
             FrontEnd::Micropitch => {
                 let params = crate::front::micropitch::MicropitchParams::default();
                 frame_with(size, |ui, setter| {
                     content.set(crate::front::micropitch::panel(
-                        ui, &params, setter, &mut None,
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
                     ));
                 })
             }
             FrontEnd::Mega => {
                 let params = crate::front::mega::MegaParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::mega::panel(ui, &params, setter, &mut None))
+                    content.set(crate::front::mega::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ))
                 })
             }
             FrontEnd::Mono => {
                 let params = crate::front::mono::MonoParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::mono::panel(ui, &params, setter, &mut None))
+                    content.set(crate::front::mono::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ))
                 })
             }
             FrontEnd::Multitap => {
                 let params = crate::front::multitap::MultitapParams::default();
                 frame_with(size, |ui, setter| {
                     content.set(crate::front::multitap::panel(
-                        ui, &params, setter, &mut None,
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
                     ));
                 })
             }
@@ -379,20 +417,36 @@ impl FrontEnd {
                 let params = crate::front::modulation::ModulationParams::default();
                 frame_with(size, |ui, setter| {
                     content.set(crate::front::modulation::panel(
-                        ui, &params, setter, &mut None,
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
                     ));
                 })
             }
             FrontEnd::Phaser => {
                 let params = crate::front::phaser::PhaserParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::phaser::panel(ui, &params, setter, &mut None));
+                    content.set(crate::front::phaser::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ));
                 })
             }
             FrontEnd::Spring => {
                 let params = crate::front::spring::SpringParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::spring::panel(ui, &params, setter, &mut None));
+                    content.set(crate::front::spring::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ));
                 })
             }
         };

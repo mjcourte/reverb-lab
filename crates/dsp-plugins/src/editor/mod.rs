@@ -47,12 +47,15 @@ use crate::{presets, Application, LabParams};
 mod knob;
 mod scope;
 mod sweep;
+mod userbank;
 
 pub(crate) use knob::{
     dual_knob, knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 pub(crate) use scope::{scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_picture, SweepVoice};
+pub(crate) use userbank::user_bank_row;
+pub use userbank::UserBank;
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.
 const LABEL_WIDTH: f32 = 116.0;
@@ -815,6 +818,9 @@ pub struct LabApp {
     presets: Vec<presets::Preset>,
     /// Index of the preset last applied, for the dropdown's label only.
     last_preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source and
+    /// so keep their own listing. Editor state for the same reason `last_preset` is.
+    bank: UserBank,
     gui: Option<GuiContext>,
 }
 
@@ -962,6 +968,7 @@ pub(crate) fn layout(
     params: &LabParams,
     presets: &[presets::Preset],
     last_preset: &mut Option<usize>,
+    bank: &mut UserBank,
     setter: &ParamSetter,
 ) -> egui::Vec2 {
     // What the columns actually came to, measured rather than modelled. The arithmetic
@@ -1023,6 +1030,12 @@ pub(crate) fn layout(
                             }
                         }
                     });
+
+                // The player's own presets, beside the ones that ship. The Lab's
+                // whole parameter set is nested, so unlike the Reverb it has no
+                // held groups to add here.
+                ui.add_space(24.0);
+                user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
 
                 // Channel Mode lives here rather than in a panel of its
                 // own: it is one drop-down, it is set once for a session
@@ -1397,6 +1410,7 @@ impl NiceEguiApp for LabApp {
             params,
             presets,
             last_preset,
+            bank,
             gui,
         } = self;
         let Some(gui) = gui.as_ref() else {
@@ -1404,7 +1418,7 @@ impl NiceEguiApp for LabApp {
         };
         let setter = gui.param_setter();
         let setter = &setter;
-        layout(ui, params, presets, last_preset, setter);
+        layout(ui, params, presets, last_preset, bank, setter);
     }
 }
 
@@ -1535,6 +1549,7 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
         LabApp {
             params,
             presets: lab::presets::all(),
+            bank: UserBank::new("lab"),
             last_preset: None,
             gui: None,
         },

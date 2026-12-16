@@ -39,7 +39,7 @@
 //! given, a level decides what it returns, and a tail already ringing hears which one you
 //! moved.
 
-mod editor;
+pub mod editor;
 pub mod engine;
 pub mod front;
 pub mod headless;
@@ -48,6 +48,7 @@ pub mod params;
 mod presets;
 pub(crate) mod raster;
 pub mod units;
+pub mod userpresets;
 
 pub(crate) use crate::engine::EngineState;
 pub use crate::front::lab::{Application, BitShopLab, TITLE};

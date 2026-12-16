@@ -77,6 +77,30 @@ stays complete. A test round-trips every value through its parameter's own norma
 because an out-of-range preset value does not fail loudly — it clamps, and then the preset
 sounds like something nobody chose.
 
+### Your own presets
+
+Every panel's header carries a **User** button beside the factory menu: save what is on
+screen under a name, load it back, rename it, delete it. Each is a small JSON file, one
+folder per plugin:
+
+| | |
+|---|---|
+| Windows | `%LOCALAPPDATA%\BitShop\presets\<plugin>\` |
+| macOS | `~/Library/Application Support/BitShop/presets/<plugin>/` |
+| Linux | `$XDG_DATA_HOME/BitShop/presets/<plugin>/` (or `~/.local/share/...`) |
+
+Not beside the `.vst3`, which is where plugins traditionally put them and where Windows
+will not let them write: the usual install path is under Program Files. One folder per
+front end rather than one for the bundle, because the eleven plugins share a binary but
+not a parameter set, and a Spring preset is not a thing the Mega Delay can load.
+
+The files hold **plain** values — `350` milliseconds, not `0.17` of some range — so a
+preset survives a range changing underneath it. That has already happened once: the delay
+time range went from 1.2 to 2 seconds, and every normalised preset would have moved.
+
+Saving over a name is how you edit one, so there is no separate Edit button. Deleting asks
+once, because it is the only thing here that cannot be undone from the panel.
+
 A preset is a description of the instrument rather than of the controls (ADR-0045), so
 every one of them can be played by a measurement:
 

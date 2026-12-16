@@ -36,7 +36,8 @@ pub use presets::{Preset, PRESETS};
 pub use voices::{configure, detune_trace, voice_setting, DetuneTrace, VoiceSetting, VOICES};
 
 use crate::editor::{
-    chrome, grid_row, group, knob, knobs, scope, section, title, Trace, KNOB_WIDTH,
+    chrome, grid_row, group, knob, knobs, scope, section, title, user_bank_row, Trace, UserBank,
+    KNOB_WIDTH,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
@@ -397,6 +398,9 @@ pub struct MicropitchApp {
     /// Which preset the picker is showing, which is editor state and not a parameter:
     /// the host saves where the controls stand, and the name is only how they got there.
     preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source
+    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for MicropitchApp {
@@ -419,7 +423,7 @@ impl NiceEguiApp for MicropitchApp {
             return;
         };
         let setter = gui.param_setter();
-        panel(ui, &self.params, &setter, &mut self.preset);
+        panel(ui, &self.params, &setter, &mut self.preset, &mut self.bank);
     }
 }
 
@@ -430,9 +434,15 @@ pub fn panel(
     p: &MicropitchParams,
     setter: &ParamSetter,
     preset: &mut Option<usize>,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-micropitch", MIN_SIZE, |ui| {
-        title(ui, TITLE, |ui| preset_row(ui, p, setter, preset));
+        title(ui, TITLE, |ui| {
+            preset_row(ui, p, setter, preset);
+            // Beside the factory picker, not under it: they answer the same question,
+            // and a player looking for "where are my presets" looks where presets are.
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+        });
 
         ui.horizontal_top(|ui| {
             // A group per control with the voices inside it, which is the delay panel's
@@ -555,6 +565,7 @@ pub fn create(params: Arc<MicropitchParams>) -> Option<EguiEditor<MicropitchApp>
             params,
             gui: None,
             preset: None,
+            bank: UserBank::new("micropitch"),
         },
     )
 }

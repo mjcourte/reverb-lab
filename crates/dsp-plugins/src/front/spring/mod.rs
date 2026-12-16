@@ -31,7 +31,7 @@ mod presets;
 
 pub use presets::{Preset, PRESETS};
 
-use crate::editor::{chrome, knob, knobs, section, title};
+use crate::editor::{chrome, knob, knobs, section, title, user_bank_row, UserBank};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
 use dsp_core::{DenormalGuard, SpringTank, SPRING_SIZE_RANGE};
@@ -240,6 +240,9 @@ pub struct SpringApp {
     gui: Option<GuiContext>,
     /// Which preset the picker is showing, which is editor state and not a parameter.
     preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source
+    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for SpringApp {
@@ -262,7 +265,7 @@ impl NiceEguiApp for SpringApp {
             return;
         };
         let setter = gui.param_setter();
-        panel(ui, &self.params, &setter, &mut self.preset);
+        panel(ui, &self.params, &setter, &mut self.preset, &mut self.bank);
     }
 }
 
@@ -273,9 +276,15 @@ pub fn panel(
     p: &SpringParams,
     setter: &ParamSetter,
     preset: &mut Option<usize>,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-spring", MIN_SIZE, |ui| {
-        title(ui, TITLE, |ui| preset_row(ui, p, setter, preset));
+        title(ui, TITLE, |ui| {
+            preset_row(ui, p, setter, preset);
+            // Beside the factory picker, not under it: they answer the same question,
+            // and a player looking for "where are my presets" looks where presets are.
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+        });
 
         ui.horizontal_top(|ui| {
             // The tank, which is one physical property and nothing else.
@@ -344,6 +353,7 @@ pub fn create(params: Arc<SpringParams>) -> Option<EguiEditor<SpringApp>> {
             params,
             gui: None,
             preset: None,
+            bank: UserBank::new("spring"),
         },
     )
 }

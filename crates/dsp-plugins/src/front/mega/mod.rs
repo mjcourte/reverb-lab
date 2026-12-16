@@ -42,7 +42,9 @@ use std::num::NonZeroU32;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
-use crate::editor::{chrome, knob, knob_enabled, knobs, picker, section, title};
+use crate::editor::{
+    chrome, knob, knob_enabled, knobs, picker, section, title, user_bank_row, UserBank,
+};
 use crate::front::multitap::{
     engine_line, engine_medium, engine_mod, engine_taps, publish_engine_time, tap_engine_setting,
     TapCross, TapEngine, TapMedium, TapSweep, MAX_DELAY_SECS,
@@ -523,6 +525,9 @@ pub struct MegaApp {
     params: Arc<MegaParams>,
     gui: Option<GuiContext>,
     preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source
+    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for MegaApp {
@@ -544,7 +549,13 @@ impl NiceEguiApp for MegaApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter(), &mut self.preset);
+        panel(
+            ui,
+            &self.params,
+            &gui.param_setter(),
+            &mut self.preset,
+            &mut self.bank,
+        );
     }
 }
 
@@ -553,6 +564,7 @@ pub fn panel(
     p: &MegaParams,
     setter: &ParamSetter,
     preset: &mut Option<usize>,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     let bpm = host_tempo(&p.tempo);
     publish_engine_time(&p.a, bpm);
@@ -561,6 +573,7 @@ pub fn panel(
     chrome(ui, "bitshop-mega", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
             picker(ui, "Input", &p.input, setter);
         });
 
@@ -712,6 +725,7 @@ pub fn create(params: Arc<MegaParams>) -> Option<EguiEditor<MegaApp>> {
             params,
             gui: None,
             preset: None,
+            bank: UserBank::new("mega"),
         },
     )
 }

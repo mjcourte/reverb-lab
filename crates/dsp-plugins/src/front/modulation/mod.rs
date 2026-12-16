@@ -30,8 +30,8 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::editor::{
-    choice, chrome, grid_row, knob, knob_enabled, knob_switched, scope, section, title, Trace,
-    KNOB_WIDTH,
+    choice, chrome, grid_row, knob, knob_enabled, knob_switched, scope, section, title,
+    user_bank_row, Trace, UserBank, KNOB_WIDTH,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{set_host_tempo, Medium, TempoDivision, DEFAULT_TEMPO};
@@ -714,6 +714,9 @@ pub struct ModulationApp {
     /// something the host should save or automate, and a reloaded session that shows no
     /// name is telling the truth about a patch it cannot know the origin of.
     preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source
+    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for ModulationApp {
@@ -735,7 +738,13 @@ impl NiceEguiApp for ModulationApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter(), &mut self.preset);
+        panel(
+            ui,
+            &self.params,
+            &gui.param_setter(),
+            &mut self.preset,
+            &mut self.bank,
+        );
     }
 }
 
@@ -784,9 +793,15 @@ pub fn panel(
     p: &ModulationParams,
     setter: &ParamSetter,
     preset: &mut Option<usize>,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-modulation", MIN_SIZE, |ui| {
-        title(ui, TITLE, |ui| preset_row(ui, p, setter, preset));
+        title(ui, TITLE, |ui| {
+            preset_row(ui, p, setter, preset);
+            // Beside the factory picker, not under it: they answer the same question,
+            // and a player looking for "where are my presets" looks where presets are.
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+        });
 
         // What the delay is, before anything is said about voices.
         ui.horizontal_top(|ui| {
@@ -952,6 +967,7 @@ pub fn create(params: Arc<ModulationParams>) -> Option<EguiEditor<ModulationApp>
             params,
             gui: None,
             preset: None,
+            bank: UserBank::new("modulation"),
         },
     )
 }

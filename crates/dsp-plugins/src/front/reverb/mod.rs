@@ -43,8 +43,8 @@ pub(crate) mod presets;
 mod tests;
 
 use crate::editor::{
-    choice_row, chrome, group, knob, knobs, picker, scope, section, title, toggle, Trace,
-    KNOB_WIDTH, ROW_SPACING, SCOPE_POINTS,
+    choice_row, chrome, group, knob, knobs, picker, scope, section, title, toggle, user_bank_row,
+    Trace, UserBank, KNOB_WIDTH, ROW_SPACING, SCOPE_POINTS,
 };
 use dsp_core::Lfo;
 
@@ -119,7 +119,7 @@ pub struct ReverbParams {
 
 impl ReverbParams {
     /// Every group this front end holds, as `Params`, for walking their parameters.
-    fn held_groups(&self) -> [&dyn Params; 10] {
+    pub(crate) fn held_groups(&self) -> [&dyn Params; 10] {
         [
             &self.network_shape,
             &self.gate,
@@ -324,6 +324,9 @@ pub struct ReverbApp {
     /// Which preset the picker is showing, which is editor state and not a parameter:
     /// the host saves where the controls stand, and the name is only how they got there.
     preset: Showing,
+    /// The player's own presets, which are files rather than a table in the source and
+    /// so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for ReverbApp {
@@ -351,6 +354,7 @@ impl NiceEguiApp for ReverbApp {
             &self.presets,
             &gui.param_setter(),
             &mut self.preset,
+            &mut self.bank,
         );
     }
 }
@@ -430,10 +434,12 @@ pub fn panel(
     presets: &[presets::Preset],
     setter: &ParamSetter,
     showing: &mut Showing,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-reverb", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, presets, setter, showing);
+            user_bank_row(ui, bank, &[p as &dyn Params], &p.held_groups(), setter);
             // "Input" as the four delays label it: the menu says what arrives, and what
             // leaves is decided by the pans and the width (ADR-0069). It is set once when
             // the patch goes together and then left alone, which is what the header is
@@ -590,6 +596,7 @@ pub fn create(params: Arc<ReverbParams>) -> Option<EguiEditor<ReverbApp>> {
             presets,
             gui: None,
             preset: None,
+            bank: UserBank::new("reverb"),
         },
     )
 }

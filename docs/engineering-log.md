@@ -4472,3 +4472,45 @@ that really would swallow the spacebar if anything downstream were listening.
 What remains is a choice rather than a fix, because the lever is in a dependency: honour
 the status in a patched baseview, or stop the window taking Win32 focus so the message is
 never addressed to it. Neither is a line of ours to change.
+
+## The same hidden-group bug, twice, wearing different clothes
+
+The Reverb holds four network-shape parameters and the gate in groups the host cannot see.
+That cost a silent plugin once already: a wrapper wakes smoothers at `activate` by walking
+`param_map()`, a held group is not in `param_map()`, so its smoothers were never woken and
+read zero forever. `wake_held_smoothers` fixed it and the module header says why.
+
+Writing user presets, the same fact bit again from the other side, and this time nothing
+would have been silent in a way anyone could hear. `apply` set every parameter through the
+host — `raw_begin_set_parameter`, `raw_set_parameter_normalized`, `raw_end_set_parameter` —
+which is the right thing to do, because it is what gives the host automation and undo. The
+wrapper resolves the `ParamPtr` to a host hash through `param_ptr_to_hash`, built from the
+exposed map. A held parameter is not in it:
+
+```rust
+None => crate::nice_debug_assert_failure!("Unknown parameter: {:?}", param),
+```
+
+That is the whole branch. In a debug build it asserts; in release it is a no-op. The value
+is never set, no error is returned, and `raw_begin_set_parameter` and `raw_end_set_parameter`
+take the identical branch, so all three calls succeed in the sense that none of them does
+anything.
+
+What makes this worth writing down is how it would have presented. The preset would load.
+Everything drawn on the panel would move. The four network-shape parameters would stay
+wherever the *previous* preset left them — which, for a player loading one preset after
+another, means a preset that sounds slightly different each time you come back to it, with
+no control on screen to explain the difference. It would have been diagnosed as the
+network being unstable long before anyone suspected the loader.
+
+It was found by reading the wrapper rather than by a test, and only because the gate had
+already taught that held groups are not where you assume they are. The fix is that held
+parameters are written straight to the parameter and their smoothers woken by hand, which
+is sound precisely because nothing outside the plugin has a handle on them — the same fact
+that caused the bug is what makes the fix safe. Two tests now hold it: one that a captured
+preset contains the held ids at all, one that applying it moves both the value and the
+smoother. Mutating either half of `apply_held` fails them.
+
+The general shape: a group that is deliberately invisible to one system will be invisible
+to *every* part of that system, including the parts you have not thought about yet. Twice
+now the cost has been a thing that looks like it works.

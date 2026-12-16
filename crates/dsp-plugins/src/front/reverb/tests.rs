@@ -430,3 +430,93 @@ fn settle(p: &ReverbParams, showing: &mut Showing) {
         }
     }
 }
+
+/// A user preset must carry the groups the host cannot see, or it would not recall.
+///
+/// This panel is the only one whose `param_map` is deliberately smaller than what it owns,
+/// and `capture` built from `param_map` alone would silently drop the network shape and the
+/// gate: the preset would then recall differently depending on what was loaded before it,
+/// which is the worst kind of wrong because it looks right the first time.
+#[test]
+fn a_user_preset_carries_the_groups_the_host_cannot_see() {
+    let p = ReverbParams::default();
+    let every: Vec<&dyn Params> = std::iter::once(&p as &dyn Params)
+        .chain(p.held_groups())
+        .collect();
+    let taken = crate::userpresets::capture(&every);
+
+    for id in ["ltopo", "linfocus", "lringamt", "lgsep", "gatethr"] {
+        assert!(
+            taken.contains_key(id),
+            "{id} is held rather than exposed, and a preset without it would not recall"
+        );
+    }
+    // And the ordinary exposed ones are still there, so the held groups were added rather
+    // than swapped in.
+    assert!(taken.contains_key("ldensity"));
+
+    // The capture describes this patch and no other: move one held knob and it stops
+    // applying, which is what clears the name in the picker.
+    assert!(crate::userpresets::still_applies(&taken, &every));
+    unsafe {
+        p.network_shape
+            .late_input_focus
+            ._internal_set_plain_value(0.73);
+    }
+    assert!(
+        !crate::userpresets::still_applies(&taken, &every),
+        "a held parameter moved and the preset still claimed to apply"
+    );
+}
+
+/// A held parameter must come back from a preset, and the host cannot be the one to set it.
+///
+/// Sent through the host, a held parameter is dropped without a word: the wrapper looks it
+/// up in the map the plugin exposed, does not find it, and takes a branch that is a debug
+/// assertion and nothing else. In a release build the preset would appear to load while
+/// quietly leaving the network shape wherever the last one left it.
+#[test]
+fn a_held_parameter_comes_back_from_a_preset_without_the_host() {
+    let p = ReverbParams::default();
+    let held = p.held_groups();
+
+    unsafe {
+        p.network_shape
+            .late_input_focus
+            ._internal_set_plain_value(0.81);
+        p.network_shape
+            .late_ring_amount
+            ._internal_set_plain_value(0.27);
+    }
+    let taken = crate::userpresets::capture(&held);
+
+    // Move both away, then put the preset back.
+    unsafe {
+        p.network_shape
+            .late_input_focus
+            ._internal_set_plain_value(0.12);
+        p.network_shape
+            .late_ring_amount
+            ._internal_set_plain_value(0.93);
+    }
+    crate::userpresets::apply_held(&taken, &held);
+
+    let focus = p.network_shape.late_input_focus.value();
+    let ring = p.network_shape.late_ring_amount.value();
+    assert!(
+        (focus - 0.81).abs() < 1e-3,
+        "input focus came back as {focus}, not the 0.81 the preset carried"
+    );
+    assert!(
+        (ring - 0.27).abs() < 1e-3,
+        "ring amount came back as {ring}, not the 0.27 the preset carried"
+    );
+
+    // The smoothed value too, since a held parameter's smoother is never woken by the
+    // wrapper and a stale one reads zero forever.
+    let smoothed = p.network_shape.late_input_focus.smoothed.next();
+    assert!(
+        (smoothed - 0.81).abs() < 1e-3,
+        "the smoother still reads {smoothed} after the preset was applied"
+    );
+}

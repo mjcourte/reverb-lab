@@ -35,7 +35,8 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::editor::{
-    chrome, grid_row, knob, knob_switched, knobs, scope, section, steps, title, Trace, KNOB_WIDTH,
+    chrome, grid_row, knob, knob_switched, knobs, scope, section, steps, title, user_bank_row,
+    Trace, UserBank, KNOB_WIDTH,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::TempoDivision;
@@ -371,6 +372,9 @@ pub struct PhaserApp {
     /// automate, and a reloaded session showing no name is telling the truth about a patch
     /// it cannot know the origin of.
     preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source
+    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for PhaserApp {
@@ -392,7 +396,13 @@ impl NiceEguiApp for PhaserApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &gui.param_setter(), &mut self.preset);
+        panel(
+            ui,
+            &self.params,
+            &gui.param_setter(),
+            &mut self.preset,
+            &mut self.bank,
+        );
     }
 }
 
@@ -403,9 +413,15 @@ pub fn panel(
     p: &PhaserParams,
     setter: &ParamSetter,
     preset: &mut Option<usize>,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-phaser", MIN_SIZE, |ui| {
-        title(ui, TITLE, |ui| preset_row(ui, p, setter, preset));
+        title(ui, TITLE, |ui| {
+            preset_row(ui, p, setter, preset);
+            // Beside the factory picker, not under it: they answer the same question,
+            // and a player looking for "where are my presets" looks where presets are.
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+        });
 
         ui.horizontal_top(|ui| {
             section(ui, "Phase", None, |ui| {
@@ -514,6 +530,7 @@ pub fn create(params: Arc<PhaserParams>) -> Option<EguiEditor<PhaserApp>> {
             params,
             gui: None,
             preset: None,
+            bank: UserBank::new("phaser"),
         },
     )
 }
