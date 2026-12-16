@@ -34,6 +34,7 @@ renaming anything else here cannot touch one.
 | Modulation | `dev.bitshop.modulation` | `dsp_core::StereoDelay` then `dsp_core::Phaser` | 32 |
 | Phaser | `dev.bitshop.phaser` | `dsp_core::Phaser`, an allpass cascade | 12 |
 | Spring | `dev.bitshop.spring` | `dsp_core::SpringTank` in an amplifier | 5 |
+| Ring | `dev.bitshop.ring` | `dsp_core::RingMod`, one carrier on the gain | 10 |
 
 Two are views of the chain and seven are chains over core components, and each was placed
 by measurement rather than taste: `--bin flange`, `--bin micropitch` and R73 are ADR-0053's

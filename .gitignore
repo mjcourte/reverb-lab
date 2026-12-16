@@ -4,3 +4,4 @@
 *.wav
 *.csv
 dumps/
+/.claude/

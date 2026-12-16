@@ -20,7 +20,7 @@ pub use analysis::decay::{
 pub use analysis::density::{
     density_at, echo_density, mean_density, mixing_time_secs, EchoDensity,
 };
-pub use analysis::spectrum::{comb, log_spectrum, LogSpectrum};
+pub use analysis::spectrum::{comb, levels, log_spectrum, Levels, LogSpectrum};
 pub use analysis::stereo::width_db;
 pub use instrument::{
     engine_for, preset, width_of, without_a_carrier, BLOCK, MAX_DELAY_SECS, MAX_PREDELAY_SECS,

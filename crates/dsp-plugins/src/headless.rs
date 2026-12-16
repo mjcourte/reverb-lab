@@ -196,10 +196,12 @@ pub enum FrontEnd {
     Modulation,
     Phaser,
     Spring,
+    Flutter,
+    Ring,
 }
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 10] = [
+    pub const ALL: [FrontEnd; 12] = [
         FrontEnd::Delay,
         FrontEnd::Reverb,
         FrontEnd::Tremolo,
@@ -210,6 +212,8 @@ impl FrontEnd {
         FrontEnd::Modulation,
         FrontEnd::Phaser,
         FrontEnd::Spring,
+        FrontEnd::Flutter,
+        FrontEnd::Ring,
     ];
 
     /// What to type on the command line, and what the test calls it when it fails.
@@ -225,6 +229,8 @@ impl FrontEnd {
             FrontEnd::Modulation => "modulation",
             FrontEnd::Phaser => "phaser",
             FrontEnd::Spring => "spring",
+            FrontEnd::Flutter => "flutter",
+            FrontEnd::Ring => "ring",
         }
     }
 
@@ -251,6 +257,8 @@ impl FrontEnd {
             FrontEnd::Modulation => crate::front::modulation::MIN_SIZE,
             FrontEnd::Phaser => crate::front::phaser::MIN_SIZE,
             FrontEnd::Spring => crate::front::spring::MIN_SIZE,
+            FrontEnd::Flutter => crate::front::flutter::MIN_SIZE,
+            FrontEnd::Ring => crate::front::ring::MIN_SIZE,
         };
         (v.x as u32, v.y as u32)
     }
@@ -271,6 +279,8 @@ impl FrontEnd {
             FrontEnd::Modulation => crate::front::modulation::default_state(),
             FrontEnd::Phaser => crate::front::phaser::default_state(),
             FrontEnd::Spring => crate::front::spring::default_state(),
+            FrontEnd::Flutter => crate::front::flutter::default_state(),
+            FrontEnd::Ring => crate::front::ring::default_state(),
         }
     }
 
@@ -449,6 +459,18 @@ impl FrontEnd {
                     ));
                 })
             }
+            FrontEnd::Flutter => {
+                let params = crate::front::flutter::FlutterParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::flutter::panel(ui, &params, setter, &mut None));
+                })
+            }
+            FrontEnd::Ring => {
+                let params = crate::front::ring::RingParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::ring::panel(ui, &params, setter, &mut None));
+                })
+            }
         };
 
         (ctx, output, content.get())
@@ -560,6 +582,16 @@ impl FrontEnd {
                 out.extend(param_text(&crate::front::spring::SpringParams::default()));
                 out.extend(literals(include_str!("front/spring/mod.rs")));
                 out.extend(literals(include_str!("front/spring/presets.rs")));
+            }
+            FrontEnd::Flutter => {
+                out.extend(param_text(&crate::front::flutter::FlutterParams::default()));
+                out.extend(literals(include_str!("front/flutter/mod.rs")));
+                out.extend(literals(include_str!("front/flutter/presets.rs")));
+            }
+            FrontEnd::Ring => {
+                out.extend(param_text(&crate::front::ring::RingParams::default()));
+                out.extend(literals(include_str!("front/ring/mod.rs")));
+                out.extend(literals(include_str!("front/ring/presets.rs")));
             }
         }
         // Every panel is built from the same helpers, so their labels can reach any of

@@ -28,6 +28,8 @@ The split with the rest of the documentation:
 | [Mega Delay](mega.md) | Two tap engines in parallel, each with its own time and grid |
 | [Multitap Delay](multitap.md) | One line read from four places, each with its own sweep |
 | [Reverb](reverb.md) | One network at the dense end of the axis, and no early reflections |
+| [Flutter](flutter.md) | A compressor with an oscillator inside its detector |
+| [Ring](ring.md) | One carrier, from slow tremolo to hard ring modulation |
 
 The Lab still carries its description in its module header. It is under three hundred lines
 and the header is not yet in the way; it moves here when it is.

@@ -94,6 +94,7 @@ use nice_plug::prelude::*;
 nice_export_clap!(
     front::lab::BitShopLab,
     front::delay::BitShopDelay,
+    front::flutter::BitShopFlutter,
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
     front::mega::BitShopMega,
@@ -102,11 +103,13 @@ nice_export_clap!(
     front::reverb::BitShopReverb,
     front::modulation::BitShopModulation,
     front::phaser::BitShopPhaser,
-    front::spring::BitShopSpring
+    front::spring::BitShopSpring,
+    front::ring::BitShopRing
 );
 nice_export_vst3!(
     front::lab::BitShopLab,
     front::delay::BitShopDelay,
+    front::flutter::BitShopFlutter,
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
     front::mega::BitShopMega,
@@ -115,7 +118,8 @@ nice_export_vst3!(
     front::reverb::BitShopReverb,
     front::modulation::BitShopModulation,
     front::phaser::BitShopPhaser,
-    front::spring::BitShopSpring
+    front::spring::BitShopSpring,
+    front::ring::BitShopRing
 );
 
 #[cfg(test)]
@@ -142,6 +146,7 @@ mod tests {
     #[test]
     fn every_exported_plugin_has_an_identity_of_its_own() {
         use crate::front::delay::BitShopDelay;
+        use crate::front::flutter::BitShopFlutter;
         use crate::front::mega::BitShopMega;
         use crate::front::micropitch::BitShopMicropitch;
         use crate::front::modulation::BitShopModulation;
@@ -149,12 +154,14 @@ mod tests {
         use crate::front::multitap::BitShopMultitap;
         use crate::front::phaser::BitShopPhaser;
         use crate::front::reverb::BitShopReverb;
+        use crate::front::ring::BitShopRing;
         use crate::front::spring::BitShopSpring;
         use crate::front::tremolo::BitShopTremolo;
 
         let clap_ids = [
             <BitShopLab as ClapPlugin>::CLAP_ID,
             <BitShopDelay as ClapPlugin>::CLAP_ID,
+            <BitShopFlutter as ClapPlugin>::CLAP_ID,
             <BitShopTremolo as ClapPlugin>::CLAP_ID,
             <BitShopMicropitch as ClapPlugin>::CLAP_ID,
             <BitShopMega as ClapPlugin>::CLAP_ID,
@@ -164,10 +171,12 @@ mod tests {
             <BitShopModulation as ClapPlugin>::CLAP_ID,
             <BitShopPhaser as ClapPlugin>::CLAP_ID,
             <BitShopSpring as ClapPlugin>::CLAP_ID,
+            <BitShopRing as ClapPlugin>::CLAP_ID,
         ];
         let class_ids = [
             <BitShopLab as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopDelay as Vst3Plugin>::VST3_CLASS_ID,
+            <BitShopFlutter as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopTremolo as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopMicropitch as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopMega as Vst3Plugin>::VST3_CLASS_ID,
@@ -177,10 +186,12 @@ mod tests {
             <BitShopModulation as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopPhaser as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopSpring as Vst3Plugin>::VST3_CLASS_ID,
+            <BitShopRing as Vst3Plugin>::VST3_CLASS_ID,
         ];
         let names = [
             <BitShopLab as Plugin>::NAME,
             <BitShopDelay as Plugin>::NAME,
+            <BitShopFlutter as Plugin>::NAME,
             <BitShopTremolo as Plugin>::NAME,
             <BitShopMicropitch as Plugin>::NAME,
             <BitShopMega as Plugin>::NAME,
@@ -190,6 +201,7 @@ mod tests {
             <BitShopModulation as Plugin>::NAME,
             <BitShopPhaser as Plugin>::NAME,
             <BitShopSpring as Plugin>::NAME,
+            <BitShopRing as Plugin>::NAME,
         ];
         // This once guarded shrinkage only, against a hardcoded count, and said that
         // nothing could notice a front end exported but missing from these lists because

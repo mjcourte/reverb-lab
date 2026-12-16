@@ -21,6 +21,7 @@
 //! group rather than across for the front end.
 
 pub mod delay;
+pub mod flutter;
 pub mod lab;
 pub mod mega;
 pub mod micropitch;
@@ -29,5 +30,6 @@ pub mod mono;
 pub mod multitap;
 pub mod phaser;
 pub mod reverb;
+pub mod ring;
 pub mod spring;
 pub mod tremolo;
