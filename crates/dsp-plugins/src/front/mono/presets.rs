@@ -16,14 +16,14 @@
 use nice_plug::prelude::*;
 
 use super::MonoParams;
-use crate::units::{ChannelMode, Medium, TempoDivision};
+use crate::units::{InputMode, Medium, TempoDivision};
 
 /// A named starting point for this front end.
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
 
-    pub input: ChannelMode,
+    pub input: InputMode,
 
     /// Milliseconds.
     pub time_ms: f32,
@@ -146,7 +146,7 @@ impl Preset {
 const PLAIN: Preset = Preset {
     name: "",
     note: "",
-    input: ChannelMode::MonoToStereo,
+    input: InputMode::Mono,
     time_ms: 300.0,
     sync: false,
     div: TempoDivision::Eighth,

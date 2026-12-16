@@ -42,7 +42,7 @@ use crate::editor::{
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{
-    format_ms, host_tempo, parse_leading_f32, set_host_tempo, ChannelMode, Medium, TempoDivision,
+    format_ms, host_tempo, parse_leading_f32, set_host_tempo, InputMode, Medium, TempoDivision,
     DEFAULT_TEMPO,
 };
 use crate::VENDOR_NAME;
@@ -63,11 +63,11 @@ const LEVEL_SMOOTH_MS: f32 = 20.0;
 
 /// The longest the base read may be set to.
 ///
-/// Shorter than the Dual Delay's two seconds, and on purpose: a tap sits at a multiple of
-/// this, so the figure a pattern draws is already four times the number here at the widest
-/// spacing. Two seconds would put the last arrival eight seconds out, which is a line nobody
-/// is listening to by then and three megabytes a channel to hold it.
-pub(crate) const MAX_TIME_MS: f32 = 1_200.0;
+/// The Dual Delay's two seconds, because this plugin has the Dual's reason and not the tap
+/// delays'. There a tap sits at a multiple of the base, so the widest spacing already puts
+/// the last arrival at four times this figure, and two seconds would send it eight seconds
+/// out. One line read once has no multiplier, so the ceiling is the one a delay wants.
+pub(crate) const MAX_TIME_MS: f32 = 2_000.0;
 
 /// The shortest, which is a flange rather than a delay.
 pub(crate) const MIN_TIME_MS: f32 = 0.1;
@@ -75,17 +75,15 @@ pub(crate) const MIN_TIME_MS: f32 = 0.1;
 /// How much of the knob's travel the short end gets. See the Dual Delay's own note.
 const TIME_SKEW: f32 = -2.5;
 
-/// The widest a tap may sit from the base read, as a multiple of it.
-pub(crate) const MAX_SPACING: f32 = 3.0;
-
 /// Delay-line allocation bound, in seconds.
 ///
-/// A tap reads at the time times one plus its spacing, and the offset adds a whole time on
-/// top of that — so the longest read is `(2 + MAX_SPACING)` times [`MAX_TIME_MS`], with the
-/// sweep's own excursion after it. The delay clamps a read it cannot serve rather than
-/// failing, so getting this wrong is silent: the furthest tap would quietly collapse onto
-/// the end of the line and sound like a tap that had stopped moving.
-const MAX_DELAY_SECS: f32 = (2.0 + MAX_SPACING) * MAX_TIME_MS / 1000.0 + 0.5;
+/// There is one read and the offset adds a whole time on top of it, so the longest is twice
+/// [`MAX_TIME_MS`] with the sweep's excursion after it. The tap delays multiply this by
+/// their widest spacing as well; this plugin has no taps, and carrying their factor here
+/// held four megabytes a channel that nothing could ever read. The delay clamps a read it
+/// cannot serve rather than failing, so getting this wrong is silent: the furthest read
+/// would quietly collapse onto the end of the line.
+const MAX_DELAY_SECS: f32 = 2.0 * MAX_TIME_MS / 1000.0 + 0.5;
 
 /// The widest sweep the Depth control will ask for, whatever the time is.
 const MAX_SWEEP_MS: f32 = 60.0;
@@ -122,7 +120,7 @@ pub struct MonoParams {
 
     /// What the line is fed. The dry path is untouched by it.
     #[id = "input"]
-    pub input: EnumParam<ChannelMode>,
+    pub input: EnumParam<InputMode>,
 
     // ---- The line ----
     #[id = "mtime"]
@@ -206,7 +204,7 @@ impl MonoParams {
         Self {
             editor_state: default_state(),
 
-            input: EnumParam::new("Delay Input", ChannelMode::MonoToStereo),
+            input: EnumParam::new("Delay Input", InputMode::Mono),
 
             time: FloatParam::new(
                 "Delay Time",
@@ -632,14 +630,8 @@ impl Plugin for BitShopMono {
         self.delay
             .process(&self.fed.0[..n], &self.fed.1[..n], left, right);
 
-        let mono_out = channels.mono_out();
         for k in 0..n {
             let (mut wl, mut wr) = (left[k], right[k]);
-            if mono_out {
-                let mono = (wl + wr) * 0.5;
-                wl = mono;
-                wr = mono;
-            }
             if hp_on {
                 wl = self.post_hp[0].process(wl);
                 wr = self.post_hp[1].process(wr);
@@ -665,7 +657,7 @@ impl Plugin for BitShopMono {
 impl ClapPlugin for BitShopMono {
     const CLAP_ID: &'static str = "dev.bitshop.mono";
     const CLAP_DESCRIPTION: Option<&'static str> =
-        Some("One delay line read from four placeable taps");
+        Some("One delay line, with the medium and the sweep that colour it");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[

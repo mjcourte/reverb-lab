@@ -50,7 +50,7 @@ use crate::editor::{
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{
-    format_ms, host_tempo, parse_leading_f32, set_host_tempo, ChannelMode, Medium, TempoDivision,
+    format_ms, host_tempo, parse_leading_f32, set_host_tempo, InputMode, Medium, TempoDivision,
     DEFAULT_TEMPO,
 };
 use crate::VENDOR_NAME;
@@ -147,7 +147,7 @@ pub struct DelayParams {
     /// What the two lines are fed. The dry path is untouched by it: the mode is a statement
     /// about the delay's input, not about the plugin's.
     #[id = "input"]
-    pub input: EnumParam<ChannelMode>,
+    pub input: EnumParam<InputMode>,
 
     // ---- The two lines ----
     #[id = "dtimel"]
@@ -297,7 +297,7 @@ impl DelayParams {
         Self {
             editor_state: default_state(),
 
-            input: EnumParam::new("Delay Input", ChannelMode::MonoToStereo),
+            input: EnumParam::new("Delay Input", InputMode::Mono),
 
             time_l: time_param("Delay Time L", 350.0),
             time_r: time_param("Delay Time R", 525.0),
@@ -582,17 +582,14 @@ pub fn delay_setting(p: &DelayParams) -> DelaySetting {
         p.feedback_r.value()
     };
 
-    let channels = p.input.value().to_core();
-
     DelaySetting {
         time_ms: (time_l, time_r),
         offset: (p.offset_l.value(), p.offset_r.value()),
         feedback: (fb_l, fb_r),
-        // The mode is a promise about independence, so it is the one thing allowed to
-        // overrule a cross-feed someone dialled in.
-        crossfeed: if channels.isolate_sides() {
-            (0.0, 0.0)
-        } else {
+        // Nothing overrules this any more. The old Dual Mono mode forced it to zero, which
+        // made the menu a second place to set a control the panel already carries; two
+        // presets wanted it and now say so in cross-feed (ADR-0069).
+        crossfeed: {
             let l = p.cross_l.value();
             (
                 l,
@@ -844,14 +841,8 @@ impl Plugin for BitShopDelay {
         self.delay
             .process(&self.fed.0[..n], &self.fed.1[..n], left, right);
 
-        let mono_out = channels.mono_out();
         for k in 0..n {
             let (mut wl, mut wr) = (left[k], right[k]);
-            if mono_out {
-                let mono = (wl + wr) * 0.5;
-                wl = mono;
-                wr = mono;
-            }
             if hp_on {
                 wl = self.post_hp[0].process(wl);
                 wr = self.post_hp[1].process(wr);
@@ -1020,20 +1011,11 @@ pub fn panel(
                         knob_linked(ui, "Fb R", &p.feedback_r, &p.fb_link, setter);
                     });
                     knobs(ui, |ui| {
-                        // Cross-feed is what the mode is allowed to overrule, so it says so
-                        // rather than sitting there apparently in charge.
-                        let coupled = !p.input.value().to_core().isolate_sides();
-                        knob_enabled(ui, "Cross L", &p.cross_l, setter, coupled);
+                        knob(ui, "Cross L", &p.cross_l, setter);
                         // The sides need not agree: at full left and none right the left
                         // keeps its own train and the right only echoes it, which no single
                         // cross-feed reaches (ADR-0064).
-                        if coupled {
-                            knob_linked(ui, "Cross R", &p.cross_r, &p.cf_link, setter);
-                        } else {
-                            // The mode has overruled both, so neither the dial nor the link
-                            // it carries is in charge of anything.
-                            knob_enabled(ui, "Cross R", &p.cross_r, setter, false);
-                        }
+                        knob_linked(ui, "Cross R", &p.cross_r, &p.cf_link, setter);
                     });
                 });
 

@@ -19,9 +19,8 @@ fn each_engine_holds_its_own_time_with_both_its_lines_together() {
     unsafe { p.a.time._internal_set_plain_value(250.0) };
     unsafe { p.b.time._internal_set_plain_value(700.0) };
 
-    let channels = p.input.value().to_core();
-    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0, channels);
-    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0, channels);
+    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0);
+    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0);
 
     assert!((a.time_ms.0 - 250.0).abs() < 1e-3);
     assert!((b.time_ms.0 - 700.0).abs() < 1e-3);
@@ -41,9 +40,8 @@ fn the_two_grids_are_separate() {
     unsafe { a_spacing._internal_set_plain_value(0.25) };
     unsafe { b_spacing._internal_set_plain_value(2.0) };
 
-    let channels = p.input.value().to_core();
-    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0, channels);
-    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0, channels);
+    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0);
+    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0);
     assert!((a.taps[1].spacing - 0.25).abs() < 1e-6);
     assert!((b.taps[1].spacing - 2.0).abs() < 1e-6);
 }
@@ -147,9 +145,8 @@ fn one_medium_and_one_sweep_reach_both_engines() {
         p.b.time._internal_set_plain_value(100.0);
     }
 
-    let channels = p.input.value().to_core();
-    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0, channels);
-    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0, channels);
+    let a = tap_engine_setting(&p.a, &p.medium, &p.sweep, 120.0);
+    let b = tap_engine_setting(&p.b, &p.medium, &p.sweep, 120.0);
 
     assert_ne!(
         a.time_ms, b.time_ms,

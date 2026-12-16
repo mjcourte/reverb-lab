@@ -25,14 +25,14 @@
 use nice_plug::prelude::*;
 
 use super::DelayParams;
-use crate::units::{ChannelMode, Medium, TempoDivision};
+use crate::units::{InputMode, Medium, TempoDivision};
 
 /// A named starting point for this front end.
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
 
-    pub input: ChannelMode,
+    pub input: InputMode,
 
     /// Milliseconds. The control takes them as they are.
     pub time_l_ms: f32,
@@ -186,7 +186,7 @@ impl Preset {
 const PLAIN: Preset = Preset {
     name: "",
     note: "",
-    input: ChannelMode::MonoToStereo,
+    input: InputMode::Mono,
     time_l_ms: 350.0,
     time_r_ms: 525.0,
     sync: false,
@@ -247,7 +247,7 @@ pub const PRESETS: &[Preset] = &[
         name: "Dual Mono Delay",
         note: "A quarter against a dotted eighth at 120, stated in milliseconds, with the \
                sides never mixing and the two tails ending together.",
-        input: ChannelMode::DualMono,
+        input: InputMode::Stereo,
         time_l_ms: 500.0,
         time_r_ms: 375.0,
         feedback: 0.6,
@@ -262,7 +262,10 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         name: "Dual Digital",
         note: "Two clean delays at odds, different tails, and the sides never mix.",
-        input: ChannelMode::DualMono,
+        input: InputMode::Stereo,
+        cross_l: 0.0,
+        cross_r: 0.0,
+        cf_link: false,
         time_l_ms: 398.0,
         time_r_ms: 798.0,
         feedback: 0.51,

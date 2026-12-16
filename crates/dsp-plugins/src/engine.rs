@@ -372,7 +372,7 @@ mod tests {
     use super::*;
     use crate::front::lab::BitShopLab;
     use crate::params::{LATE_SIZE_MAX, LATE_SIZE_MIN, POST_LP_MIN_HZ};
-    use crate::units::{ChannelMode, Device, LineCount, MixTopology, ModShape};
+    use crate::units::{Device, InputMode, LineCount, MixTopology, ModShape};
     use dsp_core::instrument::engine::POST_LP_MAX_HZ;
     use dsp_core::instrument::engine::{delay_input, reverb_input};
 
@@ -382,13 +382,8 @@ mod tests {
         // preset click goes core -> menu and every block goes menu -> core. A variant
         // that maps to the wrong one on the way back is silent: the preset loads, the
         // sound is someone else's.
-        for mode in [
-            ChannelMode::MonoToMono,
-            ChannelMode::MonoToStereo,
-            ChannelMode::StereoToStereo,
-            ChannelMode::DualMono,
-        ] {
-            assert_eq!(ChannelMode::from_core(mode.to_core()), mode, "{mode:?}");
+        for mode in [InputMode::Mono, InputMode::Stereo] {
+            assert_eq!(InputMode::from_core(mode.to_core()), mode, "{mode:?}");
         }
         for flavour in [
             Device::Analog,

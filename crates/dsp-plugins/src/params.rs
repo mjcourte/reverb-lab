@@ -8,7 +8,7 @@
 
 use crate::front::lab::Application;
 use crate::units::{
-    format_ms, parse_leading_f32, ChannelMode, DelayRange, Device, GatePosition, LineCount,
+    format_ms, parse_leading_f32, DelayRange, Device, GatePosition, InputMode, LineCount,
     MixTopology, ModShape, TempoDivision,
 };
 use crate::MAX_PREDELAY_MS;
@@ -455,7 +455,7 @@ impl EarlyGroup {
 #[derive(Params)]
 pub struct OutputGroup {
     #[id = "chanmode"]
-    pub channel_mode: EnumParam<ChannelMode>,
+    pub channel_mode: EnumParam<InputMode>,
     #[id = "mix"]
     pub mix: FloatParam,
     #[id = "outgain"]
@@ -476,7 +476,7 @@ impl Default for OutputGroup {
         Self {
             // Mono -> Stereo is both the commonest case for a reverb and exactly what the
             // plugin did before this existed, so it is the default.
-            channel_mode: EnumParam::new("Channel Mode", ChannelMode::MonoToStereo),
+            channel_mode: EnumParam::new("Channel Mode", InputMode::Mono),
 
             mix: FloatParam::new("Mix", 0.35, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))

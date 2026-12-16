@@ -20,8 +20,8 @@ use dsp_core::{Family, Settings};
 use nice_plug::prelude::*;
 
 use crate::{
-    ChannelMode, ContinuumGroup, DelayRange, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup,
-    GateGroup, GatePosition, LabParams, LateGroup, LineCount, MicropitchGroup, MixTopology,
+    ContinuumGroup, DelayRange, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup,
+    GatePosition, InputMode, LabParams, LateGroup, LineCount, MicropitchGroup, MixTopology,
     ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision, TremGroup,
 };
 
@@ -309,7 +309,7 @@ impl Preset {
     /// depending on what you tried before it.
     pub fn apply_output(&self, g: &OutputGroup, setter: &ParamSetter) {
         let s = &self.settings;
-        set!(setter, &g.channel_mode, ChannelMode::from_core(s.channels));
+        set!(setter, &g.channel_mode, InputMode::from_core(s.channels));
         set!(setter, &g.mix, s.levels.mix);
         set!(setter, &g.post_highpass, s.post_hp_hz);
         set!(setter, &g.post_lowpass, s.post_lp_hz);

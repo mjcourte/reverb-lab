@@ -100,3 +100,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0066](0066-two-engines-is-the-only-honest-way-to-two-times.md) | Two tap engines, because widening one is what ADR-0063 closed | Accepted |
 | [0067](0067-a-delays-diffusion-is-not-the-networks-turned-down.md) | A delay's diffusion is not the network's turned down, and a pre-echo is why | Accepted |
 | [0068](0068-the-engine-split-is-over-times-and-a-level-is-a-switch.md) | The engine split is over times only, and a level is the switch a count was pretending to be | Accepted |
+| [0069](0069-the-channel-menu-says-what-arrives-and-nothing-else.md) | The channel menu says what arrives, and nothing else | Accepted |

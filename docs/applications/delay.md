@@ -114,9 +114,15 @@ equally.
 
 ## Input
 
-What feeds the lines, not what reaches the output — the dry path is never summed. Dual Mono
-also forces the cross-feed to zero, because the mode is a promise that the two sides are
-independent and it has to beat a cross-feed left over from the patch before it.
+**Mono or Stereo**, and that is the whole of what it says: whether the two incoming
+channels are summed before the lines see them. The dry path is never summed either way.
+
+It used to be a four-way menu that also decided the output's width and forced the
+cross-feed to zero, which made it a second place to set controls this panel already
+carries. Width here is the two times and the cross-feed pair; independence is cross-feed at
+zero, which is what `Dual Mono Delay` and `Dual Digital` now say in their own figures
+(ADR-0069).
+
 
 ## Output
 

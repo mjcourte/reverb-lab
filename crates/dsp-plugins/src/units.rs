@@ -96,47 +96,42 @@ impl DelayRange {
     }
 }
 
-/// How the plugin should treat the host's channels.
+/// What the plugin should assume arrives from the host.
 ///
 /// REAPER has no mono tracks, so a mono source arrives as two identical channels and the
-/// plugin cannot tell that from genuinely stereo material. This says which it is.
+/// plugin cannot tell that from genuinely stereo material. This says which it is, and that
+/// is **all** it says. The output's width is the patch's business — pans, spread, two
+/// times, a cross-feed — rather than a fourth entry in a menu (ADR-0069).
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChannelMode {
-    /// Sum to mono, process, and send the same signal to both outputs.
-    #[name = "Mono -> Mono"]
-    MonoToMono,
-    /// Sum to mono, but let the stereo field develop in the wet path. The usual choice
-    /// for a mono source, and the default.
-    #[name = "Mono -> Stereo"]
-    MonoToStereo,
+pub enum InputMode {
+    /// Sum the two channels and feed one signal in. The usual choice for a mono source,
+    /// and the default.
+    #[name = "Mono"]
+    Mono,
     /// Keep left and right separate all the way through.
-    #[name = "Stereo -> Stereo"]
-    StereoToStereo,
-    /// Stereo in and out with no coupling between the sides: the delay's cross-feed is
-    /// forced off.
-    #[name = "Dual Mono"]
-    DualMono,
+    #[name = "Stereo"]
+    Stereo,
 }
 
-impl ChannelMode {
-    /// The same choice as the engine understands it. The three questions this answers —
-    /// sum the input, sum the output, keep the sides apart — are the engine's business;
-    /// the names and their order in a menu are this crate's.
+impl InputMode {
+    /// The same choice as the engine understands it.
+    ///
+    /// The engine's [`Channels`] still answers three questions — sum the input, sum the
+    /// output, keep the sides apart — because `dsp-measure` reaches all four of its
+    /// combinations and a measurement of one is not a measurement of another. What
+    /// narrowed is what a *panel* offers, which is this crate's business.
     pub(crate) fn from_core(channels: Channels) -> Self {
-        match channels {
-            Channels::MonoToMono => Self::MonoToMono,
-            Channels::MonoToStereo => Self::MonoToStereo,
-            Channels::StereoToStereo => Self::StereoToStereo,
-            Channels::DualMono => Self::DualMono,
+        if channels.stereo_in() {
+            Self::Stereo
+        } else {
+            Self::Mono
         }
     }
 
     pub(crate) fn to_core(self) -> Channels {
         match self {
-            Self::MonoToMono => Channels::MonoToMono,
-            Self::MonoToStereo => Channels::MonoToStereo,
-            Self::StereoToStereo => Channels::StereoToStereo,
-            Self::DualMono => Channels::DualMono,
+            Self::Mono => Channels::MonoToStereo,
+            Self::Stereo => Channels::StereoToStereo,
         }
     }
 }
@@ -639,30 +634,29 @@ mod tests {
     }
 
     #[test]
-    fn channel_modes_agree_on_what_they_promise() {
-        use ChannelMode::*;
-        // Mono modes collapse the input; stereo modes do not.
-        assert!(!MonoToMono.to_core().stereo_in());
-        assert!(!MonoToStereo.to_core().stereo_in());
-        assert!(StereoToStereo.to_core().stereo_in());
-        assert!(DualMono.to_core().stereo_in());
-        // Only the fully mono mode collapses the output.
-        assert!(MonoToMono.to_core().mono_out());
-        assert!(!MonoToStereo.to_core().mono_out());
-        assert!(!StereoToStereo.to_core().mono_out());
-        assert!(!DualMono.to_core().mono_out());
-        // Only Dual Mono forces the sides apart.
-        assert!(DualMono.to_core().isolate_sides());
-        assert!(!StereoToStereo.to_core().isolate_sides());
-        assert!(!MonoToMono.to_core().isolate_sides());
+    fn the_input_mode_decides_the_input_and_nothing_else() {
+        use InputMode::*;
+        assert!(!Mono.to_core().stereo_in());
+        assert!(Stereo.to_core().stereo_in());
+        // Neither touches the output. Width is the patch's business — pans, spread, two
+        // times, a cross-feed — and a menu that also decided it was a second place to set
+        // the same thing (ADR-0069).
+        assert!(!Mono.to_core().mono_out());
+        assert!(!Stereo.to_core().mono_out());
+        assert!(!Mono.to_core().isolate_sides());
+        assert!(!Stereo.to_core().isolate_sides());
+        // And the trip through the engine's own vocabulary comes back unchanged.
+        for mode in [Mono, Stereo] {
+            assert_eq!(InputMode::from_core(mode.to_core()), mode);
+        }
     }
 
     #[test]
-    fn every_channel_mode_has_a_readable_name() {
+    fn every_input_mode_has_a_readable_name() {
         // These strings are what the host and the editor show, so a missing or duplicated
         // one is a user-visible bug rather than a cosmetic one.
-        let names = ChannelMode::variants();
-        assert_eq!(names.len(), 4, "expected four modes, got {names:?}");
+        let names = InputMode::variants();
+        assert_eq!(names.len(), 2, "expected two modes, got {names:?}");
         for name in names {
             assert!(!name.is_empty());
             assert!(
@@ -680,7 +674,7 @@ mod tests {
         );
         // And the index round-trip the editor's selector relies on.
         for (i, _) in names.iter().enumerate() {
-            assert_eq!(ChannelMode::from_index(i).to_index(), i);
+            assert_eq!(InputMode::from_index(i).to_index(), i);
         }
     }
 

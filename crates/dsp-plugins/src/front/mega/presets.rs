@@ -15,7 +15,7 @@ use nice_plug::prelude::*;
 
 use super::MegaParams;
 use crate::front::multitap::TapEngine;
-use crate::units::{ChannelMode, Medium, TempoDivision};
+use crate::units::{InputMode, Medium, TempoDivision};
 use dsp_core::primitives::multitap::MAX_TAPS;
 
 /// One tap's figures, in the units its own knobs read.
@@ -89,7 +89,7 @@ pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
 
-    pub input: ChannelMode,
+    pub input: InputMode,
     pub a: EngineFigures,
     pub b: EngineFigures,
 
@@ -254,7 +254,7 @@ impl Preset {
 const PLAIN: Preset = Preset {
     name: "",
     note: "",
-    input: ChannelMode::MonoToStereo,
+    input: InputMode::Mono,
     a: PLAIN_ENGINE,
     b: PLAIN_ENGINE,
     character: 0.0,

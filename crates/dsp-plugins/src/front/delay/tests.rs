@@ -313,31 +313,40 @@ fn a_preset_decides_its_own_time_source() {
     }
 }
 
-/// The isolating mode forces cross-feed off, whatever the knob says.
+/// Nothing overrules the cross-feed. Independence is a patch, not a mode.
 ///
-/// The mode is a promise about the two sides being independent, so it has to beat a
-/// cross-feed left over from the patch before it — otherwise "dual mono" is a label on a
-/// setting that is still coupling the sides.
+/// Dual Mono used to force the pair to zero, which made the menu a second place to set a
+/// control the panel already carries — and a mode that silently moves a knob is the thing
+/// the preset audit kept finding. The two presets that wanted it now say zero in their own
+/// figures (ADR-0069).
 #[test]
-fn the_isolating_mode_overrules_a_crossfeed_left_behind() {
+fn the_input_mode_leaves_the_crossfeed_alone() {
     let p = DelayParams::default();
     unsafe { p.cross_l._internal_set_plain_value(1.0) };
     unsafe { p.cross_r._internal_set_plain_value(0.4) };
     unsafe { p.cf_link._internal_set_plain_value(false) };
 
-    unsafe {
-        p.input
-            ._internal_set_plain_value(ChannelMode::StereoToStereo)
-    };
-    assert_eq!(delay_setting(&p).crossfeed, (1.0, 0.4));
+    for mode in [InputMode::Mono, InputMode::Stereo] {
+        unsafe { p.input._internal_set_plain_value(mode) };
+        assert_eq!(
+            delay_setting(&p).crossfeed,
+            (1.0, 0.4),
+            "{mode:?} moved a knob it does not own"
+        );
+    }
 
-    // Both halves of the pair, not just the one the mode happened to be read against.
-    unsafe { p.input._internal_set_plain_value(ChannelMode::DualMono) };
-    assert_eq!(
-        delay_setting(&p).crossfeed,
-        (0.0, 0.0),
-        "dual mono still couples"
-    );
+    // The two presets that used to ask for the mode now ask for the figures.
+    for name in ["Dual Mono Delay", "Dual Digital"] {
+        let preset = super::presets::PRESETS
+            .iter()
+            .find(|p| p.name == name)
+            .expect("the preset is in the list");
+        assert_eq!(
+            (preset.cross_l, preset.cross_r),
+            (0.0, 0.0),
+            "{name} says the sides never mix"
+        );
+    }
 }
 
 /// The shape axis names its landmarks and marks the places between them.

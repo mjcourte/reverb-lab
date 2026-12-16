@@ -4230,3 +4230,55 @@ ran against the same working tree, and for a stretch `dsp-plugins` would not com
 because the overlap was one file and additive on both sides, but the useful habit was to
 build the crate that was actually being changed — `dsp-core` compiles on its own, and so does
 `dsp-measure` — rather than reading someone else's half-finished error as one's own.
+
+## The channel menu answered three questions and two of them were already answered
+
+The four-way Channel Mode predates the pans, the tap grid and the cross-feed pair. By the
+time all three existed it was deciding things the panel was also deciding, so the menu was
+measured one plugin at a time — same impulse through every mode, largest sample the output
+moves:
+
+| Plugin | Mono → Mono vs Mono → Stereo | Dual Mono vs Stereo → Stereo |
+| --- | --- | --- |
+| Mono Delay | 0.000000; 0.000021 with Jitter full | 0.000000 |
+| Multitap | live, pans reach it | 0.000000 |
+| Mega | live, pans reach it | 0.000000 |
+| Dual Delay | live, nothing else reaches it | live, cross-feed 0 reaches it |
+
+Two surprises in that table. The first is that the Mono Delay's four modes are **two**: its
+two sides are one line at one time with no pan and no cross-feed, so the output is already
+identical on both sides and the mono-out sum is arithmetic on a pair of equal numbers. The
+−93 dB that does appear is Jitter de-correlating the two lines' modulation, which is a
+measurement of the jitter rather than of the mode.
+
+The second is that Dual Mono is dead on all three tap delays, and for one reason: none of
+them has a cross-feed for it to isolate. The Multitap's was removed in the same pass for
+being unreachable, which quietly killed the mode on the Mega too.
+
+So the menu became **Input: Mono or Stereo** and the rest went back to the patch. The part
+worth writing down is what that cost. The Dual Delay has no pan and no width, so Mono →
+Mono was its only one-move route to a summed wet, and it is gone; that is an argument for
+giving the Dual Delay a Width, not for keeping a width control with two values hidden in a
+routing menu. And two presets were relying on the mode to force a knob behind the user's
+back — `Dual Mono Delay` and `Dual Digital` asked for Dual Mono and let it overrule
+whatever cross-feed the patch had. They now state `cross_l: 0.0, cross_r: 0.0` themselves,
+which is the same sound and an honest one: before this, loading either preset moved a dial
+that the panel then drew greyed out, with the reason in a different box.
+
+### The copy-paste that a range comparison found
+
+The Mono Delay's time stopped at 1.2 seconds against the Dual Delay's 2.0, and its constant
+carried a reason: a tap sits at a multiple of the base, so the widest spacing already puts
+the last arrival at four times the figure. True of the Multitap and the Mega. The Mono
+Delay has no taps. The comment had been carried over with the constant, and the ceiling
+with it.
+
+Its allocation had the same inheritance and cost more: `(2 + MAX_SPACING) × MAX_TIME_MS`,
+five times the base time for a plugin whose longest read is two, holding about four
+megabytes a channel that nothing could address. Both are now the Mono Delay's own figures.
+Its CLAP description also still read "one delay line read from four placeable taps".
+
+The lesson is narrow and repeatable: a constant copied with its justification will keep the
+justification long after it stops applying, and the justification is what stops anyone
+rereading it. Comparing the same constant across four sibling plugins found all three in
+one pass.

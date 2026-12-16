@@ -48,7 +48,7 @@ use crate::front::multitap::{
     TapEngine, TapMedium, TapSweep, MAX_DELAY_SECS,
 };
 use crate::params::GAIN_SMOOTH_MS;
-use crate::units::{host_tempo, set_host_tempo, ChannelMode, DEFAULT_TEMPO};
+use crate::units::{host_tempo, set_host_tempo, InputMode, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::dynamics::follower::Dynamics;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
@@ -68,7 +68,7 @@ pub struct MegaParams {
     pub editor_state: Arc<EguiEditorState>,
 
     #[id = "ginput"]
-    pub input: EnumParam<ChannelMode>,
+    pub input: EnumParam<InputMode>,
 
     /// The two engines, each the Multitap's own parameter group.
     ///
@@ -129,7 +129,7 @@ impl Default for MegaParams {
 
         Self {
             editor_state: default_state(),
-            input: EnumParam::new("Delay Input", ChannelMode::MonoToStereo),
+            input: EnumParam::new("Delay Input", InputMode::Mono),
             a,
             b,
             medium: TapMedium::default(),
@@ -356,8 +356,8 @@ impl Plugin for BitShopMega {
         publish_engine_time(&p.b, bpm);
 
         let channels = p.input.value().to_core();
-        tap_engine_setting(&p.a, &p.medium, &p.sweep, bpm, channels).apply_to(&mut self.delays[0]);
-        tap_engine_setting(&p.b, &p.medium, &p.sweep, bpm, channels).apply_to(&mut self.delays[1]);
+        tap_engine_setting(&p.a, &p.medium, &p.sweep, bpm).apply_to(&mut self.delays[0]);
+        tap_engine_setting(&p.b, &p.medium, &p.sweep, bpm).apply_to(&mut self.delays[1]);
 
         self.duck.set_amount_db(p.duck_amount.value());
         self.duck.set_threshold_db(p.duck_threshold.value());
@@ -418,18 +418,12 @@ impl Plugin for BitShopMega {
             &mut self.wet_b.1[..n],
         );
 
-        let mono_out = channels.mono_out();
         for k in 0..n {
             let (ga, gb) = (p.level_a.smoothed.next(), p.level_b.smoothed.next());
             let (mut wl, mut wr) = (
                 left[k] * ga + self.wet_b.0[k] * gb,
                 right[k] * ga + self.wet_b.1[k] * gb,
             );
-            if mono_out {
-                let mono = (wl + wr) * 0.5;
-                wl = mono;
-                wr = mono;
-            }
             if hp_on {
                 wl = self.post_hp[0].process(wl);
                 wr = self.post_hp[1].process(wr);

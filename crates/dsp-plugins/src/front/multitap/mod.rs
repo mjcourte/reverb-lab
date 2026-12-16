@@ -56,7 +56,7 @@ use crate::editor::{
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{
-    format_ms, host_tempo, parse_leading_f32, set_host_tempo, ChannelMode, Medium, TempoDivision,
+    format_ms, host_tempo, parse_leading_f32, set_host_tempo, InputMode, Medium, TempoDivision,
     DEFAULT_TEMPO,
 };
 use crate::VENDOR_NAME;
@@ -292,7 +292,7 @@ pub struct MultitapParams {
 
     /// What the line is fed. The dry path is untouched by it.
     #[id = "input"]
-    pub input: EnumParam<ChannelMode>,
+    pub input: EnumParam<InputMode>,
 
     /// One engine: a line, its grid, its medium and its sweep.
     ///
@@ -682,7 +682,7 @@ impl MultitapParams {
             medium: TapMedium::default(),
             sweep: TapSweep::default(),
 
-            input: EnumParam::new("Delay Input", ChannelMode::MonoToStereo),
+            input: EnumParam::new("Delay Input", InputMode::Mono),
 
             duck_amount: FloatParam::new(
                 "Duck",
@@ -807,13 +807,7 @@ pub(crate) fn publish_engine_time(e: &TapEngine, bpm: f32) {
 /// delay has two and they are held together here, so a tap's arrival is one time and the
 /// image is the grid's to decide.
 pub fn multitap_setting(p: &MultitapParams) -> DelaySetting {
-    tap_engine_setting(
-        &p.engine,
-        &p.medium,
-        &p.sweep,
-        host_tempo(&p.tempo),
-        p.input.value().to_core(),
-    )
+    tap_engine_setting(&p.engine, &p.medium, &p.sweep, host_tempo(&p.tempo))
 }
 
 /// Resolve one engine on its own, so a plugin holding two of them resolves each the same
@@ -823,7 +817,6 @@ pub(crate) fn tap_engine_setting(
     m: &TapMedium,
     s: &TapSweep,
     bpm: f32,
-    _channels: dsp_core::Channels,
 ) -> DelaySetting {
     let time = engine_time(e, bpm);
 
@@ -1058,14 +1051,8 @@ impl Plugin for BitShopMultitap {
         self.delay
             .process(&self.fed.0[..n], &self.fed.1[..n], left, right);
 
-        let mono_out = channels.mono_out();
         for k in 0..n {
             let (mut wl, mut wr) = (left[k], right[k]);
-            if mono_out {
-                let mono = (wl + wr) * 0.5;
-                wl = mono;
-                wr = mono;
-            }
             if hp_on {
                 wl = self.post_hp[0].process(wl);
                 wr = self.post_hp[1].process(wr);
