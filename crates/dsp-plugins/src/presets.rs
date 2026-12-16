@@ -146,6 +146,19 @@ impl Surface {
             | Plate | Hall | Cathedral | Cloud | Undertow | Glassworks | Driftwood | Nebula => {
                 Self::default()
             }
+            // The Lab's own. Every one of them reaches past 400 ms on at least one side,
+            // so none can be written in the Short range; and every one has the two
+            // feedbacks disagreeing, which is what keeps the two sides from decaying as
+            // one voice, so the link has to be off for the panel to show what is there.
+            Shatter => Self {
+                fb_link: false,
+                ..Self::default()
+            },
+            Cascade | GravityWell | BreathingRoom | TapeCathedral => Self {
+                range: DelayRange::Long,
+                fb_link: false,
+                ..Self::default()
+            },
         }
     }
 }

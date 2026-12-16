@@ -26,7 +26,7 @@
 
 use crate::controls::character::Flavour;
 use crate::instrument::engine::Levels;
-use crate::instrument::settings::Channels;
+use crate::instrument::settings::{Channels, DuckSettings};
 use crate::{Settings, Topology};
 
 /// Which kind of effect a preset is, for a list that has to be read rather than scrolled.
@@ -43,6 +43,9 @@ pub enum Family {
     Modulation,
     /// A tail.
     Reverb,
+    /// Both stages at once, with the delay feeding the reverb. Only the Lab has the
+    /// routing these are written in, so only the Lab offers them.
+    Lab,
 }
 
 /// A preset's permanent identity, separate from the name shown on screen.
@@ -87,6 +90,11 @@ pub enum PresetId {
     Glassworks,
     Driftwood,
     Nebula,
+    Cascade,
+    GravityWell,
+    Shatter,
+    BreathingRoom,
+    TapeCathedral,
 }
 /// A named point in the space, with the sentence that says what it is for.
 #[derive(Clone, Debug)]
@@ -886,6 +894,180 @@ pub fn all() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // ---- The Lab's own: the delay feeds the reverb ----
+        //
+        // Every preset above leaves `send` at zero, so the two stages run beside each
+        // other and the reverb hears the dry signal. These are the series path, which is
+        // the arrangement only the Lab exposes: what the reverb hears is what the delay
+        // already made of the input, so each repeat arrives as its own excitation and the
+        // tail is built out of them rather than out of one attack.
+        Preset {
+            id: PresetId::Cascade,
+            name: "Cascade",
+            family: Family::Lab,
+            note: "Each repeat blooms into its own tail. The reverb hears the delay and \
+                   nothing else, so the wash arrives in steps rather than all at once.",
+            settings: Settings {
+                decay_secs: 4.0,
+                delay_ms: (375.0, 500.0),
+                density: 0.85,
+                feedback: (0.45, 0.4),
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 0.0,
+                    send: 1.0,
+                    delay_level: 0.55,
+                    late_level: 0.8,
+                    mix: 0.45,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_lp_hz: 7000.0,
+                predelay_ms: 20.0,
+                size: 1.3,
+                tone: 0.45,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::GravityWell,
+            name: "Gravity Well",
+            family: Family::Lab,
+            note: "Repeats fall inward. High feedback into a tail whose injection point \
+                   crawls, so each pass enters the network somewhere the last one did not.",
+            settings: Settings {
+                decay_secs: 7.0,
+                delay_ms: (640.0, 820.0),
+                density: 0.9,
+                dist_depth: 1.0,
+                dist_rate: 0.05,
+                feedback: (0.72, 0.68),
+                delay_damping_hz: 4500.0,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 0.0,
+                    send: 0.9,
+                    delay_level: 0.4,
+                    late_level: 1.0,
+                    mix: 0.55,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_hp_hz: 110.0,
+                post_lp_hz: 3400.0,
+                predelay_ms: 35.0,
+                size: 1.8,
+                tone: 0.25,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::Shatter,
+            name: "Shatter",
+            family: Family::Lab,
+            note: "Short bright repeats into a tail that will not sit still. The line \
+                   lengths move fast and lopsided, which is what makes it ring rather \
+                   than wash.",
+            settings: Settings {
+                character: 0.3,
+                decay_secs: 3.0,
+                delay_ms: (90.0, 140.0),
+                density: 0.95,
+                feedback: (0.55, 0.5),
+                flavour: Flavour::Digital,
+                late_mod_depth: 1.4,
+                late_mod_rate: 2.6,
+                late_mod_shape: 0.5,
+                late_mod_skew: 0.75,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 0.0,
+                    send: 1.0,
+                    delay_level: 0.35,
+                    late_level: 0.9,
+                    mix: 0.4,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_hp_hz: 260.0,
+                post_lp_hz: 15000.0,
+                predelay_ms: 8.0,
+                size: 0.7,
+                tone: 0.8,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::BreathingRoom,
+            name: "Breathing Room",
+            family: Family::Lab,
+            note: "A wash that waits. Heavily ducked, so it is gone while you play and \
+                   swells into every gap you leave it.",
+            settings: Settings {
+                decay_secs: 6.0,
+                delay_ms: (280.0, 420.0),
+                density: 0.88,
+                duck: DuckSettings {
+                    amount_db: 14.0,
+                    threshold_db: -34.0,
+                    release_ms: 420.0,
+                    swell: 0.7,
+                },
+                feedback: (0.35, 0.3),
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 0.6,
+                    send: 0.8,
+                    delay_level: 0.5,
+                    late_level: 1.0,
+                    mix: 0.6,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_hp_hz: 140.0,
+                post_lp_hz: 6000.0,
+                predelay_ms: 30.0,
+                size: 1.5,
+                tone: 0.4,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::TapeCathedral,
+            name: "Tape Cathedral",
+            family: Family::Lab,
+            note: "Tape repeats into the biggest tail here. The delay darkens and wows \
+                   before the reverb hears it, so the wash inherits a flutter the network \
+                   never put there.",
+            settings: Settings {
+                character: 0.6,
+                character_in_loop: true,
+                decay_secs: 12.0,
+                delay_ms: (500.0, 750.0),
+                delay_damping_hz: 3800.0,
+                density: 0.93,
+                feedback: (0.6, 0.58),
+                flavour: Flavour::Tape,
+                mod_depth_ms: 3.0,
+                mod_rate_hz: 0.4,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 0.0,
+                    send: 1.0,
+                    delay_level: 0.45,
+                    late_level: 1.0,
+                    mix: 0.5,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_hp_hz: 100.0,
+                post_lp_hz: 4000.0,
+                predelay_ms: 60.0,
+                size: 2.0,
+                tone: 0.3,
+                ..Settings::base()
+            },
+        },
     ]
 }
 
@@ -919,7 +1101,7 @@ mod tests {
     /// every id is *used once*.
     #[test]
     fn every_identity_is_spent_exactly_once() {
-        const EVERY_ID: [PresetId; 29] = [
+        const EVERY_ID: [PresetId; 34] = [
             PresetId::Micropitch,
             PresetId::BucketBrigade,
             PresetId::LoFiDigital,
@@ -949,6 +1131,11 @@ mod tests {
             PresetId::Glassworks,
             PresetId::Driftwood,
             PresetId::Nebula,
+            PresetId::Cascade,
+            PresetId::GravityWell,
+            PresetId::Shatter,
+            PresetId::BreathingRoom,
+            PresetId::TapeCathedral,
         ];
 
         let presets = all();
