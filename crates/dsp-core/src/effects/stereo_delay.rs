@@ -628,6 +628,89 @@ impl StereoDelay {
 
 #[cfg(test)]
 mod tests {
+
+    /// A symmetric cross-feed cannot be heard through a spread tap, and the reason is
+    /// arithmetic rather than a bug.
+    ///
+    /// The write is `line0 <- (1-c)*f0 + c*f1` against `line1 <- c*f0 + (1-c)*f1`, so the
+    /// **sum** `f0 + f1` comes through untouched at every `c`: a symmetric cross-feed
+    /// rotates the pair and preserves its sum. A tap at full [`StereoDelay::set_tap_spread`]
+    /// places itself by panning what it reads, and what it reads is that sum. Two controls,
+    /// one of which is a rotation the other integrates away.
+    ///
+    /// So Cross-feed is live only where a tap is not reading the sum â Spread at zero â or
+    /// where the two sides disagree, which is what `set_crossfeed_lr` is for and why the
+    /// Dual Delay's cross-feed is per side. An asymmetric pair changes the sum to
+    /// `(1-c0+c1)*f0 + (1-c1+c0)*f1` and survives any amount of spread.
+    ///
+    /// Measured at 400 ms, 0.6 feedback and two taps hard apart, cross-feed 0 against 1: a
+    /// symmetric pair moves the output by 0.000000 and an asymmetric one by 0.415282.
+    #[test]
+    fn a_symmetric_crossfeed_is_invisible_through_a_spread_tap() {
+        let fs = 48_000.0;
+        let run = |cf: (f32, f32), spread: f32| {
+            let mut d = StereoDelay::new(fs, 3.0);
+            d.set_times_ms(400.0, 400.0);
+            d.set_feedback_lr(0.6, 0.6);
+            d.set_crossfeed_lr(cf.0, cf.1);
+            d.set_damping_hz(9_000.0);
+            d.set_tap_spread(spread);
+            d.set_taps(&[
+                Tap {
+                    spacing: 0.0,
+                    gain: 1.0,
+                    pan: -1.0,
+                    send: 0.0,
+                    depth_scale: 1.0,
+                    phase_turns: 0.0,
+                },
+                Tap {
+                    spacing: 0.5,
+                    gain: 1.0,
+                    pan: 1.0,
+                    send: 0.0,
+                    depth_scale: 1.0,
+                    phase_turns: 0.0,
+                },
+            ]);
+            d.snap_times();
+            let n = (fs * 2.5) as usize;
+            // One side only: with the same signal in both lines they are identical whatever
+            // the cross-feed does, which is the stronger null and not the one under test.
+            let (mut il, ir) = (vec![0.0f32; n], vec![0.0f32; n]);
+            il[0] = 1.0;
+            let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+            d.process(&il, &ir, &mut ol, &mut or_);
+            (ol, or_)
+        };
+        let moved = |a: (Vec<f32>, Vec<f32>), b: (Vec<f32>, Vec<f32>)| {
+            a.0.iter()
+                .zip(b.0.iter())
+                .chain(a.1.iter().zip(b.1.iter()))
+                .fold(0.0f32, |m, (x, y)| m.max((x - y).abs()))
+        };
+
+        let symmetric = moved(run((0.0, 0.0), 1.0), run((1.0, 1.0), 1.0));
+        assert!(
+            symmetric < 1e-6,
+            "a symmetric cross-feed moved a fully spread output by {symmetric}, so the tap \
+             is no longer reading the sum"
+        );
+
+        // The same patch with the sides disagreeing, which is the control that survives.
+        let asymmetric = moved(run((0.0, 0.0), 1.0), run((1.0, 0.0), 1.0));
+        assert!(
+            asymmetric > 0.1,
+            "an asymmetric cross-feed moved the output by only {asymmetric}"
+        );
+
+        // And with the taps not placing, the symmetric pair is live again.
+        let unspread = moved(run((0.0, 0.0), 0.0), run((1.0, 1.0), 0.0));
+        assert!(
+            unspread > 0.1,
+            "a symmetric cross-feed at zero spread moved the output by only {unspread}"
+        );
+    }
     use super::*;
     use crate::primitives::multitap::TapSpine;
 

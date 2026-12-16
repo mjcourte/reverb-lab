@@ -94,6 +94,7 @@ nice_export_clap!(
     front::delay::BitShopDelay,
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
+    front::mono::BitShopMono,
     front::multitap::BitShopMultitap,
     front::reverb::BitShopReverb,
     front::modulation::BitShopModulation,
@@ -105,6 +106,7 @@ nice_export_vst3!(
     front::delay::BitShopDelay,
     front::tremolo::BitShopTremolo,
     front::micropitch::BitShopMicropitch,
+    front::mono::BitShopMono,
     front::multitap::BitShopMultitap,
     front::reverb::BitShopReverb,
     front::modulation::BitShopModulation,
@@ -138,6 +140,7 @@ mod tests {
         use crate::front::delay::BitShopDelay;
         use crate::front::micropitch::BitShopMicropitch;
         use crate::front::modulation::BitShopModulation;
+        use crate::front::mono::BitShopMono;
         use crate::front::multitap::BitShopMultitap;
         use crate::front::phaser::BitShopPhaser;
         use crate::front::reverb::BitShopReverb;
@@ -149,6 +152,7 @@ mod tests {
             <BitShopDelay as ClapPlugin>::CLAP_ID,
             <BitShopTremolo as ClapPlugin>::CLAP_ID,
             <BitShopMicropitch as ClapPlugin>::CLAP_ID,
+            <BitShopMono as ClapPlugin>::CLAP_ID,
             <BitShopMultitap as ClapPlugin>::CLAP_ID,
             <BitShopReverb as ClapPlugin>::CLAP_ID,
             <BitShopModulation as ClapPlugin>::CLAP_ID,
@@ -160,6 +164,7 @@ mod tests {
             <BitShopDelay as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopTremolo as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopMicropitch as Vst3Plugin>::VST3_CLASS_ID,
+            <BitShopMono as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopMultitap as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopReverb as Vst3Plugin>::VST3_CLASS_ID,
             <BitShopModulation as Vst3Plugin>::VST3_CLASS_ID,
@@ -171,6 +176,7 @@ mod tests {
             <BitShopDelay as Plugin>::NAME,
             <BitShopTremolo as Plugin>::NAME,
             <BitShopMicropitch as Plugin>::NAME,
+            <BitShopMono as Plugin>::NAME,
             <BitShopMultitap as Plugin>::NAME,
             <BitShopReverb as Plugin>::NAME,
             <BitShopModulation as Plugin>::NAME,

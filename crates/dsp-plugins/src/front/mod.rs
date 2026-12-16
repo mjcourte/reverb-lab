@@ -24,6 +24,7 @@ pub mod delay;
 pub mod lab;
 pub mod micropitch;
 pub mod modulation;
+pub mod mono;
 pub mod multitap;
 pub mod phaser;
 pub mod reverb;

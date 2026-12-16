@@ -24,6 +24,7 @@ The split with the rest of the documentation:
 | [Micropitch](micropitch.md) | Two voices, each detuned a little and each able to start late |
 | [Spring](spring.md) | A spring tank, and the one operator the network does not have |
 | [Dual Delay](delay.md) | Two delay lines, a medium and a sweep over both |
+| [Mono Delay](mono.md) | One line read once: the delay with nothing to talk down |
 | [Multitap Delay](multitap.md) | One line read from four places, each with its own sweep |
 
 The other two — Lab and Reverb — still carry their description in their

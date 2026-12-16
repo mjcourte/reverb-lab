@@ -18,7 +18,7 @@ DELAY:
 - what does character in loop OFF do? is this just CLEAN or PRE/POST character?
 - modulation rework as per modulation plugin
 - channel mode can be a dropdown menu in header bar beside presets
-- diffusion for circular delay, as per below (for now approximate with damping)
+***- diffusion for circular delay, as per below (for now approximate with damping)***
 
 presets
 - remove chorus and flange stuff

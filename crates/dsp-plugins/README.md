@@ -25,6 +25,7 @@ renaming anything else here cannot touch one.
 | --- | --- | --- | --- |
 | Lab | `dev.bitshop.lab` | `Engine`, every column | all of them |
 | Dual Delay | `dev.bitshop.delay` | `dsp_core::StereoDelay`, two lines, a ducker and an output stage | 32 |
+| Mono Delay | `dev.bitshop.mono` | `dsp_core::StereoDelay`, one line and one read | 22 |
 | Multitap Delay | `dev.bitshop.multitap` | `dsp_core::StereoDelay`, one line and a four-tap grid | 50 |
 | Reverb | `dev.bitshop.reverb` | `Engine`, opened dense | 37 over 7 groups |
 | Tremolo | `dev.bitshop.tremolo` | `dsp_core::Tremolo`, a `Character` block and a dry path | 15 |
