@@ -462,13 +462,25 @@ impl FrontEnd {
             FrontEnd::Flutter => {
                 let params = crate::front::flutter::FlutterParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::flutter::panel(ui, &params, setter, &mut None));
+                    content.set(crate::front::flutter::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ));
                 })
             }
             FrontEnd::Ring => {
                 let params = crate::front::ring::RingParams::default();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::ring::panel(ui, &params, setter, &mut None));
+                    content.set(crate::front::ring::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ));
                 })
             }
         };

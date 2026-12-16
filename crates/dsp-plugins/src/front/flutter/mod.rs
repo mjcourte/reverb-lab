@@ -45,7 +45,8 @@ mod presets;
 pub use presets::{Preset, PRESETS};
 
 use crate::editor::{
-    chrome, group, knob, knobs, scope, section, title, Trace, KNOB_WIDTH, ROW_SPACING, SCOPE_POINTS,
+    chrome, group, knob, knobs, scope, section, title, user_bank_row, Trace, UserBank, KNOB_WIDTH,
+    ROW_SPACING, SCOPE_POINTS,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
@@ -402,6 +403,9 @@ pub struct FlutterApp {
     gui: Option<GuiContext>,
     /// Which preset the picker is showing, which is editor state and not a parameter.
     preset: Option<usize>,
+    /// The player's own presets, which are files rather than a table in the source and
+    /// so keep their own listing. Editor state for the same reason `preset` is.
+    bank: UserBank,
 }
 
 impl NiceEguiApp for FlutterApp {
@@ -424,7 +428,7 @@ impl NiceEguiApp for FlutterApp {
             return;
         };
         let setter = gui.param_setter();
-        panel(ui, &self.params, &setter, &mut self.preset);
+        panel(ui, &self.params, &setter, &mut self.preset, &mut self.bank);
     }
 }
 
@@ -435,9 +439,13 @@ pub fn panel(
     p: &FlutterParams,
     setter: &ParamSetter,
     preset: &mut Option<usize>,
+    bank: &mut UserBank,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-flutter", MIN_SIZE, |ui| {
-        title(ui, TITLE, |ui| preset_row(ui, p, setter, preset));
+        title(ui, TITLE, |ui| {
+            preset_row(ui, p, setter, preset);
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+        });
 
         ui.horizontal_top(|ui| {
             // The ordinary compressor, which has to be a good one first: the flutter is
@@ -599,6 +607,7 @@ pub fn create(params: Arc<FlutterParams>) -> Option<EguiEditor<FlutterApp>> {
             params,
             gui: None,
             preset: None,
+            bank: UserBank::new("flutter"),
         },
     )
 }
