@@ -111,6 +111,40 @@ pub struct ReverbParams {
 }
 
 impl ReverbParams {
+    /// Every group this front end holds, as `Params`, for walking their parameters.
+    fn held_groups(&self) -> [&dyn Params; 8] {
+        [
+            &self.monitor,
+            &self.late_mix,
+            &self.limiter,
+            &self.early,
+            &self.early_mix,
+            &self.trem,
+            &self.routing,
+            &self.micro,
+        ]
+    }
+
+    /// Bring the held groups' smoothers to their parameters' values.
+    ///
+    /// A wrapper walks `param_map` to do this at `activate`, and a held group is not in
+    /// `param_map` — that is what holding one means. A smoother that is never woken
+    /// reads zero for ever, however the parameter itself reads, and the engine reads
+    /// several of these smoothed rather than plain: `input_to_reverb` and `input_to_out`
+    /// among them, so the panel was silent at every Mix setting, wet and dry alike.
+    ///
+    /// Held is still the right answer for these groups — the alternative is a parameter
+    /// the host can automate and the player cannot see. Holding one simply has a second
+    /// obligation attached, and this is it.
+    fn wake_held_smoothers(&self, sample_rate: f32) {
+        for group in self.held_groups() {
+            for (_, ptr, _) in group.param_map() {
+                // Safe: the parameter set outlives this call, which is the requirement.
+                unsafe { ptr._internal_update_smoother(sample_rate, true) };
+            }
+        }
+    }
+
     pub fn new(range_state: Arc<AtomicU32>) -> Self {
         Self {
             editor_state: default_state(),
@@ -221,6 +255,7 @@ impl Plugin for BitShopReverb {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.params.wake_held_smoothers(buffer_config.sample_rate);
         self.state.activate(
             buffer_config.sample_rate,
             (buffer_config.max_buffer_size as usize).max(1),
@@ -561,6 +596,151 @@ mod tests {
                 "{hidden} is exposed, but nothing on this panel writes it"
             );
         }
+    }
+
+    /// Every parameter the Lab has is either shown by this panel or in a held group.
+    ///
+    /// `held_groups` is a hand-written list, and a hand-written list of groups is a list
+    /// that falls behind the struct. It has to be one — a held group is by definition not
+    /// in `param_map`, so there is nothing to derive it from — but the Lab's own parameter
+    /// set is the full set, so shown plus held has to come back to it exactly.
+    ///
+    /// Without this, a group added to the struct and forgotten here is a group whose
+    /// smoothers are never woken, which is silence rather than a wrong default.
+    #[test]
+    fn every_parameter_this_panel_does_not_show_is_in_a_group_it_holds() {
+        let params = ReverbParams::default();
+        let mut reached: Vec<String> = params
+            .param_map()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
+        for group in params.held_groups() {
+            reached.extend(group.param_map().into_iter().map(|(id, _, _)| id));
+        }
+        reached.sort();
+
+        let mut all: Vec<String> = crate::LabParams::default()
+            .param_map()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
+        all.sort();
+
+        let missed: Vec<&String> = all.iter().filter(|id| !reached.contains(id)).collect();
+        assert!(
+            missed.is_empty(),
+            "neither shown nor held, so never woken and silent: {missed:?}"
+        );
+    }
+
+    /// A held group's smoothers read its parameters once the front end has woken them.
+    ///
+    /// The engine reads several of these smoothed rather than plain, so a smoother left at
+    /// its construction value is a gain of zero whatever the parameter says. `in2rev` and
+    /// `in2out` are the two that matter most: at zero, no input reaches the tail and no dry
+    /// reaches the output, which is a plugin that passes nothing at any Mix setting.
+    #[test]
+    fn waking_a_held_group_brings_its_smoothers_to_its_values() {
+        let params = ReverbParams::default();
+
+        // What the wrapper does for `param_map` at activate, and does not do for these.
+        assert_eq!(
+            params.routing.input_to_reverb.smoothed.next(),
+            0.0,
+            "a held smoother started somewhere other than zero, so this proves nothing"
+        );
+
+        params.wake_held_smoothers(48_000.0);
+
+        for (name, smoothed, want) in [
+            (
+                "in2rev",
+                params.routing.input_to_reverb.smoothed.next(),
+                params.routing.input_to_reverb.value(),
+            ),
+            (
+                "in2out",
+                params.routing.input_to_out.smoothed.next(),
+                params.routing.input_to_out.value(),
+            ),
+            (
+                "llevel",
+                params.late_mix.late_level.smoothed.next(),
+                params.late_mix.late_level.value(),
+            ),
+        ] {
+            assert_eq!(smoothed, want, "{name}'s smoother did not wake");
+            assert!(
+                want > 0.0,
+                "{name} defaults to zero, so this proves nothing"
+            );
+        }
+    }
+
+    /// Audio in, audio out: the whole front end, through the engine it actually ships.
+    ///
+    /// The two guards above check the mechanism; this one checks the symptom, because the
+    /// fault that prompted them was reported as "no sound at any Mix" and neither the
+    /// parameter count nor the measure crate's bins could see it. Those bins drive
+    /// `dsp_core` directly, so they never touch a smoother a wrapper was meant to wake —
+    /// the whole class of fault lived in the gap between the two crates' tests.
+    #[test]
+    fn the_reverb_passes_audio_at_its_default_setting() {
+        // The plugin's own constructor, so the parameters and the engine share the
+        // range cell exactly as they do in the host.
+        let mut plugin = BitShopReverb::default();
+        let params = Arc::clone(&plugin.params);
+
+        const N: usize = 512;
+        // What a wrapper does at activate, and the only thing it can do: walk `param_map`.
+        for (_, ptr, _) in params.param_map() {
+            unsafe { ptr._internal_update_smoother(48_000.0, true) };
+        }
+        // And what this front end's own `activate` adds for the groups that walk cannot
+        // reach. Take this line out and the test goes silent, which is the bug it is for.
+        params.wake_held_smoothers(48_000.0);
+        plugin.state.activate(48_000.0, N);
+        plugin.state.reset(true, true);
+
+        // A short burst, then silence for the tail to ring into.
+        let mut energy = 0.0f32;
+        let mut peak = 0.0f32;
+        for block in 0..8 {
+            let mut l = [0.0f32; N];
+            let mut r = [0.0f32; N];
+            if block == 0 {
+                for (i, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
+                    let s = (i as f32 * 0.05).sin() * 0.5;
+                    *a = s;
+                    *b = s;
+                }
+            }
+            let mut buffer = Buffer::default();
+            unsafe {
+                buffer.set_slices(N, |slices| {
+                    slices.clear();
+                    slices.push(&mut l);
+                    slices.push(&mut r);
+                });
+            }
+            plugin
+                .state
+                .render(&params.engine_params(), &mut buffer, DEFAULT_TEMPO);
+            for v in l.iter().chain(r.iter()) {
+                energy += v * v;
+                peak = peak.max(v.abs());
+            }
+        }
+
+        assert!(
+            peak > 1e-3,
+            "the plugin passed nothing: peak {peak:e}, energy {energy:e}"
+        );
+        assert!(
+            peak.is_finite() && peak < 8.0,
+            "the plugin ran away: peak {peak}"
+        );
     }
 
     /// The Reverb opens at the dense end, and the axis still runs the whole way down.
