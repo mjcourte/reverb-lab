@@ -1244,8 +1244,13 @@ pub(crate) fn engine_medium(ui: &mut egui::Ui, m: &TapMedium, setter: &ParamSett
 /// The Mega Delay draws this twice and the Multitap once, which is what makes the two
 /// plugins the same engine rather than the same code typed twice (ADR-0066).
 /// One engine's line: the time it rests at, the offset and what comes back.
-pub(crate) fn engine_line(ui: &mut egui::Ui, e: &TapEngine, setter: &ParamSetter) {
-    section(ui, "Line", None, |ui| {
+/// The line's own controls, under whatever the caller wants the box called.
+///
+/// The title is the caller's because the Mega draws two of these in a column and has to
+/// say which engine each belongs to; wrapping them in a second `section` to do that drew
+/// a box inside a box with "Engine A" over "Line".
+pub(crate) fn engine_line(ui: &mut egui::Ui, title: &str, e: &TapEngine, setter: &ParamSetter) {
+    section(ui, title, None, |ui| {
         knobs(ui, |ui| {
             knob_switched(ui, "Time", &e.time, &e.div, &e.sync, setter);
             knob(ui, "Offset", &e.offset, setter);
@@ -1282,13 +1287,15 @@ fn tap_unit_toggle(ui: &mut egui::Ui, e: &TapEngine) {
 }
 
 /// One engine's grid, which is the tall one: six rows and a footer.
+/// The tap grid, under whatever the caller wants the box called. See [`engine_line`].
 pub(crate) fn engine_taps(
     ui: &mut egui::Ui,
+    title: &str,
     e: &TapEngine,
     cross: Option<(&str, &str, &TapCross)>,
     setter: &ParamSetter,
 ) {
-    section(ui, "Taps", None, |ui| {
+    section(ui, title, None, |ui| {
         ui.vertical(|ui| {
             let taps = e.taps();
             // Level is the on switch. There is no Count row, because a count and four
@@ -1387,10 +1394,10 @@ pub(crate) fn engine_body(
     bpm: f32,
 ) {
     ui.vertical(|ui| {
-        engine_line(ui, e, setter);
+        engine_line(ui, "Line", e, setter);
         engine_mod(ui, e, s, setter, bpm);
     });
-    engine_taps(ui, e, None, setter);
+    engine_taps(ui, "Taps", e, None, setter);
 }
 
 /// Centre a row of `n` knobs under the picture above it.

@@ -116,6 +116,16 @@ pub struct StereoDelay {
     lines: [DelayLine; 2],
     /// Where the read pointer actually is, in samples.
     current: [f32; 2],
+    /// Whether the time may still jump: true until a block of audio has run.
+    ///
+    /// A host calls `activate` and `reset` before the plugin has seen one parameter, so
+    /// when the delay is cleared its time is still the constructor's one sample, and the
+    /// patch's arrives on the first `process`. Gliding there sweeps every read — and
+    /// every tap with it, since a tap reads at `base + spacing * time` — from one sample
+    /// up to the patch, which is heard as a zip into the first sound. There is no audio
+    /// behind the delay yet for a jump to break, so until one block has run the time
+    /// arrives rather than travels.
+    snap_pending: bool,
     /// Where it is heading.
     target: [f32; 2],
     glide: f32,
@@ -180,6 +190,7 @@ impl StereoDelay {
             sample_rate,
             lines: std::array::from_fn(|_| DelayLine::new(max)),
             current: [1.0; 2],
+            snap_pending: true,
             target: [1.0; 2],
             glide: 0.0,
             damp: [OnePoleLp::new(8_000.0, sample_rate); 2],
@@ -251,6 +262,9 @@ impl StereoDelay {
         self.apply_damping();
         // And the diffuser budget is a function of it too: see `MAX_DIFFUSER_SHARE`.
         self.apply_diffusion();
+        if self.snap_pending {
+            self.current = self.target;
+        }
     }
 
     /// Jump to the target delay without gliding. Use on `reset`, never mid-audio.
@@ -612,6 +626,7 @@ impl StereoDelay {
         }
         self.lfo.reset();
         self.snap_times();
+        self.snap_pending = true;
     }
 
     /// Current delay times in samples, after glide.
@@ -901,6 +916,10 @@ impl StereoDelay {
             self.lines[0].write(in_l[k] + f0 * direct[0] + f1 * cf[0] + xl);
             self.lines[1].write(in_r[k] + f1 * direct[1] + f0 * cf[1] + xr);
         }
+
+        // Audio has been through it, so there is history behind the read head now and a
+        // later time change has something to break. From here the time glides.
+        self.snap_pending = false;
     }
 }
 
@@ -2516,6 +2535,47 @@ mod tests {
              is per line and audible as a width",
             lead[0],
             lead[1]
+        );
+    }
+}
+
+#[cfg(test)]
+mod first_block_tests {
+    use super::*;
+
+    /// A delay that has never processed audio arrives at its time rather than gliding to it.
+    ///
+    /// A fresh `StereoDelay` rests at one sample, and the glide is a one-pole with a
+    /// `TIME_GLIDE_SECS` constant. That is right for a hand on the Time knob and wrong for
+    /// the first block of a patch, where it sweeps every read from one sample up to the
+    /// patch's time — and with taps, every tap position with it, since a tap reads at
+    /// `base + spacing * time`. What is heard is a zip into the patch on the first sound.
+    ///
+    /// Host order is what exposes it: `activate` and `reset` both run before the plugin has
+    /// seen a single parameter, so the time is still the constructor's when the delay is
+    /// cleared, and the real one arrives on the first `process`.
+    #[test]
+    fn a_delay_that_has_not_run_yet_arrives_at_its_time_instead_of_sweeping_up_to_it() {
+        let mut d = StereoDelay::new(48_000.0, 2.0);
+        d.clear();
+
+        // What a plugin's first `configure` does, after `activate` and `reset`.
+        d.set_times_ms(400.0, 400.0);
+        let want = 0.4 * 48_000.0;
+        assert!(
+            (d.times_samples()[0] - want).abs() < 1.0,
+            "the time was still gliding before a block ran: {} samples, not {want}",
+            d.times_samples()[0]
+        );
+
+        // And once audio has run, the knob glides again rather than jumping.
+        let mut out = ([0.0f32; 64], [0.0f32; 64]);
+        d.process(&[0.0; 64], &[0.0; 64], &mut out.0, &mut out.1);
+        d.set_times_ms(50.0, 50.0);
+        assert!(
+            d.times_samples()[0] > want * 0.9,
+            "the time jumped mid-audio instead of gliding: {} samples",
+            d.times_samples()[0]
         );
     }
 }

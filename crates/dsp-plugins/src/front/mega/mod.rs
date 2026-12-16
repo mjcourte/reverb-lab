@@ -42,7 +42,7 @@ use std::num::NonZeroU32;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
-use crate::editor::{chrome, default_state, knob, knob_enabled, knobs, picker, section, title};
+use crate::editor::{chrome, knob, knob_enabled, knobs, picker, section, title};
 use crate::front::multitap::{
     engine_line, engine_medium, engine_mod, engine_taps, publish_engine_time, tap_engine_setting,
     TapCross, TapEngine, TapMedium, TapSweep, MAX_DELAY_SECS,
@@ -603,19 +603,26 @@ pub fn panel(
                 // Each engine's grid names the two sends for where they land, so the
                 // far one reads as "into the other engine" rather than as a second
                 // amount of the same thing.
+                // The two line boxes stacked in a column of their own, with the two tap
+                // grids beside it. Line-above-grid put each engine's line controls on top
+                // of a six-row grid, so the panel stood as tall as both together and
+                // wanted 1404 points of screen. A line box is three knob rows against the
+                // grid's six, so stacking the two of them comes to the grid's own height
+                // and the column costs nothing below it.
+                ui.vertical(|ui| {
+                    for (label, e) in [("Engine A", &p.a), ("Engine B", &p.b)] {
+                        engine_line(ui, label, e, setter);
+                    }
+                });
+
+                // Each engine's grid names the two sends for where they land, so the far
+                // one reads as "into the other engine" rather than as a second amount of
+                // the same thing.
                 for (label, e, near, far, cross) in [
-                    ("Engine A", &p.a, "A", "B", &p.a_cross),
-                    ("Engine B", &p.b, "B", "A", &p.b_cross),
+                    ("A Taps", &p.a, "A", "B", &p.a_cross),
+                    ("B Taps", &p.b, "B", "A", &p.b_cross),
                 ] {
-                    section(ui, label, None, |ui| {
-                        // Line above grid, and the two engines beside each other. Beside
-                        // the grid the Line box left a hole as deep as six knob rows, and
-                        // stacking the engines made the panel taller than any screen.
-                        ui.vertical(|ui| {
-                            engine_line(ui, e, setter);
-                            engine_taps(ui, e, Some((near, far, cross)), setter);
-                        });
-                    });
+                    engine_taps(ui, label, e, Some((near, far, cross)), setter);
                 }
 
                 // The medium and the sweep are shared, so they are drawn once rather than
@@ -668,6 +675,29 @@ fn preset_row(
                 }
             }
         });
+}
+
+/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
+/// need a size without building a window to ask one.
+pub fn size() -> (u32, u32) {
+    crate::headless::FrontEnd::Mega.measured_size()
+}
+
+/// The editor state this front end opens with.
+///
+/// Its own, not `crate::editor::default_state`, which is the Lab's window: this panel
+/// was opening at 1672 by 1080 when it wanted 1192 by 1404 — wider than it needs and
+/// shorter, so the bottom of the tap grids was cut off and the frame fought the content.
+pub fn default_state() -> Arc<EguiEditorState> {
+    // While a panel is being measured the window size is the number being computed, so it
+    // cannot be asked for here. Any size will do then: the editor state does not move a
+    // control.
+    let (w, h) = if crate::editor::measuring() {
+        (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
+    } else {
+        size()
+    };
+    EguiEditorState::from_size(LogicalSize::new(w as f64, h as f64), 1.0)
 }
 
 pub fn create(params: Arc<MegaParams>) -> Option<EguiEditor<MegaApp>> {

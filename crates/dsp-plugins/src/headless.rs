@@ -254,6 +254,25 @@ impl FrontEnd {
         (v.x as u32, v.y as u32)
     }
 
+    /// The editor state this front end opens with, as its own module builds it.
+    ///
+    /// Read rather than assumed, so `every_front_end_opens_at_the_size_its_layout_asks_for`
+    /// sees what the plugin will actually be given.
+    pub fn editor_state(self) -> std::sync::Arc<nice_plug_egui::EguiEditorState> {
+        match self {
+            FrontEnd::Delay => crate::front::delay::default_state(),
+            FrontEnd::Reverb => crate::front::reverb::default_state(),
+            FrontEnd::Tremolo => crate::front::tremolo::default_state(),
+            FrontEnd::Micropitch => crate::front::micropitch::default_state(),
+            FrontEnd::Mega => crate::front::mega::default_state(),
+            FrontEnd::Mono => crate::front::mono::default_state(),
+            FrontEnd::Multitap => crate::front::multitap::default_state(),
+            FrontEnd::Modulation => crate::front::modulation::default_state(),
+            FrontEnd::Phaser => crate::front::phaser::default_state(),
+            FrontEnd::Spring => crate::front::spring::default_state(),
+        }
+    }
+
     /// The window this front end needs, computed by laying its panel out and measuring it.
     ///
     /// Not a written-down number, and not arithmetic over row counts the way the Lab sizes
@@ -801,6 +820,31 @@ mod tests {
                  `default_fonts` has come off the egui dependency again — see ADR-0021.",
                 missing.len(),
                 missing
+            );
+        }
+    }
+
+    /// Every front end opens at the size its own layout asks for.
+    ///
+    /// The Mega did not. It imported `crate::editor::default_state`, which is the *Lab's*
+    /// window — 1672 by 1080 against the 1192 by 1404 its own panel wants — so it opened
+    /// wider than it needed and shorter, with the bottom of the tap grids cut off. Nothing
+    /// caught it, because every other front end happened to write its own and the shared
+    /// one is a perfectly good function with the wrong number in it.
+    ///
+    /// The editor state is read rather than the function named, so a front end that writes
+    /// its own and then fills it from the wrong source fails this too.
+    #[test]
+    fn every_front_end_opens_at_the_size_its_layout_asks_for() {
+        for front_end in FrontEnd::ALL {
+            let state = front_end.editor_state();
+            let want = front_end.measured_size();
+            let got = state.logical_size();
+            assert_eq!(
+                (got.width.round() as u32, got.height.round() as u32),
+                want,
+                "{} opens at a window its panel did not ask for",
+                front_end.label()
             );
         }
     }
