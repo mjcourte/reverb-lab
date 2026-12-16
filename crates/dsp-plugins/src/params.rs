@@ -141,7 +141,7 @@ pub struct EarlyGroup {
     #[id = "modskew"]
     pub mod_skew: FloatParam,
     #[id = "modshape"]
-    pub mod_shape: EnumParam<ModShape>,
+    pub mod_shape: FloatParam,
     #[id = "modphase"]
     pub mod_stereo_phase: FloatParam,
 }
@@ -356,7 +356,17 @@ impl EarlyGroup {
             )
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
-            mod_shape: EnumParam::new("Mod Shape", ModShape::Sine),
+            // An axis, as the late sweep.s shape knob is and as every other front end.s is:
+            // -1 triangle, 0 sine, +1 square, with everything between it reachable.
+            mod_shape: FloatParam::new(
+                "Mod Shape",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
             mod_stereo_phase: FloatParam::new(
                 "Mod Stereo Phase",

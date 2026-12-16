@@ -240,8 +240,8 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// Only the last column carries the Notes block. Every multi-row selector is one row
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
-const COLUMN_ROWS: [f32; 3] = [1.0, 5.0, 1.0];
-const COLUMN_KNOB_ROWS: [f32; 3] = [2.0, 2.0, 0.0];
+const COLUMN_ROWS: [f32; 3] = [1.0, 4.0, 0.0];
+const COLUMN_KNOB_ROWS: [f32; 3] = [3.0, 2.0, 0.0];
 const COLUMN_GROUP_ROWS: [f32; 3] = [2.0, 1.0, 4.0];
 const COLUMN_HEADINGS: [f32; 3] = [2.0, 3.0, 1.0];
 /// The band across the top, which the section scan sees but no column holds.
@@ -1128,6 +1128,7 @@ pub(crate) fn layout(
                             knob(ui, "Cross-feed", &p.early.delay_crossfeed, setter);
                             knob(ui, "Damping", &p.early.delay_damping, setter);
                             knob(ui, "Character", &p.early.delay_character, setter);
+                            knob(ui, "Sweep Phase", &p.early.mod_stereo_phase, setter);
                         });
                         // No tap train: one tap a side is what a dual delay is, and
                         // the trains are the Multitap's and the Mega's subject rather
@@ -1156,14 +1157,17 @@ pub(crate) fn layout(
                     // the delay as well, which it never did.
                     section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
                         dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
-                        dropdown(ui, "Mix Topology", &p.network_shape.late_topology, setter);
+                        // No topology menu, and no ring controls under it. The rings and the
+                        // ping-pong walk were asked for by three presets — Ping Pong Delay,
+                        // Dual Mono Delay and Tri-Stereo — and those are the Delay.s and the
+                        // Modulation.s subject now, each re-cut against the panel that owns
+                        // it. What is left here is a delay into a reverb, and a reverb on
+                        // this panel scatters, as the Reverb front end.s already does. The
+                        // core keeps both walks: `dsp-measure --bin topology` is what they
+                        // are measured by, and nothing here decides that.
                         knobs(ui, |ui| {
                             group(ui, "Input", 1, |ui| {
                                 knob(ui, "Focus", &p.network_shape.late_input_focus, setter);
-                            });
-                            group(ui, "Ring", 2, |ui| {
-                                knob(ui, "Amount", &p.network_shape.late_ring_amount, setter);
-                                knob(ui, "Sep", &p.network_shape.late_group_separation, setter);
                             });
                         });
                     });
@@ -1206,12 +1210,16 @@ pub(crate) fn layout(
                                 knob(ui, "Depth", &p.early.mod_depth, setter);
                                 knob(ui, "Rate", &p.early.mod_rate, setter);
                             });
-                            group(ui, "Early", 2, |ui| {
-                                knob(ui, "Phase", &p.early.mod_stereo_phase, setter);
+                            // Shape beside Skew, as the late sweep draws its own wave: the
+                            // shape is an axis now rather than a menu of three landmarks,
+                            // and what the cycle looks like is one caption. The sweep.s
+                            // stereo phase sits with the delay.s own stereo controls, which
+                            // is where there was a row for it.
+                            group(ui, "Early Wave", 2, |ui| {
+                                knob(ui, "Shape", &p.early.mod_shape, setter);
                                 knob(ui, "Skew", &p.early.mod_skew, setter);
                             });
                         });
-                        dropdown(ui, "Early Shape", &p.early.mod_shape, setter);
                         // The picture of the three late modulators, above the
                         // three pairs that set them and below the early sweep
                         // that it does not show. Without it the pairs are six
