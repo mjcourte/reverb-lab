@@ -78,3 +78,31 @@ climbs — an arpeggio rather than a widener. A different effect, and a differen
 **More than two voices.** Two is what the component is. `VOICES` is named rather than
 written as a literal in the panel, the presets and the write-out, so the count is one fact
 when it changes.
+
+## Detune Drift
+
+A detune that sits still is a comb. The two copies are a few cents apart, so over any short
+window they are nearly in tune and what reaches the ear is a set of notches that crawl; held
+fixed, the ear finds that pattern and the effect stops reading as a second player and starts
+reading as a filter. Real doubling does not sit still — two takes of the same part wander
+against each other by a cent or two over seconds, and that wander is most of why two takes
+sound like two players.
+
+**Depth** is how far each side wanders from where its Detune knob put it, in cents, and
+**Rate** is how fast. Each side travels in its own direction, so a pair at +8 and −8 with a
+depth of 1 runs +7..+9 and −7..−9: the pair widens and narrows rather than sliding. A side
+set to no detune has no direction to lean and stays put.
+
+The two sides travel **in opposition**, half a cycle apart. Two voices at the same point of
+the same wobble are one voice twice as loud, which is the thing a doubler exists not to be.
+
+**Shape** runs the drift from a triangle, which passes through every detune between the two
+ends, to a square, which spends its time at the ends. **Skew** makes the widening and the
+narrowing take different lengths of time.
+
+Slow is the setting. A wander over several seconds reads as two players; the same depth at a
+few hertz is vibrato, which is a different effect with a different name. The picture above
+the knobs is drawn from the same oscillator the audio runs through, so what it shows is what
+is heard (ADR-0072).
+
+`EVH` is the preset this was built for, and carries a cent at 0.18 Hz.

@@ -594,16 +594,6 @@ pub fn panel(
                 });
             });
 
-            // The medium and the sweep are shared, so they are drawn once, up here with
-            // the rest of what the plugin has one of. Drawing them inside each engine
-            // block would say the two engines each had their own, which was true until
-            // the panel was two of everything and nobody could find the thing they
-            // wanted twice.
-            ui.horizontal_top(|ui| {
-                engine_medium(ui, &p.medium, setter);
-                engine_mod(ui, &p.a, &p.sweep, setter, bpm);
-            });
-
             // One block per engine: its line and its grid, which is all that is left once
             // the shared boxes have gone. A label above each rather than a tab, because
             // both grids are the patch and a patch half of which is behind a tab is one
@@ -627,6 +617,17 @@ pub fn panel(
                         });
                     });
                 }
+
+                // The medium and the sweep are shared, so they are drawn once rather than
+                // inside each engine, which would say the two had their own. They sit in
+                // a third column beside the engines rather than in a row above them: a
+                // tap grid is six knob rows deep and the shared boxes are not, so above
+                // the engines they cost the panel their full height and beside them they
+                // cost it nothing.
+                ui.vertical(|ui| {
+                    engine_medium(ui, &p.medium, setter);
+                    engine_mod(ui, &p.a, &p.sweep, setter, bpm);
+                });
             });
         });
     })

@@ -33,13 +33,21 @@ mod presets;
 mod voices;
 
 pub use presets::{Preset, PRESETS};
-pub use voices::{configure, voice_setting, VoiceSetting, VOICES};
+pub use voices::{configure, detune_trace, voice_setting, DetuneTrace, VoiceSetting, VOICES};
 
-use crate::editor::{chrome, group, knob, knobs, section, title};
+use crate::editor::{
+    chrome, grid_row, group, knob, knobs, scope, section, title, Trace, KNOB_WIDTH,
+};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
-use dsp_core::effects::micropitch::{MAX_CENTS, MAX_DELAY_MS};
+use dsp_core::effects::micropitch::{MAX_CENTS, MAX_DELAY_MS, MAX_DETUNE_MOD_CENTS};
 use dsp_core::{DenormalGuard, Micropitch};
+
+/// The drift picture, sized as the Modulation panel sizes its own.
+const SCOPE_WIDTH: f32 = 404.0;
+const SCOPE_HEIGHT: f32 = 206.0;
+const SCOPE_KNOB_GAP: f32 = 10.0;
+const SECTION_GAP: f32 = 6.0;
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Micropitch";
@@ -77,6 +85,15 @@ pub struct MicropitchParams {
     pub mix: FloatParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
+
+    #[id = "mdep"]
+    pub mod_depth: FloatParam,
+    #[id = "mrate"]
+    pub mod_rate: FloatParam,
+    #[id = "mshape"]
+    pub mod_shape: FloatParam,
+    #[id = "mskew"]
+    pub mod_skew: FloatParam,
 }
 
 impl Default for MicropitchParams {
@@ -93,6 +110,45 @@ impl Default for MicropitchParams {
 
             // No offset to begin with, so the plugin opens on the detune alone and the
             // offsets are something the player reaches for.
+            mod_depth: FloatParam::new(
+                "Detune Depth",
+                0.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: MAX_DETUNE_MOD_CENTS,
+                },
+            )
+            .with_unit(" \u{a2}")
+            .with_value_to_string(formatters::v2s_f32_rounded(1)),
+            // Slow by default and slow at the top. A detune that wobbles fast is vibrato,
+            // which is a different effect with a different name; what this is for is
+            // keeping a fixed comb from sitting still.
+            mod_rate: FloatParam::new(
+                "Detune Rate",
+                0.3,
+                FloatRange::Skewed {
+                    min: 0.01,
+                    max: 5.0,
+                    factor: FloatRange::skew_factor(-1.5),
+                },
+            )
+            .with_unit(" Hz")
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            mod_shape: FloatParam::new(
+                "Detune Shape",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            mod_skew: FloatParam::new(
+                "Detune Skew",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
             delay_1: voice_delay("V1 Delay"),
             delay_2: voice_delay("V2 Delay"),
 
@@ -403,6 +459,45 @@ pub fn panel(
                     // The component's own blend, not a second one over it.
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
+                });
+            });
+        });
+
+        ui.add_space(SECTION_GAP);
+
+        // The picture is of the detunes themselves, signed, so a pair leaning opposite
+        // ways is two curves either side of zero and the depth opens them out. Drawn
+        // under the voices rather than beside them because it is about both of them.
+        section(ui, "Detune Drift", None, |ui| {
+            ui.vertical(|ui| {
+                let trace = detune_trace(&voice_setting(p));
+                let traces: Vec<Trace<'_>> = trace
+                    .voices
+                    .iter()
+                    .map(|points| Trace {
+                        points,
+                        // Both voices are the subject here — there are two of them and
+                        // the point is what they do to each other.
+                        weight: 1.0,
+                    })
+                    .collect();
+                scope(
+                    ui,
+                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                    &traces,
+                    (trace.low_cents, trace.high_cents),
+                    // Zero, which is where a voice that is not detuned sits.
+                    0.0,
+                    trace.cycle_ms,
+                    " \u{a2}",
+                );
+                ui.add_space(SCOPE_KNOB_GAP);
+                let lead = (SCOPE_WIDTH - 4.0 * KNOB_WIDTH) * 0.5;
+                grid_row(ui, lead.max(0.0), |ui| {
+                    knob(ui, "Depth", &p.mod_depth, setter);
+                    knob(ui, "Rate", &p.mod_rate, setter);
+                    knob(ui, "Shape", &p.mod_shape, setter);
+                    knob(ui, "Skew", &p.mod_skew, setter);
                 });
             });
         });

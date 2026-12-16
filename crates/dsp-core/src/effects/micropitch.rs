@@ -34,6 +34,7 @@
 //! nobody can hear.
 
 use crate::primitives::delay::DelayLine;
+use crate::primitives::lfo::Lfo;
 use crate::primitives::multitap::pan_gains;
 
 /// Window length. Long enough that a few cents splices every several seconds, short
@@ -53,6 +54,20 @@ pub const MAX_CENTS: f32 = 50.0;
 /// phasing. Half a second covers the setting that made the sound and leaves room above
 /// it; past that the line costs more than the effect is worth.
 pub const MAX_DELAY_MS: f32 = 500.0;
+
+/// The widest the detune is allowed to wander either side of its setting, in cents.
+///
+/// Half the detune range, so a wobble can reach zero from anywhere without the pair
+/// crossing over: a side that swung through zero would change which way it leans and
+/// the crossfade would hear it as a jump rather than as a bend.
+pub const MAX_DETUNE_MOD_CENTS: f32 = MAX_CENTS / 2.0;
+
+/// How many samples pass between two updates of the wobble.
+///
+/// The detune is two `powf` to recompute and the wobble is a fraction of a hertz, so
+/// doing it per sample pays audio rate for a control-rate quantity. At 48 kHz this is
+/// 750 updates a second against a sweep measured in seconds.
+const MOD_STRIDE: usize = 64;
 
 /// How long between splices at a given detune, in seconds.
 ///
@@ -101,6 +116,17 @@ pub struct Micropitch {
     /// nothing useful when the sides are summed.
     pan: [f32; 2],
     mix: f32,
+    /// The wobble on top of `cents`, in cents, one per side. Signed in each side's own
+    /// direction, so a pair at +8 and -8 with a depth of 1 travels +7..+9 and -7..-9
+    /// rather than both sliding the same way.
+    wobble: [f32; 2],
+    /// How far the wobble reaches, in cents. 0 leaves the detune where it was set.
+    mod_depth: f32,
+    mod_lfo: Lfo,
+    /// Kept because `Lfo` holds a per-sample increment rather than a rate.
+    mod_rate_hz: f32,
+    /// Samples left before the next wobble update. See `MOD_STRIDE`.
+    mod_countdown: usize,
 }
 
 impl Micropitch {
@@ -124,6 +150,11 @@ impl Micropitch {
             // not at all, so the default is exactly the fixed pairing it replaces.
             pan: [-1.0, 1.0],
             mix: 0.0,
+            wobble: [0.0; 2],
+            mod_depth: 0.0,
+            mod_lfo: Lfo::new(0.3, sample_rate / MOD_STRIDE as f32),
+            mod_rate_hz: 0.3,
+            mod_countdown: 0,
         };
         m.recompute();
         m
@@ -247,9 +278,72 @@ impl Micropitch {
         // own signed cents, the reciprocal falls out of the exponent rather than being
         // arranged for.
         for s in 0..2 {
-            let ratio = 2.0f32.powf(self.cents[s] / 1200.0);
+            let ratio = 2.0f32.powf((self.cents[s] + self.wobble[s]) / 1200.0);
             self.step[s] = ((ratio - 1.0) / self.window).abs();
         }
+    }
+
+    /// Advance the wobble and fold it into the step. Control rate; see `MOD_STRIDE`.
+    #[inline]
+    fn tick_mod(&mut self) {
+        if self.mod_countdown > 0 {
+            self.mod_countdown -= 1;
+            return;
+        }
+        self.mod_countdown = MOD_STRIDE - 1;
+        if self.mod_depth == 0.0 {
+            return;
+        }
+        for s in 0..2 {
+            // A half cycle apart. Two voices breathing together are one voice twice as
+            // loud; in opposition they stay two, which is the whole point of a doubler.
+            let m = self.mod_lfo.value_offset(0.5 * s as f32);
+            // In each side's own direction, so the pair widens and narrows rather than
+            // sliding. A side set to no detune has no direction to lean, and stays put.
+            // Zero has no sign, and a side whose whole setting is "not detuned" must not
+            // acquire one from a depth knob.
+            let lean = if self.cents[s] == 0.0 {
+                0.0
+            } else if self.cents[s] < 0.0 {
+                -1.0
+            } else {
+                1.0
+            };
+            self.wobble[s] = lean * self.mod_depth * m;
+        }
+        self.mod_lfo.advance(1);
+        self.recompute();
+    }
+
+    /// How far the detune wanders either side of where it was set, and how fast.
+    ///
+    /// A fixed detune against a dry signal is a fixed comb, and the ear finds a fixed
+    /// comb and holds on to it. A wander of a cent or so over several seconds keeps the
+    /// nulls moving without ever reading as vibrato, which is the difference between a
+    /// doubler that sounds like a second player and one that sounds like a filter.
+    ///
+    /// Each side travels in its own direction, so a pair at +8 and -8 with a depth of 1
+    /// runs +7..+9 and -7..-9 rather than both sliding the same way.
+    pub fn set_detune_mod(&mut self, depth_cents: f32, rate_hz: f32) {
+        self.mod_depth = depth_cents.clamp(0.0, MAX_DETUNE_MOD_CENTS);
+        self.mod_rate_hz = rate_hz.max(0.0);
+        self.mod_lfo
+            .set_rate(self.mod_rate_hz, self.sample_rate / MOD_STRIDE as f32);
+        if self.mod_depth == 0.0 && self.wobble != [0.0; 2] {
+            self.wobble = [0.0; 2];
+            self.recompute();
+        }
+    }
+
+    /// The wobble's reach in cents, and its rate in hertz.
+    pub fn detune_mod(&self) -> (f32, f32) {
+        (self.mod_depth, self.mod_rate_hz)
+    }
+
+    /// The shape the wobble follows, as `Lfo` states it.
+    pub fn set_detune_mod_shape(&mut self, axis: f32, skew: f32) {
+        self.mod_lfo.set_shape_axis(axis);
+        self.mod_lfo.set_skew(skew);
     }
 
     pub fn process(&mut self, in_l: &[f32], in_r: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
@@ -274,6 +368,7 @@ impl Micropitch {
         if self.is_bypassed() {
             return (in_l, in_r);
         }
+        self.tick_mod();
         let (window, mix) = (self.window, self.mix);
         let dry = 1.0 - mix;
         {
@@ -675,5 +770,118 @@ mod tests {
             fast < secs,
             "more detune has to splice more often: {fast:.2} vs {secs:.2}"
         );
+    }
+}
+
+#[cfg(test)]
+mod detune_mod_tests {
+    use super::*;
+
+    /// The wobble reaches the step, in each side's own direction, and comes back.
+    ///
+    /// Measured on `step`, which is what the read pointer walks by and therefore what the
+    /// pitch is: a depth that moved `cents` and not `step` would be a knob that changed a
+    /// readout. A pair at +8 and -8 with a depth of 1 has to travel 7..9 on both sides —
+    /// both *wider* and both *narrower*, never one of each — which is the claim the sign
+    /// handling makes and the easiest part of it to get backwards.
+    #[test]
+    fn the_wobble_widens_and_narrows_the_pair_rather_than_sliding_it() {
+        let sr = 48_000.0;
+        let mut m = Micropitch::new(sr);
+        m.set_side_cents(0, 8.0);
+        m.set_side_cents(1, -8.0);
+        m.set_mix(1.0);
+        m.set_detune_mod(1.0, 2.0);
+
+        let step_for = |c: f32| ((2.0f32.powf(c / 1200.0) - 1.0) / (WINDOW_MS * 1e-3 * sr)).abs();
+        let (lo, hi) = (step_for(7.0), step_for(9.0));
+
+        // Two seconds at 2 Hz is four cycles, so every part of the shape is visited.
+        let n = (sr * 2.0) as usize;
+        let mut seen = [(f32::MAX, f32::MIN); 2];
+        let mut wide: [Vec<f32>; 2] = [Vec::new(), Vec::new()];
+        for _ in 0..n {
+            m.process_sample(0.0, 0.0);
+            for (s, seen) in seen.iter_mut().enumerate() {
+                seen.0 = seen.0.min(m.step[s]);
+                seen.1 = seen.1.max(m.step[s]);
+            }
+            wide[0].push(m.cents[0] + m.wobble[0]);
+            wide[1].push(-(m.cents[1] + m.wobble[1]));
+        }
+
+        for (s, seen) in seen.iter().enumerate() {
+            assert!(
+                (seen.0 - lo).abs() < lo * 0.02,
+                "side {s} reached {} at its narrowest, not the 7 cents asked for",
+                seen.0
+            );
+            assert!(
+                (seen.1 - hi).abs() < hi * 0.02,
+                "side {s} reached {} at its widest, not the 9 cents asked for",
+                seen.1
+            );
+        }
+
+        // And the two travel in opposition rather than together — see `tick_mod`. Two
+        // voices at the same point of the same wobble are one voice twice as loud.
+        let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+        let (m0, m1) = (mean(&wide[0]), mean(&wide[1]));
+        let cov: f32 = wide[0]
+            .iter()
+            .zip(&wide[1])
+            .map(|(a, b)| (a - m0) * (b - m1))
+            .sum();
+        assert!(
+            cov < 0.0,
+            "the two sides widen together, so they are one voice: covariance {cov}"
+        );
+    }
+
+    /// Depth zero is the unmodulated component exactly, not nearly.
+    ///
+    /// The wobble is folded into `step` rather than applied beside it, so "off" has to put
+    /// `step` back where a plain `set_side_cents` left it. A stale wobble would detune a
+    /// patch that asked for none.
+    #[test]
+    fn a_depth_of_zero_leaves_the_detune_where_it_was_set() {
+        let sr = 48_000.0;
+        let mut m = Micropitch::new(sr);
+        m.set_side_cents(0, 8.0);
+        m.set_side_cents(1, -8.0);
+        m.set_mix(1.0);
+        let plain = m.step;
+
+        m.set_detune_mod(1.0, 2.0);
+        for _ in 0..(sr * 0.3) as usize {
+            m.process_sample(0.0, 0.0);
+        }
+        assert_ne!(m.step, plain, "the wobble never moved anything");
+
+        m.set_detune_mod(0.0, 2.0);
+        assert_eq!(m.step, plain, "turning the depth off left the detune bent");
+        for _ in 0..(sr * 0.3) as usize {
+            m.process_sample(0.0, 0.0);
+        }
+        assert_eq!(m.step, plain, "the wobble came back after being turned off");
+    }
+
+    /// A side with no detune has no direction to lean, so the wobble leaves it alone.
+    ///
+    /// `lean` is the sign of a side's own cents, and zero has no sign. Leaning it one way
+    /// by convention would detune a voice whose whole setting is "not detuned".
+    #[test]
+    fn a_side_set_to_no_detune_does_not_acquire_one() {
+        let sr = 48_000.0;
+        let mut m = Micropitch::new(sr);
+        m.set_side_cents(0, 0.0);
+        m.set_side_cents(1, -8.0);
+        m.set_mix(1.0);
+        m.set_detune_mod(2.0, 3.0);
+
+        for _ in 0..(sr * 1.0) as usize {
+            m.process_sample(0.0, 0.0);
+            assert_eq!(m.step[0], 0.0, "an undetuned side started drifting");
+        }
     }
 }

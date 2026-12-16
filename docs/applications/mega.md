@@ -94,3 +94,11 @@ density goes *down* as the cross goes up. `Trading Fours` is the preset that sho
 The general case — tap `j` of line `i` feeding every line — is the network's input matrix
 and belongs with the reverb, not here. Two lines is where one extra knob per tap still says
 what it does.
+
+## Why the shared boxes are a column and not a row
+
+Medium and Modulation belong to the plugin rather than to either engine, so they are drawn
+once. They sit in a third column beside the engines rather than in a row above them, which
+is where they started: a tap grid is six knob rows deep and the shared boxes are not, so
+above the engines they cost the panel their full height and beside them they cost it
+nothing. The panel is 1404 tall that way against 1748 the other.

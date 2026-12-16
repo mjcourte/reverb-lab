@@ -25,6 +25,11 @@ pub struct Preset {
     pub level: [f32; VOICES],
     pub pan: [f32; VOICES],
     pub mix: f32,
+    /// How far the detune wanders either side of where it was set, in cents, and how
+    /// fast. A preset states this because a detune that sits still and one that breathes
+    /// are different sounds, not one sound with the player's hand on it.
+    pub drift_cents: f32,
+    pub drift_hz: f32,
 }
 
 impl Preset {
@@ -35,6 +40,13 @@ impl Preset {
             level: self.level,
             pan: self.pan,
             mix: self.mix,
+            mod_depth: self.drift_cents,
+            mod_rate_hz: self.drift_hz,
+            // Shape and Skew are the player's hand on the wobble's waveform. A preset
+            // says how far and how fast, which is what makes it a different sound; it
+            // does not say what the curve between the two ends looks like.
+            mod_shape: 0.0,
+            mod_skew: 0.0,
         }
     }
 
@@ -48,6 +60,8 @@ impl Preset {
             setter.set_parameter(param, v);
             setter.end_set_parameter(param);
         };
+        set(&p.mod_depth, self.drift_cents);
+        set(&p.mod_rate, self.drift_hz);
         set(&p.cents_1, self.cents[0]);
         set(&p.cents_2, self.cents[1]);
         set(&p.delay_1, self.delay_ms[0]);
@@ -84,6 +98,8 @@ pub const PRESETS: &[Preset] = &[
         level: [1.0, 1.0],
         pan: [-1.0, 1.0],
         mix: 1.0,
+        drift_cents: 0.0,
+        drift_hz: 0.3,
     },
     Preset {
         name: "Single Voice",
@@ -94,6 +110,8 @@ pub const PRESETS: &[Preset] = &[
         level: [0.0, 1.0],
         pan: [-1.0, 1.0],
         mix: 0.45,
+        drift_cents: 0.0,
+        drift_hz: 0.3,
     },
     Preset {
         name: "Mono Detune",
@@ -104,6 +122,8 @@ pub const PRESETS: &[Preset] = &[
         level: [1.0, 1.0],
         pan: [0.0, 0.0],
         mix: 0.45,
+        drift_cents: 0.0,
+        drift_hz: 0.3,
     },
     Preset {
         name: "Thicken",
@@ -114,6 +134,8 @@ pub const PRESETS: &[Preset] = &[
         level: [1.0, 1.0],
         pan: [-1.0, 1.0],
         mix: 0.4,
+        drift_cents: 0.0,
+        drift_hz: 0.3,
     },
     Preset {
         name: "Lead Vocal",
@@ -124,6 +146,8 @@ pub const PRESETS: &[Preset] = &[
         level: [1.0, 1.0],
         pan: [-1.0, 1.0],
         mix: 0.25,
+        drift_cents: 0.0,
+        drift_hz: 0.3,
     },
     Preset {
         name: "Dual Wide",
@@ -134,6 +158,8 @@ pub const PRESETS: &[Preset] = &[
         level: [1.0, 1.0],
         pan: [-1.0, 1.0],
         mix: 0.5,
+        drift_cents: 0.0,
+        drift_hz: 0.3,
     },
     Preset {
         name: "Chorus Width",
@@ -144,6 +170,8 @@ pub const PRESETS: &[Preset] = &[
         level: [1.0, 1.0],
         pan: [-1.0, 1.0],
         mix: 0.7,
+        drift_cents: 0.0,
+        drift_hz: 0.3,
     },
     Preset {
         name: "EVH",
@@ -157,5 +185,10 @@ pub const PRESETS: &[Preset] = &[
         level: [1.0, 1.0],
         pan: [-1.0, 1.0],
         mix: 0.5,
+        // A cent either way, so the pair travels 7..9 and never sits on one comb. Slow
+        // enough to read as two players breathing rather than as vibrato, which is what
+        // the same depth at a few hertz would be.
+        drift_cents: 1.0,
+        drift_hz: 0.18,
     },
 ];

@@ -18,6 +18,7 @@ fn the_micropitch_front_end_owns_only_what_it_uses() {
 
     let mut expected = vec![
         "pan1", "pan2", "cents1", "cents2", "dly1", "dly2", "lev1", "lev2", "mix", "outgain",
+        "mdep", "mrate", "mshape", "mskew",
     ];
     expected.sort_unstable();
     let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -193,6 +194,10 @@ fn every_voice_has_a_detune_and_a_distance() {
             level: [1.0, 0.25],
             pan: [-0.5, 0.25],
             mix: 1.0,
+            mod_depth: 0.0,
+            mod_rate_hz: 0.3,
+            mod_shape: 0.0,
+            mod_skew: 0.0,
         },
     );
     assert_eq!(m.side_cents(0), 4.0);
@@ -217,7 +222,9 @@ fn every_voice_has_a_detune_and_a_distance() {
 /// by hand, with nothing to say it had moved.
 #[test]
 fn every_control_is_either_a_presets_business_or_declared_exempt() {
-    const EXEMPT: [&str; 1] = ["Out Gain"];
+    // Shape and Skew are the wobble's waveform rather than its size, which is the part a
+    // preset has an opinion about: Depth and Rate are written.
+    const EXEMPT: [&str; 3] = ["Out Gain", "Detune Shape", "Detune Skew"];
 
     let p = MicropitchParams::default();
     let recorder = Recorder::default();
@@ -231,4 +238,61 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
             "{name} is neither written by a preset nor declared exempt"
         );
     }
+}
+
+/// The drift reaches the audio, and the picture is drawn from the same numbers.
+///
+/// Two claims that have to hold together. A depth that moved the picture and not the
+/// component would be a widget drawing its own idea of the wobble, which is the failure
+/// `detune_trace` is written against; a depth that moved the component and not the picture
+/// would be a control with no readout. So this checks the trace's own travel against the
+/// cents the preset asks for, and then that `configure` carries the same depth down.
+#[test]
+fn the_drift_reaches_both_the_audio_and_the_picture() {
+    let evh = PRESETS
+        .iter()
+        .find(|p| p.name == "EVH")
+        .expect("the EVH preset");
+    assert!(evh.drift_cents > 0.0, "EVH is the patch that wants a drift");
+
+    let s = evh.setting();
+    let trace = detune_trace(&s);
+    for (voice, row) in trace.voices.iter().enumerate() {
+        let lo = row.iter().fold(f32::MAX, |m, v| m.min(*v));
+        let hi = row.iter().fold(f32::MIN, |m, v| m.max(*v));
+        let (want_lo, want_hi) = (
+            s.cents[voice] - evh.drift_cents,
+            s.cents[voice] + evh.drift_cents,
+        );
+        assert!(
+            (lo - want_lo).abs() < 0.05 && (hi - want_hi).abs() < 0.05,
+            "voice {voice} is drawn travelling {lo}..{hi}, not {want_lo}..{want_hi}"
+        );
+    }
+
+    // The picture shows the two in opposition, which is the part of the design a trace
+    // drawn from one phase would quietly lose: both curves widening together draw a
+    // pair that is one voice twice. Compared as magnitudes, so "wide" is the same
+    // direction for a side leaning up and a side leaning down.
+    let wide: Vec<Vec<f32>> = trace
+        .voices
+        .iter()
+        .map(|r| r.iter().map(|c| c.abs()).collect())
+        .collect();
+    let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+    let (m0, m1) = (mean(&wide[0]), mean(&wide[1]));
+    let cov: f32 = wide[0]
+        .iter()
+        .zip(&wide[1])
+        .map(|(a, b)| (a - m0) * (b - m1))
+        .sum();
+    assert!(
+        cov < 0.0,
+        "the picture draws the two sides widening together: {cov}"
+    );
+
+    // And the same depth arrives at the component rather than stopping at the picture.
+    let mut m = Micropitch::new(48_000.0);
+    configure(&mut m, &s);
+    assert_eq!(m.detune_mod(), (evh.drift_cents, evh.drift_hz));
 }

@@ -103,3 +103,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0069](0069-the-channel-menu-says-what-arrives-and-nothing-else.md) | The channel menu says what arrives, and nothing else | Accepted |
 | [0070](0070-a-taps-send-is-a-vector-over-the-lines.md) | A tap's send is a vector over the lines, normalised in one budget | Accepted |
 | [0071](0071-two-lines-are-one-when-their-writes-agree.md) | Two lines are one when their writes agree, not only when their settings do | Accepted |
+| [0072](0072-a-detune-that-sits-still-is-a-comb.md) | A detune that sits still is a comb, so it drifts, and the pair drifts in opposition | Accepted |

@@ -667,6 +667,28 @@ pub fn help(name: &str) -> Option<&'static str> {
         }
 
         // ---- Micropitch and Tremolo, in their own plugins ----
+        "Detune Depth" => {
+            "How far the detune wanders either side of where the Detune knobs set it. A \
+             fixed detune makes a fixed comb against the dry and the ear finds it and \
+             holds on; a cent or so of drift keeps the nulls moving. The two sides travel \
+             in opposition, each in its own direction, so a pair at +8 and -8 runs +7..+9 \
+             and -7..-9 and is never one voice twice."
+        }
+        "Detune Rate" => {
+            "How fast the drift travels. Slow is the setting: a wander over several \
+             seconds reads as two players, and the same depth at a few hertz is vibrato, \
+             which is a different effect."
+        }
+        "Detune Shape" => {
+            "The drift's waveform, from triangle at zero to square at one. A triangle \
+             passes through every detune between the two ends; a square spends its time \
+             at the ends and steps between them."
+        }
+        "Detune Skew" => {
+            "How far the drift's rise and fall are from equal. At zero it takes as long \
+             to widen as to narrow; away from zero one of the two is quick and the other \
+             is the rest of the cycle."
+        }
         "V1 Cents" | "V2 Cents" => {
             "How far this side is detuned, and which way: up above zero and down below. \
              Opposite signs make a widener; the same sign on both sides moves the whole \
