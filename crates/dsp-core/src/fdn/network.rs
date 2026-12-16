@@ -275,6 +275,19 @@ pub struct Fdn {
     matrix_mod_depth: f32,
     matrix_mod_rate: f32,
     matrix_lfo: Lfo,
+    /// How far toward focused injection the distribution sweep reaches, and how fast.
+    ///
+    /// Unipolar, unlike the matrix sweep: focus rests at `input_focus_base` and this
+    /// reaches *toward* one line per ring and back. A bipolar sweep about a resting
+    /// focus of zero would spend half its cycle clamped at zero, which is a sweep that
+    /// stops for half of every cycle rather than a shallower one.
+    dist_mod_depth: f32,
+    dist_mod_rate: f32,
+    dist_lfo: Lfo,
+    /// Where focus rests, which the sweep moves away from and returns to. Same role as
+    /// `scatter_base`: without it, sweeping would walk the setting rather than oscillate
+    /// about it, because the sweep writes through `set_input_focus`.
+    input_focus_base: f32,
     /// Per-line input gains, derived from `input_focus`. Recomputed on every change to
     /// the focus or the line count, never in `process`.
     input_gain: [f32; MAX_LINES],
@@ -429,6 +442,10 @@ impl Default for Fdn {
             matrix_mod_depth: 0.0,
             matrix_mod_rate: 0.11,
             matrix_lfo: Lfo::new(0.11, 48_000.0),
+            dist_mod_depth: 0.0,
+            dist_mod_rate: 0.3,
+            dist_lfo: Lfo::new(0.3, 48_000.0),
+            input_focus_base: 0.0,
             input_gain: [1.0; MAX_LINES],
             mod_depth_ms: 0.0375,
             mod_depth: 1.8,
@@ -661,7 +678,8 @@ impl Fdn {
     /// it shares the pan values with the output vector and its shape with the topology,
     /// so a setting that cancels or starves is reachable. ADR-0001.
     pub fn set_input_focus(&mut self, focus: f32) {
-        self.input_focus = focus.clamp(0.0, 1.0);
+        self.input_focus_base = focus.clamp(0.0, 1.0);
+        self.input_focus = self.input_focus_base;
         self.recompute_input_gains();
     }
 
@@ -887,6 +905,33 @@ impl Fdn {
         self.matrix_lfo.advance(count);
     }
 
+    /// Walk the injection pattern from its resting focus toward one line per ring.
+    ///
+    /// Block rate, like the matrix sweep, and cheaper than it: this recomputes `n` input
+    /// gains while that rebuilds the whole mixing matrix. Frozen networks are left alone
+    /// for the same reason the line sweep is — a hold should lose as little as it can,
+    /// and nothing is entering a held network for the pattern to place.
+    fn apply_distribution_modulation(&mut self, count: usize) {
+        if self.dist_mod_depth <= 0.0 || self.freeze {
+            // Back to where it rests, or the pattern stays wherever the sweep was when
+            // the depth reached zero and turning the control off becomes a setting.
+            if (self.input_focus - self.input_focus_base).abs() > 1e-6 {
+                self.input_focus = self.input_focus_base;
+                self.recompute_input_gains();
+            }
+            return;
+        }
+        // Unipolar: 0 at the bottom of the cycle, `depth` at the top, so the resting
+        // focus is one end of the travel rather than its middle.
+        let m = 0.5 + 0.5 * self.dist_lfo.value();
+        let focus = (self.input_focus_base + self.dist_mod_depth * m).clamp(0.0, 1.0);
+        if (focus - self.input_focus).abs() > 1e-6 {
+            self.input_focus = focus;
+            self.recompute_input_gains();
+        }
+        self.dist_lfo.advance(count);
+    }
+
     /// Lines per ring, as the mixer currently has it.
     pub fn groups(&self) -> usize {
         self.mixer.groups()
@@ -962,6 +1007,38 @@ impl Fdn {
         self.mod_depth = self.mod_depth_ms * 1e-3 * self.sample_rate;
         self.mod_rate = rate_hz.max(0.0);
         self.lfo.set_rate(self.mod_rate, self.sample_rate);
+    }
+
+    /// Shape the line sweep: waveform, skew, bias and jitter, as [`Lfo`] takes them.
+    ///
+    /// Safe at any setting, and the reason is the mixer's rather than this method's: the
+    /// matrix is orthogonal at every scatter value (ADR-0001..0004), so no path through
+    /// scatter space can cost losslessness whatever waveform walks it. The same holds
+    /// here for a different reason — a line sweep moves a read position and never touches
+    /// the matrix at all.
+    pub fn set_modulation_shape(&mut self, axis: f32, skew: f32, bias: f32, jitter: f32) {
+        self.lfo.set_shape_axis(axis);
+        self.lfo.set_skew(skew);
+        self.lfo.set_bias(bias);
+        self.lfo.set_jitter(jitter);
+    }
+
+    /// Sweep where the input enters, from its resting focus toward one line per ring.
+    ///
+    /// Standing still, focus under Scatter is close to a level trade: full focus on
+    /// sixteen lines measures 4.6 dB down and only a little wider, and the quarter and
+    /// half settings measure as very nearly nothing. Swept, the same control is movement
+    /// — envelope spread goes from 20.8 % to 27.5 % at full depth and 0.3 Hz, which the
+    /// static control never reaches at any setting. `--bin distribution` is the table.
+    pub fn set_distribution_modulation(&mut self, depth: f32, rate_hz: f32) {
+        self.dist_mod_depth = depth.clamp(0.0, 1.0);
+        self.dist_mod_rate = rate_hz.max(0.0);
+        self.dist_lfo.set_rate(self.dist_mod_rate, self.sample_rate);
+    }
+
+    /// How far the distribution sweep reaches, as it was set.
+    pub fn distribution_modulation(&self) -> (f32, f32) {
+        (self.dist_mod_depth, self.dist_mod_rate)
     }
 
     /// How many sweeps the lines share between them, or `0` for one per line.
@@ -1211,6 +1288,7 @@ impl Reverb for Fdn {
         // sub-hertz rates the per-block step is far below the interpolator's noise
         // floor, and it keeps n transcendentals out of the inner loop.
         self.apply_matrix_modulation(count);
+        self.apply_distribution_modulation(count);
         let frozen = self.freeze;
         let voices = if self.mod_voices > 0 {
             self.mod_voices
@@ -2944,6 +3022,111 @@ mod ring_pan_balance {
             worst.0,
             worst.1,
             worst.2
+        );
+    }
+}
+
+#[cfg(test)]
+mod distribution_mod_tests {
+    use super::*;
+
+    fn swept(depth: f32) -> Fdn {
+        let mut rev = Fdn::new(48_000.0);
+        rev.set_lines(8);
+        rev.set_topology(Topology::Scatter);
+        rev.set_t60(2.0);
+        rev.set_distribution_modulation(depth, 2.0);
+        rev.prepare(48_000.0, 64);
+        rev
+    }
+
+    fn run(rev: &mut Fdn, blocks: usize) -> Vec<Vec<f32>> {
+        let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        let (mut ol, mut or_) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        l[0] = 1.0;
+        r[0] = 1.0;
+        let mut seen = Vec::new();
+        for _ in 0..blocks {
+            rev.process(&l, &r, &mut ol, &mut or_);
+            seen.push(rev.input_gains().to_vec());
+            l[0] = 0.0;
+            r[0] = 0.0;
+        }
+        seen
+    }
+
+    /// The sweep moves the injection pattern, and at rest it does not.
+    #[test]
+    fn the_distribution_sweep_moves_where_the_input_enters() {
+        let mut still = swept(0.0);
+        let seen = run(&mut still, 32);
+        assert!(
+            seen.windows(2).all(|w| w[0] == w[1]),
+            "the pattern moved with the depth at zero"
+        );
+
+        let mut moving = swept(1.0);
+        let seen = run(&mut moving, 32);
+        let first = &seen[0];
+        assert!(
+            seen.iter().any(|g| g[1] != first[1]),
+            "the pattern never moved with the depth at full"
+        );
+    }
+
+    /// Turning the depth back to zero returns the pattern to where focus rests.
+    ///
+    /// Otherwise "off" means "wherever the cycle happened to be", and the control is a
+    /// setting that cannot be put back.
+    #[test]
+    fn the_sweep_returns_the_pattern_when_the_depth_goes_to_zero() {
+        let mut rev = swept(1.0);
+        let resting = rev.input_gains().to_vec();
+        run(&mut rev, 7);
+        assert_ne!(rev.input_gains().to_vec(), resting, "the sweep did nothing");
+
+        rev.set_distribution_modulation(0.0, 2.0);
+        run(&mut rev, 1);
+        assert_eq!(
+            rev.input_gains().to_vec(),
+            resting,
+            "turning the sweep off left the pattern where the cycle stopped"
+        );
+    }
+
+    /// Sweeping the injection point cannot change how long the tail lasts.
+    ///
+    /// The input vector is not in the feedback loop — it decides what enters and the gain
+    /// decides what survives — so this is a claim about which of the two the control
+    /// touches, and the kind of claim worth a test rather than a comment.
+    #[test]
+    fn the_distribution_sweep_leaves_the_decay_where_it_was() {
+        let mut energies = Vec::new();
+        for depth in [0.0, 1.0] {
+            let mut rev = swept(depth);
+            let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+            let (mut ol, mut or_) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+            l[0] = 1.0;
+            r[0] = 1.0;
+            let mut early = 0.0f32;
+            let mut late = 0.0f32;
+            for block in 0..1500 {
+                rev.process(&l, &r, &mut ol, &mut or_);
+                let e: f32 = ol.iter().chain(or_.iter()).map(|v| v * v).sum();
+                if block > 100 && block < 300 {
+                    early += e;
+                } else if block > 1200 {
+                    late += e;
+                }
+                l[0] = 0.0;
+                r[0] = 0.0;
+            }
+            energies.push(10.0 * (late / early.max(1e-30)).max(1e-30).log10());
+        }
+        let apart = (energies[0] - energies[1]).abs();
+        assert!(
+            apart < 3.0,
+            "the decay moved {apart:.2} dB when only the injection pattern swept: {energies:?}"
         );
     }
 }

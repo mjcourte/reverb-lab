@@ -7,8 +7,8 @@
 
 use crate::params::{
     audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LateGroup,
-    LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, OutputGroup, RoutingGroup,
-    TailGroup, TremGroup, GAIN_SMOOTH_MS,
+    LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
+    RoutingGroup, TailGroup, TremGroup, GAIN_SMOOTH_MS,
 };
 use crate::units::GatePosition;
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
@@ -259,8 +259,8 @@ impl EngineState {
             predelay_ms: ep.tail.late_predelay.value(),
             density,
             lines: ep.continuum.late_lines.value().count(),
-            topology: ep.continuum.late_topology.value().to_core(),
-            late_input_focus: ep.tail.late_input_focus.value(),
+            topology: ep.network_shape.late_topology.value().to_core(),
+            late_input_focus: ep.network_shape.late_input_focus.value(),
             decay_secs: ep.continuum.late_decay.value(),
             size: ep.continuum.late_size.value(),
             freeze: ep.late.late_freeze.value(),
@@ -269,9 +269,15 @@ impl EngineState {
             late_mod_rate: ep.tail.late_mod_rate.value(),
             matrix_depth: ep.late.late_matrix_depth.value(),
             matrix_rate: ep.late.late_matrix_rate.value(),
+            dist_depth: ep.late.late_dist_depth.value(),
+            dist_rate: ep.late.late_dist_rate.value(),
+            late_mod_shape: ep.tail.late_mod_shape.value(),
+            late_mod_skew: ep.tail.late_mod_skew.value(),
+            late_mod_bias: ep.tail.late_mod_bias.value(),
+            late_mod_jitter: ep.tail.late_mod_jitter.value(),
             width: ep.late.late_width.value(),
-            ring_amount: ep.late.late_ring_amount.value(),
-            group_separation: ep.tail.late_group_separation.value(),
+            ring_amount: ep.network_shape.late_ring_amount.value(),
+            group_separation: ep.network_shape.late_group_separation.value(),
             // The tank amplifiers have no control surface yet: the core carries the pair
             // and `--bin tank` measures it, but no parameter writes it, so every session
             // plays exactly as it did (ADR-0060).
@@ -358,6 +364,7 @@ pub(crate) struct EngineParams<'a> {
     pub early: &'a EarlyGroup,
     pub early_mix: &'a EarlyMixGroup,
     pub continuum: &'a ContinuumGroup,
+    pub network_shape: &'a NetworkShapeGroup,
     pub late_mix: &'a LateMixGroup,
     pub tail: &'a TailGroup,
     pub late: &'a LateGroup,

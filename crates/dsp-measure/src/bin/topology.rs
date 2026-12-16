@@ -226,7 +226,21 @@ fn rings_vs_density() {
 
     let sr = 48_000.0;
     println!("\n\nSixteen lines, equal decay, split into independent rings.");
-    println!("Prediction: more rings -> fewer paths -> lower density, slower mixing.\n");
+    // The prediction below is printed because it is wrong, and because it is the sort of
+    // wrong that gets re-derived from first principles every time somebody looks at the
+    // matrix. Measured, density, mixing time and T60 come out flat across every ring
+    // count. The one figure that moves is L/R correlation, and only at sixteen rings,
+    // where it reaches +1.000 — sixteen rings of one line each is sixteen independent
+    // delays, so there is nothing left to decorrelate the channels. Under uniform
+    // injection every line is struck at once and its own delay sounds, which buries the
+    // circulating pattern the ring count is supposed to produce: the topology does not
+    // become audible until Input Focus is up, which is why the Reverb front end ships
+    // neither and the Lab keeps both.
+    println!("Prediction: more rings -> fewer paths -> lower density, slower mixing.");
+    println!(
+        "Measured: flat. Only 16 rings moves anything, and what it moves is width.
+"
+    );
     println!(
         "  groups  lines/ring   NED 30-100ms  100-300ms  300-800ms    mixing    T60    L/R corr"
     );

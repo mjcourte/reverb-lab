@@ -22,8 +22,8 @@ use nice_plug::prelude::*;
 use crate::{
     ContinuumGroup, DelayRange, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup,
     GatePosition, InputMode, LabParams, LateGroup, LateMixGroup, LimiterGroup, LineCount,
-    MicropitchGroup, MixTopology, ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision,
-    TremGroup,
+    MicropitchGroup, MixTopology, ModShape, NetworkShapeGroup, OutputGroup, RoutingGroup,
+    TailGroup, TempoDivision, TremGroup,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -143,7 +143,9 @@ impl Surface {
             // Written in the defaults. Listed rather than left to a catch-all, so that a
             // preset added to the core arrives here as a compile error and not as a guess.
             PingPongDelay | TapeEcho | Symphonic | TriStereo | Ambience | Room | Chamber
-            | Plate | Hall | Cathedral | Cloud => Self::default(),
+            | Plate | Hall | Cathedral | Cloud | Undertow | Glassworks | Driftwood | Nebula => {
+                Self::default()
+            }
         }
     }
 }
@@ -181,6 +183,7 @@ impl Preset {
         self.apply_early(&p.early, setter);
         self.apply_early_mix(&p.early_mix, setter);
         self.apply_continuum(&p.continuum, setter);
+        self.apply_network_shape(&p.network_shape, setter);
         self.apply_tail(&p.tail, setter);
         self.apply_late(&p.late, setter);
         self.apply_trem(&p.trem, setter);
@@ -257,7 +260,6 @@ impl Preset {
         let s = &self.settings;
         set!(setter, &g.late_density, s.density);
         set!(setter, &g.late_lines, LineCount::from_count(s.lines));
-        set!(setter, &g.late_topology, MixTopology::from_core(s.topology));
         set!(setter, &g.late_decay, s.decay_secs);
         set!(setter, &g.late_size, s.size);
         set!(setter, &g.late_tone, s.tone);
@@ -278,10 +280,8 @@ impl Preset {
     pub fn apply_tail(&self, g: &TailGroup, setter: &ParamSetter) {
         let s = &self.settings;
         set!(setter, &g.late_predelay, s.predelay_ms);
-        set!(setter, &g.late_input_focus, s.late_input_focus);
         set!(setter, &g.late_mod_depth, s.late_mod_depth);
         set!(setter, &g.late_mod_rate, s.late_mod_rate);
-        set!(setter, &g.late_group_separation, s.group_separation);
     }
 
     /// The network interior, which only the Reverb front end shows.
@@ -291,7 +291,16 @@ impl Preset {
         set!(setter, &g.late_matrix_depth, s.matrix_depth);
         set!(setter, &g.late_matrix_rate, s.matrix_rate);
         set!(setter, &g.late_width, s.width);
+    }
+
+    /// The network's shape, which only the Lab shows. The Reverb holds this group, so a
+    /// preset still carries these four even where no control reaches them.
+    pub fn apply_network_shape(&self, g: &NetworkShapeGroup, setter: &ParamSetter) {
+        let s = &self.settings;
+        set!(setter, &g.late_topology, MixTopology::from_core(s.topology));
+        set!(setter, &g.late_input_focus, s.late_input_focus);
         set!(setter, &g.late_ring_amount, s.ring_amount);
+        set!(setter, &g.late_group_separation, s.group_separation);
     }
 
     /// The tremolo insert.

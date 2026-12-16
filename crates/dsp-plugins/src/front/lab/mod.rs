@@ -143,6 +143,7 @@ impl LabParams {
             early: &self.early,
             early_mix: &self.early_mix,
             continuum: &self.continuum,
+            network_shape: &self.network_shape,
             late_mix: &self.late_mix,
             tail: &self.tail,
             late: &self.late,

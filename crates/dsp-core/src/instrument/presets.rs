@@ -83,6 +83,10 @@ pub enum PresetId {
     Hall,
     Cathedral,
     Cloud,
+    Undertow,
+    Glassworks,
+    Driftwood,
+    Nebula,
 }
 /// A named point in the space, with the sentence that says what it is for.
 #[derive(Clone, Debug)]
@@ -750,6 +754,138 @@ pub fn all() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // The four below are what the three modulators are for. Each moves one of them
+        // hard enough to be the preset's character rather than a sweetener on it, which
+        // is the only way a control this subtle gets heard: the Reverb's own measurements
+        // say the injection pattern and the matrix do almost nothing held still.
+        Preset {
+            id: PresetId::Undertow,
+            name: "Undertow",
+            family: Family::Reverb,
+            note: "A long dark tail whose source will not hold still: the input crawls \
+                   around the network, so the wash swells and recedes without the decay \
+                   ever changing.",
+            settings: Settings {
+                decay_secs: 9.0,
+                density: 0.92,
+                dist_depth: 1.0,
+                dist_rate: 0.07,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.45,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_hp_hz: 120.0,
+                post_lp_hz: 2800.0,
+                predelay_ms: 45.0,
+                size: 1.9,
+                tone: 0.2,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::Glassworks,
+            name: "Glassworks",
+            family: Family::Reverb,
+            note: "Bright and hard-edged, with a quick asymmetric sweep on the line \
+                   lengths. The rise and fall happen at different rates, which is the \
+                   part no plain waveform does.",
+            settings: Settings {
+                decay_secs: 4.0,
+                density: 0.88,
+                late_mod_depth: 0.9,
+                late_mod_rate: 1.9,
+                late_mod_shape: 0.45,
+                late_mod_skew: 0.65,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.38,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_hp_hz: 220.0,
+                post_lp_hz: 16000.0,
+                predelay_ms: 12.0,
+                size: 0.8,
+                tone: 0.8,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::Driftwood,
+            name: "Driftwood",
+            family: Family::Reverb,
+            note: "The sweep has no beat to lock onto: enough jitter on its rate that the \
+                   wobble never repeats, and enough bias that the lines sit long more \
+                   often than short. Tape that was never quite rewound straight.",
+            settings: Settings {
+                decay_secs: 5.5,
+                density: 0.8,
+                late_mod_bias: -0.45,
+                late_mod_depth: 2.4,
+                late_mod_jitter: 0.75,
+                late_mod_rate: 0.45,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.42,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_hp_hz: 150.0,
+                post_lp_hz: 5200.0,
+                predelay_ms: 20.0,
+                size: 1.3,
+                tone: 0.4,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::Nebula,
+            name: "Nebula",
+            family: Family::Reverb,
+            note: "Every modulator at once and all of them slow: the lines, the matrix and \
+                   the injection point each on their own cycle, none of them in step. The \
+                   longest tail here, and the least still.",
+            settings: Settings {
+                decay_secs: 18.0,
+                density: 0.97,
+                dist_depth: 0.7,
+                dist_rate: 0.13,
+                late_mod_depth: 1.6,
+                late_mod_rate: 0.19,
+                matrix_depth: 0.6,
+                matrix_rate: 0.06,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.55,
+                    output_gain: 1.0,
+                    ..Levels::default()
+                },
+                post_hp_hz: 100.0,
+                post_lp_hz: 4200.0,
+                predelay_ms: 70.0,
+                size: 2.0,
+                tone: 0.3,
+                ..Settings::base()
+            },
+        },
     ]
 }
 
@@ -783,7 +919,7 @@ mod tests {
     /// every id is *used once*.
     #[test]
     fn every_identity_is_spent_exactly_once() {
-        const EVERY_ID: [PresetId; 25] = [
+        const EVERY_ID: [PresetId; 29] = [
             PresetId::Micropitch,
             PresetId::BucketBrigade,
             PresetId::LoFiDigital,
@@ -809,6 +945,10 @@ mod tests {
             PresetId::Hall,
             PresetId::Cathedral,
             PresetId::Cloud,
+            PresetId::Undertow,
+            PresetId::Glassworks,
+            PresetId::Driftwood,
+            PresetId::Nebula,
         ];
 
         let presets = all();

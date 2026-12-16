@@ -440,6 +440,28 @@ pub fn help(name: &str) -> Option<&'static str> {
              throughout, which is what keeps this safe at any depth."
         }
         "Matrix Mod Rate" => "How fast the mixing matrix rotates.",
+        "Spread Mod Depth" => {
+            "Sweeps where the input enters the network, from spread over every line \
+             toward one line per ring and back. Held still, that setting is close to a \
+             level trade; swept, it is movement the static control never reaches."
+        }
+        "Spread Mod Rate" => "How fast the injection point sweeps.",
+        "Reverb Mod Shape" => {
+            "The waveform of the reverb's own sweep, from a sine through to a triangle. \
+             Safe at any setting: this moves read positions and never the mixing matrix."
+        }
+        "Reverb Mod Skew" => {
+            "Makes the reverb's sweep rise and fall at different rates, which no entry in \
+             a waveform table does."
+        }
+        "Reverb Mod Bias" => {
+            "Pushes the reverb's sweep to one side of its travel, so the lines spend more \
+             of each cycle long than short, or the other way about."
+        }
+        "Reverb Mod Jitter" => {
+            "Wanders the rate of the reverb's sweep. Enough of it turns a periodic \
+             wobble into a drift with no beat to lock onto."
+        }
         "Ring Amount" => {
             "How many groups the lines are divided into under the Rings topology. Reduced \
              silently to a count that divides the line count evenly."

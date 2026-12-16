@@ -20,8 +20,8 @@ fn the_reverb_front_end_shows_the_six_groups_it_owns() {
 
     assert_eq!(
         ids.len(),
-        32,
-        "the panel's groups came to {} parameters, not 32: {ids:?}",
+        27,
+        "the panel's groups came to {} parameters, not 27: {ids:?}",
         ids.len()
     );
 
@@ -31,7 +31,7 @@ fn the_reverb_front_end_shows_the_six_groups_it_owns() {
     // end has no early reflections at all, so it has no amount of them either.
     for hidden in [
         "dlevel", "dsend", "outceil", "llevel", "lmute", "dtimel", "dtaps", "dflav", "tremrate",
-        "in2dly", "mpcents",
+        "in2dly", "mpcents", "ltopo", "linfocus", "lringamt", "lgsep", "gatepos", "gatethr",
     ] {
         assert!(
             !ids.iter().any(|id| id == hidden),
@@ -343,7 +343,7 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
 fn the_preset_name_clears_on_a_shown_control_and_not_a_held_one() {
     let p = ReverbParams::default();
     let before = shown_values(&p);
-    assert_eq!(before.len(), 32, "the snapshot is not the shown parameters");
+    assert_eq!(before.len(), 27, "the snapshot is not the shown parameters");
 
     unsafe {
         p.continuum.late_density._internal_set_plain_value(0.25);

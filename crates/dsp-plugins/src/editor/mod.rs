@@ -52,7 +52,7 @@ pub(crate) use knob::{
     dual_knob, knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 pub(crate) use scope::{scope, Trace, SCOPE_POINTS};
-pub(crate) use sweep::{sweep_picture, SweepPicture, SweepVoice};
+pub(crate) use sweep::{sweep_picture, SweepVoice};
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.
 const LABEL_WIDTH: f32 = 116.0;
@@ -86,7 +86,7 @@ const SECONDARY_SIZE: f32 = 11.5;
 /// against the edge. `i8` because that is what `egui::Margin` takes.
 const WINDOW_MARGIN: i8 = 10;
 const ROW_HEIGHT: f32 = 20.0;
-const ROW_SPACING: f32 = 6.0;
+pub(crate) const ROW_SPACING: f32 = 6.0;
 
 /// The section panels: how far the rows sit inside one, how round its corners are, how
 /// much of the ground shows through it, and the gap to the next panel down.
@@ -232,10 +232,10 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// Only the last column carries the Notes block. Every multi-row selector is one row
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
-const COLUMN_ROWS: [f32; 4] = [5.0, 5.0, 1.0, 1.0];
+const COLUMN_ROWS: [f32; 4] = [5.0, 3.0, 3.0, 1.0];
 const COLUMN_KNOB_ROWS: [f32; 4] = [1.0, 2.0, 3.0, 2.0];
-const COLUMN_GROUP_ROWS: [f32; 4] = [4.0, 2.0, 0.0, 0.0];
-const COLUMN_HEADINGS: [f32; 4] = [1.0, 2.0, 3.0, 2.0];
+const COLUMN_GROUP_ROWS: [f32; 4] = [4.0, 3.0, 1.0, 0.0];
+const COLUMN_HEADINGS: [f32; 4] = [1.0, 1.0, 4.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
 #[cfg(test)]
 const BAND_HEADINGS: f32 = 2.0;
@@ -1244,31 +1244,55 @@ pub(crate) fn layout(
                                 knob(ui, "Rate", &p.late.late_matrix_rate, setter);
                             });
                         });
+                        // The third modulator, and the only one aimed at
+                        // where the input enters rather than at what the
+                        // network does with it afterwards.
+                        knobs(ui, |ui| {
+                            group(ui, "Spread", 2, |ui| {
+                                knob(ui, "Depth", &p.late.late_dist_depth, setter);
+                                knob(ui, "Rate", &p.late.late_dist_rate, setter);
+                            });
+                            group(ui, "Shape", 2, |ui| {
+                                knob(ui, "Shape", &p.tail.late_mod_shape, setter);
+                                knob(ui, "Skew", &p.tail.late_mod_skew, setter);
+                            });
+                        });
+                        knobs(ui, |ui| {
+                            group(ui, "Shape", 2, |ui| {
+                                knob(ui, "Bias", &p.tail.late_mod_bias, setter);
+                                knob(ui, "Jitter", &p.tail.late_mod_jitter, setter);
+                            });
+                        });
                     });
 
                     // Every control here is a `late_*` one: this shapes the
                     // FDN and nothing else. Under its own generic heading in
                     // a column of its own it read as though it governed the
                     // delay as well, which it never did.
+                });
+
+                column(ui, shown[2], |ui| {
+                    // Here rather than beside the rest of the network: these
+                    // four are the group the Reverb front end holds, so the
+                    // Lab is the only panel that draws them, and the column
+                    // they came from has to carry the three modulators.
                     section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
                         dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
-                        dropdown(ui, "Mix Topology", &p.continuum.late_topology, setter);
+                        dropdown(ui, "Mix Topology", &p.network_shape.late_topology, setter);
                         knobs(ui, |ui| {
                             // Grouped even though it is alone: a caption
                             // pushes its row down, so an uncaptioned knob
                             // beside a captioned pair sits a line higher.
                             group(ui, "Input", 1, |ui| {
-                                knob(ui, "Focus", &p.tail.late_input_focus, setter);
+                                knob(ui, "Focus", &p.network_shape.late_input_focus, setter);
                             });
                             group(ui, "Ring", 2, |ui| {
-                                knob(ui, "Amount", &p.late.late_ring_amount, setter);
-                                knob(ui, "Sep", &p.tail.late_group_separation, setter);
+                                knob(ui, "Amount", &p.network_shape.late_ring_amount, setter);
+                                knob(ui, "Sep", &p.network_shape.late_group_separation, setter);
                             });
                         });
                     });
-                });
 
-                column(ui, shown[2], |ui| {
                     // Its own panel because it is its own module: amplitude
                     // modulation of what enters the effects, and the one
                     // insert that moves a gain rather than a delay time (S5).

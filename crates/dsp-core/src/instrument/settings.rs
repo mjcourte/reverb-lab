@@ -182,6 +182,20 @@ pub struct Settings {
     pub late_mod_rate: f32,
     pub matrix_depth: f32,
     pub matrix_rate: f32,
+    /// How far the injection pattern sweeps toward focused, and how fast.
+    ///
+    /// Separate from `late_input_focus`, which is where it rests. Standing still, focus
+    /// under Scatter measures close to a level trade; swept, it is movement the static
+    /// control never reaches at any setting. `--bin distribution` is the table.
+    pub dist_depth: f32,
+    pub dist_rate: f32,
+    /// Waveform, skew, bias and jitter for the line sweep, as [`Lfo`](crate::Lfo) takes
+    /// them. Safe at any setting: a line sweep moves a read position and never the matrix,
+    /// so it cannot cost the losslessness the mixer guarantees.
+    pub late_mod_shape: f32,
+    pub late_mod_skew: f32,
+    pub late_mod_bias: f32,
+    pub late_mod_jitter: f32,
     pub width: f32,
     pub ring_amount: f32,
     pub group_separation: f32,
@@ -242,6 +256,12 @@ impl Default for Settings {
             late_mod_depth: 0.15,
             late_mod_rate: 0.7,
             matrix_depth: 0.25,
+            dist_depth: 0.0,
+            dist_rate: 0.3,
+            late_mod_shape: 0.0,
+            late_mod_skew: 0.0,
+            late_mod_bias: 0.0,
+            late_mod_jitter: 0.0,
             matrix_rate: 0.11,
             width: 1.0,
             ring_amount: 1.0,
@@ -357,6 +377,13 @@ impl Settings {
             late.set_group_separation(if isolate { 1.0 } else { self.group_separation });
             late.set_modulation(self.late_mod_depth, self.late_mod_rate);
             late.set_matrix_modulation(self.matrix_depth, self.matrix_rate);
+            late.set_distribution_modulation(self.dist_depth, self.dist_rate);
+            late.set_modulation_shape(
+                self.late_mod_shape,
+                self.late_mod_skew,
+                self.late_mod_bias,
+                self.late_mod_jitter,
+            );
             late.set_topology(self.topology);
             if !matches!(self.topology, Topology::Scatter) {
                 late.set_lines(self.lines);

@@ -761,6 +761,12 @@ mod tests {
             predelay_ms: 0.0,
             late_mod_depth: 0.0,
             matrix_depth: 0.0,
+            dist_depth: 0.0,
+            dist_rate: 0.3,
+            late_mod_shape: 0.0,
+            late_mod_skew: 0.0,
+            late_mod_bias: 0.0,
+            late_mod_jitter: 0.0,
             micropitch_mix: 0.0,
             levels: crate::Levels {
                 input_to_delay: 0.0,

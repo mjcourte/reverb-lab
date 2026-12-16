@@ -43,18 +43,17 @@ pub(crate) mod presets;
 mod tests;
 
 use crate::editor::{
-    choice_row, chrome, knob, knobs, picker, scope, section, sweep_picture, title, toggle,
-    SweepPicture, SweepVoice, Trace,
+    choice_row, chrome, group, knob, knobs, picker, scope, section, title, toggle, Trace,
+    KNOB_WIDTH, ROW_SPACING, SCOPE_POINTS,
 };
-use dsp_core::fdn::network::mod_phase_turns;
-use dsp_core::ModMapping;
+use dsp_core::Lfo;
 
 use crate::units::DEFAULT_TEMPO;
 use crate::VENDOR_NAME;
 use crate::{
     audible_halves, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EarlyMixGroup,
     EngineParams, EngineState, GateGroup, LateGroup, LateMixGroup, LimiterGroup, MicropitchGroup,
-    MonitorGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup,
+    MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup,
 };
 use dsp_core::DenormalGuard;
 
@@ -84,9 +83,6 @@ pub struct ReverbParams {
     pub late: LateGroup,
 
     #[nested]
-    pub gate: GateGroup,
-
-    #[nested]
     pub dynamics: DynamicsGroup,
 
     #[nested]
@@ -105,6 +101,12 @@ pub struct ReverbParams {
     // No reverb mute on this panel: it is one side of the Lab's A/B pair, the other side
     // is in a group this front end already holds, and muting the only stage is the
     // bypass the host already provides.
+    // No gate on this panel. Gated reverb is a real sound, but it is a sound the host
+    // already makes with a gate after this plugin, and keeping it here cost the panel a
+    // column for seven controls that are not about the tail. The code stays: it is a
+    // front end of its own waiting to happen, not something to delete.
+    pub network_shape: NetworkShapeGroup,
+    pub gate: GateGroup,
     pub monitor: MonitorGroup,
     pub late_mix: LateMixGroup,
     pub limiter: LimiterGroup,
@@ -117,8 +119,10 @@ pub struct ReverbParams {
 
 impl ReverbParams {
     /// Every group this front end holds, as `Params`, for walking their parameters.
-    fn held_groups(&self) -> [&dyn Params; 8] {
+    fn held_groups(&self) -> [&dyn Params; 10] {
         [
+            &self.network_shape,
+            &self.gate,
             &self.monitor,
             &self.late_mix,
             &self.limiter,
@@ -165,6 +169,7 @@ impl ReverbParams {
             output: OutputGroup::default(),
 
             monitor: MonitorGroup::default(),
+            network_shape: NetworkShapeGroup::default(),
             late_mix: LateMixGroup::default(),
             limiter: LimiterGroup::default(),
             early: EarlyGroup::new(range_state),
@@ -181,6 +186,7 @@ impl ReverbParams {
             early: &self.early,
             early_mix: &self.early_mix,
             continuum: &self.continuum,
+            network_shape: &self.network_shape,
             late_mix: &self.late_mix,
             tail: &self.tail,
             late: &self.late,
@@ -461,21 +467,19 @@ pub fn panel(
                     knob(ui, "Decay", &p.continuum.late_decay, setter);
                     knob(ui, "Tone", &p.continuum.late_tone, setter);
                 });
-                // Input Focus and Ring Sep read as their parameters' own names. "Reverb
-                // In" was neither of those things: it is where the input enters the
-                // network, not how hard it drives it, and it pairs with Topology below.
+                // No Topology, Ring, Ring Sep or Input Focus. Measured against Scatter at
+                // sixteen lines they move nothing an ear is given to notice: density,
+                // mixing time and T60 are flat across every ring count, and the first
+                // three only do anything once the fourth is up. Focus itself measures as
+                // close to a level trade — 4.6 dB down at full, almost nothing at a
+                // quarter and a half. The Lab keeps all four; here Scatter is the reverb
+                // and the injection pattern is a thing to sweep rather than to set
+                // (`--bin topology`, `--bin distribution`).
                 knobs(ui, |ui| {
                     knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
-                    knob(ui, "Input Focus", &p.tail.late_input_focus, setter);
-                    knob(ui, "Ring", &p.late.late_ring_amount, setter);
-                    knob(ui, "Ring Sep", &p.tail.late_group_separation, setter);
+                    knob(ui, "Width", &p.late.late_width, setter);
                 });
-                // `knobs` is four to a row, so the ninth sits alone whichever row it is
-                // put in. Last, where the selects follow it, it reads as the end of the
-                // knobs rather than as a row that ran out.
-                knob(ui, "Width", &p.late.late_width, setter);
                 choice_row(ui, "Lines", &p.continuum.late_lines, setter);
-                choice_row(ui, "Topology", &p.continuum.late_topology, setter);
 
                 toggle(ui, "Freeze", &p.late.late_freeze, setter);
             });
@@ -485,49 +489,70 @@ pub fn panel(
             // the matrix, and nothing but the trace says they are the same kind of thing
             // or shows what either is doing.
             section(ui, "Modulation", None, |ui| {
-                let picture = tail_sweep(p);
-                let traces: Vec<Trace<'_>> = picture
-                    .rows
+                let (rows, window_ms) = mod_traces(p);
+                // Drawn in the order the captions below read, and all at full weight:
+                // none of the three is the subject, and fading the later ones would say
+                // there is an ordering among them when there is not.
+                let traces: Vec<Trace<'_>> = rows
                     .iter()
-                    // Every line at the same weight: none of them is the subject, and
-                    // fading the later ones would read as a depth ordering the network
-                    // does not have.
                     .map(|points| Trace {
                         points,
                         weight: 1.0,
                     })
                     .collect();
-                scope(
-                    ui,
-                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                    &traces,
-                    (-picture.half_ms, picture.half_ms),
-                    0.0,
-                    picture.cycle_ms,
-                    " ms",
+                // Centred over the knob rows, which are wider than the picture. The box
+                // is given their exact width rather than the available one: a layout
+                // that centres by filling what it is offered measures four thousand
+                // points wide during the headless pass, where nothing bounds it.
+                let row_width = 4.0 * KNOB_WIDTH + 3.0 * ROW_SPACING;
+                ui.allocate_ui_with_layout(
+                    egui::vec2(row_width, SCOPE_HEIGHT),
+                    egui::Layout::top_down(egui::Align::Center),
+                    |ui| {
+                        scope(
+                            ui,
+                            egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                            &traces,
+                            (-1.0, 1.0),
+                            0.0,
+                            window_ms,
+                            "",
+                        );
+                    },
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
+                // Captioned by what each pair moves, because "Mod" and "Matrix" named
+                // neither: all three are modulation, and only one of them is the matrix.
+                // The three targets are different parts of the network and the picture
+                // above shows all three, so the names have to be the picture's names.
                 knobs(ui, |ui| {
-                    knob(ui, "Mod Depth", &p.tail.late_mod_depth, setter);
-                    knob(ui, "Mod Rate", &p.tail.late_mod_rate, setter);
-                    knob(ui, "Matrix Depth", &p.late.late_matrix_depth, setter);
-                    knob(ui, "Matrix Rate", &p.late.late_matrix_rate, setter);
-                });
-            });
-
-            // Gated reverb is a reverb sound rather than a utility, which is why the gate
-            // is on this panel and not on the Delay's.
-            section(ui, "Gate", None, |ui| {
-                choice_row(ui, "Position", &p.gate.gate_position, setter);
-                knobs(ui, |ui| {
-                    knob(ui, "Threshold", &p.gate.gate_threshold, setter);
-                    knob(ui, "Range", &p.gate.gate_range, setter);
-                    knob(ui, "Ratio", &p.gate.gate_ratio, setter);
-                    knob(ui, "Attack", &p.gate.gate_attack, setter);
+                    group(ui, "Line Length", 2, |ui| {
+                        knob(ui, "Depth", &p.tail.late_mod_depth, setter);
+                        knob(ui, "Rate", &p.tail.late_mod_rate, setter);
+                    });
+                    group(ui, "Feedback Matrix", 2, |ui| {
+                        knob(ui, "Depth", &p.late.late_matrix_depth, setter);
+                        knob(ui, "Rate", &p.late.late_matrix_rate, setter);
+                    });
                 });
                 knobs(ui, |ui| {
-                    knob(ui, "Hold", &p.gate.gate_hold, setter);
-                    knob(ui, "Release", &p.gate.gate_release, setter);
+                    group(ui, "Input Spread", 2, |ui| {
+                        knob(ui, "Depth", &p.late.late_dist_depth, setter);
+                        knob(ui, "Rate", &p.late.late_dist_rate, setter);
+                    });
+                });
+                knobs(ui, |ui| {
+                    // Four under one caption rather than two under it twice: they shape
+                    // one oscillator between them, and a caption repeated reads as two
+                    // groups that happen to share a name.
+                    group(ui, "Line Shape", 4, |ui| {
+                        knobs(ui, |ui| {
+                            knob(ui, "Shape", &p.tail.late_mod_shape, setter);
+                            knob(ui, "Skew", &p.tail.late_mod_skew, setter);
+                            knob(ui, "Bias", &p.tail.late_mod_bias, setter);
+                            knob(ui, "Jitter", &p.tail.late_mod_jitter, setter);
+                        });
+                    });
                 });
             });
         });
@@ -558,40 +583,79 @@ const SCOPE_HEIGHT: f32 = 128.0;
 /// The picture is a box with a border; the knobs below want to be clear of it.
 const SCOPE_KNOB_GAP: f32 = 10.0;
 
-/// Where every line's read head goes over one cycle of the tail's modulation.
+/// What each of the three modulators is doing, over the slowest one's cycle.
 ///
-/// Built from [`sweep_picture`], which runs the same [`Lfo`](dsp_core::Lfo) and
-/// [`swept_position`](dsp_core::swept_position) the network runs, and from
-/// [`mod_phase_turns`], which is the network's own phase law rather than a guess at it.
-/// A picture drawn from its own idea of the waveform is a second implementation of it.
+/// Sixteen phase-spread sines was the honest picture of the line sweep and an unreadable
+/// one: at the line counts this panel offers it draws a braid, and a braid says "they are
+/// spread" and nothing else — not the depth, not the rate, not the waveform. Since the
+/// box now carries three modulators aimed at three different parts of the network, one
+/// trace each is both the readable picture and the truthful one, and the captions under it
+/// are the key.
 ///
-/// Every line is drawn, not a representative few, because the spread *is* the subject: the
-/// network puts `n` lines at `i/n` turns so that no two sweeps ever align, and a picture
-/// showing four of sixteen would make that look like a chorus.
+/// Normalised to each modulator's own depth rather than drawn in its own units, because
+/// milliseconds of read offset, a position in scatter space and a share of the injection
+/// pattern have no axis in common. What the picture answers is the question the three
+/// controls actually raise: what shape is each one, how fast, and are they in step.
 ///
-/// The network adds its offset in samples straight onto the read position, so the mapping
-/// is [`ModMapping::Linear`]. Under it the excursion does not depend on where a line rests
-/// — `pos - centre` comes to `depth * m` whatever the centre — so every line is given the
-/// same nominal resting time and the curves differ by phase alone, which is exactly what
-/// the network does to them. The Fdn's own oscillator is constructed with no shape, skew,
-/// bias or jitter set, so those are zero here for the same reason.
-fn tail_sweep(p: &ReverbParams) -> SweepPicture {
-    let lines = p.continuum.late_lines.value().count();
-    let voices: Vec<SweepVoice> = (0..lines)
-        .map(|i| SweepVoice {
-            centre_ms: 0.0,
-            depth_scale: 1.0,
-            phase_turns: mod_phase_turns(i, lines),
-        })
-        .collect();
-    sweep_picture(
-        &voices,
-        p.tail.late_mod_depth.value(),
+/// Built from [`Lfo`](dsp_core::Lfo) directly — the same oscillator all three run — so the
+/// waveform here cannot drift from the waveform played. The line sweep carries this panel's
+/// shape, skew, bias and jitter; the other two run the plain sine the network gives them.
+///
+/// The window is the slowest modulator's cycle, so a fast one draws several cycles and
+/// reads as fast. Drawing each over its own cycle would make every rate look identical.
+fn mod_traces(p: &ReverbParams) -> (Vec<Vec<f32>>, f32) {
+    let rates = [
         p.tail.late_mod_rate.value(),
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        ModMapping::Linear,
-    )
+        p.late.late_matrix_rate.value(),
+        p.late.late_dist_rate.value(),
+    ];
+    let depths = [
+        p.tail.late_mod_depth.value(),
+        p.late.late_matrix_depth.value(),
+        p.late.late_dist_depth.value(),
+    ];
+    // The slowest rate sets the window. A modulator at zero depth is not drawn and so has
+    // no say in it; with all three silent any window will do.
+    let slowest = rates
+        .iter()
+        .zip(depths.iter())
+        .filter(|(_, d)| **d > 0.0)
+        .map(|(r, _)| r.max(1e-4))
+        .fold(f32::INFINITY, f32::min);
+    let window_secs = if slowest.is_finite() {
+        1.0 / slowest
+    } else {
+        1.0
+    };
+
+    let mut rows = Vec::with_capacity(3);
+    for (i, (rate, depth)) in rates.iter().zip(depths.iter()).enumerate() {
+        let rate = rate.max(1e-4);
+        // One sample per scope point across the whole window, whatever the rate, so a fast
+        // modulator draws its several cycles inside it.
+        let mut lfo = Lfo::new(rate, SCOPE_POINTS as f32 / window_secs);
+        if i == 0 {
+            lfo.set_shape_axis(p.tail.late_mod_shape.value());
+            lfo.set_skew(p.tail.late_mod_skew.value());
+            lfo.set_bias(p.tail.late_mod_bias.value());
+            lfo.set_jitter(p.tail.late_mod_jitter.value());
+        }
+        // Scaled by its own depth against the largest in play, so a modulator turned down
+        // draws smaller than one turned up and one at zero draws flat.
+        let reach = depths.iter().cloned().fold(0.0f32, f32::max).max(1e-6);
+        let scale = depth / reach;
+        let mut row = Vec::with_capacity(SCOPE_POINTS + 1);
+        for _ in 0..=SCOPE_POINTS {
+            // The spread sweep is unipolar in the network, so it is unipolar here too.
+            let v = if i == 2 {
+                0.5 + 0.5 * lfo.value()
+            } else {
+                lfo.value()
+            };
+            row.push(v * scale);
+            lfo.advance(1);
+        }
+        rows.push(row);
+    }
+    (rows, window_secs * 1000.0)
 }
