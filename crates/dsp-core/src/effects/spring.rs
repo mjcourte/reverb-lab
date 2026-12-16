@@ -95,7 +95,7 @@ impl Profile {
     /// The tank this was tuned against.
     pub const TANK: Self = Self {
         peak_hz: 4_400.0,
-        coefficient: 0.72,
+        coefficient: 0.55,
     };
 }
 
@@ -446,6 +446,39 @@ mod tests {
         assert!(
             db > -1.0,
             "the loop filter takes {db} dB a pass out of the chirp band"
+        );
+    }
+
+    /// The bands either side of the transition go round at comparable rates.
+    ///
+    /// A loop decays per *traversal*, and dispersion makes the traversal time depend on
+    /// frequency, so decay per second is decay per trip times trips per second. Pile the
+    /// group delay steeply enough on the transition and it goes round half as often as
+    /// its neighbours — and so rings about twice as long after them, which play-testing
+    /// heard as an accumulating harshness around 4.8 kHz rather than as reverb.
+    ///
+    /// The coefficient is what governs it: a sharp peak concentrates the delay, a flatter
+    /// one spreads it. At 0.72 the loop time at the transition was 2.3 times the loop time
+    /// at 2 kHz; the bar here is a ratio the tail can carry.
+    ///
+    /// Loop time, not decay, because this is the cause rather than the symptom: a test on
+    /// the decay would also pass if the loop filter happened to be compensating, and the
+    /// claim is about the group delay.
+    #[test]
+    fn no_band_goes_round_far_slower_than_its_neighbours() {
+        let p = Profile::TANK;
+        let peak = Dispersion::new(1, p, SR).peak_hz();
+        let spring_ms = 37.0;
+
+        let loop_ms = |hz: f32| spring_ms + arrival_ms(100, p, hz);
+        let slowest = loop_ms(peak * 0.95);
+        let quickest = loop_ms(2_000.0);
+
+        let ratio = slowest / quickest;
+        assert!(
+            ratio < 1.9,
+            "the transition takes {ratio:.2} times as long to go round as 2 kHz, so it \
+             rings that much longer than the rest of the tail"
         );
     }
 

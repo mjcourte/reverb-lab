@@ -81,7 +81,8 @@ section claimed and a test disproved. A first-order allpass has group delay
 `(1-a²)/(1+2a·cos ω+a²)`, tending to `(1-a)/(1+a)` at low frequencies and `(1+a)/(1-a)` at
 the lobe edge — so raising it *trades the skirt for the peak*. At 3 kHz, going from 0.4 to
 0.85 shortens the delay from 11.7 ms to 4.6 ms while sharpening the crest. It controls how
-sharp the drip is, not how long. 0.72 happens to give the longest chirp of the three.
+sharp the drip is, not how long. 0.72 gives the longest chirp of the three — and the
+ship value is 0.55 anyway, for the reason the next section gives.
 
 ## The loop filter must not sit on the band that chirps
 
@@ -127,6 +128,49 @@ eleven drips. Twenty-eight more on top of that buys one. Past about two thirds o
 each chirp is still sounding when the next arrives, so what is bought after that is
 overlap rather than drip — and a hundred is where it turns, which is also the figure the
 literature uses.
+
+## The sharpest cascade is not the best one
+
+Play-testing heard high frequencies accumulating around 4.8 kHz as harshness, in two
+successive builds. 4.8 kHz is the transition, and the cause is structural rather than a
+resonance.
+
+A feedback loop decays per **traversal**. Dispersion makes the traversal time depend on
+frequency, so decay per *second* is decay per trip times trips per second — and the loop
+filter only reaches the first of those. Measured at the sharp cascade:
+
+| band | loop time | trips/s | decay | per trip |
+| --- | --- | --- | --- | --- |
+| 2 kHz | 41.3 ms | 24.2 | 61.7 dB/s | 2.55 dB |
+| 4 kHz | 57.7 ms | 17.3 | 49.2 dB/s | 2.84 dB |
+| 4.8 kHz | 95.6 ms | 10.5 | 26.0 dB/s | 2.49 dB |
+
+Decay per trip is near-constant, which is the loop gain and the filter behaving. Decay per
+second is not: the transition goes round less than half as often as 2 kHz and so rings
+about 2.3 times as long, left exposed after its neighbours have gone.
+
+**The loop filter cannot fix this**, and measuring that was worth the trouble: sweeping its
+corner from the transition to an octave above moved the drip from 12 to 21 and moved the
+ring by less than half a decibel. A lowpass changes how much is lost per trip, not how many
+trips happen.
+
+The coefficient does, because it is what concentrates the group delay:
+
+| coeff | 2 kHz | 4 kHz | 4.8 kHz | spread | chirp |
+| --- | --- | --- | --- | --- | --- |
+| 0.40 | 36 | 44 | 39 | 8 | 15.6 ms |
+| **0.55** | 40 | 45 | 34 | **11** | 21.6 ms |
+| 0.72 | 62 | 49 | 26 | 36 | 25.2 ms |
+
+0.55 cuts the imbalance from 36 to 11 dB/s for 14% of the chirp length, and the bump in the
+tail goes with it: 4.8 kHz measured +1.9 dB above the band average and a local peak, and now
+measures −9.4 dB on a curve that falls monotonically.
+
+Flattening the cascade costs drips, and feedback buys them back — 0.78 → 0.86 takes 15 back
+to 20. That spend was not available before. Feedback multiplies whatever per-trip difference
+is left, so with a sharp cascade it bought a louder ring rather than a longer drip. The
+build that was called harsh measured 21 drips against a spread of 36; this one measures 20
+against 16.
 
 ## What is not modelled
 

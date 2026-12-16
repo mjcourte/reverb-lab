@@ -105,7 +105,12 @@ impl Channel {
             s.set_delay_ms(LENGTHS_MS[i], sample_rate);
             // Longer springs ring longer, which is the one place decay is a consequence
             // of the structure rather than a control over it.
-            s.set_feedback(0.78 + 0.02 * i as f32);
+            //
+            // Raised once the cascade stopped piling its group delay on the transition.
+            // Feedback multiplies whatever per-trip difference is left, so with a sharp
+            // cascade spending it bought a louder ring at fC rather than a longer drip;
+            // with a flat one it lengthens the bands together. `--bin spring` has both.
+            s.set_feedback(0.84 + 0.02 * i as f32);
             s
         });
         Self {
@@ -191,6 +196,19 @@ impl SpringTank {
 
     pub fn mix(&self) -> f32 {
         self.mix
+    }
+
+    /// Move every spring's loop filter, for the bench only.
+    ///
+    /// Not a control: the corner is a property of the structure and `--bin spring` is
+    /// the only caller, which needs to sweep it to choose where it sits.
+    pub fn set_damping_corner(&mut self, corner_hz: f32) {
+        let sr = self.sample_rate;
+        for c in &mut self.channels {
+            for s in &mut c.springs {
+                s.set_damping(corner_hz, sr);
+            }
+        }
     }
 
     /// How hard the two amplifier stages are run, in both channels.

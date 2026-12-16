@@ -479,6 +479,387 @@ fn more_sections_stop_buying_drip_once_the_chirp_fills_the_gap() {
     println!("  was, and moving it was free.");
 }
 
+/// Is the tail building a peak at the transition, and how sharp?
+///
+/// Play-testing heard accumulating high frequencies around 4.8 kHz, in this build and the
+/// one before it, as harshness. 4.8 kHz is the transition — where every spring's group
+/// delay peaks — so the question is whether modal energy is piling up there.
+fn the_tail_builds_a_peak_at_the_transition() {
+    use realfft::RealFftPlanner;
+
+    println!("\n\n  Late-tail spectrum of the tank, dB against its own 1-8 kHz average.");
+    println!("      2k    2.8k    3.4k     4k   4.4k   4.8k   5.6k    6.5k     8k");
+
+    let mut t = SpringTank::new(SR);
+    t.set_size(1.0);
+    t.set_mix(1.0);
+    t.set_drive(0.0);
+    t.set_emphasis(0.0);
+
+    // A burst, then the tail on its own: the late field is what rings, and the input
+    // should not be in the picture.
+    let n = (SR * 4.0) as usize;
+    let mut h = Vec::with_capacity(n);
+    for k in 0..n {
+        let x = if k < 256 {
+            (k as f32 * 0.17).sin() * (1.0 - k as f32 / 256.0)
+        } else {
+            0.0
+        };
+        let (l, _) = t.process(x, x);
+        h.push(l);
+    }
+
+    // From half a second in, so only the established field is measured.
+    let from = (SR * 0.5) as usize;
+    let len = 1 << 16;
+    let mut buf: Vec<f32> = h[from..from + len].to_vec();
+    // Hann, so a sharp mode does not smear across neighbours and read as flat.
+    for (k, v) in buf.iter_mut().enumerate() {
+        let w = 0.5 - 0.5 * (std::f32::consts::TAU * k as f32 / len as f32).cos();
+        *v *= w;
+    }
+
+    let mut planner = RealFftPlanner::<f32>::new();
+    let fft = planner.plan_fft_forward(len);
+    let mut spec = fft.make_output_vec();
+    fft.process(&mut buf, &mut spec).unwrap();
+
+    let mag = |hz: f32| {
+        // Average a narrow band, so one bin landing between modes does not decide it.
+        let centre = (hz / SR * len as f32) as usize;
+        let half = (60.0 / SR * len as f32) as usize;
+        let lo = centre.saturating_sub(half);
+        let hi = (centre + half).min(spec.len() - 1);
+        let s: f32 = spec[lo..=hi].iter().map(|c| c.norm_sqr()).sum();
+        (s / (hi - lo + 1) as f32).sqrt()
+    };
+
+    let probes = [
+        2_000.0f32, 2_800.0, 3_400.0, 4_000.0, 4_400.0, 4_800.0, 5_600.0, 6_500.0, 8_000.0,
+    ];
+    let levels: Vec<f32> = probes.iter().map(|&f| mag(f)).collect();
+    let mean = levels.iter().sum::<f32>() / levels.len() as f32;
+
+    print!("     ");
+    for v in &levels {
+        print!("{:>7.1}", 20.0 * (v / mean).max(1e-9).log10());
+    }
+    println!();
+
+    let (peak_i, _) = levels
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+        .unwrap();
+    println!("\n  Loudest of these: {:.0} Hz.", probes[peak_i]);
+    println!("\n  Every spring carries the same profile, so all three have their group");
+    println!("  delay maximum at the same frequency — and so do both channels. Where");
+    println!("  group delay peaks the loop's modes crowd together, so six loops are");
+    println!("  crowding modes at one frequency rather than three pairs at three.");
+}
+
+/// Why the transition survives longest: it goes round fewer times.
+///
+/// A loop's decay is per *traversal*, and dispersion makes the traversal time depend on
+/// frequency. At the transition the group delay is largest, so energy there completes
+/// fewer round trips a second than energy either side of it — and so loses less loop gain
+/// in the same wall-clock second. The peak in the tail is not a resonance: it is the band
+/// that is going round slowest.
+fn the_transition_decays_slowest_because_it_goes_round_least() {
+    println!("\n\n  Per-band decay in the tank, and the round trips that explain it.");
+    println!("      band     loop(ms)  trips/s   decay(dB/s)   per trip(dB)");
+
+    let probes = [2_000.0f32, 3_000.0, 4_000.0, 4_400.0, 4_800.0];
+    let spring_ms = 37.0;
+
+    for hz in probes {
+        // Loop time at this frequency: the spring, plus what the cascade adds there.
+        let cascade = arrival_ms(100, Profile::TANK, hz);
+        let loop_ms = spring_ms + cascade;
+        let trips = 1_000.0 / loop_ms;
+
+        let mut s = Spring::new(60.0, 100, Profile::TANK, SR);
+        s.set_delay_ms(spring_ms, SR);
+        s.set_feedback(0.8);
+
+        let n = (SR * 3.0) as usize;
+        let mut h = Vec::with_capacity(n);
+        h.push(s.process(1.0));
+        for _ in 1..n {
+            h.push(s.process(0.0));
+        }
+
+        // Envelope at this frequency, then the slope of its log over a stretch of tail.
+        let step = std::f32::consts::TAU * hz / SR;
+        let b = (-std::f32::consts::TAU * 40.0 / SR).exp();
+        let mut lp = (0.0f32, 0.0f32);
+        let mut env = Vec::with_capacity(n);
+        for (k, &v) in h.iter().enumerate() {
+            let t = k as f32 * step;
+            lp.0 = (1.0 - b) * (v * t.cos()) + b * lp.0;
+            lp.1 = (1.0 - b) * (v * t.sin()) + b * lp.1;
+            env.push((lp.0 * lp.0 + lp.1 * lp.1).sqrt());
+        }
+
+        let at = |secs: f32| {
+            let i = (secs * SR) as usize;
+            20.0 * env[i.min(env.len() - 1)].max(1e-12).log10()
+        };
+        let decay = (at(0.4) - at(1.4)) / 1.0;
+
+        println!(
+            "      {hz:<8.0} {loop_ms:>8.1} {trips:>8.1} {decay:>13.1} {:>14.2}",
+            decay / trips
+        );
+    }
+
+    println!("\n  Decay per *trip* is about the same everywhere, which is the loop gain");
+    println!("  and the filter doing what they should. Decay per *second* is not, because");
+    println!("  the transition takes 96 ms to go round where 2 kHz takes 41 — so it rings");
+    println!("  about 2.3 times as long in wall-clock terms. That is the peak in");
+    println!("  the tail, and it is a consequence of putting a peaked group delay in a");
+    println!("  feedback loop rather than anything resonating.");
+}
+
+/// The trade the loop filter's corner makes: drip against the ringing at fC.
+///
+/// Both complaints are the same knob seen from two sides. Put the corner on the
+/// transition and the chirp band dies before the drip is over; put it far above and the
+/// transition rings on alone after everything around it has gone. This is the table that
+/// picks a place to stand.
+fn where_the_corner_goes_trades_drip_against_ring() {
+    use realfft::RealFftPlanner;
+
+    println!("\n\n  Corner above fC, against drip and against the ring it leaves.");
+    println!("      corner      drips    4.8k vs neighbours (dB)");
+
+    let peak = Dispersion::new(1, Profile::TANK, SR).peak_hz();
+
+    for mult in [1.0f32, 1.15, 1.35, 1.6, 2.0] {
+        let corner = peak * mult;
+
+        // Drip count, as before: echoes whose chirp band is still within 30 dB.
+        let mut s = Spring::new(60.0, 100, Profile::TANK, SR);
+        s.set_delay_ms(37.0, SR);
+        s.set_feedback(0.8);
+        s.set_damping(corner, SR);
+        let n = (SR * 2.0) as usize;
+        let mut h = Vec::with_capacity(n);
+        h.push(s.process(1.0));
+        for _ in 1..n {
+            h.push(s.process(0.0));
+        }
+        let env_at = |h: &[f32], hz: f32| {
+            let step = std::f32::consts::TAU * hz / SR;
+            let b = (-std::f32::consts::TAU * 80.0 / SR).exp();
+            let mut lp = (0.0f32, 0.0f32);
+            let mut env = Vec::with_capacity(h.len());
+            for (k, &v) in h.iter().enumerate() {
+                let t = k as f32 * step;
+                lp.0 = (1.0 - b) * (v * t.cos()) + b * lp.0;
+                lp.1 = (1.0 - b) * (v * t.sin()) + b * lp.1;
+                env.push((lp.0 * lp.0 + lp.1 * lp.1).sqrt());
+            }
+            env
+        };
+        let env = env_at(&h, 4_200.0);
+        let first = env.iter().cloned().fold(0.0f32, f32::max).max(1e-9);
+        let mut drips = 0;
+        for echo in 1..40 {
+            let at = ((echo as f32 * 37.0) * 1e-3 * SR) as usize;
+            if env.get(at).copied().unwrap_or(0.0) / first > 10f32.powf(-30.0 / 20.0) {
+                drips = echo;
+            }
+        }
+
+        // The ring: how far 4.8 kHz stands above 4.0 and 5.6 in the late tail.
+        let mut t = SpringTank::new(SR);
+        t.set_size(1.0);
+        t.set_mix(1.0);
+        t.set_drive(0.0);
+        t.set_emphasis(0.0);
+        t.set_damping_corner(corner);
+        let n = (SR * 4.0) as usize;
+        let mut th = Vec::with_capacity(n);
+        for k in 0..n {
+            let x = if k < 256 {
+                (k as f32 * 0.17).sin() * (1.0 - k as f32 / 256.0)
+            } else {
+                0.0
+            };
+            th.push(t.process(x, x).0);
+        }
+        let from = (SR * 0.5) as usize;
+        let len = 1 << 16;
+        let mut buf: Vec<f32> = th[from..from + len].to_vec();
+        for (k, v) in buf.iter_mut().enumerate() {
+            let w = 0.5 - 0.5 * (std::f32::consts::TAU * k as f32 / len as f32).cos();
+            *v *= w;
+        }
+        let mut planner = RealFftPlanner::<f32>::new();
+        let fft = planner.plan_fft_forward(len);
+        let mut spec = fft.make_output_vec();
+        fft.process(&mut buf, &mut spec).unwrap();
+        let mag = |hz: f32| {
+            let centre = (hz / SR * len as f32) as usize;
+            let half = (60.0 / SR * len as f32) as usize;
+            let lo = centre.saturating_sub(half);
+            let hi = (centre + half).min(spec.len() - 1);
+            let s: f32 = spec[lo..=hi].iter().map(|c| c.norm_sqr()).sum();
+            (s / (hi - lo + 1) as f32).sqrt()
+        };
+        let ring = 20.0
+            * (mag(4_800.0) / (0.5 * (mag(4_000.0) + mag(5_600.0))).max(1e-12))
+                .max(1e-9)
+                .log10();
+
+        println!("      x{mult:<10.2} {drips:>5} {ring:>18.1}");
+    }
+
+    println!("\n  The ring does not move. It is within half a decibel at every corner from");
+    println!("  the transition to an octave above it, while the drip nearly doubles — so");
+    println!("  this is not a trade at all, and the table was written expecting one. The");
+    println!("  corner buys drip and has no say in the ringing, which is why play-testing");
+    println!("  heard the harshness before and after the corner moved.");
+    println!("\n  That follows from the mechanism: the ring is the transition taking longer");
+    println!("  to go round, and a lowpass changes how much is lost per trip, not how");
+    println!("  many trips happen. The remedy has to touch the group delay itself.");
+}
+
+/// What does govern the ring: how sharply the group delay peaks.
+///
+/// Decay per second is decay per trip times trips per second, and the loop filter only
+/// reaches the first. The second is set by the group delay, and how *concentrated* that
+/// is at the transition is the coefficient's job. A broad peak means the bands either
+/// side of the transition go round at similar rates and decay together; a sharp one means
+/// the transition is left ringing by itself.
+fn the_coefficient_governs_the_ring() {
+    println!("\n\n  Decay in dB/s by band, against the cascade coefficient.");
+    println!("      coeff     2kHz   4kHz  4.8kHz   spread   chirp(ms)");
+
+    for coeff in [0.4f32, 0.55, 0.72, 0.85] {
+        let p = Profile {
+            peak_hz: Profile::TANK.peak_hz,
+            coefficient: coeff,
+        };
+
+        let decay_at = |hz: f32| {
+            let mut s = Spring::new(60.0, 100, p, SR);
+            s.set_delay_ms(37.0, SR);
+            s.set_feedback(0.8);
+            let n = (SR * 3.0) as usize;
+            let mut h = Vec::with_capacity(n);
+            h.push(s.process(1.0));
+            for _ in 1..n {
+                h.push(s.process(0.0));
+            }
+            let step = std::f32::consts::TAU * hz / SR;
+            let b = (-std::f32::consts::TAU * 40.0 / SR).exp();
+            let mut lp = (0.0f32, 0.0f32);
+            let mut env = Vec::with_capacity(n);
+            for (k, &v) in h.iter().enumerate() {
+                let t = k as f32 * step;
+                lp.0 = (1.0 - b) * (v * t.cos()) + b * lp.0;
+                lp.1 = (1.0 - b) * (v * t.sin()) + b * lp.1;
+                env.push((lp.0 * lp.0 + lp.1 * lp.1).sqrt());
+            }
+            let at = |secs: f32| {
+                let i = (secs * SR) as usize;
+                20.0 * env[i.min(env.len() - 1)].max(1e-12).log10()
+            };
+            at(0.4) - at(1.4)
+        };
+
+        let (a, b2, c) = (decay_at(2_000.0), decay_at(4_000.0), decay_at(4_800.0));
+        let spread = a.max(b2).max(c) - a.min(b2).min(c);
+
+        let probes = [300.0f32, 1_000.0, 2_000.0, 3_000.0, 4_200.0];
+        let arr: Vec<f32> = probes.iter().map(|&f| arrival_ms(100, p, f)).collect();
+        let chirp = arr.iter().cloned().fold(0.0f32, f32::max)
+            - arr.iter().cloned().fold(f32::INFINITY, f32::min);
+
+        println!("      {coeff:<9.2}{a:>7.0}{b2:>7.0}{c:>8.0}{spread:>9.0}{chirp:>12.1}");
+    }
+
+    println!("\n  A lower coefficient narrows the gap between how fast the bands decay,");
+    println!("  because it spreads the group delay instead of piling it on the");
+    println!("  transition. It costs chirp length, which is drip. That is the real");
+    println!("  trade, and it is between the ring and the drip rather than between");
+    println!("  either of them and the loop filter.");
+}
+
+/// Buying the drip back with feedback, now that the bands decay together.
+///
+/// Flattening the group delay cost drips, because a shorter chirp needs fewer traversals
+/// to fade. Feedback buys traversals back — and it was unsafe to spend before, because
+/// with the bands decaying at different rates more feedback meant a longer *ring* at the
+/// transition rather than a longer drip. With the rates matched it lengthens everything
+/// together, which is what a bigger tank does.
+fn feedback_buys_the_drip_back() {
+    println!("\n\n  Feedback against drip and against how evenly the bands decay.");
+    println!("      feedback   drips   decay spread (dB/s)");
+
+    for fb in [0.78f32, 0.82, 0.86, 0.90] {
+        let p = Profile::TANK;
+
+        let mut s = Spring::new(60.0, 100, p, SR);
+        s.set_delay_ms(37.0, SR);
+        s.set_feedback(fb);
+        let n = (SR * 3.0) as usize;
+        let mut h = Vec::with_capacity(n);
+        h.push(s.process(1.0));
+        for _ in 1..n {
+            h.push(s.process(0.0));
+        }
+
+        let env_at = |h: &[f32], hz: f32| {
+            let step = std::f32::consts::TAU * hz / SR;
+            let b = (-std::f32::consts::TAU * 60.0 / SR).exp();
+            let mut lp = (0.0f32, 0.0f32);
+            let mut env = Vec::with_capacity(h.len());
+            for (k, &v) in h.iter().enumerate() {
+                let t = k as f32 * step;
+                lp.0 = (1.0 - b) * (v * t.cos()) + b * lp.0;
+                lp.1 = (1.0 - b) * (v * t.sin()) + b * lp.1;
+                env.push((lp.0 * lp.0 + lp.1 * lp.1).sqrt());
+            }
+            env
+        };
+
+        let env = env_at(&h, 4_200.0);
+        let first = env.iter().cloned().fold(0.0f32, f32::max).max(1e-9);
+        let mut drips = 0;
+        for echo in 1..40 {
+            let at = ((echo as f32 * 37.0) * 1e-3 * SR) as usize;
+            if env.get(at).copied().unwrap_or(0.0) / first > 10f32.powf(-30.0 / 20.0) {
+                drips = echo;
+            }
+        }
+
+        let decay = |hz: f32| {
+            let e = env_at(&h, hz);
+            let at = |secs: f32| {
+                let i = (secs * SR) as usize;
+                20.0 * e[i.min(e.len() - 1)].max(1e-12).log10()
+            };
+            at(0.4) - at(1.4)
+        };
+        let (a, b2, c) = (decay(2_000.0), decay(4_000.0), decay(4_800.0));
+        let spread = a.max(b2).max(c) - a.min(b2).min(c);
+
+        println!("      {fb:<10.2} {drips:>5} {spread:>20.0}");
+    }
+
+    println!("\n  The spread does not stay put: more traversals magnify whatever per-trip");
+    println!("  difference is left, so feedback buys drip and pays for it in evenness.");
+    println!("  This table was written expecting otherwise, and does not show it.");
+    println!("\n  It is still a good trade from where this started. The build that was");
+    println!("  called harsh ran a sharp cascade at 0.80 and measured 21 drips against a");
+    println!("  spread of 36. A flat cascade at 0.86 measures 20 drips against 16: the");
+    println!("  same drip for less than half the imbalance.");
+}
+
 fn main() {
     println!("Does a long allpass cascade disperse? (S1, issue #11)");
     the_chirp_climbs_to_the_transition_and_falls_past_it();
@@ -486,6 +867,11 @@ fn main() {
     the_loop_filter_eats_the_band_that_chirps();
     the_drip_is_counted_in_echoes();
     more_sections_stop_buying_drip_once_the_chirp_fills_the_gap();
+    the_tail_builds_a_peak_at_the_transition();
+    the_transition_decays_slowest_because_it_goes_round_least();
+    where_the_corner_goes_trades_drip_against_ring();
+    the_coefficient_governs_the_ring();
+    feedback_buys_the_drip_back();
     the_tail_chirps();
     the_tank_inherits_the_cascades_shape();
     two_tanks_cost_about_twice_one();

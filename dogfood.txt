@@ -1,19 +1,9 @@
 - tempo sync option in modulation, tremolo, phaser plugins
 - flesh out micropitch/pitch shifter plugin (n voices, cents, delay, mix)
 - update flavour set in modulation plugin
-- delay plugin
 - spring plugin
+- ensure no plugin's presets change things that are not reflected in the UI control set.
+- delay plugin
 - main reverb plugin
-
-
-think about comical plugin naming for public release?
-- micropitch: double short shift
-- modulation: seasick simulator
-- phaser: airsick simulator
-- spring: fish tank
-- tremolo: carsick simulator
-- delay: 
-- reverb:  late bloomer
-
 
 
