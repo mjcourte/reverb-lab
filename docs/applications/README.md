@@ -27,7 +27,8 @@ The split with the rest of the documentation:
 | [Mono Delay](mono.md) | One line read once: the delay with nothing to talk down |
 | [Mega Delay](mega.md) | Two tap engines in parallel, each with its own time and grid |
 | [Multitap Delay](multitap.md) | One line read from four places, each with its own sweep |
+| [Reverb](reverb.md) | One network at the dense end of the axis, and no early reflections |
 
-The other two — Lab and Reverb — still carry their description in their
-module header. They are each under six hundred lines and the header is not yet in the way;
-they move here when they are.
+The Lab still carries its description in its module header. It is under three hundred lines
+and the header is not yet in the way; it moves here when it is.
+
