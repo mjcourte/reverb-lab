@@ -247,6 +247,24 @@ pub const PRESETS: &[Preset] = &[
         ..PLAIN
     },
     Preset {
+        name: "Diffused Quarter",
+        note: "Every repeat is smeared, and because the smearing is in the loop each lap \
+               is softer than the one before it. They stay countable and stay on the \
+               beat; what changes is their edges.",
+        // The simplest panel in the set is the best place to hear what diffusion does:
+        // one line, one tap, no grid and no cross-feed, so the smear is the only thing
+        // happening. Feedback is high enough for the laps to accumulate — the smearing is
+        // in the loop, so it compounds — and still well short of where a diffused delay
+        // stops being a delay (ADR-0067).
+        sync: true,
+        div: TempoDivision::Quarter,
+        feedback: 0.7,
+        damping_hz: 4_500.0,
+        diffusion: 1.0,
+        mix: 0.4,
+        ..PLAIN
+    },
+    Preset {
         name: "Ducked Eighth",
         note: "The repeats step aside while the part is playing and come up in the gaps, \
                which is what lets a long feedback sit under a busy take.",

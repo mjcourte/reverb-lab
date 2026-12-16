@@ -106,3 +106,96 @@ fn a_preset_that_names_a_division_is_actually_synced() {
 
 /// The division a preset that says nothing about tempo is left at.
 const PLAIN_DIV: TempoDivision = TempoDivision::Eighth;
+
+/// A control nothing reaches for is a control nobody finds.
+///
+/// Diffusion is on this panel because the simplest front end in the set is the best place
+/// to hear what it does — one line, one tap, nothing else moving. A table where every
+/// preset left it at zero would make that argument and then not show it.
+#[test]
+fn at_least_one_preset_actually_diffuses() {
+    let diffusing: Vec<&str> = PRESETS
+        .iter()
+        .filter(|p| p.diffusion > 0.0)
+        .map(|p| p.name)
+        .collect();
+    assert!(
+        !diffusing.is_empty(),
+        "no preset diffuses, so nothing on the panel demonstrates the control"
+    );
+}
+
+/// `Diffused Quarter` says the repeats stay on the beat, and at full diffusion that is a
+/// claim about ADR-0067's correction rather than about the time knob.
+///
+/// Four allpasses in the feedback path lengthen the loop by their summed lengths, so
+/// without the correction a synced quarter walks later every lap — and it walks by a fixed
+/// number of milliseconds, which means the error is a larger share of the bar the faster
+/// the tempo. Checked at three tempos for that reason, and against the host's quarter
+/// rather than a figure written here, since a synced preset has no time of its own.
+///
+/// Measured by energy centroid: at full amount every repeat is a smear tens of
+/// milliseconds wide and its brightest sample wanders inside it.
+#[test]
+fn diffused_quarter_stays_on_the_quarter_at_every_tempo() {
+    use crate::units::set_host_tempo;
+    use dsp_core::StereoDelay;
+
+    let preset = PRESETS
+        .iter()
+        .find(|p| p.name == "Diffused Quarter")
+        .expect("the preset is in the table");
+    assert!(
+        preset.diffusion > 0.0,
+        "the preset stopped diffusing, so this is measuring the plain one"
+    );
+
+    let fs = 48_000.0;
+    for bpm in [90.0f32, 120.0, 150.0] {
+        let p = MonoParams::default();
+        let recorder = Recorder::default();
+        preset.apply(&p, &ParamSetter::new(&recorder));
+        set_host_tempo(&p.tempo, bpm);
+
+        let s = mono_setting(&p);
+        let quarter = 60_000.0 / bpm;
+        assert!(
+            (s.time_ms.0 - quarter).abs() < 0.5,
+            "at {bpm} BPM the preset resolved to {} ms rather than a {quarter:.1} ms quarter",
+            s.time_ms.0
+        );
+
+        let mut d = StereoDelay::new(fs, 4.0);
+        s.apply_to(&mut d);
+        assert!(d.diffusion() > 0.0, "the amount did not reach the engine");
+        d.clear();
+
+        let n = (fs * 2.6) as usize;
+        let (mut il, silence) = (vec![0.0f32; n], vec![0.0f32; n]);
+        il[0] = 1.0;
+        let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+        d.process(&il, &silence, &mut ol, &mut or_);
+
+        // Laps two and three. The first is read from the line rather than from the loop,
+        // so no loop length can move it and it would pass whatever the correction did.
+        for lap in 2..=3 {
+            let want = quarter * lap as f32;
+            let half = quarter * 0.45;
+            let a = ((want - half) * 1e-3 * fs) as usize;
+            let b = (((want + half) * 1e-3 * fs) as usize).min(n);
+            let energy: f32 = ol[a..b].iter().map(|v| v * v).sum();
+            assert!(energy > 0.0, "nothing arrived near lap {lap} at {bpm} BPM");
+            let centroid = ol[a..b]
+                .iter()
+                .enumerate()
+                .map(|(i, v)| ((a + i) as f32 / fs * 1000.0) * v * v)
+                .sum::<f32>()
+                / energy;
+            assert!(
+                (centroid - want).abs() < quarter * 0.03,
+                "at {bpm} BPM lap {lap} is centred at {centroid:.1} ms rather than \
+                 {want:.1}, so the diffusers have walked the beat"
+            );
+        }
+    }
+}
