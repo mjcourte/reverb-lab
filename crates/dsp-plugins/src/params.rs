@@ -1857,6 +1857,11 @@ mod tests {
             "Spring",
             &crate::front::spring::SpringParams::default(),
         ));
+        all.extend(named(
+            "Flutter",
+            &crate::front::flutter::FlutterParams::default(),
+        ));
+        all.extend(named("Ring", &crate::front::ring::RingParams::default()));
         maps.clear();
 
         // The list above is written by hand, so adding a plugin and forgetting to add it

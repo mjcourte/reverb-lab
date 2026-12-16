@@ -48,11 +48,16 @@ pub use controls::character::{Character, ValveKind};
 pub use controls::density::DensitySpine;
 pub use controls::tone::Tone;
 pub use denormal::DenormalGuard;
+pub use dynamics::compressor::{Compressor, FLUTTER_OCTAVES};
 pub use dynamics::follower::Dynamics;
 pub use dynamics::gate::Gate;
 pub use dynamics::limiter::Limiter;
 pub use effects::micropitch::Micropitch;
 pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};
+pub use effects::ringmod::{
+    region as ring_region, Region as RingRegion, RingMod, MAX_CARRIER_HZ, PITCH_FLOOR_HZ,
+    SIGN_CHANGE_DEPTH,
+};
 pub use effects::spring::{Dispersion, Profile, Spring, MAX_SECTIONS};
 pub use effects::stereo_delay::StereoDelay;
 pub use effects::tremolo::Tremolo;

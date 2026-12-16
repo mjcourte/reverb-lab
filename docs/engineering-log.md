@@ -4472,3 +4472,53 @@ that really would swallow the spacebar if anything downstream were listening.
 What remains is a choice rather than a fix, because the lever is in a dependency: honour
 the status in a patched baseview, or stop the window taking Win32 focus so the message is
 never addressed to it. Neither is a line of ours to change.
+
+## Sweeping a compressor's release time does nothing, and the control next to it does a lot
+
+The Flutter plugin was asked for as "modulation controls on its release time so we can do
+some forced flutter tremolo post compression". The idea is a good one and the reasoning
+behind it is sound: a tremolo placed *after* a compressor runs on its own clock and ignores
+the music, whereas a sweep placed *inside* the compressor can only move what the compressor
+is already moving, so the depth follows the playing. A tremolo the signal has to earn.
+
+The release time was the obvious place to put the oscillator, and it was built there first:
+one `Lfo` walking the release coefficient multiplicatively, in octaves rather than
+milliseconds so the same gesture means the same thing at a 40 ms release and a 2 s one.
+
+`--bin flutter` then measured it, as the peak-to-peak spread of the output envelope over
+the settled part of a run, against the same figure with the depth at zero. The difference
+is what the control earns. Across four programs — a steady tone at 220 Hz and at 55 Hz,
+bursts with gaps, and plucked notes decaying to nothing — a full-depth sweep across four
+octaves of release earned:
+
+```
+    steady 220 Hz           +0.05 dB
+    steady 55 Hz            -0.09 dB
+    bursts 220 Hz           -0.25 dB
+    decays 220 Hz           -0.40 dB
+```
+
+Nothing, and twice slightly negative. The reason is structural rather than a tuning
+problem, which is why no amount of widening the range would have helped: **release governs
+how fast gain reduction recovers, not where it is recovering to.** On material that
+recovers fully between events — which is most material — changing the release changes the
+journey and leaves the destination alone, and the destination is what the ear hears. On
+material that never recovers there is nothing for a release time to govern at all.
+
+The same oscillator moved to the *threshold* earns, on the same four programs at a 12 dB
+sweep, between +5.48 dB and +8.23 dB. That control moves the target rather than the speed
+it is approached at, so it moves the output. It also keeps the whole property the release
+sweep was reached for: a threshold means nothing to a signal that never crosses it, so a
+level sweep run under the threshold's lowest excursion measures as still (0.00 dB of gain
+reduction, and the program's own envelope unchanged), and the flutter grows with the gain
+reduction as the level comes up — 2.53 dB at 2.4 dB of reduction, 6.79 dB at 16.
+
+So the design claim survived intact and only its implementation was wrong. Both controls
+ship: Sweep is the one that works and Release Flutter is kept beside it, labelled as
+measuring almost nothing, because the measurement needs something to point at and because
+the obvious thing for the next person to try is exactly this. No preset writes it, and
+`no_preset_claims_the_release_sweep_does_something` is what keeps that true.
+
+The method point worth keeping: **the destination of a modulator matters more than its
+depth, its rate or its shape**, and none of those three would have revealed the problem.
+Four octaves is an enormous sweep. It was inaudible because it was pointed at a rate.
