@@ -3,26 +3,41 @@
 use super::*;
 
 #[test]
-fn the_lab_offers_every_preset_the_core_has() {
-    // The Lab used to be four views of one window, and the view decided which families
-    // the menu offered. The views are plugins now, so the menu's job is only to not
-    // lose anything: a preset the core names and no front end offers is a preset that
-    // has become unreachable without anyone noticing, which is the failure R82 and the
-    // audit after it turned up twice in the DSP.
+fn the_lab_offers_the_series_path_presets_and_only_those() {
+    // The Lab used to offer every preset the core named, because the views that filtered
+    // the menu had become plugins and nothing else was offering them. The plugins carry
+    // their own re-cut tables now, so the menu's job is the Reverb's: offer this front
+    // end's family, whole. The core's delay and modulation entries stay where they are —
+    // they are what `dsp-measure --bin presets` measures — and the panel that owns each
+    // sound is where a player reaches for it.
     let offered = presets::all();
     let core = dsp_core::instrument::presets::all();
+    let mine: Vec<_> = core
+        .iter()
+        .filter(|p| p.family == dsp_core::Family::Lab)
+        .collect();
+
     assert_eq!(
         offered.len(),
-        core.len(),
-        "the Lab offers {} of the core's {} presets",
+        mine.len(),
+        "the Lab offers {} of its own {} presets",
         offered.len(),
-        core.len()
+        mine.len()
     );
-    for preset in &core {
+    for preset in &mine {
         assert!(
             offered.iter().any(|p| p.name == preset.name),
             "the Lab hides {}",
             preset.name
+        );
+    }
+    for preset in &offered {
+        assert_eq!(
+            preset.family,
+            dsp_core::Family::Lab,
+            "{} is {:?}, which another panel owns",
+            preset.name,
+            preset.family
         );
     }
 }

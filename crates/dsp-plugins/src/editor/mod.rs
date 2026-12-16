@@ -240,7 +240,7 @@ const fn taller(a: f32, b: f32) -> f32 {
 /// Only the last column carries the Notes block. Every multi-row selector is one row
 /// now that the enums are drop-downs, which is where the space for the delay rows came
 /// from: Range was four rows, Channel Mode four, Mix Topology three.
-const COLUMN_ROWS: [f32; 3] = [3.0, 5.0, 1.0];
+const COLUMN_ROWS: [f32; 3] = [1.0, 5.0, 1.0];
 const COLUMN_KNOB_ROWS: [f32; 3] = [2.0, 2.0, 0.0];
 const COLUMN_GROUP_ROWS: [f32; 3] = [2.0, 1.0, 4.0];
 const COLUMN_HEADINGS: [f32; 3] = [2.0, 3.0, 1.0];
@@ -1063,7 +1063,6 @@ pub(crate) fn layout(
                     });
 
                     section(ui, "Early Reflections (Delay)", Some(PANEL_WIDTH), |ui| {
-                        dropdown(ui, "Range", &p.early.range, setter);
                         // Every switch in the corner of the knob it governs,
                         // which is how the Delay front end draws the same
                         // three. Each one was a row of its own here, and a row
@@ -1134,11 +1133,6 @@ pub(crate) fn layout(
                         // the trains are the Multitap's and the Mega's subject rather
                         // than a row of four knobs under a delay (ADR-0063).
                         dropdown(ui, "Device", &p.early.delay_device, setter);
-                        // Char In Loop stays a row: it says where the character
-                        // sits rather than whether this dial is in charge, so a
-                        // corner that greys the knob out would be the wrong
-                        // gesture for it.
-                        toggle(ui, "Char In Loop", &p.early.delay_char_in_loop, setter);
                     });
                 });
 

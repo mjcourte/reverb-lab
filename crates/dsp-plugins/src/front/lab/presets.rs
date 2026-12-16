@@ -5,12 +5,15 @@
 //! Lab decides about them is narrower than what every other front end decides, and that
 //! narrowness is the whole of this module.
 //!
-//! It offers **all** of them, filtered only by the [`Application`] on screen, and it writes
-//! **all** of each one. Both follow from the Lab nesting every group: there is nothing it
-//! holds, so there is no group a load has to step around, and no family whose presets it
-//! could not play. The two lists the Reverb's module needs — which presets are mine, which
-//! groups may be written — are here a filter and a single call.
+//! It offers the [`Family::Lab`] presets — the ones that run the series path, a delay into
+//! a reverb, which is the thing no other front end can be asked for. The delay and
+//! modulation families the menu used to carry are each a plugin's own subject now, re-cut
+//! against the panel that owns them, and a menu that offered them here offered a second
+//! route to a sound the player already has a panel for. It still writes **all** of each
+//! one, because the Lab nests every group: there is nothing it holds, so there is no group
+//! a load has to step around.
 
+use dsp_core::Family;
 use nice_plug::prelude::*;
 
 pub(crate) use crate::presets::Preset;
@@ -18,11 +21,12 @@ pub(crate) use crate::presets::Preset;
 use crate::presets as core_presets;
 use crate::LabParams;
 
-/// Every preset, in the core's order. The Lab offers all of them: it is the front end
-/// that holds every group, and the Delay and the Reverb that were views of it now ship
-/// as plugins of their own.
+/// The presets this front end offers, in the core's order.
 pub(crate) fn all() -> Vec<Preset> {
     core_presets::all()
+        .into_iter()
+        .filter(|preset| preset.family == Family::Lab)
+        .collect()
 }
 
 /// Write a preset into the Lab, which is every group it has.

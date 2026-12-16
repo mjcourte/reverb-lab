@@ -13,13 +13,11 @@ mod tests;
 use crate::editor;
 use crate::engine::{EngineParams, EngineState};
 use crate::params::{audible_halves, LabParams};
-use crate::units::DelayRange;
 use crate::units::DEFAULT_TEMPO;
 use crate::VENDOR_NAME;
 use dsp_core::DenormalGuard;
 use nice_plug::prelude::*;
 use std::num::NonZeroU32;
-use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 /// The Lab's name on its panel and in the host.
@@ -38,10 +36,9 @@ pub struct BitShopLab {
 
 impl Default for BitShopLab {
     fn default() -> Self {
-        let range_state = Arc::new(AtomicU32::new(DelayRange::Short.to_u32()));
         Self {
-            params: Arc::new(LabParams::new(Arc::clone(&range_state))),
-            state: EngineState::new(range_state),
+            params: Arc::new(LabParams::new()),
+            state: EngineState::new(),
         }
     }
 }

@@ -34,7 +34,6 @@ use nice_plug_egui::{
     NiceEguiApp, RepaintNotifier,
 };
 use std::num::NonZeroU32;
-use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 pub(crate) mod presets;
@@ -51,9 +50,9 @@ use crate::editor::{
 use crate::units::DEFAULT_TEMPO;
 use crate::VENDOR_NAME;
 use crate::{
-    audible_halves, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EarlyMixGroup,
-    EngineParams, EngineState, GateGroup, LateGroup, LateMixGroup, LimiterGroup, MicropitchGroup,
-    MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TapsGroup, TremGroup,
+    audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, EngineParams,
+    EngineState, GateGroup, LateGroup, LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup,
+    NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TapsGroup, TremGroup,
 };
 use dsp_core::DenormalGuard;
 
@@ -156,7 +155,7 @@ impl ReverbParams {
         }
     }
 
-    pub fn new(range_state: Arc<AtomicU32>) -> Self {
+    pub fn new() -> Self {
         Self {
             editor_state: default_state(),
 
@@ -175,7 +174,7 @@ impl ReverbParams {
             taps: TapsGroup::default(),
             late_mix: LateMixGroup::default(),
             limiter: LimiterGroup::default(),
-            early: EarlyGroup::new(range_state),
+            early: EarlyGroup::new(),
             early_mix: EarlyMixGroup::default(),
             trem: TremGroup::default(),
             routing: RoutingGroup::default(),
@@ -208,7 +207,7 @@ impl ReverbParams {
 
 impl Default for ReverbParams {
     fn default() -> Self {
-        Self::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())))
+        Self::new()
     }
 }
 
@@ -231,10 +230,9 @@ pub struct BitShopReverb {
 
 impl Default for BitShopReverb {
     fn default() -> Self {
-        let range_state = Arc::new(AtomicU32::new(DelayRange::Short.to_u32()));
         Self {
-            params: Arc::new(ReverbParams::new(Arc::clone(&range_state))),
-            state: EngineState::new(range_state),
+            params: Arc::new(ReverbParams::new()),
+            state: EngineState::new(),
         }
     }
 }

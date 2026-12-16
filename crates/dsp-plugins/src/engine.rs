@@ -10,12 +10,10 @@ use crate::params::{
     LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
     RoutingGroup, TailGroup, TapsGroup, TremGroup, GAIN_SMOOTH_MS,
 };
-use crate::units::GatePosition;
+use crate::units::{delay_time_ms, GatePosition, MAX_MOD_DEPTH_MS};
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
 use dsp_core::{Engine, Settings};
 use nice_plug::prelude::*;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
 
 /// Fallback scratch size before the host tells us its real maximum block size.
 const DEFAULT_MAX_BLOCK: usize = 1 << 14;
@@ -44,10 +42,6 @@ const DENSITY_SLEW_PER_SEC: f32 = 1.0;
 /// per-sample level writing that follows it, exist once for every front end that is a view
 /// of `Engine` (ADR-0053). A front end is then its parameter groups, its panel and this.
 pub(crate) struct EngineState {
-    /// The current range, shared with the time parameters' formatters so they can print
-    /// milliseconds. Updated from `render`; a host that is not processing will show a
-    /// stale time until it resumes.
-    pub range_state: Arc<AtomicU32>,
     pub sample_rate: f32,
 
     /// The chain itself, which lives in `dsp-core` so that what a preset does can be
@@ -73,9 +67,8 @@ pub(crate) struct EngineState {
 }
 
 impl EngineState {
-    pub(crate) fn new(range_state: Arc<AtomicU32>) -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            range_state,
             sample_rate: 48_000.0,
             engine: Engine::new(
                 48_000.0,
@@ -157,10 +150,6 @@ impl EngineState {
         }
 
         // ---- block-rate structural parameters ----
-        // Publish the range so the time parameters' formatters can print milliseconds.
-        let range = ep.early.range.value();
-        self.range_state.store(range.to_u32(), Ordering::Relaxed);
-
         // The mutes, retargeted per block and ramped per sample. Both act on what reaches
         // the output and neither touches the send, which is taken from the delay ahead of
         // its level and so is pre-fader already: muting the delay to listen to the tail
@@ -184,11 +173,11 @@ impl EngineState {
             };
             (l, r)
         } else {
-            let l = range.time_ms(ep.early.delay_time_l.value());
+            let l = delay_time_ms(ep.early.delay_time_l.value());
             let r = if ep.early.delay_link.value() {
                 l
             } else {
-                range.time_ms(ep.early.delay_time_r.value())
+                delay_time_ms(ep.early.delay_time_r.value())
             };
             (l, r)
         };
@@ -238,13 +227,15 @@ impl EngineState {
             delay_damping_hz: ep.early.delay_damping.value(),
             character: ep.early.delay_character.value(),
             flavour: ep.early.delay_device.value().to_core(),
-            character_in_loop: ep.early.delay_char_in_loop.value(),
+            // Always in the loop, as the Delay front end runs it: the switch said where
+            // the character sat, and with one place left to put it there is nothing to say.
+            character_in_loop: true,
             delay_input_focus: ep.early.delay_input_focus.value(),
             taps: ep.taps.delay_taps.value() as usize,
             tap_spacing: ep.taps.delay_tap_spacing.value(),
             tap_decay_db: ep.taps.delay_tap_decay.value(),
             tap_spread: ep.taps.delay_tap_spread.value(),
-            mod_depth_ms: ep.early.mod_depth.value() * range.max_mod_depth_ms(),
+            mod_depth_ms: ep.early.mod_depth.value() * MAX_MOD_DEPTH_MS,
             mod_rate_hz: ep.early.mod_rate.value(),
             mod_shape: ep.early.mod_shape.value().to_core(),
             mod_skew: ep.early.mod_skew.value(),

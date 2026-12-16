@@ -20,10 +20,10 @@ use dsp_core::{Family, Settings};
 use nice_plug::prelude::*;
 
 use crate::{
-    ContinuumGroup, DelayRange, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup,
-    GatePosition, InputMode, LabParams, LateGroup, LateMixGroup, LimiterGroup, LineCount,
-    MicropitchGroup, MixTopology, ModShape, NetworkShapeGroup, OutputGroup, RoutingGroup,
-    TailGroup, TapsGroup, TempoDivision, TremGroup,
+    delay_norm_from_ms, ContinuumGroup, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup,
+    GateGroup, GatePosition, InputMode, LabParams, LateGroup, LateMixGroup, LimiterGroup,
+    LineCount, MicropitchGroup, MixTopology, ModShape, NetworkShapeGroup, OutputGroup,
+    RoutingGroup, TailGroup, TapsGroup, TempoDivision, TremGroup, MAX_MOD_DEPTH_MS,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -45,7 +45,6 @@ macro_rules! set {
 /// separately for the write-back to land where the preset's author meant it to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Surface {
-    pub range: DelayRange,
     pub sync: bool,
     pub div_l: TempoDivision,
     pub div_r: TempoDivision,
@@ -58,7 +57,6 @@ pub struct Surface {
 impl Default for Surface {
     fn default() -> Self {
         Self {
-            range: DelayRange::Short,
             sync: false,
             div_l: TempoDivision::Eighth,
             div_r: TempoDivision::QuarterDotted,
@@ -71,37 +69,29 @@ impl Default for Surface {
 impl Surface {
     /// The controls a preset was written in, keyed on its permanent id.
     ///
-    /// Not a field of the core table, because a range is not a fact about the sound: a
-    /// preset whose times happen to suit the Short range says nothing to the engine by
+    /// Not a field of the core table, because a link flag is not a fact about the sound: a
+    /// preset whose two sides happen to hold the same delay says nothing to the engine by
     /// sitting there, and `dsp-core` has no business knowing what a tempo division is
     /// (ADR-0045).
     ///
     /// **Exhaustive, and keyed on [`PresetId`] rather than on the display name.** It was a
     /// match on `name` with a `_` arm, which meant a preset renamed in the core silently
-    /// arrived with the default range and link flags — wrong controls, no failure anywhere.
-    /// Ten of the twenty-two depended on that match. Keying on the id makes a rewording
-    /// harmless and, because there is no catch-all, makes adding a preset a compile error
-    /// here until somebody decides what it should look like (ADR-0053).
+    /// arrived with the default link flags — wrong controls, no failure anywhere. Ten of
+    /// the twenty-two depended on that match. Keying on the id makes a rewording harmless
+    /// and, because there is no catch-all, makes adding a preset a compile error here until
+    /// somebody decides what it should look like (ADR-0053).
+    ///
+    /// The delay and modulation ids are still listed, and still carry their link and sync
+    /// flags, even though no front end loads them through this layer any more: they remain
+    /// the core's measured catalogue, and an id listed here is one nobody can add without
+    /// deciding what its controls are.
     fn for_id(id: PresetId) -> Self {
         use PresetId::*;
         match id {
-            // Modulation lives in the two short ranges, which also scale the sweep depth
-            // down to something a 12 ms delay can use.
-            Micropitch | Chorus => Self {
-                range: DelayRange::Chorus,
-                ..Self::default()
-            },
             // One time written once, because the two sides hold the same delay and the
-            // width is the half-turn sweep phase rather than the times disagreeing. The
-            // Chorus range is also what scales the sweep: these depths are a fraction of
-            // its ceiling, not milliseconds.
+            // width is the half-turn sweep phase rather than the times disagreeing.
             DimensionOne | DimensionTwo | DimensionThree | DimensionFour => Self {
-                range: DelayRange::Chorus,
                 link: true,
-                ..Self::default()
-            },
-            Flange => Self {
-                range: DelayRange::Flange,
                 ..Self::default()
             },
             // One time, written once: these are not stereo delays and linking says so.
@@ -109,18 +99,15 @@ impl Surface {
                 link: true,
                 ..Self::default()
             },
-            // Two free-running times, neither following the other, and a range that
-            // reaches 798 ms. Feedback is unlinked because the two tails differing is
-            // the sound.
+            // Two free-running times, neither following the other. Feedback is unlinked
+            // because the two tails differing is the sound.
             DualDigital => Self {
-                range: DelayRange::Long,
                 fb_link: false,
                 ..Self::default()
             },
-            // An 876 ms lap needs the range that reaches it, and both sides read the same
-            // line: the figure is made by the taps, not by the two channels disagreeing.
+            // Both sides read the same line: the figure is made by the taps, not by the
+            // two channels disagreeing.
             CircularDelays => Self {
-                range: DelayRange::Long,
                 link: true,
                 ..Self::default()
             },
@@ -142,20 +129,13 @@ impl Surface {
             },
             // Written in the defaults. Listed rather than left to a catch-all, so that a
             // preset added to the core arrives here as a compile error and not as a guess.
-            PingPongDelay | TapeEcho | Symphonic | TriStereo | Ambience | Room | Chamber
-            | Plate | Hall | Cathedral | Cloud | Undertow | Glassworks | Driftwood | Nebula => {
-                Self::default()
-            }
-            // The Lab's own. Every one of them reaches past 400 ms on at least one side,
-            // so none can be written in the Short range; and every one has the two
-            // feedbacks disagreeing, which is what keeps the two sides from decaying as
-            // one voice, so the link has to be off for the panel to show what is there.
-            Shatter => Self {
-                fb_link: false,
-                ..Self::default()
-            },
-            Cascade | GravityWell | BreathingRoom | TapeCathedral => Self {
-                range: DelayRange::Long,
+            Micropitch | Chorus | Flange | PingPongDelay | TapeEcho | Symphonic | TriStereo
+            | Ambience | Room | Chamber | Plate | Hall | Cathedral | Cloud | Undertow
+            | Glassworks | Driftwood | Nebula => Self::default(),
+            // The Lab's own. Every one has the two feedbacks disagreeing, which is what
+            // keeps the two sides from decaying as one voice, so the link has to be off
+            // for the panel to show what is there.
+            Shatter | Cascade | GravityWell | BreathingRoom | TapeCathedral => Self {
                 fb_link: false,
                 ..Self::default()
             },
@@ -224,15 +204,11 @@ impl Preset {
     pub fn apply_early(&self, g: &EarlyGroup, setter: &ParamSetter) {
         let s = &self.settings;
         let surface = self.surface;
-        let range = surface.range;
-
-        // The range has to be set before the times, because a time is normalised within
-        // whatever range is active.
-        set!(setter, &g.range, range);
+        // Normalised within the one band of delay times there is.
         // Written even on a synced preset, so that switching sync off lands on the time
         // the preset means rather than on whatever was there before.
-        set!(setter, &g.delay_time_l, range.norm_from_ms(s.delay_ms.0));
-        set!(setter, &g.delay_time_r, range.norm_from_ms(s.delay_ms.1));
+        set!(setter, &g.delay_time_l, delay_norm_from_ms(s.delay_ms.0));
+        set!(setter, &g.delay_time_r, delay_norm_from_ms(s.delay_ms.1));
         set!(setter, &g.delay_offset_l, s.delay_offset.0);
         set!(setter, &g.delay_offset_r, s.delay_offset.1);
         set!(setter, &g.delay_link, surface.link);
@@ -248,14 +224,9 @@ impl Preset {
         set!(setter, &g.delay_damping, s.delay_damping_hz);
         set!(setter, &g.delay_character, s.character);
         set!(setter, &g.delay_device, Device::from_core(s.flavour));
-        set!(setter, &g.delay_char_in_loop, s.character_in_loop);
-        // Depth is a fraction of what the range allows, so it is divided by the same
+        // Depth is a fraction of what the band allows, so it is divided by the same
         // ceiling the block rate multiplies it by.
-        set!(
-            setter,
-            &g.mod_depth,
-            s.mod_depth_ms / range.max_mod_depth_ms()
-        );
+        set!(setter, &g.mod_depth, s.mod_depth_ms / MAX_MOD_DEPTH_MS);
         set!(setter, &g.mod_rate, s.mod_rate_hz);
         set!(setter, &g.mod_shape, ModShape::from_core(s.mod_shape));
         set!(setter, &g.mod_skew, s.mod_skew);
@@ -402,6 +373,10 @@ impl Preset {
 pub fn all() -> Vec<Preset> {
     dsp_core::instrument::presets::all()
         .into_iter()
+        // The families a front end of this crate loads. The core table is the measured
+        // catalogue and keeps the delay and modulation entries; the panels that own those
+        // sounds carry their own re-cut tables, written in the controls they draw.
+        .filter(|preset| matches!(preset.family, Family::Lab | Family::Reverb))
         .map(|preset| Preset {
             name: preset.name,
             note: preset.note,

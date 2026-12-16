@@ -58,7 +58,8 @@ pub use crate::params::{
     RoutingGroup, TailGroup, TapsGroup, TremGroup,
 };
 pub use crate::units::{
-    DelayRange, Device, GatePosition, InputMode, LineCount, MixTopology, ModShape, TempoDivision,
+    delay_norm_from_ms, delay_time_ms, Device, GatePosition, InputMode, LineCount, MixTopology,
+    ModShape, TempoDivision, DELAY_TIME_MS, MAX_MOD_DEPTH_MS,
 };
 
 pub(crate) use crate::engine::EngineParams;

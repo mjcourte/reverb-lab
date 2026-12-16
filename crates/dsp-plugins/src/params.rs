@@ -7,12 +7,11 @@
 //! out of `LateGroup` and `EarlyMixGroup` out of `EarlyGroup`.
 
 use crate::units::{
-    format_ms, parse_leading_f32, DelayRange, Device, GatePosition, InputMode, LineCount,
-    MixTopology, ModShape, TempoDivision,
+    delay_norm_from_ms, delay_time_ms, format_ms, parse_leading_f32, Device, GatePosition,
+    InputMode, LineCount, MixTopology, ModShape, TempoDivision,
 };
 use crate::MAX_PREDELAY_MS;
 use nice_plug::prelude::*;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 /// Gain controls are smoothed per sample; structural controls (delay times, decay,
@@ -99,8 +98,6 @@ impl Default for MicropitchGroup {
 /// the control it reads have to be constructed together.
 #[derive(Params)]
 pub struct EarlyGroup {
-    #[id = "range"]
-    pub range: EnumParam<DelayRange>,
     #[id = "dtimel"]
     pub delay_time_l: FloatParam,
     #[id = "dtimer"]
@@ -131,8 +128,6 @@ pub struct EarlyGroup {
     pub delay_character: FloatParam,
     #[id = "dflav"]
     pub delay_device: EnumParam<Device>,
-    #[id = "dcloop"]
-    pub delay_char_in_loop: BoolParam,
     #[id = "ddamp"]
     pub delay_damping: FloatParam,
     #[id = "dmute"]
@@ -203,43 +198,34 @@ impl Default for EarlyMixGroup {
     }
 }
 
+impl Default for EarlyGroup {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl EarlyGroup {
-    /// Builds the group against the shared delay range, which the two time parameters
-    /// format and parse themselves against.
-    pub fn new(range_state: Arc<AtomicU32>) -> Self {
-        let (fmt_l, parse_l) = (Arc::clone(&range_state), Arc::clone(&range_state));
-        let (fmt_r, parse_r) = (Arc::clone(&range_state), Arc::clone(&range_state));
-
+    /// Builds the group. The two time parameters format and parse themselves against the
+    /// one band of delay times there is, which is [`crate::units::DELAY_TIME_MS`].
+    pub fn new() -> Self {
         Self {
-            range: EnumParam::new("Delay Range", DelayRange::Short),
-
-            // Normalised, with the range doing the mapping; the formatter prints the
+            // Normalised, with the band doing the mapping; the formatter prints the
             // real time so the host still shows milliseconds.
             delay_time_l: FloatParam::new(
                 "Delay Time L",
                 0.5,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
-            .with_value_to_string(Arc::new(move |t| {
-                format_ms(DelayRange::from_u32(fmt_l.load(Ordering::Relaxed)).time_ms(t))
-            }))
-            .with_string_to_value(Arc::new(move |s| {
-                let range = DelayRange::from_u32(parse_l.load(Ordering::Relaxed));
-                parse_leading_f32(s).map(|ms| range.norm_from_ms(ms))
-            })),
+            .with_value_to_string(Arc::new(|t| format_ms(delay_time_ms(t))))
+            .with_string_to_value(Arc::new(|s| parse_leading_f32(s).map(delay_norm_from_ms))),
 
             delay_time_r: FloatParam::new(
                 "Delay Time R",
                 0.65,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
-            .with_value_to_string(Arc::new(move |t| {
-                format_ms(DelayRange::from_u32(fmt_r.load(Ordering::Relaxed)).time_ms(t))
-            }))
-            .with_string_to_value(Arc::new(move |s| {
-                let range = DelayRange::from_u32(parse_r.load(Ordering::Relaxed));
-                parse_leading_f32(s).map(|ms| range.norm_from_ms(ms))
-            })),
+            .with_value_to_string(Arc::new(|t| format_ms(delay_time_ms(t))))
+            .with_string_to_value(Arc::new(|s| parse_leading_f32(s).map(delay_norm_from_ms))),
 
             // Offsets are a fraction of that channel's own delay time, not a
             // time in ms, so 50 % interleaves the channels perfectly whatever
@@ -320,8 +306,6 @@ impl EarlyGroup {
             // In the loop each repeat passes through the blocks again, so grain and
             // distortion build as the echo dies; measured at +3.18 dB of accumulated
             // quantisation noise by repeat 6 against a post quantiser's +0.04 dB.
-            delay_char_in_loop: BoolParam::new("Character In Loop", true),
-
             delay_damping: FloatParam::new(
                 "Delay Damping",
                 8_000.0,
@@ -1442,12 +1426,12 @@ impl LabParams {
 
 impl Default for LabParams {
     fn default() -> Self {
-        Self::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())))
+        Self::new()
     }
 }
 
 impl LabParams {
-    pub fn new(range_state: Arc<AtomicU32>) -> Self {
+    pub fn new() -> Self {
         Self {
             editor_state: crate::editor::default_state(),
 
@@ -1457,7 +1441,7 @@ impl LabParams {
             micro: MicropitchGroup::default(),
             taps: TapsGroup::default(),
 
-            early: EarlyGroup::new(range_state),
+            early: EarlyGroup::new(),
             early_mix: EarlyMixGroup::default(),
             trem: TremGroup::default(),
             routing: RoutingGroup::default(),
@@ -1483,6 +1467,7 @@ impl LabParams {
 mod tests {
     use super::*;
     use crate::presets;
+    use crate::units::MAX_MOD_DEPTH_MS;
 
     /// The exact set of parameter IDs the host sees, pinned.
     ///
@@ -1497,15 +1482,15 @@ mod tests {
     /// reorder, and it was a count alone that let `Surface::for_name` go wrong.
     #[test]
     fn the_host_sees_exactly_these_parameter_ids() {
-        const PINNED: [&str; 63] = [
-            "chanmode", "dchar", "dcloop", "dcross", "ddamp", "ddivl", "ddivr", "dfb", "dfblink",
-            "dfbr", "dflav", "dinfocus", "dlevel", "dlink", "dmute", "doffl", "doffr", "dsend",
-            "dsync", "dtimel", "dtimer", "duckamt", "duckrel", "duckthr", "infeedd", "infeedr",
-            "inout", "ldecay", "ldensity", "ldstdep", "ldstrate", "lfreeze", "lgsep", "linfocus",
-            "llevel", "llines", "lmoddep", "lmodbia", "lmodjit", "lmodshp", "lmodskw", "lmodrate",
-            "lmtxdep", "lmtxrate", "lmute", "lpre", "lringamt", "lsize", "ltone", "ltopo",
-            "lwidth", "mix", "moddepth", "modphase", "modrate", "modshape", "modskew", "outceil",
-            "outgain", "posthp", "postlp", "range", "swell",
+        const PINNED: [&str; 61] = [
+            "chanmode", "dchar", "dcross", "ddamp", "ddivl", "ddivr", "dfb", "dfblink", "dfbr",
+            "dflav", "dinfocus", "dlevel", "dlink", "dmute", "doffl", "doffr", "dsend", "dsync",
+            "dtimel", "dtimer", "duckamt", "duckrel", "duckthr", "infeedd", "infeedr", "inout",
+            "ldecay", "ldensity", "ldstdep", "ldstrate", "lfreeze", "lgsep", "linfocus", "llevel",
+            "llines", "lmoddep", "lmodbia", "lmodjit", "lmodshp", "lmodskw", "lmodrate", "lmtxdep",
+            "lmtxrate", "lmute", "lpre", "lringamt", "lsize", "ltone", "ltopo", "lwidth", "mix",
+            "moddepth", "modphase", "modrate", "modshape", "modskew", "outceil", "outgain",
+            "posthp", "postlp", "swell",
         ];
 
         let params = LabParams::default();
@@ -1538,12 +1523,11 @@ mod tests {
                 "{n}: {} lines is between the menu's steps",
                 s.lines
             );
-            let depth = s.mod_depth_ms / p.surface.range.max_mod_depth_ms();
+            let depth = s.mod_depth_ms / MAX_MOD_DEPTH_MS;
             assert!(
                 (0.0..=1.0).contains(&depth),
-                "{n}: {} ms of sweep is more than {:?} allows",
-                s.mod_depth_ms,
-                p.surface.range
+                "{n}: {} ms of sweep is more than the {MAX_MOD_DEPTH_MS} ms ceiling",
+                s.mod_depth_ms
             );
             assert_eq!(
                 MixTopology::from_core(s.topology).to_core(),
@@ -1659,7 +1643,7 @@ mod tests {
                 n,
                 "mod_depth",
                 &params.early.mod_depth,
-                p.settings.mod_depth_ms / p.surface.range.max_mod_depth_ms(),
+                p.settings.mod_depth_ms / MAX_MOD_DEPTH_MS,
             );
             check(
                 n,
@@ -1711,13 +1695,12 @@ mod tests {
                 ("delay_ms_l", p.settings.delay_ms.0),
                 ("delay_ms_r", p.settings.delay_ms.1),
             ] {
-                let norm = p.surface.range.norm_from_ms(ms);
+                let norm = delay_norm_from_ms(ms);
                 assert!(
                     (0.0..=1.0).contains(&norm),
-                    "{n}: {label} {ms} ms is outside {:?} ({:.1}-{:.1} ms), norm {norm:.3}",
-                    p.surface.range,
-                    p.surface.range.time_ms(0.0),
-                    p.surface.range.time_ms(1.0)
+                    "{n}: {label} {ms} ms is outside {:.1}-{:.1} ms, norm {norm:.3}",
+                    delay_time_ms(0.0),
+                    delay_time_ms(1.0)
                 );
             }
         }
@@ -1727,7 +1710,10 @@ mod tests {
     fn the_delay_presets_and_the_reverb_presets_are_actually_different() {
         // A preset list where everything sounds alike is worse than none, because it
         // suggests the space has been explored when it has not.
-        let all = presets::all();
+        // The core catalogue rather than this crate.s surface, which now carries only the
+        // families a front end here loads: the delay sounds this contrasts against are the
+        // Delay and Multitap plugins. own, and the space being explored is the core.s.
+        let all = dsp_core::instrument::presets::all();
         let by = |name: &str| all.iter().find(|p| p.name == name).unwrap().clone();
         let slapback = by("Slapback");
         let cathedral = by("Cathedral");
@@ -1749,7 +1735,7 @@ mod tests {
         // and a narrowband tail throbs. Whichever filter is lower sets the top.
         // Brightness now lives entirely outside the loop: the tone macro keeps loop
         // damping in the safe band, so the post low-pass is what makes a preset dark.
-        let brightness = |p: &crate::presets::Preset| p.settings.post_lp_hz;
+        let brightness = |p: &dsp_core::instrument::presets::Preset| p.settings.post_lp_hz;
         assert!(
             brightness(&cathedral) < brightness(&ambience) * 0.5,
             "Cathedral should be much darker overall: {} against {}",
@@ -1773,7 +1759,7 @@ mod tests {
         // through the same control helpers, so a parameter of theirs with no entry draws
         // a control that explains nothing Ã¢ÂÂ and the gap was invisible while this looked
         // at one parameter set.
-        let lab = LabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
+        let lab = LabParams::new();
         let mut maps: Vec<(&str, Vec<(String, String)>)> = Vec::new();
         let named = |label: &'static str, params: &dyn Params| {
             let rows = params
@@ -1862,10 +1848,10 @@ mod tests {
         // but the host never sees it and it is never saved. That happened to Ring
         // Separation and only a count caught it. Bump this number deliberately when
         // adding a parameter; a surprise drop of one means a missing `#[id]`.
-        let params = LabParams::new(Arc::new(AtomicU32::new(DelayRange::Short.to_u32())));
+        let params = LabParams::new();
         let exposed = params.param_map().len();
         assert_eq!(
-            exposed, 63,
+            exposed, 61,
             "{exposed} parameters reach the host; if that is one fewer than expected, \
              look for a field whose #[id] went missing"
         );

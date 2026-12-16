@@ -21,79 +21,35 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub(crate) const HALF_TURN_DEGREES: f32 = 180.0;
 use nice_plug::prelude::*;
 
-/// Which band of delay times the time control spans.
+/// The band of delay times the Lab's time controls span, which is one band.
 ///
-/// A single time parameter covering 0.1 ms to 2 s is four decades on one slider, and a
-/// host's generic UI gives you a few hundred pixels for it: the flanger end ends up
-/// unusable. A range selector trades one discrete choice for full resolution inside each
-/// band, and additionally scales the available modulation depth, since a sweep depth
-/// that suits a 1 ms flange is absurd on a 1 s delay.
+/// It was a four-way selector — flange, chorus, short, long — because a single control
+/// covering 0.1 ms to 2 s is four decades on one slider and the flanger end of it is
+/// unusable in a host's generic UI. The selector bought resolution at the short end for
+/// the presets that lived there, and those presets are a plugin's own subject now: the
+/// Modulation front end sweeps in clock space, the Delay holds two times, and what is
+/// left here is a delay into a reverb, whose times start at a few tens of milliseconds
+/// and run to a couple of seconds. One band covers that with resolution to spare, and it
+/// costs the patch a parameter whose only job was to re-interpret another one.
+pub const DELAY_TIME_MS: (f32, f32) = (20.0, 2000.0);
+
+/// Modulation depth, in milliseconds, at a depth setting of 100 %.
 ///
-/// Changing range re-interprets the time control rather than preserving the time in
-/// milliseconds; switching from Long to Flange jumps the delay.
-#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DelayRange {
-    #[name = "Flange: 0.1-20 ms"]
-    Flange,
-    #[name = "Chorus: 5-60 ms"]
-    Chorus,
-    #[name = "Short: 20-400 ms"]
-    Short,
-    #[name = "Long: 0.1-2 s"]
-    Long,
+/// The long band's figure. A sweep is a fraction of the delay it sits on, and nothing on
+/// this range is short enough for sixty milliseconds of it to be the wrong ceiling.
+pub const MAX_MOD_DEPTH_MS: f32 = 60.0;
+
+/// Map a normalised control value to milliseconds, logarithmically, so the control has
+/// constant *relative* resolution across the range.
+pub fn delay_time_ms(norm: f32) -> f32 {
+    let (lo, hi) = DELAY_TIME_MS;
+    lo * (hi / lo).powf(norm.clamp(0.0, 1.0))
 }
 
-impl DelayRange {
-    /// Minimum and maximum delay time in milliseconds.
-    pub(crate) const fn bounds_ms(self) -> (f32, f32) {
-        match self {
-            Self::Flange => (0.1, 20.0),
-            Self::Chorus => (5.0, 60.0),
-            Self::Short => (20.0, 400.0),
-            Self::Long => (100.0, 2000.0),
-        }
-    }
-
-    /// Modulation depth, in milliseconds, at a depth setting of 100 %.
-    pub(crate) const fn max_mod_depth_ms(self) -> f32 {
-        match self {
-            Self::Flange => 5.0,
-            Self::Chorus => 15.0,
-            Self::Short => 30.0,
-            Self::Long => 60.0,
-        }
-    }
-
-    /// Map a normalised control value to milliseconds, logarithmically, so the control
-    /// has constant *relative* resolution across the range.
-    pub fn time_ms(self, norm: f32) -> f32 {
-        let (lo, hi) = self.bounds_ms();
-        lo * (hi / lo).powf(norm.clamp(0.0, 1.0))
-    }
-
-    /// Inverse of [`time_ms`](Self::time_ms), for typed-in values.
-    pub fn norm_from_ms(self, ms: f32) -> f32 {
-        let (lo, hi) = self.bounds_ms();
-        (ms.max(1e-4) / lo).log(hi / lo).clamp(0.0, 1.0)
-    }
-
-    pub(crate) const fn to_u32(self) -> u32 {
-        match self {
-            Self::Flange => 0,
-            Self::Chorus => 1,
-            Self::Short => 2,
-            Self::Long => 3,
-        }
-    }
-
-    pub(crate) const fn from_u32(v: u32) -> Self {
-        match v {
-            0 => Self::Flange,
-            1 => Self::Chorus,
-            3 => Self::Long,
-            _ => Self::Short,
-        }
-    }
+/// Inverse of [`delay_time_ms`], for typed-in values.
+pub fn delay_norm_from_ms(ms: f32) -> f32 {
+    let (lo, hi) = DELAY_TIME_MS;
+    (ms.max(1e-4) / lo).log(hi / lo).clamp(0.0, 1.0)
 }
 
 /// What the plugin should assume arrives from the host.
@@ -563,66 +519,39 @@ mod tests {
     use super::*;
 
     #[test]
-    fn range_mapping_is_monotonic_and_hits_its_bounds() {
-        for range in [
-            DelayRange::Flange,
-            DelayRange::Chorus,
-            DelayRange::Short,
-            DelayRange::Long,
-        ] {
-            let (lo, hi) = range.bounds_ms();
-            assert!((range.time_ms(0.0) - lo).abs() < 1e-3, "{range:?} low end");
-            assert!(
-                (range.time_ms(1.0) - hi).abs() < hi * 1e-4,
-                "{range:?} high end"
-            );
-            let mut prev = f32::NEG_INFINITY;
-            for i in 0..=100 {
-                let v = range.time_ms(i as f32 / 100.0);
-                assert!(v > prev, "{range:?} not monotonic at {i}");
-                prev = v;
-            }
+    fn the_time_mapping_is_monotonic_and_hits_its_bounds() {
+        let (lo, hi) = DELAY_TIME_MS;
+        assert!((delay_time_ms(0.0) - lo).abs() < 1e-3, "low end");
+        assert!((delay_time_ms(1.0) - hi).abs() < hi * 1e-4, "high end");
+        let mut prev = f32::NEG_INFINITY;
+        for i in 0..=100 {
+            let v = delay_time_ms(i as f32 / 100.0);
+            assert!(v > prev, "not monotonic at {i}");
+            prev = v;
         }
     }
 
     #[test]
-    fn range_mapping_round_trips() {
-        for range in [
-            DelayRange::Flange,
-            DelayRange::Chorus,
-            DelayRange::Short,
-            DelayRange::Long,
-        ] {
-            for i in 0..=20 {
-                let norm = i as f32 / 20.0;
-                let back = range.norm_from_ms(range.time_ms(norm));
-                assert!((back - norm).abs() < 1e-4, "{range:?} {norm} -> {back}");
-            }
+    fn the_time_mapping_round_trips() {
+        for i in 0..=20 {
+            let norm = i as f32 / 20.0;
+            let back = delay_norm_from_ms(delay_time_ms(norm));
+            assert!((back - norm).abs() < 1e-4, "{norm} -> {back}");
         }
     }
 
+    /// The band has to hold the sounds this front end is for — a delay into a reverb,
+    /// whose times run from a slap to a couple of seconds — and must not ask the lines
+    /// for more than they were allocated.
     #[test]
-    fn range_index_round_trips() {
-        for range in [
-            DelayRange::Flange,
-            DelayRange::Chorus,
-            DelayRange::Short,
-            DelayRange::Long,
-        ] {
-            assert_eq!(DelayRange::from_u32(range.to_u32()), range);
-        }
-    }
-
-    /// The flange range must reach short enough times for a sharp comb, and the long
-    /// range must not exceed what the delay lines were allocated for.
-    #[test]
-    fn ranges_are_musically_and_physically_sane() {
-        assert!(DelayRange::Flange.bounds_ms().0 <= 0.5);
-        assert!(DelayRange::Long.bounds_ms().1 <= MAX_DELAY_SECS * 1000.0);
-        // Chorus and flange ranges must overlap so there is no unreachable gap.
-        assert!(DelayRange::Flange.bounds_ms().1 >= DelayRange::Chorus.bounds_ms().0);
-        assert!(DelayRange::Chorus.bounds_ms().1 >= DelayRange::Short.bounds_ms().0);
-        assert!(DelayRange::Short.bounds_ms().1 >= DelayRange::Long.bounds_ms().0);
+    fn the_range_is_musically_and_physically_sane() {
+        let (lo, hi) = DELAY_TIME_MS;
+        assert!(
+            lo <= 20.0,
+            "{lo} ms is too long a shortest delay for a slap"
+        );
+        assert!(hi <= MAX_DELAY_SECS * 1000.0, "{hi} ms is past the lines");
+        assert!(hi / lo >= 50.0, "less than two decades of travel");
     }
 
     #[test]
