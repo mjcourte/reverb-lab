@@ -223,6 +223,25 @@ impl FrontEnd {
         self.measured_size()
     }
 
+    /// The smallest this front end may be dragged to.
+    ///
+    /// One number per front end, reported here so a test can hold it against the size the
+    /// panel actually opens at. It used to be two — a `MIN_SIZE` for the layout and a
+    /// separate figure written into `with_min_logical_size` for the host — and three front
+    /// ends drifted into declaring a minimum *larger* than the window they open at.
+    pub fn min_size(self) -> (u32, u32) {
+        let v = match self {
+            FrontEnd::Delay => crate::front::delay::MIN_SIZE,
+            FrontEnd::Reverb => crate::front::reverb::MIN_SIZE,
+            FrontEnd::Tremolo => crate::front::tremolo::MIN_SIZE,
+            FrontEnd::Micropitch => crate::front::micropitch::MIN_SIZE,
+            FrontEnd::Modulation => crate::front::modulation::MIN_SIZE,
+            FrontEnd::Phaser => crate::front::phaser::MIN_SIZE,
+            FrontEnd::Spring => crate::front::spring::MIN_SIZE,
+        };
+        (v.x as u32, v.y as u32)
+    }
+
     /// The window this front end needs, computed by laying its panel out and measuring it.
     ///
     /// Not a written-down number, and not arithmetic over row counts the way the Lab sizes
@@ -848,5 +867,33 @@ mod tests {
             "these panels wrap differently in their own windows:\n  {}",
             wrong.join("\n  ")
         );
+    }
+
+    /// No front end declares a minimum larger than the window it opens at.
+    ///
+    /// The host is told both numbers: open at *this* size, and never go below *that* one.
+    /// When the second exceeds the first the two instructions contradict, and what a host
+    /// does with that is its own business rather than something this crate can rely on.
+    ///
+    /// Three front ends had drifted into it — micropitch opening 584 wide against a
+    /// declared 620, modulation 886 against 900, spring 206 tall against 240 — because the
+    /// layout minimum and the host minimum were two separate numbers written in two
+    /// places. They are one number now, and this is what keeps them one: a panel that
+    /// grows a row, or a minimum typed a little too generously, fails here.
+    #[test]
+    fn no_front_end_asks_for_a_minimum_bigger_than_it_opens_at() {
+        for front in FrontEnd::ALL {
+            let opens = front.measured_size();
+            let min = front.min_size();
+            assert!(
+                opens.0 >= min.0 && opens.1 >= min.1,
+                "{} opens at {}x{} but declares a minimum of {}x{}",
+                front.label(),
+                opens.0,
+                opens.1,
+                min.0,
+                min.1
+            );
+        }
     }
 }

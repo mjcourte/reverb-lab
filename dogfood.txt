@@ -14,3 +14,6 @@ think about comical plugin naming for public release?
 - tremolo: carsick simulator
 - delay: 
 - reverb:  late bloomer
+
+
+

@@ -45,7 +45,7 @@ use dsp_core::{DenormalGuard, Micropitch};
 const TITLE: &str = "BitShop Micropitch";
 
 /// How small the window may be dragged. Below this the knobs start to clip.
-const MIN_SIZE: egui::Vec2 = egui::Vec2::new(560.0, 220.0);
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(560.0, 320.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
@@ -443,7 +443,7 @@ pub fn create(params: Arc<MicropitchParams>) -> Option<EguiEditor<MicropitchApp>
         RepaintNotifier::new(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
-                .with_min_logical_size(LogicalSize::new(620.0, 320.0)),
+                .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         MicropitchApp {
             params,

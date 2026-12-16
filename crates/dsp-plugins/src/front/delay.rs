@@ -49,7 +49,7 @@ use dsp_core::{DenormalGuard, Family};
 const TITLE: &str = "BitShop Delay";
 
 /// How small the window may be dragged, matching the Lab's: below this the columns clip.
-const MIN_SIZE: egui::Vec2 = egui::Vec2::new(420.0, 320.0);
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(720.0, 520.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
@@ -431,7 +431,7 @@ pub fn create(params: Arc<DelayParams>) -> Option<EguiEditor<DelayApp>> {
         RepaintNotifier::new(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
-                .with_min_logical_size(LogicalSize::new(720.0, 520.0)),
+                .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         DelayApp {
             params,

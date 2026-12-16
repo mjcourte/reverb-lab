@@ -823,7 +823,33 @@ pub(crate) fn chrome(
         content.set(inner.inner + egui::Vec2::splat(2.0 * WINDOW_MARGIN as f32));
     });
 
+    release_the_keyboard(ui.ctx());
+
     content.get()
+}
+
+/// Hand the keyboard back to the host unless a value is actually being typed.
+///
+/// The host asks the editor, through `egui_wants_keyboard_input`, whether it handled a
+/// key; whatever the editor keeps never reaches the DAW. egui answers yes whenever **any**
+/// widget holds focus, and in egui a clicked button or knob keeps focus after the click.
+/// So one click anywhere in the panel took the spacebar away from the transport until the
+/// editor closed — reported from Reaper, where every other plugin passed it through.
+///
+/// The only widget here with a real claim on the keyboard is the knob's value field while
+/// it is being typed into, and `TextEdit::load_state` is how that is recognised without
+/// the panels having to report it: a focused id with text-edit state behind it is a text
+/// field, and anything else is a control that merely happens to have been clicked.
+///
+/// Called from [`chrome`] so it covers every panel, including any added later.
+fn release_the_keyboard(ctx: &egui::Context) {
+    let Some(focused) = ctx.memory(|m| m.focused()) else {
+        return;
+    };
+    if egui::TextEdit::load_state(ctx, focused).is_some() {
+        return;
+    }
+    ctx.memory_mut(|m| m.surrender_focus(focused));
 }
 
 /// A front end's name, on a panel, with room beside it.
@@ -1431,7 +1457,7 @@ fn explain(response: egui::Response, name: &str) {
 mod tests {
     use super::knob::KNOBS_PER_ROW;
     use super::{
-        measuring, while_measuring, COLUMN_GROUP_ROWS, COLUMN_HEADINGS, COLUMN_KNOB_ROWS,
+        chrome, measuring, while_measuring, COLUMN_GROUP_ROWS, COLUMN_HEADINGS, COLUMN_KNOB_ROWS,
         COLUMN_ROWS, COLUMN_WIDTH, PANEL_CHROME_X,
     };
 
@@ -1796,5 +1822,99 @@ mod tests {
 
         assert!(escaped.is_err(), "the panic did not leave while_measuring");
         assert!(!measuring(), "the flag outlived the panic");
+    }
+
+    /// Runs one frame of `chrome` and reports what still holds focus after it.
+    fn focus_after_chrome(mut body: impl FnMut(&mut egui::Ui)) -> Option<egui::Id> {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                chrome(ui, "focus-test", egui::Vec2::new(200.0, 150.0), &mut body);
+            },
+        );
+        // The font atlas arrives as a texture delta and epaint panics on drop if one
+        // goes unapplied. Nothing here rasterises, so it is dropped on purpose.
+        out.textures_delta.clear();
+        ctx.memory(|m| m.focused())
+    }
+
+    /// A clicked control gives the keyboard back, so the host still gets the spacebar.
+    ///
+    /// The editor keeps a key only when `egui_wants_keyboard_input` says so, and egui
+    /// answers that from whether *any* widget holds focus. A clicked button or knob keeps
+    /// focus in egui, so before this one click anywhere took the transport's spacebar
+    /// until the window closed — reported from Reaper, where other plugins pass it on.
+    #[test]
+    fn a_clicked_control_hands_the_keyboard_back_to_the_host() {
+        let left = focus_after_chrome(|ui| {
+            let b = ui.button("a control");
+            b.request_focus();
+        });
+        assert_eq!(
+            left, None,
+            "a control kept the keyboard, so the host never sees the spacebar"
+        );
+    }
+
+    /// A value being typed keeps the keyboard, because it is genuinely using it.
+    ///
+    /// The other half of the claim, and the one that stops the fix from being "never
+    /// accept a key": the knob's value field has to go on receiving digits. Without this
+    /// a release that surrendered focus unconditionally would pass both tests above and
+    /// still break typing.
+    #[test]
+    fn a_value_being_typed_keeps_the_keyboard() {
+        let mut text = String::from("12");
+        let left = focus_after_chrome(|ui| {
+            let e = ui.add(egui::TextEdit::singleline(&mut text));
+            e.request_focus();
+        });
+        assert!(
+            left.is_some(),
+            "the value field lost the keyboard, so a typed value cannot be entered"
+        );
+    }
+
+    /// Modifiers do not depend on any of this.
+    ///
+    /// Recorded because it is the question the fix invites: if the editor stops keeping
+    /// keys, does shift-drag still work? It does, and not by luck —
+    /// `egui-baseview` calls `update_modifiers` at the top of its keyboard arm, before it
+    /// decides whether the key was captured, so modifier state is tracked either way.
+    /// A test cannot reach that code from here, so this one pins the part that is ours.
+    /// It is not idle: egui clears every modifier on `WindowFocused(false)`, so a release
+    /// that went about losing focus the wrong way would drop shift mid-drag.
+    #[test]
+    fn handing_the_keyboard_back_does_not_disturb_the_modifiers() {
+        let ctx = egui::Context::default();
+        let seen = std::cell::Cell::new(egui::Modifiers::NONE);
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                // `ModifiersChanged`, not `Key`: egui takes its modifier state from the
+                // former only, which is worth knowing before writing a test that sets
+                // modifiers on a key event and watches it read back as none.
+                events: vec![egui::Event::ModifiersChanged(egui::Modifiers::SHIFT)],
+                ..Default::default()
+            },
+            |ui| {
+                chrome(ui, "mod-test", egui::Vec2::new(200.0, 150.0), |ui| {
+                    ui.button("a control").request_focus();
+                });
+                seen.set(ui.input(|i| i.modifiers));
+            },
+        );
+        out.textures_delta.clear();
+        assert!(seen.get().shift, "shift was lost with the focus");
     }
 }

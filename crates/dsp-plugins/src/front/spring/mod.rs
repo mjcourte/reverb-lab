@@ -40,7 +40,7 @@ use dsp_core::{DenormalGuard, SpringTank, SPRING_SIZE_RANGE};
 const TITLE: &str = "BitShop Spring";
 
 /// How small the window may be dragged. Below this the knobs start to clip.
-const MIN_SIZE: egui::Vec2 = egui::Vec2::new(420.0, 220.0);
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(420.0, 200.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.
@@ -338,7 +338,7 @@ pub fn create(params: Arc<SpringParams>) -> Option<EguiEditor<SpringApp>> {
         RepaintNotifier::new(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
-                .with_min_logical_size(LogicalSize::new(440.0, 240.0)),
+                .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         SpringApp {
             params,

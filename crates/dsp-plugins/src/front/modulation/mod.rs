@@ -47,7 +47,7 @@ use std::sync::atomic::AtomicU32;
 const TITLE: &str = "BitShop Modulation";
 
 /// How small the window may be dragged. Below this the voice grid starts to clip.
-const MIN_SIZE: egui::Vec2 = egui::Vec2::new(900.0, 560.0);
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(880.0, 560.0);
 
 /// Longest the sweep's delay line has to be, in seconds.
 ///
@@ -1016,7 +1016,7 @@ pub fn create(params: Arc<ModulationParams>) -> Option<EguiEditor<ModulationApp>
         RepaintNotifier::new(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
-                .with_min_logical_size(LogicalSize::new(920.0, 580.0)),
+                .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         ModulationApp {
             params,

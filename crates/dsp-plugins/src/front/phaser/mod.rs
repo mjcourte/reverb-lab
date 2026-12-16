@@ -49,7 +49,7 @@ use std::sync::atomic::AtomicU32;
 const TITLE: &str = "BitShop Phaser";
 
 /// How small the window may be dragged. Below this the sections start to clip.
-const MIN_SIZE: egui::Vec2 = egui::Vec2::new(640.0, 320.0);
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(660.0, 340.0);
 
 /// The scope's box, in points.
 ///
@@ -508,7 +508,7 @@ pub fn create(params: Arc<PhaserParams>) -> Option<EguiEditor<PhaserApp>> {
         RepaintNotifier::new(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
-                .with_min_logical_size(LogicalSize::new(660.0, 340.0)),
+                .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         PhaserApp {
             params,

@@ -76,7 +76,7 @@ use std::sync::atomic::AtomicU32;
 const TITLE: &str = "BitShop Tremolo";
 
 /// How small the window may be dragged. Below this the scope starts to clip.
-const MIN_SIZE: egui::Vec2 = egui::Vec2::new(720.0, 500.0);
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(720.0, 500.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test, which
 /// need a size without building a window to ask one.

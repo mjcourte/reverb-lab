@@ -52,7 +52,7 @@ use dsp_core::{DenormalGuard, Family};
 const TITLE: &str = "BitShop Reverb";
 
 /// How small the window may be dragged: below this the columns clip.
-const MIN_SIZE: egui::Vec2 = egui::Vec2::new(420.0, 320.0);
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(420.0, 320.0);
 
 /// The window this front end opens at, computed from the panel rather than written down.
 pub fn size() -> (u32, u32) {
