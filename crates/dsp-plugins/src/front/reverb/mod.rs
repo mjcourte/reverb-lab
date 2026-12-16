@@ -371,8 +371,19 @@ fn shown_values(p: &ReverbParams) -> Vec<f32> {
         .collect()
 }
 
-/// Which preset is showing, and what the panel looked like when it was applied.
-pub(crate) type Showing = Option<(usize, Vec<f32>)>;
+/// Which preset is showing, the panel as last seen, and whether its values have landed.
+///
+/// The third field is the one that is not obvious. `set_parameter` asks the *host* to
+/// change the value; the host hands it back on a later frame, so reading the panel on the
+/// frame a preset is clicked gives the values from before it was applied. Comparing
+/// against those cleared the name on the very next frame, every time, which is why this
+/// picker showed nothing while every other front end's showed the preset.
+///
+/// So the snapshot chases the panel until it stops moving, and only then becomes the
+/// thing a knob is judged against. That costs a frame or two in which a deliberate move
+/// is absorbed, and it is robust to a host taking any number of frames to land a value,
+/// which guessing a fixed number of frames would not be.
+pub(crate) type Showing = Option<(usize, Vec<f32>, bool)>;
 
 fn preset_row(
     ui: &mut egui::Ui,
@@ -381,27 +392,33 @@ fn preset_row(
     setter: &ParamSetter,
     showing: &mut Showing,
 ) {
-    if showing
-        .as_ref()
-        .is_some_and(|(_, applied)| shown_values(p) != *applied)
-    {
-        *showing = None;
+    if let Some((_, seen, landed)) = showing.as_mut() {
+        let now = shown_values(p);
+        if *landed {
+            if now != *seen {
+                *showing = None;
+            }
+        } else if now == *seen {
+            *landed = true;
+        } else {
+            *seen = now;
+        }
     }
 
     ui.label("Presets");
     egui::ComboBox::from_id_salt("reverb-presets")
-        .selected_text(showing.as_ref().map_or("", |(i, _)| presets[*i].name))
+        .selected_text(showing.as_ref().map_or("", |(i, _, _)| presets[*i].name))
         .width(180.0)
         .show_ui(ui, |ui| {
             for (i, preset) in presets.iter().enumerate() {
-                let picked = showing.as_ref().is_some_and(|(j, _)| *j == i);
+                let picked = showing.as_ref().is_some_and(|(j, _, _)| *j == i);
                 if ui
                     .selectable_label(picked, preset.name)
                     .on_hover_text(preset.note)
                     .clicked()
                 {
                     presets::apply(preset, p, setter);
-                    *showing = Some((i, shown_values(p)));
+                    *showing = Some((i, shown_values(p), false));
                 }
             }
         });

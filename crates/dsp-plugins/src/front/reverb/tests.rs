@@ -364,3 +364,69 @@ fn the_preset_name_clears_on_a_shown_control_and_not_a_held_one() {
         "a held control reached the snapshot, so it could clear a name it is not part of"
     );
 }
+
+/// The name survives a host that lands the preset's values a frame late.
+///
+/// This is the whole reason the snapshot chases the panel. `set_parameter` asks the host
+/// to change the value and the host hands it back later, so the frame a preset is clicked
+/// reads the values from before it. Judging a knob against those cleared the name
+/// immediately and this picker showed nothing at all.
+#[test]
+fn a_preset_keeps_its_name_when_the_host_lands_the_values_late() {
+    let p = ReverbParams::default();
+
+    // The click: the panel still reads its old values, because nothing has landed.
+    let mut showing: Showing = Some((0, shown_values(&p), false));
+
+    // One frame later the host lands them. A snapshot taken at the click would now
+    // disagree with the panel, and the name would go.
+    unsafe {
+        p.continuum.late_density._internal_set_plain_value(0.42);
+    }
+    settle(&p, &mut showing);
+    assert!(
+        showing.is_some(),
+        "the name cleared the moment the host landed the preset"
+    );
+
+    // And again, in case the host spreads them over several frames.
+    unsafe {
+        p.continuum.late_decay._internal_set_plain_value(7.5);
+    }
+    settle(&p, &mut showing);
+    assert!(
+        showing.is_some(),
+        "a host landing values over two frames lost the name"
+    );
+
+    // Quiet frame: the panel has stopped moving, so the snapshot is now what a knob is
+    // judged against.
+    settle(&p, &mut showing);
+    assert!(showing.is_some(), "a quiet frame cleared the name");
+
+    // Now the player moves a knob, and the name does go.
+    unsafe {
+        p.continuum.late_size._internal_set_plain_value(1.4);
+    }
+    settle(&p, &mut showing);
+    assert!(
+        showing.is_none(),
+        "the name stuck after a knob moved, so it no longer says what is loaded"
+    );
+}
+
+/// One frame of the picker's bookkeeping, without an `egui::Ui` to draw into.
+fn settle(p: &ReverbParams, showing: &mut Showing) {
+    if let Some((_, seen, landed)) = showing.as_mut() {
+        let now = shown_values(p);
+        if *landed {
+            if now != *seen {
+                *showing = None;
+            }
+        } else if now == *seen {
+            *landed = true;
+        } else {
+            *seen = now;
+        }
+    }
+}
