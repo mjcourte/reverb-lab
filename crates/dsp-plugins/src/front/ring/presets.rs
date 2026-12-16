@@ -44,7 +44,7 @@ impl Preset {
             setter.set_parameter(param, v);
             setter.end_set_parameter(param);
         };
-        set(&p.carrier, self.carrier_hz * 1.5);
+        set(&p.carrier, self.carrier_hz);
         set(&p.depth, self.depth);
         set(&p.stereo_phase, self.stereo);
         set(&p.shape, self.shape);

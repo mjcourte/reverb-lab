@@ -252,6 +252,22 @@ pub fn region(p: &RingParams) -> RingRegion {
     ring_region(carrier_hz(p), p.depth.value())
 }
 
+/// Hand the panel's settings to the carrier.
+///
+/// Split out of `process` because `process` needs a host's `ProcessContext` and so cannot
+/// be run from a test, which would leave the one place that converts degrees to turns and
+/// the one place that decides what Sync means unreachable by anything but a DAW.
+/// `tremolo::cycle::configure` is the same split for the same reason.
+pub fn configure(ring: &mut RingMod, p: &RingParams) {
+    ring.set_carrier_hz(carrier_hz(p));
+    ring.set_depth(p.depth.value());
+    ring.set_shape_axis(p.shape.value());
+    ring.set_skew(p.skew.value());
+    ring.set_bias(p.bias.value());
+    ring.set_jitter(p.jitter.value());
+    ring.set_stereo_phase(p.stereo_phase.value() / (2.0 * HALF_TURN_DEGREES));
+}
+
 pub struct BitShopRing {
     params: Arc<RingParams>,
     ring: RingMod,
@@ -323,14 +339,7 @@ impl Plugin for BitShopRing {
             context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32,
         );
 
-        self.ring.set_carrier_hz(carrier_hz(&p));
-        self.ring.set_depth(p.depth.value());
-        self.ring.set_shape_axis(p.shape.value());
-        self.ring.set_skew(p.skew.value());
-        self.ring.set_bias(p.bias.value());
-        self.ring.set_jitter(p.jitter.value());
-        self.ring
-            .set_stereo_phase(p.stereo_phase.value() / (2.0 * HALF_TURN_DEGREES));
+        configure(&mut self.ring, &p);
 
         let n = buffer.samples();
         let channels = buffer.as_slice();

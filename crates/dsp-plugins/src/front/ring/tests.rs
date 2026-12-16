@@ -206,6 +206,56 @@ fn a_quarter_turn_of_stereo_reads_as_a_quarter_turn() {
     assert!((wide.stereo_turns() - 0.25).abs() < 1e-6);
 }
 
+/// The plugin modulates at the setting it opens on.
+///
+/// What `process` does to audio, through the one function that hands the panel's settings
+/// to the carrier. At full depth the input tone is suppressed and the two sidebands are
+/// what is left, so the output is loud and shares almost nothing with what went in — which
+/// is the check that would fail if a control reached the component wrong, or did not reach
+/// it at all. The equivalent of the Reverb's own default-setting test, which exists
+/// because that plugin once shipped silent.
+#[test]
+fn the_plugin_modulates_at_the_setting_it_opens_on() {
+    const N: usize = 4096;
+    let p = RingParams::default();
+    let mut ring = RingMod::new(48_000.0);
+    configure(&mut ring, &p);
+
+    let tone: Vec<f32> = (0..N)
+        .map(|k| (std::f32::consts::TAU * 1_000.0 * k as f32 / 48_000.0).sin())
+        .collect();
+    let (mut l, mut r) = (tone.clone(), tone.clone());
+    ring.process_in_place(&mut l, &mut r);
+
+    let energy: f32 = l.iter().map(|x| x * x).sum();
+    assert!(energy > 0.1 * N as f32, "the plugin opens silent: {energy}");
+
+    let dot: f32 = l.iter().zip(&tone).map(|(a, b)| a * b).sum();
+    let share = dot / tone.iter().map(|x| x * x).sum::<f32>();
+    assert!(
+        share.abs() < 0.05,
+        "{share} of the input survives at the default depth, which is not a ring modulator"
+    );
+}
+
+/// The stereo control reaches the carrier in the unit the carrier takes.
+///
+/// Degrees on the panel, turns in the component, and one conversion between them. At the
+/// top of the knob's travel the two carriers are in opposition, which is the setting whose
+/// cost the component's own test states — so a conversion that was out by a factor would
+/// put that cost somewhere other than where the panel says it is.
+#[test]
+fn the_top_of_the_stereo_knob_reaches_half_a_turn() {
+    let p = RingParams::default();
+    unsafe {
+        p.stereo_phase
+            ._internal_set_plain_value(p.stereo_phase.preview_plain(1.0));
+    }
+    let mut ring = RingMod::new(48_000.0);
+    configure(&mut ring, &p);
+    assert!((ring.stereo_phase() - 0.5).abs() < 1e-6);
+}
+
 /// Every control is either a preset's business or declared not to be.
 ///
 /// Walks `param_map` rather than a list written here, so a control added later is a
