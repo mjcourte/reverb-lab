@@ -779,18 +779,45 @@ pub struct ContinuumGroup {
     pub late_size: FloatParam,
     #[id = "ltone"]
     pub late_tone: FloatParam,
+}
+
+/// How much of the tail reaches the output, alone, so a front end can leave it out.
+///
+/// Split from [`ContinuumGroup`] for the Reverb, where it is redundant: with no early
+/// stage to balance against, the tail level and Mix are one gain in series and every
+/// reverb preset sets this to full. The Lab needs it, because there it is what sets the
+/// early stage against the late one. Same move as `LimiterGroup`, and the id is
+/// unchanged so a saved patch still loads.
+#[derive(Params)]
+pub struct LateMixGroup {
     #[id = "llevel"]
     pub late_level: FloatParam,
 }
 
+impl Default for LateMixGroup {
+    fn default() -> Self {
+        Self {
+            late_level: FloatParam::new(
+                "Reverb -> Out",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
+        }
+    }
+}
+
 impl ContinuumGroup {
-    /// The group with the two defaults that differ between front ends supplied.
+    /// The group with the one default that differs between front ends supplied.
     ///
     /// Density and the reverb level are the only two: a Reverb opens as a cloud at full
     /// level, a Delay opens at the identity end of the same axis, and every other control
     /// here means the same thing wherever you are on it. The axis is shared (ADR-0028);
     /// where a front end starts on it is not.
-    fn with_defaults(density: f32, level: f32) -> Self {
+    fn with_defaults(density: f32) -> Self {
         Self {
             // See dsp_core::controls::density for why those six are not independent.
             late_density: FloatParam::new(
@@ -836,16 +863,6 @@ impl ContinuumGroup {
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            late_level: FloatParam::new(
-                "Reverb -> Out",
-                level,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(1))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
         }
     }
 
@@ -859,14 +876,14 @@ impl ContinuumGroup {
     /// suite exists to end. Both controls are on the panel, so walking to a cloud is one
     /// gesture away rather than hidden.
     pub fn for_delay() -> Self {
-        Self::with_defaults(0.0, 0.0)
+        Self::with_defaults(0.0)
     }
 }
 
 impl Default for ContinuumGroup {
     /// Where the Lab and the Reverb open: a cloud at full level.
     fn default() -> Self {
-        Self::with_defaults(1.0, 1.0)
+        Self::with_defaults(1.0)
     }
 }
 
@@ -985,8 +1002,26 @@ pub struct LateGroup {
     pub late_width: FloatParam,
     #[id = "lfreeze"]
     pub late_freeze: BoolParam,
+}
+
+/// The tail's monitor switch, alone, so a front end can leave it out.
+///
+/// Split from [`LateGroup`] for the Reverb, where it is half a control: it is one side
+/// of the Lab's A/B pair and the other side, `delay_mute`, is in a group this front end
+/// already holds. On a panel with one stage, muting that stage is the bypass the host
+/// already provides. Same move as `LimiterGroup` and `LateMixGroup`, id unchanged.
+#[derive(Params)]
+pub struct MonitorGroup {
     #[id = "lmute"]
     pub late_mute: BoolParam,
+}
+
+impl Default for MonitorGroup {
+    fn default() -> Self {
+        Self {
+            late_mute: BoolParam::new("Mute Reverb", false),
+        }
+    }
 }
 
 impl Default for LateGroup {
@@ -1040,8 +1075,6 @@ impl Default for LateGroup {
             // Infinite hold. Nearly free because the mixing matrix is orthogonal at
             // every setting, so unity gains preserve the state's energy exactly.
             late_freeze: BoolParam::new("Freeze", false),
-
-            late_mute: BoolParam::new("Mute Reverb", false),
         }
     }
 }
@@ -1248,10 +1281,16 @@ pub struct LabParams {
     pub continuum: ContinuumGroup,
 
     #[nested]
+    pub late_mix: LateMixGroup,
+
+    #[nested]
     pub tail: TailGroup,
 
     #[nested]
     pub late: LateGroup,
+
+    #[nested]
+    pub monitor: MonitorGroup,
 
     // ---- Gate / expander ----
     #[nested]
@@ -1288,6 +1327,8 @@ impl LabParams {
 
             // ---- Late ----
             continuum: ContinuumGroup::default(),
+            late_mix: LateMixGroup::default(),
+            monitor: MonitorGroup::default(),
 
             tail: TailGroup::default(),
 
@@ -1592,7 +1633,7 @@ mod tests {
             check(
                 n,
                 "late_level",
-                &params.continuum.late_level,
+                &params.late_mix.late_level,
                 p.settings.levels.late_level,
             );
 
@@ -1779,7 +1820,7 @@ mod tests {
         assert_eq!(
             audible_halves(
                 params.early.delay_mute.value(),
-                params.late.late_mute.value()
+                params.monitor.late_mute.value()
             ),
             (true, true)
         );

@@ -51,7 +51,7 @@ pub(crate) use knob::{
     dual_knob, knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 pub(crate) use scope::{scope, Trace, SCOPE_POINTS};
-pub(crate) use sweep::{sweep_picture, SweepVoice};
+pub(crate) use sweep::{sweep_picture, SweepPicture, SweepVoice};
 
 /// Widest label is "Bass Crossover"; this leaves room for it without wrapping.
 const LABEL_WIDTH: f32 = 116.0;
@@ -360,6 +360,35 @@ where
                 }
             }
         });
+    });
+    explain(group.response, param.name());
+}
+
+/// The same buttons as [`choice`], on one line with the caption, and never wrapped.
+///
+/// `choice` caps its width so that four long variant names stack two by two, which is
+/// what a column of knobs wants. A two-variant switch in that form spends a whole row on
+/// the wrap and buys nothing by it, so this is the form for those.
+pub(crate) fn choice_row<T>(
+    ui: &mut egui::Ui,
+    label: &str,
+    param: &EnumParam<T>,
+    setter: &ParamSetter,
+) where
+    T: Enum + PartialEq + Copy + 'static,
+{
+    let group = ui.horizontal(|ui| {
+        ui.label(secondary(ui, label));
+        ui.spacing_mut().item_spacing = egui::Vec2::new(4.0, 3.0);
+        let current = param.value();
+        for (i, name) in T::variants().iter().enumerate() {
+            let variant = T::from_index(i);
+            if ui.selectable_label(current == variant, *name).clicked() {
+                setter.begin_set_parameter(param);
+                setter.set_parameter(param, variant);
+                setter.end_set_parameter(param);
+            }
+        }
     });
     explain(group.response, param.name());
 }
@@ -1067,7 +1096,7 @@ pub(crate) fn layout(
                     knob(ui, "In -> Reverb", &p.routing.input_to_reverb, setter);
                     knob(ui, "Trem -> Reverb", &p.routing.trem_to_reverb, setter);
                     knob(ui, "Delay -> Rev", &p.early_mix.delay_send, setter);
-                    knob(ui, "Reverb -> Out", &p.continuum.late_level, setter);
+                    knob(ui, "Reverb -> Out", &p.late_mix.late_level, setter);
 
                     // The monitoring pair for each half, beside the levels
                     // they act on rather than buried in the sections:
@@ -1077,7 +1106,7 @@ pub(crate) fn layout(
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         monitor_row(ui, "Delay", &p.early.delay_mute, setter);
-                        monitor_row(ui, "Reverb", &p.late.late_mute, setter);
+                        monitor_row(ui, "Reverb", &p.monitor.late_mute, setter);
                     });
                 });
             });

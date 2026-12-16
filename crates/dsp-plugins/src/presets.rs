@@ -21,8 +21,9 @@ use nice_plug::prelude::*;
 
 use crate::{
     ContinuumGroup, DelayRange, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup,
-    GatePosition, InputMode, LabParams, LateGroup, LimiterGroup, LineCount, MicropitchGroup,
-    MixTopology, ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision, TremGroup,
+    GatePosition, InputMode, LabParams, LateGroup, LateMixGroup, LimiterGroup, LineCount,
+    MicropitchGroup, MixTopology, ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision,
+    TremGroup,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -185,6 +186,7 @@ impl Preset {
         self.apply_trem(&p.trem, setter);
         self.apply_routing(&p.routing, setter);
         self.apply_output(&p.output, setter);
+        self.apply_late_mix(&p.late_mix, setter);
         self.apply_limiter(&p.limiter, setter);
         self.apply_gate(&p.gate, setter);
         self.apply_micro(&p.micro, setter);
@@ -259,7 +261,16 @@ impl Preset {
         set!(setter, &g.late_decay, s.decay_secs);
         set!(setter, &g.late_size, s.size);
         set!(setter, &g.late_tone, s.tone);
-        set!(setter, &g.late_level, s.levels.late_level);
+    }
+
+    /// How much of the tail reaches the output, which only a front end that draws it may
+    /// be given.
+    ///
+    /// Separate from `apply_continuum` for the same reason `apply_limiter` is separate
+    /// from `apply_output`: the Reverb holds this group rather than nesting it, and
+    /// writing a held parameter through the setter is not a no-op.
+    pub fn apply_late_mix(&self, g: &LateMixGroup, setter: &ParamSetter) {
+        set!(setter, &g.late_level, self.settings.levels.late_level);
     }
 
     /// The network's own detail, which only the Reverb front end shows.

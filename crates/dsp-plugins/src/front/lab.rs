@@ -127,7 +127,7 @@ impl BitShopLab {
     /// `audible_halves` read from the live parameters.
     fn audible_halves_now(&self) -> (bool, bool) {
         let p = &self.params;
-        audible_halves(p.early.delay_mute.value(), p.late.late_mute.value())
+        audible_halves(p.early.delay_mute.value(), p.monitor.late_mute.value())
     }
 }
 
@@ -138,8 +138,10 @@ impl LabParams {
             early: &self.early,
             early_mix: &self.early_mix,
             continuum: &self.continuum,
+            late_mix: &self.late_mix,
             tail: &self.tail,
             late: &self.late,
+            monitor: &self.monitor,
             trem: &self.trem,
             routing: &self.routing,
             output: &self.output,

@@ -37,13 +37,19 @@ use std::num::NonZeroU32;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
-use crate::editor::{choice, chrome, knob, knobs, monitor_row, section, title, toggle};
+use crate::editor::{
+    choice_row, chrome, knob, knobs, picker, scope, section, sweep_picture, title, toggle,
+    SweepPicture, SweepVoice, Trace,
+};
+use dsp_core::fdn::network::mod_phase_turns;
+use dsp_core::ModMapping;
+
 use crate::units::DEFAULT_TEMPO;
 use crate::VENDOR_NAME;
 use crate::{
     audible_halves, presets, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EarlyMixGroup,
-    EngineParams, EngineState, GateGroup, LateGroup, LimiterGroup, MicropitchGroup, OutputGroup,
-    RoutingGroup, TailGroup, TremGroup,
+    EngineParams, EngineState, GateGroup, LateGroup, LateMixGroup, LimiterGroup, MicropitchGroup,
+    MonitorGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup,
 };
 use dsp_core::{DenormalGuard, Family};
 
@@ -89,6 +95,13 @@ pub struct ReverbParams {
     // No limiter on this panel: a ceiling is a mastering control and a reverb is a
     // send. Held at its default, which is -0.3 dB, so the tail is still caught before it
     // clips — the limiter runs, it just is not a knob here.
+    // No reverb level on this panel: with no early stage to balance against it is Mix in
+    // series with Mix, and all seven presets set it to full. Held there.
+    // No reverb mute on this panel: it is one side of the Lab's A/B pair, the other side
+    // is in a group this front end already holds, and muting the only stage is the
+    // bypass the host already provides.
+    pub monitor: MonitorGroup,
+    pub late_mix: LateMixGroup,
     pub limiter: LimiterGroup,
     pub early: EarlyGroup,
     pub early_mix: EarlyMixGroup,
@@ -112,6 +125,8 @@ impl ReverbParams {
             dynamics: DynamicsGroup::default(),
             output: OutputGroup::default(),
 
+            monitor: MonitorGroup::default(),
+            late_mix: LateMixGroup::default(),
             limiter: LimiterGroup::default(),
             early: EarlyGroup::new(range_state),
             early_mix: EarlyMixGroup::default(),
@@ -127,8 +142,10 @@ impl ReverbParams {
             early: &self.early,
             early_mix: &self.early_mix,
             continuum: &self.continuum,
+            late_mix: &self.late_mix,
             tail: &self.tail,
             late: &self.late,
+            monitor: &self.monitor,
             trem: &self.trem,
             routing: &self.routing,
             output: &self.output,
@@ -213,7 +230,7 @@ impl Plugin for BitShopReverb {
 
     fn reset(&mut self) {
         let p = &self.params;
-        let (early, late) = audible_halves(p.early.delay_mute.value(), p.late.late_mute.value());
+        let (early, late) = audible_halves(p.early.delay_mute.value(), p.monitor.late_mute.value());
         self.state.reset(early, late);
     }
 
@@ -359,7 +376,14 @@ pub fn panel(
     showing: &mut Showing,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-reverb", MIN_SIZE, |ui| {
-        title(ui, TITLE, |ui| preset_row(ui, p, presets, setter, showing));
+        title(ui, TITLE, |ui| {
+            preset_row(ui, p, presets, setter, showing);
+            // "Input" as the four delays label it: the menu says what arrives, and what
+            // leaves is decided by the pans and the width (ADR-0069). It is set once when
+            // the patch goes together and then left alone, which is what the header is
+            // for — and it grows the header sideways rather than the Output box taller.
+            picker(ui, "Input", &p.output.channel_mode, setter);
+        });
 
         // One row across the top, as the four delays have it: the controls that are about
         // the plugin's output rather than about its tail, where the eye expects them.
@@ -380,9 +404,6 @@ pub fn panel(
             // itself from its contents, so a layout that fills the available width
             // measures four thousand points wide and the window opens at it.
             section(ui, "Output", None, |ui| {
-                // "Input" as the four delays label it: the menu says what arrives,
-                // and what leaves is decided by the pans and the width (ADR-0069).
-                choice(ui, "Input", &p.output.channel_mode, setter);
                 knobs(ui, |ui| {
                     knob(ui, "Wet HP", &p.output.post_highpass, setter);
                     knob(ui, "Wet LP", &p.output.post_lowpass, setter);
@@ -393,61 +414,87 @@ pub fn panel(
         });
 
         ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                // Density first, because it is the control that walks this panel from a
-                // wash back to a pattern of discrete early reflections, and the rest of
-                // the section is what the position is heard as (ADR-0028).
-                section(ui, "Reverb", None, |ui| {
-                    knobs(ui, |ui| {
-                        knob(ui, "Density", &p.continuum.late_density, setter);
-                        knob(ui, "Size", &p.continuum.late_size, setter);
-                        knob(ui, "Decay", &p.continuum.late_decay, setter);
-                        knob(ui, "Tone", &p.continuum.late_tone, setter);
-                    });
-                    knob(ui, "Reverb Out", &p.continuum.late_level, setter);
-                    choice(ui, "Lines", &p.continuum.late_lines, setter);
-                    choice(ui, "Topology", &p.continuum.late_topology, setter);
+            // One box, not three. "Reverb", "Tail" and "Network" were the Lab's own
+            // grouping, where they separate the late stage from the delay stage in front
+            // of it; here there is no other stage to be separate from, so the three
+            // borders only made the reader hunt for which box a reverb control was filed
+            // under. Density leads, because it is the control that walks the panel from a
+            // wash back to a pattern of discrete reflections, and the rest of the box is
+            // what that position is heard as (ADR-0028).
+            section(ui, "Reverb", None, |ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Density", &p.continuum.late_density, setter);
+                    knob(ui, "Size", &p.continuum.late_size, setter);
+                    knob(ui, "Decay", &p.continuum.late_decay, setter);
+                    knob(ui, "Tone", &p.continuum.late_tone, setter);
+                });
+                // Input Focus and Ring Sep read as their parameters' own names. "Reverb
+                // In" was neither of those things: it is where the input enters the
+                // network, not how hard it drives it, and it pairs with Topology below.
+                knobs(ui, |ui| {
+                    knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
+                    knob(ui, "Input Focus", &p.tail.late_input_focus, setter);
+                    knob(ui, "Ring", &p.late.late_ring_amount, setter);
+                    knob(ui, "Ring Sep", &p.tail.late_group_separation, setter);
+                });
+                // `knobs` is four to a row, so the ninth sits alone whichever row it is
+                // put in. Last, where the selects follow it, it reads as the end of the
+                // knobs rather than as a row that ran out.
+                knob(ui, "Width", &p.late.late_width, setter);
+                choice_row(ui, "Lines", &p.continuum.late_lines, setter);
+                choice_row(ui, "Topology", &p.continuum.late_topology, setter);
+
+                toggle(ui, "Freeze", &p.late.late_freeze, setter);
+            });
+
+            // The modulation keeps its own box, because the picture is what makes the
+            // four controls under it mean anything: two move the read heads and two move
+            // the matrix, and nothing but the trace says they are the same kind of thing
+            // or shows what either is doing.
+            section(ui, "Modulation", None, |ui| {
+                let picture = tail_sweep(p);
+                let traces: Vec<Trace<'_>> = picture
+                    .rows
+                    .iter()
+                    // Every line at the same weight: none of them is the subject, and
+                    // fading the later ones would read as a depth ordering the network
+                    // does not have.
+                    .map(|points| Trace {
+                        points,
+                        weight: 1.0,
+                    })
+                    .collect();
+                scope(
+                    ui,
+                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                    &traces,
+                    (-picture.half_ms, picture.half_ms),
+                    0.0,
+                    picture.cycle_ms,
+                    " ms",
+                );
+                ui.add_space(SCOPE_KNOB_GAP);
+                knobs(ui, |ui| {
+                    knob(ui, "Mod Depth", &p.tail.late_mod_depth, setter);
+                    knob(ui, "Mod Rate", &p.tail.late_mod_rate, setter);
+                    knob(ui, "Matrix Depth", &p.late.late_matrix_depth, setter);
+                    knob(ui, "Matrix Rate", &p.late.late_matrix_rate, setter);
                 });
             });
 
-            ui.vertical(|ui| {
-                section(ui, "Tail", None, |ui| {
-                    knobs(ui, |ui| {
-                        knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
-                        knob(ui, "Reverb In", &p.tail.late_input_focus, setter);
-                        knob(ui, "Mod Depth", &p.tail.late_mod_depth, setter);
-                        knob(ui, "Mod Rate", &p.tail.late_mod_rate, setter);
-                    });
-                    knob(ui, "Separation", &p.tail.late_group_separation, setter);
+            // Gated reverb is a reverb sound rather than a utility, which is why the gate
+            // is on this panel and not on the Delay's.
+            section(ui, "Gate", None, |ui| {
+                choice_row(ui, "Position", &p.gate.gate_position, setter);
+                knobs(ui, |ui| {
+                    knob(ui, "Threshold", &p.gate.gate_threshold, setter);
+                    knob(ui, "Range", &p.gate.gate_range, setter);
+                    knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+                    knob(ui, "Attack", &p.gate.gate_attack, setter);
                 });
-
-                section(ui, "Network", None, |ui| {
-                    knobs(ui, |ui| {
-                        knob(ui, "Matrix Depth", &p.late.late_matrix_depth, setter);
-                        knob(ui, "Matrix Rate", &p.late.late_matrix_rate, setter);
-                        knob(ui, "Ring", &p.late.late_ring_amount, setter);
-                        knob(ui, "Width", &p.late.late_width, setter);
-                    });
-                    toggle(ui, "Freeze", &p.late.late_freeze, setter);
-                    monitor_row(ui, "Reverb", &p.late.late_mute, setter);
-                });
-            });
-
-            ui.vertical(|ui| {
-                // Gated reverb is a reverb sound rather than a utility, which is why the
-                // gate is on this panel and not on the Delay's.
-                section(ui, "Gate", None, |ui| {
-                    choice(ui, "Position", &p.gate.gate_position, setter);
-                    knobs(ui, |ui| {
-                        knob(ui, "Threshold", &p.gate.gate_threshold, setter);
-                        knob(ui, "Range", &p.gate.gate_range, setter);
-                        knob(ui, "Ratio", &p.gate.gate_ratio, setter);
-                        knob(ui, "Attack", &p.gate.gate_attack, setter);
-                    });
-                    knobs(ui, |ui| {
-                        knob(ui, "Hold", &p.gate.gate_hold, setter);
-                        knob(ui, "Release", &p.gate.gate_release, setter);
-                    });
+                knobs(ui, |ui| {
+                    knob(ui, "Hold", &p.gate.gate_hold, setter);
+                    knob(ui, "Release", &p.gate.gate_release, setter);
                 });
             });
         });
@@ -480,9 +527,9 @@ mod tests {
     use super::*;
     use nice_plug::params::Params;
 
-    /// The host sees the six groups this panel shows and none of the six it holds.
+    /// The host sees the six groups this panel shows and none of the eight it holds.
     ///
-    /// Thirty-four of the seventy-eight, and the ids are the Lab's own: `#[nested]`
+    /// Thirty-two of the seventy-eight, and the ids are the Lab's own: `#[nested]`
     /// without an `id_prefix` inlines a child's fields unprefixed, which is what lets a
     /// front end expose a subset without renaming anything.
     #[test]
@@ -496,8 +543,8 @@ mod tests {
 
         assert_eq!(
             ids.len(),
-            34,
-            "the panel's groups came to {} parameters, not 34: {ids:?}",
+            32,
+            "the panel's groups came to {} parameters, not 32: {ids:?}",
             ids.len()
         );
 
@@ -506,8 +553,8 @@ mod tests {
         // `dsend` are the early stage's level and its drive into the tail: this front
         // end has no early reflections at all, so it has no amount of them either.
         for hidden in [
-            "dlevel", "dsend", "outceil", "dtimel", "dtaps", "dflav", "tremrate", "in2dly",
-            "mpcents",
+            "dlevel", "dsend", "outceil", "llevel", "lmute", "dtimel", "dtaps", "dflav",
+            "tremrate", "in2dly", "mpcents",
         ] {
             assert!(
                 !ids.iter().any(|id| id == hidden),
@@ -529,7 +576,7 @@ mod tests {
     fn the_reverb_opens_at_the_dense_end_of_the_axis() {
         let reverb = ReverbParams::default();
 
-        assert_eq!(reverb.continuum.late_level.value(), 1.0);
+        assert_eq!(reverb.late_mix.late_level.value(), 1.0);
         assert_eq!(
             reverb.continuum.late_density.default_normalized_value(),
             1.0
@@ -667,7 +714,7 @@ mod tests {
 #[cfg(test)]
 mod picker_tests {
     use super::*;
-    use nice_plug::params::{InternalParamMut, Params};
+    use nice_plug::params::InternalParamMut;
 
     /// The preset name clears when a shown control moves, and a held one cannot clear it.
     ///
@@ -683,7 +730,7 @@ mod picker_tests {
     fn the_preset_name_clears_on_a_shown_control_and_not_a_held_one() {
         let p = ReverbParams::default();
         let before = shown_values(&p);
-        assert_eq!(before.len(), 34, "the snapshot is not the shown parameters");
+        assert_eq!(before.len(), 32, "the snapshot is not the shown parameters");
 
         unsafe {
             p.continuum.late_density._internal_set_plain_value(0.25);
@@ -704,4 +751,48 @@ mod picker_tests {
             "a held control reached the snapshot, so it could clear a name it is not part of"
         );
     }
+}
+
+/// How wide and tall the tail-modulation picture is drawn.
+const SCOPE_WIDTH: f32 = 300.0;
+const SCOPE_HEIGHT: f32 = 128.0;
+/// The picture is a box with a border; the knobs below want to be clear of it.
+const SCOPE_KNOB_GAP: f32 = 10.0;
+
+/// Where every line's read head goes over one cycle of the tail's modulation.
+///
+/// Built from [`sweep_picture`], which runs the same [`Lfo`](dsp_core::Lfo) and
+/// [`swept_position`](dsp_core::swept_position) the network runs, and from
+/// [`mod_phase_turns`], which is the network's own phase law rather than a guess at it.
+/// A picture drawn from its own idea of the waveform is a second implementation of it.
+///
+/// Every line is drawn, not a representative few, because the spread *is* the subject: the
+/// network puts `n` lines at `i/n` turns so that no two sweeps ever align, and a picture
+/// showing four of sixteen would make that look like a chorus.
+///
+/// The network adds its offset in samples straight onto the read position, so the mapping
+/// is [`ModMapping::Linear`]. Under it the excursion does not depend on where a line rests
+/// — `pos - centre` comes to `depth * m` whatever the centre — so every line is given the
+/// same nominal resting time and the curves differ by phase alone, which is exactly what
+/// the network does to them. The Fdn's own oscillator is constructed with no shape, skew,
+/// bias or jitter set, so those are zero here for the same reason.
+fn tail_sweep(p: &ReverbParams) -> SweepPicture {
+    let lines = p.continuum.late_lines.value().count();
+    let voices: Vec<SweepVoice> = (0..lines)
+        .map(|i| SweepVoice {
+            centre_ms: 0.0,
+            depth_scale: 1.0,
+            phase_turns: mod_phase_turns(i, lines),
+        })
+        .collect();
+    sweep_picture(
+        &voices,
+        p.tail.late_mod_depth.value(),
+        p.tail.late_mod_rate.value(),
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        ModMapping::Linear,
+    )
 }

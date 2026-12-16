@@ -7,7 +7,8 @@
 
 use crate::params::{
     audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LateGroup,
-    LimiterGroup, MicropitchGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup, GAIN_SMOOTH_MS,
+    LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, OutputGroup, RoutingGroup,
+    TailGroup, TremGroup, GAIN_SMOOTH_MS,
 };
 use crate::units::GatePosition;
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
@@ -165,7 +166,7 @@ impl EngineState {
         // its level and so is pre-fader already: muting the delay to listen to the tail
         // must not also stop feeding the tail.
         let (early_audible, late_audible) =
-            audible_halves(ep.early.delay_mute.value(), ep.late.late_mute.value());
+            audible_halves(ep.early.delay_mute.value(), ep.monitor.late_mute.value());
         let sr = self.sample_rate;
         self.delay_gate
             .set_target(sr, if early_audible { 1.0 } else { 0.0 });
@@ -321,7 +322,7 @@ impl EngineState {
                 ramps.input_to_reverb[k] = ep.routing.input_to_reverb.smoothed.next();
                 ramps.send[k] = ep.early_mix.delay_send.smoothed.next();
                 ramps.delay_level[k] = ep.early_mix.delay_level.smoothed.next() * delay_gate.next();
-                ramps.late_level[k] = ep.continuum.late_level.smoothed.next() * late_gate.next();
+                ramps.late_level[k] = ep.late_mix.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = ep.output.mix.smoothed.next();
                 ramps.output_gain[k] = ep.output.output_gain.smoothed.next();
                 ramps.input_to_trem[k] = ep.routing.input_to_trem.smoothed.next();
@@ -357,8 +358,10 @@ pub(crate) struct EngineParams<'a> {
     pub early: &'a EarlyGroup,
     pub early_mix: &'a EarlyMixGroup,
     pub continuum: &'a ContinuumGroup,
+    pub late_mix: &'a LateMixGroup,
     pub tail: &'a TailGroup,
     pub late: &'a LateGroup,
+    pub monitor: &'a MonitorGroup,
     pub trem: &'a TremGroup,
     pub routing: &'a RoutingGroup,
     pub output: &'a OutputGroup,
