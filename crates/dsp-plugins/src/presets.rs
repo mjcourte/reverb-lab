@@ -21,8 +21,8 @@ use nice_plug::prelude::*;
 
 use crate::{
     ContinuumGroup, DelayRange, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup,
-    GatePosition, InputMode, LabParams, LateGroup, LineCount, MicropitchGroup, MixTopology,
-    ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision, TremGroup,
+    GatePosition, InputMode, LabParams, LateGroup, LimiterGroup, LineCount, MicropitchGroup,
+    MixTopology, ModShape, OutputGroup, RoutingGroup, TailGroup, TempoDivision, TremGroup,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -185,6 +185,7 @@ impl Preset {
         self.apply_trem(&p.trem, setter);
         self.apply_routing(&p.routing, setter);
         self.apply_output(&p.output, setter);
+        self.apply_limiter(&p.limiter, setter);
         self.apply_gate(&p.gate, setter);
         self.apply_micro(&p.micro, setter);
         self.apply_dynamics(&p.dynamics, setter);
@@ -314,7 +315,14 @@ impl Preset {
         set!(setter, &g.post_highpass, s.post_hp_hz);
         set!(setter, &g.post_lowpass, s.post_lp_hz);
         set!(setter, &g.output_gain, s.levels.output_gain);
-        set!(setter, &g.output_ceiling, s.ceiling_db);
+    }
+
+    /// The output limiter's ceiling, which only a front end that draws it may be given.
+    ///
+    /// Separate from `apply_output` because the Reverb holds `LimiterGroup` rather than
+    /// nesting it, and writing a held parameter through the setter is not a no-op.
+    pub fn apply_limiter(&self, g: &LimiterGroup, setter: &ParamSetter) {
+        set!(setter, &g.output_ceiling, self.settings.ceiling_db);
     }
 
     /// The gate and expander.

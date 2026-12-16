@@ -317,7 +317,9 @@ impl FrontEnd {
                     .filter(|preset| preset.family == dsp_core::Family::Reverb)
                     .collect();
                 frame_with(size, |ui, setter| {
-                    content.set(crate::front::reverb::panel(ui, &params, &presets, setter));
+                    content.set(crate::front::reverb::panel(
+                        ui, &params, &presets, setter, &mut None,
+                    ));
                 })
             }
             FrontEnd::Tremolo => {

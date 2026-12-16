@@ -452,6 +452,38 @@ impl EarlyGroup {
 /// The one group no front end can do without, which is why it is a group rather than being
 /// left in whichever struct happened to hold it. `Mix` is the master blend; the per-stage
 /// levels live with their stages.
+/// The output limiter's ceiling, alone, so a front end can leave the limiter out.
+///
+/// Split from [`OutputGroup`] for the Reverb, which has no limiter on its panel: a
+/// parameter a panel does not draw is one the host can still automate and the player
+/// cannot see, which is the failure the group split exists to avoid. Same reasoning as
+/// `TailGroup` out of `LateGroup`, and the id is unchanged, so a saved patch still loads.
+#[derive(Params)]
+pub struct LimiterGroup {
+    #[id = "outceil"]
+    pub output_ceiling: FloatParam,
+}
+
+impl Default for LimiterGroup {
+    fn default() -> Self {
+        Self {
+            // Not smoothed: it is a threshold rather than a gain, and the limiter's own
+            // release is what stops a change in it being heard as a step.
+            output_ceiling: FloatParam::new(
+                "Ceiling",
+                -0.3,
+                FloatRange::Linear {
+                    min: -24.0,
+                    max: dsp_core::dynamics::limiter::MAX_CEILING_DB,
+                },
+            )
+            .with_unit(" dB")
+            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
+        }
+    }
+}
+
 #[derive(Params)]
 pub struct OutputGroup {
     #[id = "chanmode"]
@@ -460,8 +492,6 @@ pub struct OutputGroup {
     pub mix: FloatParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
-    #[id = "outceil"]
-    pub output_ceiling: FloatParam,
     // Post tone, outside every feedback loop. NOT substitutes for the in-loop damping
     // controls: damping changes T60 per band, these change level per band and leave
     // every decay time alone.
@@ -498,26 +528,12 @@ impl Default for OutputGroup {
             .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
             .with_string_to_value(formatters::s2v_f32_gain_to_db()),
 
-            // Not smoothed: it is a threshold rather than a gain, and the limiter's own
-            // release is what stops a change in it being heard as a step.
-            output_ceiling: FloatParam::new(
-                "Ceiling",
-                -0.3,
-                FloatRange::Linear {
-                    min: -24.0,
-                    max: dsp_core::dynamics::limiter::MAX_CEILING_DB,
-                },
-            )
-            .with_unit(" dB")
-            .with_value_to_string(Arc::new(|db| format!("{db:.1}")))
-            .with_string_to_value(Arc::new(parse_leading_f32)),
-
             // ---- Delay ----
             // Post tone, outside every feedback loop. These are NOT substitutes for
             // the in-loop damping controls: damping changes T60 per band, these change
             // level per band and leave every decay time alone.
             post_highpass: FloatParam::new(
-                "Post High-pass",
+                "Wet High-pass",
                 POST_HP_MIN_HZ,
                 FloatRange::Skewed {
                     min: POST_HP_MIN_HZ,
@@ -529,7 +545,7 @@ impl Default for OutputGroup {
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             post_lowpass: FloatParam::new(
-                "Post Low-pass",
+                "Wet Low-pass",
                 POST_LP_MAX_HZ,
                 FloatRange::Skewed {
                     min: POST_LP_MIN_HZ,
@@ -1204,6 +1220,9 @@ pub struct LabParams {
     #[nested]
     pub output: OutputGroup,
 
+    #[nested]
+    pub limiter: LimiterGroup,
+
     // ---- Post tone, outside every feedback loop ----
     #[nested]
     pub micro: MicropitchGroup,
@@ -1258,6 +1277,7 @@ impl LabParams {
             application: Arc::new(AtomicU32::new(Application::Lab.to_u32())),
 
             output: OutputGroup::default(),
+            limiter: LimiterGroup::default(),
 
             micro: MicropitchGroup::default(),
 

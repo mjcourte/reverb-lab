@@ -72,23 +72,18 @@ pub fn help(name: &str) -> Option<&'static str> {
             "How much of the detuned pair is heard. At zero the block is bypassed and \
              Micropitch has no effect at all."
         }
+        // One entry each. The Reverb's pair and the delays' pair are the same two
+        // controls under the same names: on the wet path only, outside every loop.
         "Wet High-pass" => {
-            "Rolls the bass out of the repeats, and only the repeats. The dry path never \
-             reaches it, so this thins the delay against the source rather than thinning \
-             the track."
+            "Rolls the bass out of the wet signal, and only the wet signal. The dry path \
+             never reaches it, so this thins the effect against the source rather than \
+             thinning the track."
         }
         "Wet Low-pass" => {
-            "Rolls the top off the repeats, and only the repeats. After the loop rather \
-             than inside it, so unlike Damping it takes the same amount off every repeat \
-             instead of a little more on each lap."
-        }
-        "Post High-pass" => {
-            "Filters the wet signal after everything, outside every feedback loop, so \
-             moving it cannot change how long the tail lasts."
-        }
-        "Post Low-pass" => {
-            "Filters the wet signal outside every feedback loop. The quickest cure for \
-             digital hiss in the tail, because it sits after the stage that makes it."
+            "Rolls the top off the wet signal. Outside every feedback loop, so unlike \
+             Damping it takes the same amount off every repeat instead of a little more \
+             on each lap, and moving it cannot change how long a tail lasts. The quickest \
+             cure for digital hiss in a tail, because it sits after the stage that makes it."
         }
 
         // ---- Delay ----

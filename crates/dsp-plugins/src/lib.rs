@@ -53,7 +53,7 @@ pub(crate) use crate::engine::EngineState;
 pub use crate::front::lab::{Application, BitShopLab, TITLE};
 pub use crate::params::{
     ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LabParams, LateGroup,
-    MicropitchGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup,
+    LimiterGroup, MicropitchGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup,
 };
 pub use crate::units::{
     DelayRange, Device, GatePosition, InputMode, LineCount, MixTopology, ModShape, TempoDivision,

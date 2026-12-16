@@ -143,6 +143,7 @@ impl LabParams {
             trem: &self.trem,
             routing: &self.routing,
             output: &self.output,
+            limiter: &self.limiter,
             gate: &self.gate,
             dynamics: &self.dynamics,
             micro: &self.micro,

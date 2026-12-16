@@ -7,7 +7,7 @@
 
 use crate::params::{
     audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LateGroup,
-    MicropitchGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup, GAIN_SMOOTH_MS,
+    LimiterGroup, MicropitchGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup, GAIN_SMOOTH_MS,
 };
 use crate::units::GatePosition;
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
@@ -295,7 +295,7 @@ impl EngineState {
                 release_ms: ep.dynamics.duck_release.value(),
                 swell: ep.dynamics.swell.value(),
             },
-            ceiling_db: ep.output.output_ceiling.value(),
+            ceiling_db: ep.limiter.output_ceiling.value(),
             // Placeholders: the levels this block actually uses are the ramps below, and
             // a host's smoothing is the whole reason they are ramps rather than numbers.
             levels: dsp_core::Levels::default(),
@@ -362,6 +362,7 @@ pub(crate) struct EngineParams<'a> {
     pub trem: &'a TremGroup,
     pub routing: &'a RoutingGroup,
     pub output: &'a OutputGroup,
+    pub limiter: &'a LimiterGroup,
     pub gate: &'a GateGroup,
     pub dynamics: &'a DynamicsGroup,
     pub micro: &'a MicropitchGroup,

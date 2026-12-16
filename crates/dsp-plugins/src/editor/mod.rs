@@ -1092,7 +1092,7 @@ pub(crate) fn layout(
                     knob(ui, "Low-pass", &p.output.post_lowpass, setter);
                     knob(ui, "Mix", &p.output.mix, setter);
                     knob(ui, "Out Gain", &p.output.output_gain, setter);
-                    knob(ui, "Ceiling", &p.output.output_ceiling, setter);
+                    knob(ui, "Ceiling", &p.limiter.output_ceiling, setter);
                 });
             });
         });

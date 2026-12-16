@@ -42,8 +42,8 @@ use crate::units::DEFAULT_TEMPO;
 use crate::VENDOR_NAME;
 use crate::{
     audible_halves, presets, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EarlyMixGroup,
-    EngineParams, EngineState, GateGroup, LateGroup, MicropitchGroup, OutputGroup, RoutingGroup,
-    TailGroup, TremGroup,
+    EngineParams, EngineState, GateGroup, LateGroup, LimiterGroup, MicropitchGroup, OutputGroup,
+    RoutingGroup, TailGroup, TremGroup,
 };
 use dsp_core::{DenormalGuard, Family};
 
@@ -86,6 +86,10 @@ pub struct ReverbParams {
     // No `#[nested]`, so the host never sees them. They exist because the resolve reads
     // every group; each stays at its default for the life of the instance. Writing one
     // through the setter would fault rather than be ignored: see the Delay's module header.
+    // No limiter on this panel: a ceiling is a mastering control and a reverb is a
+    // send. Held at its default, which is -0.3 dB, so the tail is still caught before it
+    // clips — the limiter runs, it just is not a knob here.
+    pub limiter: LimiterGroup,
     pub early: EarlyGroup,
     pub early_mix: EarlyMixGroup,
     pub trem: TremGroup,
@@ -108,6 +112,7 @@ impl ReverbParams {
             dynamics: DynamicsGroup::default(),
             output: OutputGroup::default(),
 
+            limiter: LimiterGroup::default(),
             early: EarlyGroup::new(range_state),
             early_mix: EarlyMixGroup::default(),
             trem: TremGroup::default(),
@@ -127,6 +132,7 @@ impl ReverbParams {
             trem: &self.trem,
             routing: &self.routing,
             output: &self.output,
+            limiter: &self.limiter,
             gate: &self.gate,
             dynamics: &self.dynamics,
             micro: &self.micro,
@@ -252,6 +258,9 @@ pub struct ReverbApp {
     /// family this front end is for.
     presets: Vec<presets::Preset>,
     gui: Option<GuiContext>,
+    /// Which preset the picker is showing, which is editor state and not a parameter:
+    /// the host saves where the controls stand, and the name is only how they got there.
+    preset: Showing,
 }
 
 impl NiceEguiApp for ReverbApp {
@@ -273,8 +282,73 @@ impl NiceEguiApp for ReverbApp {
         let Some(gui) = self.gui.as_ref() else {
             return;
         };
-        panel(ui, &self.params, &self.presets, &gui.param_setter());
+        panel(
+            ui,
+            &self.params,
+            &self.presets,
+            &gui.param_setter(),
+            &mut self.preset,
+        );
     }
+}
+
+/// Every shown control's normalized value, in `param_map` order.
+///
+/// Taken from the parameter set rather than from a list written out beside it, so it
+/// covers exactly what this front end exposes and cannot fall behind it when a group is
+/// held or shown. It is what lets the preset name clear itself the moment a knob moves,
+/// which the other front ends get from a `still_applies` written per preset — these
+/// presets are shared with the Lab and carry a whole `Settings`, so there is no such
+/// list here to compare against.
+fn shown_values(p: &ReverbParams) -> Vec<f32> {
+    p.param_map()
+        .into_iter()
+        // Safe: the parameter set outlives this call, which is the whole requirement.
+        .map(|(_, ptr, _)| unsafe { ptr.modulated_normalized_value() })
+        .collect()
+}
+
+/// Which preset is showing, and what the panel looked like when it was applied.
+pub(crate) type Showing = Option<(usize, Vec<f32>)>;
+
+fn preset_row(
+    ui: &mut egui::Ui,
+    p: &ReverbParams,
+    presets: &[presets::Preset],
+    setter: &ParamSetter,
+    showing: &mut Showing,
+) {
+    if showing
+        .as_ref()
+        .is_some_and(|(_, applied)| shown_values(p) != *applied)
+    {
+        *showing = None;
+    }
+
+    ui.label("Presets");
+    egui::ComboBox::from_id_salt("reverb-presets")
+        .selected_text(showing.as_ref().map_or("", |(i, _)| presets[*i].name))
+        .width(180.0)
+        .show_ui(ui, |ui| {
+            for (i, preset) in presets.iter().enumerate() {
+                let picked = showing.as_ref().is_some_and(|(j, _)| *j == i);
+                if ui
+                    .selectable_label(picked, preset.name)
+                    .on_hover_text(preset.note)
+                    .clicked()
+                {
+                    // Only the groups this panel shows. A held group is never written:
+                    // see the module header.
+                    preset.apply_continuum(&p.continuum, setter);
+                    preset.apply_tail(&p.tail, setter);
+                    preset.apply_late(&p.late, setter);
+                    preset.apply_gate(&p.gate, setter);
+                    preset.apply_dynamics(&p.dynamics, setter);
+                    preset.apply_output(&p.output, setter);
+                    *showing = Some((i, shown_values(p)));
+                }
+            }
+        });
 }
 
 pub fn panel(
@@ -282,27 +356,44 @@ pub fn panel(
     p: &ReverbParams,
     presets: &[presets::Preset],
     setter: &ParamSetter,
+    showing: &mut Showing,
 ) -> egui::Vec2 {
     chrome(ui, "bitshop-reverb", MIN_SIZE, |ui| {
-        title(ui, TITLE, |_| {});
+        title(ui, TITLE, |ui| preset_row(ui, p, presets, setter, showing));
+
+        // One row across the top, as the four delays have it: the controls that are about
+        // the plugin's output rather than about its tail, where the eye expects them.
+        // No Ceiling — a limiter is a mastering control and a reverb is a send. It still
+        // runs, held at its default; see `ReverbParams`.
+        ui.horizontal_top(|ui| {
+            section(ui, "Ducking", None, |ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Duck", &p.dynamics.duck_amount, setter);
+                    knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
+                    knob(ui, "Release", &p.dynamics.duck_release, setter);
+                    knob(ui, "Swell", &p.dynamics.swell, setter);
+                });
+            });
+
+            // Last in the row, which is what puts it top right — the four delays pack
+            // their top row the same way. Not a right-aligned layout: the panel sizes
+            // itself from its contents, so a layout that fills the available width
+            // measures four thousand points wide and the window opens at it.
+            section(ui, "Output", None, |ui| {
+                // "Input" as the four delays label it: the menu says what arrives,
+                // and what leaves is decided by the pans and the width (ADR-0069).
+                choice(ui, "Input", &p.output.channel_mode, setter);
+                knobs(ui, |ui| {
+                    knob(ui, "Wet HP", &p.output.post_highpass, setter);
+                    knob(ui, "Wet LP", &p.output.post_lowpass, setter);
+                    knob(ui, "Mix", &p.output.mix, setter);
+                    knob(ui, "Out Gain", &p.output.output_gain, setter);
+                });
+            });
+        });
+
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
-                section(ui, "Presets", None, |ui| {
-                    for preset in presets {
-                        if ui.button(preset.name).on_hover_text(preset.note).clicked() {
-                            // Only the groups this panel shows. A held group is never
-                            // written: see the module header.
-                            preset.apply_continuum(&p.continuum, setter);
-                            preset.apply_tail(&p.tail, setter);
-                            preset.apply_late(&p.late, setter);
-                            preset.apply_early_mix(&p.early_mix, setter);
-                            preset.apply_gate(&p.gate, setter);
-                            preset.apply_dynamics(&p.dynamics, setter);
-                            preset.apply_output(&p.output, setter);
-                        }
-                    }
-                });
-
                 // Density first, because it is the control that walks this panel from a
                 // wash back to a pattern of discrete early reflections, and the rest of
                 // the section is what the position is heard as (ADR-0028).
@@ -340,15 +431,6 @@ pub fn panel(
                     toggle(ui, "Freeze", &p.late.late_freeze, setter);
                     monitor_row(ui, "Reverb", &p.late.late_mute, setter);
                 });
-
-                section(ui, "Ducking", None, |ui| {
-                    knobs(ui, |ui| {
-                        knob(ui, "Duck", &p.dynamics.duck_amount, setter);
-                        knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
-                        knob(ui, "Release", &p.dynamics.duck_release, setter);
-                        knob(ui, "Swell", &p.dynamics.swell, setter);
-                    });
-                });
             });
 
             ui.vertical(|ui| {
@@ -365,21 +447,6 @@ pub fn panel(
                     knobs(ui, |ui| {
                         knob(ui, "Hold", &p.gate.gate_hold, setter);
                         knob(ui, "Release", &p.gate.gate_release, setter);
-                    });
-                });
-
-                section(ui, "Output", None, |ui| {
-                    // "Input" as the four delays label it: the menu says what arrives,
-                    // and what leaves is decided by the pans and the width (ADR-0069).
-                    choice(ui, "Input", &p.output.channel_mode, setter);
-                    knobs(ui, |ui| {
-                        knob(ui, "Mix", &p.output.mix, setter);
-                        knob(ui, "Out Gain", &p.output.output_gain, setter);
-                        knob(ui, "Ceiling", &p.output.output_ceiling, setter);
-                    });
-                    knobs(ui, |ui| {
-                        knob(ui, "Post HP", &p.output.post_highpass, setter);
-                        knob(ui, "Post LP", &p.output.post_lowpass, setter);
                     });
                 });
             });
@@ -403,6 +470,7 @@ pub fn create(params: Arc<ReverbParams>) -> Option<EguiEditor<ReverbApp>> {
             params,
             presets,
             gui: None,
+            preset: None,
         },
     )
 }
@@ -412,9 +480,9 @@ mod tests {
     use super::*;
     use nice_plug::params::Params;
 
-    /// The host sees the six groups this panel shows and none of the five it holds.
+    /// The host sees the six groups this panel shows and none of the six it holds.
     ///
-    /// Thirty-five of the seventy-eight, and the ids are the Lab's own: `#[nested]`
+    /// Thirty-four of the seventy-eight, and the ids are the Lab's own: `#[nested]`
     /// without an `id_prefix` inlines a child's fields unprefixed, which is what lets a
     /// front end expose a subset without renaming anything.
     #[test]
@@ -428,8 +496,8 @@ mod tests {
 
         assert_eq!(
             ids.len(),
-            35,
-            "the panel's groups came to {} parameters, not 35: {ids:?}",
+            34,
+            "the panel's groups came to {} parameters, not 34: {ids:?}",
             ids.len()
         );
 
@@ -438,7 +506,8 @@ mod tests {
         // `dsend` are the early stage's level and its drive into the tail: this front
         // end has no early reflections at all, so it has no amount of them either.
         for hidden in [
-            "dlevel", "dsend", "dtimel", "dtaps", "dflav", "tremrate", "in2dly", "mpcents",
+            "dlevel", "dsend", "outceil", "dtimel", "dtaps", "dflav", "tremrate", "in2dly",
+            "mpcents",
         ] {
             assert!(
                 !ids.iter().any(|id| id == hidden),
@@ -591,6 +660,48 @@ mod tests {
             wrong.is_empty(),
             "these reverb presets need a group the panel hides:\n  {}",
             wrong.join("\n  ")
+        );
+    }
+}
+
+#[cfg(test)]
+mod picker_tests {
+    use super::*;
+    use nice_plug::params::{InternalParamMut, Params};
+
+    /// The preset name clears when a shown control moves, and a held one cannot clear it.
+    ///
+    /// These presets are shared with the Lab and carry a whole `Settings`, so there is no
+    /// per-preset field list to write a `still_applies` against the way the other front
+    /// ends do. The snapshot is taken from `param_map` instead, which means it tracks
+    /// whatever this front end exposes: hold a group and it leaves the snapshot, show one
+    /// and it joins it, with nothing to keep in step by hand.
+    ///
+    /// The second half is the half worth having. A held parameter is not in `param_map` at
+    /// all, so a limiter this panel does not draw cannot make the name flicker off.
+    #[test]
+    fn the_preset_name_clears_on_a_shown_control_and_not_a_held_one() {
+        let p = ReverbParams::default();
+        let before = shown_values(&p);
+        assert_eq!(before.len(), 34, "the snapshot is not the shown parameters");
+
+        unsafe {
+            p.continuum.late_density._internal_set_plain_value(0.25);
+        }
+        assert_ne!(
+            shown_values(&p),
+            before,
+            "moving Density left the snapshot alone, so the name would stick"
+        );
+
+        let moved = shown_values(&p);
+        unsafe {
+            p.limiter.output_ceiling._internal_set_plain_value(-6.0);
+        }
+        assert_eq!(
+            shown_values(&p),
+            moved,
+            "a held control reached the snapshot, so it could clear a name it is not part of"
         );
     }
 }

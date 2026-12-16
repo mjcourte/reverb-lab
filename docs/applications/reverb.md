@@ -34,8 +34,14 @@ cannot change the decay — all decay comes from the explicit per-line gain.
 
 **Tail** holds pre-delay, how hard the input drives the tail, the tail's own modulation and
 `Separation`. **Network** holds the matrix's own modulation, the ring amount, width and
-`Freeze`. **Ducking** and **Gate** are the dynamics; **Output** the blend and the post
-filters, outside every feedback loop and not substitutes for the in-loop damping.
+`Freeze`. **Ducking** and **Gate** are the dynamics; **Output** is the blend, the input menu and the
+wet filters — outside every feedback loop, so moving them cannot change how long the tail
+lasts, which is what makes them not substitutes for the in-loop damping.
+
+There is no limiter knob. A ceiling is a mastering control and a reverb is a send, so the
+Lab keeps it and this panel does not. The limiter still runs, held at its default, which
+means the tail is caught before it clips without a control saying it is your job to set
+that.
 
 ## The presets, measured
 
