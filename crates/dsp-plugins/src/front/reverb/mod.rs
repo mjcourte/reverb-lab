@@ -43,17 +43,16 @@ pub(crate) mod presets;
 mod tests;
 
 use crate::editor::{
-    choice_row, chrome, group, knob, knobs, picker, scope, section, title, toggle, Trace,
-    KNOB_WIDTH, ROW_SPACING, SCOPE_POINTS,
+    choice_row, chrome, group, knob, knobs, late_mod_traces, picker, scope, section, title, toggle,
+    Trace, KNOB_WIDTH, ROW_SPACING, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
 };
-use dsp_core::Lfo;
 
 use crate::units::DEFAULT_TEMPO;
 use crate::VENDOR_NAME;
 use crate::{
     audible_halves, ContinuumGroup, DelayRange, DynamicsGroup, EarlyGroup, EarlyMixGroup,
     EngineParams, EngineState, GateGroup, LateGroup, LateMixGroup, LimiterGroup, MicropitchGroup,
-    MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TremGroup,
+    MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TapsGroup, TremGroup,
 };
 use dsp_core::DenormalGuard;
 
@@ -106,6 +105,7 @@ pub struct ReverbParams {
     // column for seven controls that are not about the tail. The code stays: it is a
     // front end of its own waiting to happen, not something to delete.
     pub network_shape: NetworkShapeGroup,
+    pub taps: TapsGroup,
     pub gate: GateGroup,
     pub monitor: MonitorGroup,
     pub late_mix: LateMixGroup,
@@ -119,9 +119,10 @@ pub struct ReverbParams {
 
 impl ReverbParams {
     /// Every group this front end holds, as `Params`, for walking their parameters.
-    fn held_groups(&self) -> [&dyn Params; 10] {
+    fn held_groups(&self) -> [&dyn Params; 11] {
         [
             &self.network_shape,
+            &self.taps,
             &self.gate,
             &self.monitor,
             &self.late_mix,
@@ -170,6 +171,7 @@ impl ReverbParams {
 
             monitor: MonitorGroup::default(),
             network_shape: NetworkShapeGroup::default(),
+            taps: TapsGroup::default(),
             late_mix: LateMixGroup::default(),
             limiter: LimiterGroup::default(),
             early: EarlyGroup::new(range_state),
@@ -187,6 +189,7 @@ impl ReverbParams {
             early_mix: &self.early_mix,
             continuum: &self.continuum,
             network_shape: &self.network_shape,
+            taps: &self.taps,
             late_mix: &self.late_mix,
             tail: &self.tail,
             late: &self.late,
@@ -506,7 +509,7 @@ pub fn panel(
             // the matrix, and nothing but the trace says they are the same kind of thing
             // or shows what either is doing.
             section(ui, "Modulation", None, |ui| {
-                let (rows, window_ms) = mod_traces(p);
+                let (rows, window_ms) = late_mod_traces(&p.tail, &p.late);
                 // Drawn in the order the captions below read, and all at full weight:
                 // none of the three is the subject, and fading the later ones would say
                 // there is an ordering among them when there is not.
@@ -592,87 +595,4 @@ pub fn create(params: Arc<ReverbParams>) -> Option<EguiEditor<ReverbApp>> {
             preset: None,
         },
     )
-}
-
-/// How wide and tall the tail-modulation picture is drawn.
-const SCOPE_WIDTH: f32 = 300.0;
-const SCOPE_HEIGHT: f32 = 128.0;
-/// The picture is a box with a border; the knobs below want to be clear of it.
-const SCOPE_KNOB_GAP: f32 = 10.0;
-
-/// What each of the three modulators is doing, over the slowest one's cycle.
-///
-/// Sixteen phase-spread sines was the honest picture of the line sweep and an unreadable
-/// one: at the line counts this panel offers it draws a braid, and a braid says "they are
-/// spread" and nothing else — not the depth, not the rate, not the waveform. Since the
-/// box now carries three modulators aimed at three different parts of the network, one
-/// trace each is both the readable picture and the truthful one, and the captions under it
-/// are the key.
-///
-/// Normalised to each modulator's own depth rather than drawn in its own units, because
-/// milliseconds of read offset, a position in scatter space and a share of the injection
-/// pattern have no axis in common. What the picture answers is the question the three
-/// controls actually raise: what shape is each one, how fast, and are they in step.
-///
-/// Built from [`Lfo`](dsp_core::Lfo) directly — the same oscillator all three run — so the
-/// waveform here cannot drift from the waveform played. The line sweep carries this panel's
-/// shape, skew, bias and jitter; the other two run the plain sine the network gives them.
-///
-/// The window is the slowest modulator's cycle, so a fast one draws several cycles and
-/// reads as fast. Drawing each over its own cycle would make every rate look identical.
-fn mod_traces(p: &ReverbParams) -> (Vec<Vec<f32>>, f32) {
-    let rates = [
-        p.tail.late_mod_rate.value(),
-        p.late.late_matrix_rate.value(),
-        p.late.late_dist_rate.value(),
-    ];
-    let depths = [
-        p.tail.late_mod_depth.value(),
-        p.late.late_matrix_depth.value(),
-        p.late.late_dist_depth.value(),
-    ];
-    // The slowest rate sets the window. A modulator at zero depth is not drawn and so has
-    // no say in it; with all three silent any window will do.
-    let slowest = rates
-        .iter()
-        .zip(depths.iter())
-        .filter(|(_, d)| **d > 0.0)
-        .map(|(r, _)| r.max(1e-4))
-        .fold(f32::INFINITY, f32::min);
-    let window_secs = if slowest.is_finite() {
-        1.0 / slowest
-    } else {
-        1.0
-    };
-
-    let mut rows = Vec::with_capacity(3);
-    for (i, (rate, depth)) in rates.iter().zip(depths.iter()).enumerate() {
-        let rate = rate.max(1e-4);
-        // One sample per scope point across the whole window, whatever the rate, so a fast
-        // modulator draws its several cycles inside it.
-        let mut lfo = Lfo::new(rate, SCOPE_POINTS as f32 / window_secs);
-        if i == 0 {
-            lfo.set_shape_axis(p.tail.late_mod_shape.value());
-            lfo.set_skew(p.tail.late_mod_skew.value());
-            lfo.set_bias(p.tail.late_mod_bias.value());
-            lfo.set_jitter(p.tail.late_mod_jitter.value());
-        }
-        // Scaled by its own depth against the largest in play, so a modulator turned down
-        // draws smaller than one turned up and one at zero draws flat.
-        let reach = depths.iter().cloned().fold(0.0f32, f32::max).max(1e-6);
-        let scale = depth / reach;
-        let mut row = Vec::with_capacity(SCOPE_POINTS + 1);
-        for _ in 0..=SCOPE_POINTS {
-            // The spread sweep is unipolar in the network, so it is unipolar here too.
-            let v = if i == 2 {
-                0.5 + 0.5 * lfo.value()
-            } else {
-                lfo.value()
-            };
-            row.push(v * scale);
-            lfo.advance(1);
-        }
-        rows.push(row);
-    }
-    (rows, window_secs * 1000.0)
 }

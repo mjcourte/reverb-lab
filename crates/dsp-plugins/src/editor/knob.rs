@@ -323,37 +323,6 @@ fn knob_inner<P: Param>(
     });
 }
 
-/// One cell shared by two parameters, showing whichever of them is live.
-///
-/// Not a space saving, though it is one. `process` picks the delay time from either the
-/// Time parameters or the Div ones depending on Tempo Sync, and the other pair then
-/// contributes nothing at all — so a panel that shows both is showing two controls that
-/// do not reach the audio. Turning one of them does nothing and says nothing about why,
-/// which is worse than it not being there.
-///
-/// This is not the kind of mode ADR-0029 refuses. That rule is about the signal path,
-/// where a second structure has to earn itself; here there is one structure, one live
-/// parameter, and a cell that shows which. The obstruction is real and already in the
-/// code: the `if p.early.delay_sync.value()` in `process` is the mode, and the editor was
-/// simply not reflecting it.
-///
-/// A third source is coming — tap tempo (R62) — so the switch is a `bool` the caller
-/// computes rather than anything this function knows about sync.
-pub(crate) fn dual_knob<A: Param, B: Param>(
-    ui: &mut egui::Ui,
-    label: &str,
-    first: &A,
-    second: &B,
-    show_second: bool,
-    setter: &ParamSetter,
-) {
-    if show_second {
-        knob(ui, label, second, setter);
-    } else {
-        knob(ui, label, first, setter);
-    }
-}
-
 /// The switch, in the dial's upper-left corner.
 ///
 /// `interact` and not `allocate`: the cell's height is a sum of named terms that the

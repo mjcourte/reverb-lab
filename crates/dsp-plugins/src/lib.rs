@@ -50,11 +50,11 @@ pub(crate) mod raster;
 pub mod units;
 
 pub(crate) use crate::engine::EngineState;
-pub use crate::front::lab::{Application, BitShopLab, TITLE};
+pub use crate::front::lab::{BitShopLab, TITLE};
 pub use crate::params::{
     ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LabParams, LateGroup,
     LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
-    RoutingGroup, TailGroup, TremGroup,
+    RoutingGroup, TailGroup, TapsGroup, TremGroup,
 };
 pub use crate::units::{
     DelayRange, Device, GatePosition, InputMode, LineCount, MixTopology, ModShape, TempoDivision,

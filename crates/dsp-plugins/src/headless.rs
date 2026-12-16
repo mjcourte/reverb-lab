@@ -178,11 +178,11 @@ pub fn render_png(params: &LabParams, size: (u32, u32)) -> Result<(u32, u32, Vec
 
 /// The panels that are not views of the Lab.
 ///
-/// ADR-0053 splits the plugin into front ends, and three of them have panels of their own
-/// rather than being reachable through [`crate::Application`]. Until this existed, `cargo
-/// xtask render` iterated `Application::ALL` and so could only ever draw the Lab's columns:
-/// the Delay, Tremolo and Micropitch panels had never been drawn by anything, which is the
-/// same gap ADR-0021 is about, reopened by the split.
+/// ADR-0053 splits the plugin into front ends with panels of their own, rather than views
+/// of the Lab reached through a selector. Until this existed, `cargo xtask render` iterated
+/// that selector and so could only ever draw the Lab's columns: the Delay, Tremolo and
+/// Micropitch panels had never been drawn by anything, which is the same gap ADR-0021 is
+/// about, reopened by the split.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrontEnd {
     Delay,
