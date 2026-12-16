@@ -7,12 +7,78 @@
 //! Stability: the feedback matrix is `[[1-c, c], [c, 1-c]]`, whose largest eigenvalue is
 //! 1 for any cross-feed `c` in `0..=1`, so the loop is stable whenever `feedback < 1`
 //! regardless of how the cross-feed is set.
+//!
+//! # Structure
+//!
+//! ```text
+//!   in -> [ line_i ] -> taps -> pan -> L / R
+//!            ^  |
+//!            |  +-> diffusers xD -> damp -> character -> gain_i -> cross-feed -+
+//!            +----------------------------------------------------------------+
+//! ```
+//!
+//! D is [`DIFFUSERS_PER_LINE`]. The taps are read from the line and never from the loop,
+//! which is ADR-0039 and also what lets the diffusers be corrected for without moving
+//! them: see [`StereoDelay::feedback_lead`].
+//!
+//! The order of the loop's four stages is read off what each one stands for rather than
+//! chosen. The diffusers are the geometry of the medium, so they come first; damping is
+//! the loss coming off it; the character blocks are the electronics after it; the gain is
+//! the level going back on. ADR-0067.
 
 use crate::controls::character::{bbd_cutoff_hz, Character};
+use crate::primitives::allpass::{SchroederAllpass, MIN_INTERPOLATED_DELAY};
 use crate::primitives::delay::{swept_position, DelayLine, ModMapping};
 use crate::primitives::filter::OnePoleLp;
 use crate::primitives::lfo::{Lfo, LfoShape};
 use crate::primitives::multitap::{pan_gains, Tap, MAX_TAPS};
+
+/// Schroeder diffusers in each line's feedback path.
+pub const DIFFUSERS_PER_LINE: usize = 4;
+
+/// Diffuser lengths in milliseconds, at full amount.
+///
+/// Milliseconds and not fractions of the delay time, which is where this parts company
+/// with [`Fdn`](crate::Fdn)'s per-line chain. The network's lines are tens of
+/// milliseconds long, so a third of one is still a smear; a third of a 600 ms delay is a
+/// second echo. What a diffuser does is set by its length against the ear's fusion
+/// window, not by its length against the loop it sits in, so the length is the figure
+/// and the fraction is not.
+///
+/// Mutually coprime-ish, so the four do not reinforce into a single longer echo, and the
+/// same reasoning picked `INPUT_DIFFUSER_MS`. The second line reads them in the reverse
+/// order, so the two sides smear differently without a second table.
+pub const DIFFUSER_MS: [f32; DIFFUSERS_PER_LINE] = [10.93, 7.31, 19.27, 4.79];
+
+/// Largest allpass coefficient the diffusion control reaches.
+///
+/// A third of [`Fdn`](crate::Fdn)'s ceiling, and the gap is the whole of why a delay's
+/// diffusion is not the network's turned down. A Schroeder section's impulse response
+/// begins with `-g` at zero delay, so a chain of four passes `g^4` of its input straight
+/// through undelayed. The loop-length correction then puts that straight-through copy a
+/// chain-length *ahead* of the repeat, where it is a pre-echo. The network buries it
+/// under sixteen lines and a mixing matrix; one delay line has nothing to bury it behind,
+/// so the delay's ceiling is set by that precursor and not by the ringing that sets the
+/// network's.
+///
+/// Measured on a 400 ms repeat: the precursor rises about 6 dB per tenth of the control,
+/// reaching the repeat's own level at a coefficient of 0.64 and passing it above that,
+/// which is no longer a smear but the repeat landing early. Echo density, meanwhile, is
+/// flat from a coefficient of about 0.16 upward — so the entire top half of the network's
+/// range buys a delay nothing and costs it the one thing a delay is for. This lands the
+/// precursor near -23 dB with the density within noise of the best figure anywhere in the
+/// sweep. ADR-0067; `--bin diffusers` prints the trade.
+const MAX_DIFFUSION: f32 = 0.25;
+
+/// The most of the delay time the diffuser chain may occupy, summed.
+///
+/// A smear that approaches the repeat spacing is not a smear, it is the next repeat
+/// arriving early; and the correction in [`StereoDelay::feedback_lead`] has to come out
+/// of the feedback read, so a chain longer than the delay cannot be corrected for at all.
+/// One cap answers both: at the long times the nominal lengths are far below it and it
+/// never binds, and at slapback times it scales the whole chain down together, which
+/// keeps the smear proportionate to the repeat rather than special-casing short delays.
+const MAX_DIFFUSER_SHARE: f32 = 0.25;
 
 /// Glide applied to delay-time changes, in seconds. Without this, moving a delay-time
 /// knob steps the read pointer and the interpolator turns each step into a click.
@@ -84,6 +150,13 @@ pub struct StereoDelay {
     /// from outside: the taps are summed before they reach a buffer, so no amount of
     /// listening to the output separates two voices that disagree about phase.
     last_tap_delays: [[f32; MAX_TAPS]; 2],
+    /// Allpass diffusion in the feedback path, per line. Line 1 reads [`DIFFUSER_MS`]
+    /// backwards, so the two sides smear differently.
+    diffusers: [[SchroederAllpass; DIFFUSERS_PER_LINE]; 2],
+    diffusion: f32,
+    /// How far ahead of the base time the feedback tap reads, in samples per line. See
+    /// [`Self::feedback_lead`].
+    diffuser_lead: [f32; 2],
     character: Character,
     placement: Placement,
     /// The damping the user asked for, before the BBD coupling is folded in. Kept
@@ -123,6 +196,18 @@ impl StereoDelay {
             tap_spread: 0.0,
             last_delays: [1.0; 2],
             last_tap_delays: [[1.0; MAX_TAPS]; 2],
+            diffusers: [[(); DIFFUSERS_PER_LINE]; 2].map(|row| {
+                row.map(|_| {
+                    // Allocated for the longest the chain is ever asked for, which is the
+                    // longest entry at full amount; the amount then moves the tap inside
+                    // what is already there, so no setter reallocates.
+                    let longest = DIFFUSER_MS.iter().fold(0.0f32, |m, &x| m.max(x));
+                    let max = (longest * 1e-3 * sample_rate).ceil() as usize + 8;
+                    SchroederAllpass::with_capacity(max, 2, 0.0)
+                })
+            }),
+            diffusion: 0.0,
+            diffuser_lead: [0.0; 2],
             character: Character::with_sample_rate(sample_rate),
             placement: Placement::InLoop,
             base_damping_hz: 20_000.0,
@@ -138,6 +223,10 @@ impl StereoDelay {
         let max = (max_delay_secs * sample_rate).ceil() as usize + 8;
         self.lines = std::array::from_fn(|_| DelayLine::new(max));
         self.max_delay_samples = max as f32 - 4.0;
+        let longest = DIFFUSER_MS.iter().fold(0.0f32, |m, &x| m.max(x));
+        let ap_max = (longest * 1e-3 * sample_rate).ceil() as usize + 8;
+        self.diffusers = [[(); DIFFUSERS_PER_LINE]; 2]
+            .map(|row| row.map(|_| SchroederAllpass::with_capacity(ap_max, 2, 0.0)));
         // One-pole glide coefficient for a ~TIME_GLIDE_SECS time constant.
         self.glide = 1.0 - (-1.0 / (TIME_GLIDE_SECS * sample_rate)).exp();
         for f in &mut self.damp {
@@ -146,6 +235,9 @@ impl StereoDelay {
         // The character block's filters are normalised and need no rate, but its
         // companding, hysteresis and bias recovery are in seconds and do.
         self.character.set_sample_rate(sample_rate);
+        // The chain was just reallocated at the stub gain and length, so the amount has
+        // to be put back on it; the lengths are in milliseconds and depend on the rate.
+        self.apply_diffusion();
         self.clear();
     }
 
@@ -157,6 +249,8 @@ impl StereoDelay {
         // The BBD coupling is a function of the delay time, so moving the time moves the
         // filter with it. That is the whole effect.
         self.apply_damping();
+        // And the diffuser budget is a function of it too: see `MAX_DIFFUSER_SHARE`.
+        self.apply_diffusion();
     }
 
     /// Jump to the target delay without gliding. Use on `reset`, never mid-audio.
@@ -255,6 +349,94 @@ impl StereoDelay {
     pub fn set_damping_hz(&mut self, hz: f32) {
         self.base_damping_hz = hz;
         self.apply_damping();
+    }
+
+    /// Allpass diffusion in the feedback path, 0 to 1. 0 takes the chain out.
+    ///
+    /// The amount moves the lengths as well as the coefficients, so the smear gets longer
+    /// as it gets deeper rather than only denser; [`Fdn::set_diffusion`](crate::Fdn::set_diffusion)
+    /// scales its lengths the same way and for the same reason.
+    pub fn set_diffusion(&mut self, amount: f32) {
+        self.diffusion = amount.clamp(0.0, 1.0);
+        self.apply_diffusion();
+    }
+
+    pub fn diffusion(&self) -> f32 {
+        self.diffusion
+    }
+
+    /// How far ahead of the base time the feedback tap reads, per line, in samples.
+    ///
+    /// Zero without diffusion. This is the delay's form of the network's loop-length
+    /// correction, and it goes somewhere the network's does not: an allpass of order `M`
+    /// has mean group delay `M`, so four of them in the feedback path lengthen the loop
+    /// by their summed lengths and the repeats stop landing where the time knob says. The
+    /// network only had to correct the *decay* for that, since nobody reads a line
+    /// length off an FDN; a delay states its time in dotted eighths and has to correct
+    /// the *timing*.
+    ///
+    /// It comes off the **feedback** read and not off the base time, which is the whole
+    /// of why the repeats survive it. Shorten the base time and every output tap moves
+    /// early with it, so the spacing is right and the train leads the beat by the chain's
+    /// length. Shorten only the feedback read and the loop closes at `(T - G) + G`, which
+    /// is `T`: the first arrival is at `T` because it is read from the line and not from
+    /// the loop, the second at `2T`, and the taps never knew. See
+    /// `diffusion_leaves_the_repeats_where_the_time_knob_put_them`.
+    pub fn feedback_lead(&self) -> [f32; 2] {
+        self.diffuser_lead
+    }
+
+    /// Diffuser lengths in samples for `line`, at the current amount and delay time.
+    fn diffuser_samples(&self, line: usize) -> [f32; DIFFUSERS_PER_LINE] {
+        let mut ms = DIFFUSER_MS;
+        if line == 1 {
+            ms.reverse();
+        }
+        let sum: f32 = ms.iter().sum();
+        // The cap is against the shorter of the two times, so the two lines keep the same
+        // chain: a diffuser that is a different length on each side of a 20 ms slapback
+        // would make the cap audible as a width.
+        let shortest = self.target[0].min(self.target[1]);
+        let budget = shortest * MAX_DIFFUSER_SHARE;
+        let full = sum * 1e-3 * self.sample_rate;
+        let fit = if full > budget && full > 0.0 {
+            budget / full
+        } else {
+            1.0
+        };
+        // The amount scales the lengths from the interpolation floor rather than from
+        // zero, for ADR-0049's reason: below two samples the stage rounds its read and
+        // the bottom of the sweep quantises however well the rest of it interpolates.
+        ms.map(|m| {
+            let full = m * 1e-3 * self.sample_rate * fit;
+            MIN_INTERPOLATED_DELAY + (full - MIN_INTERPOLATED_DELAY).max(0.0) * self.diffusion
+        })
+    }
+
+    fn apply_diffusion(&mut self) {
+        let g = self.diffusion * MAX_DIFFUSION;
+        for line in 0..2 {
+            let lengths = self.diffuser_samples(line);
+            // Skipped entirely at zero, and the lead goes with it, so the loop is `T`
+            // either way and the two paths agree on the timing exactly.
+            //
+            // ADR-0049 forbids bypassing a chain whose stages are at their full length,
+            // because the chain then appears and disappears as the amount leaves zero.
+            // That is the same arithmetic reaching the opposite answer here: the lengths
+            // above scale from the interpolation floor, so by the time the amount is zero
+            // the chain has already shrunk to four two-sample stages. What the bypass
+            // skips is a tenth of a millisecond of smear, not the thirty the input chain
+            // would have lost.
+            self.diffuser_lead[line] = if self.diffusion > 0.0 {
+                lengths.iter().sum()
+            } else {
+                0.0
+            };
+            for (ap, len) in self.diffusers[line].iter_mut().zip(lengths) {
+                ap.set_delay(len);
+                ap.set_gain(g);
+            }
+        }
     }
 
     /// Delay modulation: depth in milliseconds, rate in Hz, shape, and the
@@ -423,6 +605,11 @@ impl StereoDelay {
         for f in &mut self.damp {
             f.reset();
         }
+        for row in &mut self.diffusers {
+            for ap in row {
+                ap.reset();
+            }
+        }
         self.lfo.reset();
         self.snap_times();
     }
@@ -487,6 +674,8 @@ impl StereoDelay {
         let depth = self.mod_depth_samples;
         let mapping = self.mod_mapping;
         let off = self.offset_samples;
+        let lead = self.diffuser_lead;
+        let diffusing = self.diffusion > 0.0;
         let active = !self.character.is_bypassed();
         let in_loop = active && self.placement == Placement::InLoop;
         let post = active && self.placement == Placement::Post;
@@ -534,7 +723,14 @@ impl StereoDelay {
             let read_l = swept_position(mapping, self.current[0], depth, m_l).clamp(2.0, limit[0]);
             let read_r = swept_position(mapping, self.current[1], depth, m_r).clamp(2.0, limit[1]);
             self.last_delays = [read_l, read_r];
-            let reads = [read_l, read_r];
+            // What the loop reads, which is earlier than what the output reads by
+            // whatever the diffuser chain is about to add back. `feedback_lead` is the
+            // argument; the clamp is the one case it cannot win, a chain longer than the
+            // delay, which `MAX_DIFFUSER_SHARE` is sized to keep out of reach.
+            let reads = [
+                (read_l - lead[0]).clamp(2.0, limit[0]),
+                (read_r - lead[1]).clamp(2.0, limit[1]),
+            ];
 
             // Feedback taps at the base (modulated) position: these set the loop length
             // and therefore the repeat spacing.
@@ -545,8 +741,8 @@ impl StereoDelay {
                 // the taps do with it, which is the property R72 is named for and the
                 // one the network gets for free by being a network.
                 let mut bus = [
-                    self.lines[0].tap_cubic(read_l) * base_share,
-                    self.lines[1].tap_cubic(read_r) * base_share,
+                    self.lines[0].tap_cubic(reads[0]) * base_share,
+                    self.lines[1].tap_cubic(reads[1]) * base_share,
                 ];
                 for (share, tap) in shares
                     .iter()
@@ -566,8 +762,8 @@ impl StereoDelay {
                 (bus[0], bus[1])
             } else {
                 (
-                    self.lines[0].tap_cubic(read_l),
-                    self.lines[1].tap_cubic(read_r),
+                    self.lines[0].tap_cubic(reads[0]),
+                    self.lines[1].tap_cubic(reads[1]),
                 )
             };
 
@@ -608,6 +804,21 @@ impl StereoDelay {
             }
             out_l[k] = sum_l;
             out_r[k] = sum_r;
+
+            // Diffusion is the geometry of the medium, so it runs before the loss coming
+            // off it: the chain goes between the read and the damping, which is where the
+            // network puts its own. The character blocks are the electronics after the
+            // medium and stay after both. One ordering, read off what each stage is
+            // standing for rather than chosen (ADR-0067).
+            let (mut f0, mut f1) = (f0, f1);
+            if diffusing {
+                for ch in 0..2 {
+                    let f = if ch == 0 { &mut f0 } else { &mut f1 };
+                    for ap in &mut self.diffusers[ch] {
+                        *f = ap.process(*f);
+                    }
+                }
+            }
 
             // Damping is the loss coming off the medium; the character blocks are the
             // electronics after it; the feedback gain is the level going back on. In
@@ -2051,6 +2262,191 @@ mod tests {
         assert!(
             diff(&clean, &posted) > 0.01,
             "a post block changed nothing either, so this test proves nothing"
+        );
+    }
+
+    /// The claim [`StereoDelay::feedback_lead`] exists to make, and the one that decides
+    /// whether a delay may diffuse at all: a dotted eighth stays a dotted eighth at every
+    /// diffusion amount.
+    ///
+    /// Four allpasses in the feedback path lengthen the loop by their summed lengths, so
+    /// without the correction the repeats walk later and later as the amount comes up.
+    /// Measured by energy centroid rather than by peak, because a diffused repeat is a
+    /// smear tens of milliseconds wide and its brightest sample wanders inside it — the
+    /// centroid is what the correction holds and what the ear times.
+    ///
+    /// The first repeat is checked separately and held to a tighter bound, because it is
+    /// read from the line and not from the loop: if it moves, the correction has been
+    /// taken off the base time instead of off the feedback read, which would put the
+    /// whole train early while leaving its spacing right.
+    #[test]
+    fn diffusion_leaves_the_repeats_where_the_time_knob_put_them() {
+        let fs = 48_000.0;
+        const T: f32 = 300.0;
+
+        let centroid = |x: &[f32], from_ms: f32, to_ms: f32| {
+            let a = (from_ms * 1e-3 * fs) as usize;
+            let b = ((to_ms * 1e-3 * fs) as usize).min(x.len());
+            let energy: f32 = x[a..b].iter().map(|v| v * v).sum();
+            assert!(energy > 0.0, "no energy between {from_ms} and {to_ms} ms");
+            x[a..b]
+                .iter()
+                .enumerate()
+                .map(|(i, v)| ((a + i) as f32 / fs * 1000.0) * v * v)
+                .sum::<f32>()
+                / energy
+        };
+
+        for amount in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
+            let mut d = StereoDelay::new(fs, 3.0);
+            d.set_times_ms(T, T);
+            d.set_feedback(0.75);
+            d.set_crossfeed(0.0);
+            d.set_damping_hz(18_000.0);
+            d.set_diffusion(amount);
+            d.clear();
+
+            let n = (fs * 1.1) as usize;
+            let (mut il, silence) = (vec![0.0f32; n], vec![0.0f32; n]);
+            il[0] = 1.0;
+            let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+            d.process(&il, &silence, &mut ol, &mut or_);
+
+            let first = centroid(&ol, T * 0.5, T * 1.5);
+            assert!(
+                (first - T).abs() < 1.0,
+                "at diffusion {amount} the first repeat is at {first:.1} ms, not {T}: the \
+                 correction has been taken off the base time rather than the feedback read"
+            );
+
+            for k in 2..=3 {
+                let want = T * k as f32;
+                let got = centroid(&ol, want - T * 0.5, want + T * 0.5);
+                assert!(
+                    (got - want).abs() < T * 0.04,
+                    "at diffusion {amount} repeat {k} is at {got:.1} ms, not {want:.1}: the \
+                     loop is the diffuser chain's length out"
+                );
+            }
+        }
+    }
+
+    /// Zero amount takes the chain out, and the bypass has to agree with the path it
+    /// stands in for or it is itself the artefact.
+    ///
+    /// ADR-0049 forbids bypassing a diffuser chain whose stages are at full length. The
+    /// same arithmetic permits it here: the lengths scale from the interpolation floor, so
+    /// at zero the chain has already shrunk to four two-sample stages, and what the bypass
+    /// skips is a tenth of a millisecond rather than the thirty the input chain would
+    /// lose. The loop length is the part that must match exactly, since that is what the
+    /// correction is holding, and it does: both paths put the repeat at the same place.
+    #[test]
+    fn taking_the_chain_out_at_zero_does_not_move_the_loop() {
+        let fs = 48_000.0;
+        let run = |amount: f32| {
+            let mut d = StereoDelay::new(fs, 3.0);
+            d.set_times_ms(250.0, 250.0);
+            d.set_feedback(0.7);
+            d.set_damping_hz(18_000.0);
+            d.set_diffusion(amount);
+            d.clear();
+            let n = (fs * 0.8) as usize;
+            let (mut il, silence) = (vec![0.0f32; n], vec![0.0f32; n]);
+            il[0] = 1.0;
+            let (mut ol, mut or_) = (vec![0.0f32; n], vec![0.0f32; n]);
+            d.process(&il, &silence, &mut ol, &mut or_);
+            ol
+        };
+
+        let off = run(0.0);
+        assert_eq!(
+            StereoDelay::new(fs, 3.0).feedback_lead(),
+            [0.0; 2],
+            "the chain is out at zero, so there is nothing to correct for"
+        );
+
+        // The second repeat, which is the first one the loop produced rather than the line.
+        let peak_near = |x: &[f32], ms: f32| {
+            let a = ((ms - 20.0) * 1e-3 * fs) as usize;
+            let b = (((ms + 20.0) * 1e-3 * fs) as usize).min(x.len());
+            x[a..b]
+                .iter()
+                .enumerate()
+                .max_by(|p, q| p.1.abs().partial_cmp(&q.1.abs()).unwrap())
+                .map(|(i, _)| (a + i) as f32 / fs * 1000.0)
+                .unwrap()
+        };
+        assert!(
+            (peak_near(&off, 500.0) - 500.0).abs() < 0.1,
+            "the undiffused loop does not close at the time it was asked for, so the rest \
+             of this test has no reference"
+        );
+
+        // And a faint amount, where the chain is present but barely, lands in the same place.
+        let faint = run(0.02);
+        assert!(
+            (peak_near(&faint, 500.0) - 500.0).abs() < 1.0,
+            "the loop steps as the amount leaves zero, which is the boundary ADR-0049 is \
+             about and the one the floor-scaled lengths were supposed to remove"
+        );
+    }
+
+    /// A chain longer than the delay it is in cannot be corrected for, so it is not
+    /// allowed to happen.
+    ///
+    /// The lengths are stated in milliseconds, which is right for the delay times a delay
+    /// is used at and impossible at slapback ones: 42 ms of diffuser does not fit in a
+    /// 20 ms repeat, and a correction bigger than the delay would read the feedback tap
+    /// through the write pointer. `MAX_DIFFUSER_SHARE` caps the chain against the time
+    /// instead of special-casing the short end, so the smear stays proportionate to the
+    /// repeat all the way down.
+    #[test]
+    fn the_diffuser_chain_never_outgrows_the_delay_it_sits_in() {
+        let fs = 48_000.0;
+        let nominal = DIFFUSER_MS.iter().sum::<f32>() * 1e-3 * fs;
+        for ms in [5.0f32, 10.0, 20.0, 50.0, 120.0, 400.0, 1_500.0] {
+            let mut d = StereoDelay::new(fs, 3.0);
+            d.set_times_ms(ms, ms);
+            d.set_diffusion(1.0);
+            let lead = d.feedback_lead();
+            let samples = ms * 1e-3 * fs;
+            for (line, &l) in lead.iter().enumerate() {
+                // Half, not `MAX_DIFFUSER_SHARE`. Reading the constant under test back out
+                // of the code is how the first version of this passed with the cap removed:
+                // the bound moved with the thing it was bounding. Half the delay is the
+                // criterion the cap exists to satisfy and is true of any cap worth having.
+                assert!(
+                    l <= samples * 0.5,
+                    "at {ms} ms line {line} wants {l:.1} samples of diffuser against a \
+                     {samples:.1}-sample delay, which cannot be corrected for"
+                );
+                assert!(l > 0.0, "at {ms} ms line {line} has no chain at all");
+            }
+            // And the cap has to be what is doing it: below the point where the nominal
+            // chain stops fitting, the chain must actually be shorter than nominal.
+            if samples * 0.5 < nominal {
+                assert!(
+                    lead[0] < nominal,
+                    "at {ms} ms the chain is still its full {nominal:.0} samples, so it is \
+                     fitting by luck rather than by the cap"
+                );
+            }
+        }
+
+        // Different times per line, which is the only way the cap's own choice is visible:
+        // it is taken against the SHORTER of the two, so both sides get one chain. Against
+        // each line's own time they would differ, and a diffuser that is a different
+        // length on each side of a short delay is heard as a width rather than a smear.
+        let mut d = StereoDelay::new(fs, 3.0);
+        d.set_times_ms(20.0, 900.0);
+        d.set_diffusion(1.0);
+        let lead = d.feedback_lead();
+        assert!(
+            (lead[0] - lead[1]).abs() < 1.0,
+            "a 20 ms line got {:.1} samples of diffuser and a 900 ms line {:.1}, so the cap \
+             is per line and audible as a width",
+            lead[0],
+            lead[1]
         );
     }
 }
