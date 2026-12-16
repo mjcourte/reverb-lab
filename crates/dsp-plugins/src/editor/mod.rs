@@ -35,6 +35,7 @@ use nice_plug_egui::{
 };
 use std::sync::Arc;
 
+use crate::front::lab;
 use crate::{presets, Application, LabParams};
 
 /// The knob and the scope, each in its own file.
@@ -1003,7 +1004,7 @@ pub(crate) fn layout(
                     .width(SLIDER_WIDTH)
                     .show_ui(ui, |ui| {
                         for (i, preset) in presets.iter().enumerate() {
-                            if !application.shows(preset.family) {
+                            if !lab::presets::offered(application, preset) {
                                 continue;
                             }
                             if ui
@@ -1011,7 +1012,7 @@ pub(crate) fn layout(
                                 .on_hover_text(preset.note)
                                 .clicked()
                             {
-                                preset.apply(p, setter);
+                                lab::presets::apply(preset, p, setter);
                                 *last_preset = Some(i);
                             }
                         }
@@ -1503,7 +1504,7 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
         ),
         LabApp {
             params,
-            presets: presets::all(),
+            presets: lab::presets::all(),
             last_preset: None,
             gui: None,
         },

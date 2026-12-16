@@ -68,8 +68,15 @@ front end can own in part is doing half the job of being a group — which is wh
 on a design argument that ADR-0053 records as the thinner of the two.
 
 **Nothing in `front/` is shared.** A front end that wants a control another one has reaches
-down for the group rather than across for the front end, and the four flat sibling modules
-are a listing of what the suite exports rather than a hierarchy to read.
+down for the group rather than across for the front end, and the sibling modules are a
+listing of what the suite exports rather than a hierarchy to read.
+
+Each is a directory of `mod.rs`, `presets.rs` and `tests.rs`, plus whatever else it alone
+needs — `voices.rs` for the Micropitch, `sweep.rs` for the Modulation. The Lab and the
+Reverb were single files until they had presets and tests worth separating; their preset
+modules hold no table, because these two play the core's own presets rather than a list of
+their own, but they are still where the two decisions about them live: which presets are
+this panel's, and which of its groups a load may write.
 
 ## What this crate does not decide
 

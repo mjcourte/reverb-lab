@@ -433,7 +433,7 @@ impl FrontEnd {
             FrontEnd::Reverb => {
                 let params = crate::front::reverb::ReverbParams::default();
                 out.extend(param_text(&params));
-                out.extend(literals(include_str!("front/reverb.rs")));
+                out.extend(literals(include_str!("front/reverb/mod.rs")));
                 for preset in presets::all() {
                     if preset.family == dsp_core::Family::Reverb {
                         out.push(preset.name.to_string());
