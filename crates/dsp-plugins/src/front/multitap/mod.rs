@@ -52,14 +52,15 @@ use std::sync::Arc;
 
 use crate::editor::{
     choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs, picker, scope, section,
-    steps, sweep_picture, title, toggle, SweepVoice, Trace, KNOB_WIDTH,
+    steps, sweep_picture, title, SweepVoice, Trace, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{
-    format_ms, host_tempo, parse_leading_f32, set_host_tempo, ChannelMode, Device, TempoDivision,
+    format_ms, host_tempo, parse_leading_f32, set_host_tempo, ChannelMode, Medium, TempoDivision,
     DEFAULT_TEMPO,
 };
 use crate::VENDOR_NAME;
+use dsp_core::controls::character::Flavour;
 use dsp_core::controls::delay::DelaySetting;
 use dsp_core::dynamics::follower::Dynamics;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
@@ -121,7 +122,7 @@ pub fn size() -> (u32, u32) {
 }
 
 /// How wide the sweep picture is drawn, and how tall.
-const SCOPE_SIZE: egui::Vec2 = egui::Vec2::new(280.0, 130.0);
+const SCOPE_SIZE: egui::Vec2 = egui::Vec2::new(4.0 * KNOB_WIDTH, 2.0 * KNOB_CELL_HEIGHT);
 
 /// The gap between the picture and the knobs under it.
 const SCOPE_KNOB_GAP: f32 = 6.0;
@@ -215,9 +216,7 @@ pub struct MultitapParams {
     #[id = "mchar"]
     pub character: FloatParam,
     #[id = "mflav"]
-    pub device: EnumParam<Device>,
-    #[id = "mcloop"]
-    pub char_in_loop: BoolParam,
+    pub device: EnumParam<Medium>,
 
     // ---- The sweep ----
     #[id = "moddepth"]
@@ -476,11 +475,11 @@ impl MultitapParams {
                 0.0,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
-            .with_value_to_string(Arc::new(crate::front::delay::character_amount))
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(1))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            device: EnumParam::new("Character Device", Device::Tape),
-            char_in_loop: BoolParam::new("Character In Loop", true),
+            device: EnumParam::new("Character Device", Medium::Tape),
 
             mod_depth: FloatParam::new("Mod Depth", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_unit(" %")
@@ -556,7 +555,7 @@ impl MultitapParams {
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             post_highpass: FloatParam::new(
-                "Post High-pass",
+                "Wet High-pass",
                 POST_HP_MIN_HZ,
                 FloatRange::Skewed {
                     min: POST_HP_MIN_HZ,
@@ -568,7 +567,7 @@ impl MultitapParams {
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             post_lowpass: FloatParam::new(
-                "Post Low-pass",
+                "Wet Low-pass",
                 POST_LP_MAX_HZ,
                 FloatRange::Skewed {
                     min: 1_000.0,
@@ -704,9 +703,17 @@ pub fn multitap_setting(p: &MultitapParams) -> DelaySetting {
             (p.crossfeed.value(), p.crossfeed.value())
         },
         damping_hz: p.damping.value(),
-        flavour: p.device.value().to_core(),
-        character: p.character.value(),
-        character_in_loop: p.char_in_loop.value(),
+        // Clean is the absence of a medium, so it reaches a clean path through an amount of
+        // zero rather than through a set of blocks of its own.
+        flavour: p.device.value().to_core().unwrap_or(Flavour::Digital),
+        character: match p.device.value().to_core() {
+            Some(_) => p.character.value(),
+            None => 0.0,
+        },
+        // Always inside the loop. Outside it the blocks colour the summed output once, so
+        // every repeat is coloured identically — which is not what a medium does to a train
+        // of repeats, and not what anyone reached for this plugin to hear.
+        character_in_loop: true,
         taps,
         tap_count: p.tap_count.value() as usize,
         tap_spread: p.tap_spread.value(),
@@ -1017,15 +1024,14 @@ pub fn panel(
                                 knob(ui, "Character", &p.character, setter);
                                 knob(ui, "Damping", &p.damping, setter);
                             });
-                            toggle(ui, "In Loop", &p.char_in_loop, setter);
                         });
                     });
                 });
 
                 section(ui, "Output", None, |ui| {
                     knobs(ui, |ui| {
-                        knob(ui, "Post HP", &p.post_highpass, setter);
-                        knob(ui, "Post LP", &p.post_lowpass, setter);
+                        knob(ui, "Wet HP", &p.post_highpass, setter);
+                        knob(ui, "Wet LP", &p.post_lowpass, setter);
                         knob(ui, "Mix", &p.mix, setter);
                         knob(ui, "Out Gain", &p.output_gain, setter);
                     });
@@ -1083,27 +1089,43 @@ pub fn panel(
                     });
                 });
 
-                section(ui, "Sweep", None, |ui| {
-                    ui.vertical(|ui| {
-                        sweep_view(ui, p);
-                        ui.add_space(SCOPE_KNOB_GAP);
-                        knobs(ui, |ui| {
+                section(ui, "Modulation", None, |ui| {
+                    // Depth and Rate beside the picture they describe, the four that shape
+                    // the curve underneath it, as the Dual Delay and Modulation lay them
+                    // out. No Stereo here: the Phase row in the grid is where a tap says
+                    // where it reads the sweep.
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
                             knob(ui, "Depth", &p.mod_depth, setter);
                             knob(ui, "Rate", &p.mod_rate, setter);
                         });
-                        knobs(ui, |ui| {
-                            knob(ui, "Shape", &p.mod_shape, setter);
-                            knob(ui, "Skew", &p.mod_skew, setter);
-                        });
-                        knobs(ui, |ui| {
-                            knob(ui, "Bias", &p.mod_bias, setter);
-                            knob(ui, "Jitter", &p.mod_jitter, setter);
+                        ui.vertical(|ui| {
+                            sweep_view(ui, p);
+                            ui.add_space(SCOPE_KNOB_GAP);
+                            centred_knobs(ui, 4, |ui| {
+                                knob(ui, "Shape", &p.mod_shape, setter);
+                                knob(ui, "Skew", &p.mod_skew, setter);
+                                knob(ui, "Bias", &p.mod_bias, setter);
+                                knob(ui, "Jitter", &p.mod_jitter, setter);
+                            });
                         });
                     });
                 });
             });
         });
     })
+}
+
+/// Centre a row of `n` knobs under the picture above it.
+///
+/// The row is narrower than the trace, and left-aligned it reads as a row that ran out
+/// rather than as a row belonging to the picture.
+fn centred_knobs(ui: &mut egui::Ui, n: usize, body: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        let slack = SCOPE_SIZE.x - n as f32 * KNOB_WIDTH;
+        ui.add_space((slack * 0.5).max(0.0));
+        body(ui);
+    });
 }
 
 /// The picture: what the sweep does to each tap, in milliseconds about where it rests.

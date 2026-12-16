@@ -20,9 +20,8 @@ fn the_dual_delay_owns_only_what_it_uses() {
 
     for owed in [
         "input", "dtimel", "dtimer", "dsync", "ddivl", "ddivr", "doffl", "doffr", "dfb", "dfbr",
-        "dfblink", "dcross", "ddamp", "dchar", "dflav", "dcloop", "moddepth", "modrate",
-        "modphase", "modaxis", "modskew", "modbias", "modjit", "duckamt", "posthp", "postlp",
-        "mix", "outgain",
+        "dfblink", "dcross", "ddamp", "dchar", "dflav", "moddepth", "modrate", "modphase",
+        "modaxis", "modskew", "modbias", "modjit", "duckamt", "posthp", "postlp", "mix", "outgain",
     ] {
         assert!(
             ids.contains(&owed.to_string()),
@@ -350,4 +349,38 @@ fn the_shape_axis_names_its_landmarks() {
     // Between two landmarks it says which it is near and that it is not there.
     assert!(shape_name(0.4).starts_with("Sine "));
     assert!(shape_name(-0.8).starts_with("Triangle "));
+}
+
+/// Every preset here actually uses two lines.
+///
+/// The trap this exists for, found twice by ear before it was found by a test. The plugin
+/// feeds **both** lines the same signal unless the source is genuinely stereo, so two lines
+/// at the same time, the same feedback and the same cross-feed hold the same samples for
+/// ever: the output is dead centre and nothing the cross-feed does can part them. `Ping
+/// Pong` shipped like that and measured L == R on every arrival — a centred mono delay
+/// wearing a stereo name.
+///
+/// A preset is dual if any of its four pairs differ, and that is the whole list of ways two
+/// lines can be told apart: the times, the offsets, the feedbacks, or the cross-feeds. One
+/// that differs in none is a one-line sound, and a one-line sound belongs on the Multitap,
+/// which holds one time by construction (ADR-0063).
+#[test]
+fn every_preset_actually_uses_both_lines() {
+    for preset in PRESETS {
+        let times = preset.time_l_ms != preset.time_r_ms;
+        let divs = preset.div_l != preset.div_r;
+        let offsets = preset.offset_l != preset.offset_r;
+        let feedbacks = preset.feedback != preset.feedback_r && !preset.fb_link;
+        let crosses = preset.cross_l != preset.cross_r && !preset.cf_link;
+
+        // A linked feedback is a difference the link computes rather than stores, so it
+        // counts only when the times it is computed from already differ.
+        let linked = preset.fb_link && if preset.sync { divs } else { times };
+
+        assert!(
+            (if preset.sync { divs } else { times }) || offsets || feedbacks || crosses || linked,
+            "{} sets both lines identically, so it is a mono delay on a dual panel",
+            preset.name
+        );
+    }
 }

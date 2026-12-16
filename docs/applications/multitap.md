@@ -57,6 +57,13 @@ is the whole cluster rather than its first step, so the base read goes at the *e
 pattern and the earlier arrivals are shorter reads on the same line. `Circular Delays` is
 that layout, and its three arrivals land on one line with the first trimmed.
 
+`Circulating` is the other half of the same idea and the figure the Lab used to reach
+through an eight-line ring: four taps around the field, **every one of them feeding the
+loop**, so what goes round is a different mixture on each pass and is re-placed rather than
+decaying where it is. A loop fed by the base read alone sends the same mixture round and the
+image stops moving after the first lap, which is what issue #25 measured. ADR-0065 is why it
+lives here and not in the core's list.
+
 **Send** is a share of the feedback rather than an addition to it, so a tap that feeds the
 loop cannot push it past where the Feedback control already put it. Raising sends makes each
 lap arrive at more places than the last without making it louder.

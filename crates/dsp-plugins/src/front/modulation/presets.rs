@@ -8,7 +8,8 @@
 
 use nice_plug::prelude::*;
 
-use super::{ModulationParams, SweepFlavour, SweepSetting, FULL_TURN_DEGREES};
+use super::{ModulationParams, SweepSetting, FULL_TURN_DEGREES};
+use crate::units::Medium;
 use dsp_core::primitives::multitap::MAX_TAPS;
 
 /// One voice's figures in a preset.
@@ -44,7 +45,7 @@ pub struct Preset {
     pub time_ms: f32,
     pub rate_hz: f32,
     pub feedback: f32,
-    pub flavour: SweepFlavour,
+    pub flavour: Medium,
     pub character: f32,
     pub shape: f32,
     pub skew: f32,
@@ -131,7 +132,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 6.5,
         rate_hz: 0.6,
         feedback: 0.0,
-        flavour: SweepFlavour::Bbd,
+        flavour: Medium::Bbd,
         character: 0.35,
         shape: 0.45,
         skew: 0.35,
@@ -159,7 +160,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 14.0,
         rate_hz: 0.8,
         feedback: 0.0,
-        flavour: SweepFlavour::Dig,
+        flavour: Medium::Dig,
         character: 0.0,
         shape: 0.0,
         skew: 0.0,
@@ -192,7 +193,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 11.0,
         rate_hz: 0.4,
         feedback: 0.0,
-        flavour: SweepFlavour::Bbd,
+        flavour: Medium::Bbd,
         character: 0.22,
         shape: 0.0,
         skew: 0.0,
@@ -225,7 +226,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 8.0,
         rate_hz: 0.6,
         feedback: 0.0,
-        flavour: SweepFlavour::Bbd,
+        flavour: Medium::Bbd,
         character: 0.5,
         shape: -0.6,
         skew: 0.0,
@@ -259,7 +260,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 14.0,
         rate_hz: 0.35,
         feedback: 0.0,
-        flavour: SweepFlavour::Bbd,
+        flavour: Medium::Bbd,
         character: 0.3,
         shape: 0.0,
         skew: 0.0,
@@ -298,7 +299,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 22.0,
         rate_hz: 0.22,
         feedback: 0.0,
-        flavour: SweepFlavour::Tape,
+        flavour: Medium::Tape,
         character: 0.25,
         shape: 0.0,
         skew: 0.0,
@@ -342,7 +343,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 6.0,
         rate_hz: 5.0,
         feedback: 0.0,
-        flavour: SweepFlavour::Clean,
+        flavour: Medium::Clean,
         character: 0.0,
         shape: 0.0,
         skew: 0.0,
@@ -371,7 +372,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 2.5,
         rate_hz: 0.3,
         feedback: 0.65,
-        flavour: SweepFlavour::Clean,
+        flavour: Medium::Clean,
         character: 0.0,
         shape: -0.6,
         skew: 0.0,
@@ -400,7 +401,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 1.2,
         rate_hz: 0.12,
         feedback: 0.92,
-        flavour: SweepFlavour::Clean,
+        flavour: Medium::Clean,
         character: 0.0,
         shape: -1.0,
         skew: 0.45,

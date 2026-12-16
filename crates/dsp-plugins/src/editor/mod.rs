@@ -377,8 +377,10 @@ pub(crate) fn picker<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, se
 where
     T: Enum + PartialEq + Copy + 'static,
 {
-    let group = ui.vertical(|ui| {
-        ui.set_max_width(CHOICE_WIDTH);
+    // Horizontal, so a header grows sideways to take it rather than growing taller. A
+    // caption stacked above its own control is a second row, and in a title bar that row
+    // pushes every panel below it down the window.
+    let group = ui.horizontal(|ui| {
         ui.label(secondary(ui, label));
         let current = param.value();
         let names = T::variants();

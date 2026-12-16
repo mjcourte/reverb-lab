@@ -10,7 +10,10 @@ the feed matrix, the gate and the detuner — at their defaults for the life of 
 Forty parameters, carried so that one preset could play.
 
 That preset was `Circulating Delay`, which ran entirely on the FDN with the stereo delay
-silent. Issue #25 then measured the layout it was imitating and found the premise was wrong:
+silent. It has since left the core's list, which is the FDN's reverb sounds, and the figure
+is a tap layout on the [Multitap Delay](multitap.md) (ADR-0065).
+
+Issue #25 then measured the layout it was imitating and found the premise was wrong:
 the PCM70's three arrivals are reachable on one line, because the loop is the *whole cluster*
 rather than its first step. Put the base read at the end of the pattern and the earlier
 arrivals at negative spacings — shorter reads on the same line — and the figure comes round
@@ -116,3 +119,21 @@ One consequence is not cosmetic. A nonlinearity *inside* the loop cuts the loop 
 level rises, so the loop finds a level and sits there — which is why feedback is allowed past
 unity only when In Loop is on and the chosen device bounds a loop. Off, the ceiling stays
 below unity, and a feedback setting above it is held down whatever the knob says.
+
+## Why the preset list is short
+
+Five presets, and all five differ across the two lines. That is not curation for its own
+sake: the plugin writes **both** lines from the same signal unless the source is genuinely
+stereo, so two lines at the same time, the same feedback and the same cross-feed hold the
+same samples for ever. The output is dead centre and nothing the cross-feed does can part
+them.
+
+`Ping Pong` shipped that way and measured L == R on every arrival — a centred mono delay
+wearing a stereo name. It is now a tap layout on the [Multitap Delay](multitap.md), where the
+line is the round trip and the two sides are two reads of it, so arrivals alternate whatever
+the input is. Five more one-line sounds went with it: Slapback, Lo-Fi Digital, Tape Echo,
+Bucket Brigade and Dotted 8th.
+
+`every_preset_actually_uses_both_lines` is the guard. A preset is dual if any of its four
+pairs differ — the times, the offsets, the feedbacks, or the cross-feeds — and that is the
+whole list of ways two lines can be told apart.

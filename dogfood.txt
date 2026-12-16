@@ -20,6 +20,16 @@ DELAY:
 - channel mode can be a dropdown menu in header bar beside presets
 - diffusion for circular delay, as per below (for now approximate with damping)
 
+presets
+- remove chorus and flange stuff
+- dual tape 1/4 1/8D (this is my favorite one basically)
+- a classic mono bbd
+- modulated digital
+- ping pong BBD
+- evh 398/798 (TC2290 ish? digital?)
+- circular delays (digital - Lexicon PCM70)
+
+
 Circular as stereodelay with taps only, no FDN: (requires diffusion in the stereodelay object)
 
 “Circular Delays:
@@ -41,3 +51,6 @@ A true dual line + multitap delay will have:
 - modulation rate(s) + advanced controls applied to taps?
 - im still not sure what spread is
 this just sounds like a monster of a UI. what if i want a single tap mono delay... we would need hidable panels with a flex UI for that to be sane.
+i think this is basically the plex delay regime in continuum reverb anyways
+
+- since were generating here we COULD make a mono delay and mega delay plugin each. 1 DL 1 T, and 2 DL 8 T...

@@ -67,6 +67,16 @@ pub fn help(name: &str) -> Option<&'static str> {
             "How much of the detuned pair is heard. At zero the block is bypassed and \
              Micropitch has no effect at all."
         }
+        "Wet High-pass" => {
+            "Rolls the bass out of the repeats, and only the repeats. The dry path never \
+             reaches it, so this thins the delay against the source rather than thinning \
+             the track."
+        }
+        "Wet Low-pass" => {
+            "Rolls the top off the repeats, and only the repeats. After the loop rather \
+             than inside it, so unlike Damping it takes the same amount off every repeat \
+             instead of a little more on each lap."
+        }
         "Post High-pass" => {
             "Filters the wet signal after everything, outside every feedback loop, so \
              moving it cannot change how long the tail lasts."

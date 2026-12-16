@@ -64,7 +64,6 @@ pub enum PresetId {
     DualMonoDelay,
     TapeEcho,
     DottedEighthSync,
-    CirculatingDelay,
     DualDigital,
     CircularDelays,
     Symphonic,
@@ -338,34 +337,6 @@ pub fn all() -> Vec<Preset> {
                     output_gain: 1.0,
                     ..Levels::default()
                 },
-                ..Settings::base()
-            },
-        },
-        Preset {
-            id: PresetId::CirculatingDelay,
-            name: "Circulating Delay",
-            family: Family::Delay,
-            note: "Ring topology, one injection point: taps walk the field.",
-            settings: Settings {
-                decay_secs: 4.0,
-                density: 0.1,
-                late_input_focus: 1.0,
-                late_mod_depth: 0.0,
-                levels: Levels {
-                    input_to_delay: 1.0,
-                    input_to_reverb: 1.0,
-                    send: 0.0,
-                    delay_level: 0.0,
-                    late_level: 1.0,
-                    mix: 0.4,
-                    output_gain: 1.0,
-                    ..Levels::default()
-                },
-                lines: 8,
-                predelay_ms: 0.0,
-                size: 1.6,
-                tone: 0.7,
-                topology: Topology::PingPong,
                 ..Settings::base()
             },
         },
@@ -790,8 +761,8 @@ mod tests {
     /// True of all seven, and worth holding: it is what lets a Reverb front end carry no
     /// delay controls at all rather than carrying them set to zero (ADR-0053). The
     /// converse is **not** true and no test pretends otherwise — four delay presets use a
-    /// little of the tail, and `Circulating Delay` is entirely the network — which is why
-    /// that record says presets spanning the cut have to be re-cut rather than re-tagged.
+    /// little of the tail — which is why that record says presets spanning the cut have to
+    /// be re-cut rather than re-tagged.
     #[test]
     fn no_reverb_preset_reaches_for_the_delay() {
         for p in all().iter().filter(|p| p.family == Family::Reverb) {
@@ -812,7 +783,7 @@ mod tests {
     /// every id is *used once*.
     #[test]
     fn every_identity_is_spent_exactly_once() {
-        const EVERY_ID: [PresetId; 26] = [
+        const EVERY_ID: [PresetId; 25] = [
             PresetId::Micropitch,
             PresetId::BucketBrigade,
             PresetId::LoFiDigital,
@@ -821,7 +792,6 @@ mod tests {
             PresetId::DualMonoDelay,
             PresetId::TapeEcho,
             PresetId::DottedEighthSync,
-            PresetId::CirculatingDelay,
             PresetId::DualDigital,
             PresetId::CircularDelays,
             PresetId::Symphonic,
@@ -876,12 +846,13 @@ mod tests {
                 "{family:?} has no presets"
             );
         }
-        // Every preset is audible from one half or the other, which is the only thing
-        // the levels can be asked. The family deliberately is *not* derivable from them:
-        // Circulating Delay is a delay made entirely of the network, with the delay half
-        // silent, because at one injection point and a ring the FDN is a multi-tap delay
-        // (ADR-0028). A rule like "a delay preset has the delay up" would reject it, and
-        // the preset is the project's central claim in one click.
+        // Every preset is audible from one half or the other, which is the only thing the
+        // levels can be asked. The family is deliberately *not* derived from them, even
+        // though every delay preset here now has its delay up: `Circulating Delay` was one
+        // that did not, being a delay made entirely of the network, and it left because
+        // this list is the FDN's and a circulating delay is a delay sound. ADR-0028's claim
+        // that a ring at one injection point *is* a multi-tap delay is unaffected — the
+        // Multitap plugin's `Circulating` preset is now where it is heard.
         for p in all() {
             let levels = p.settings.levels;
             assert!(

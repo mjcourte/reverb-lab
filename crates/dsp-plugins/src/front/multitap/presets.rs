@@ -15,7 +15,7 @@
 use nice_plug::prelude::*;
 
 use super::MultitapParams;
-use crate::units::{ChannelMode, Device, TempoDivision};
+use crate::units::{ChannelMode, Medium, TempoDivision};
 use dsp_core::primitives::multitap::MAX_TAPS;
 
 /// One tap's figures, in the units its own knobs read.
@@ -79,8 +79,7 @@ pub struct Preset {
     pub taps: [TapFigures; MAX_TAPS],
 
     pub character: f32,
-    pub device: Device,
-    pub char_in_loop: bool,
+    pub device: Medium,
 
     /// A share of what the live time allows, which is what the control is.
     pub mod_depth: f32,
@@ -145,7 +144,6 @@ impl Preset {
         }
 
         set_bool(&p.sync, self.sync);
-        set_bool(&p.char_in_loop, self.char_in_loop);
 
         setter.begin_set_parameter(&p.div);
         setter.set_parameter(&p.div, self.div);
@@ -171,7 +169,6 @@ impl Preset {
             || p.device.value() != self.device
             || p.tap_count.value() != self.tap_count
             || p.sync.value() != self.sync
-            || p.char_in_loop.value() != self.char_in_loop
             || p.div.value() != self.div
         {
             return false;
@@ -231,8 +228,7 @@ const PLAIN: Preset = Preset {
     tap_spread: 0.0,
     taps: ONE_TAP,
     character: 0.0,
-    device: Device::Tape,
-    char_in_loop: true,
+    device: Medium::Tape,
     mod_depth: 0.0,
     mod_rate_hz: 0.3,
     mod_shape: 0.0,
@@ -246,9 +242,6 @@ const PLAIN: Preset = Preset {
     post_lp_hz: 20_000.0,
     mix: 0.35,
 };
-
-/// A third of a turn, which is the tri-chorus relationship.
-const THIRD: f32 = 1.0 / 3.0;
 
 /// Every named starting point, in the order the list shows them.
 ///
@@ -336,49 +329,6 @@ pub const PRESETS: &[Preset] = &[
         ..PLAIN
     },
     Preset {
-        name: "Tri-Chorus",
-        note: "Three voices a third of a turn apart, each swept to its own depth. Not a \
-               train of echoes: three machines fed from one input.",
-        // Short enough that the taps are voices rather than repeats, and no feedback, so
-        // what is heard is three sweeps and not a decaying pattern of them.
-        time_ms: 14.0,
-        feedback: 0.0,
-        damping_hz: 14_000.0,
-        tap_count: 3,
-        tap_spread: 1.0,
-        taps: [
-            TapFigures {
-                spacing: 0.0,
-                level: 0.8,
-                pan: -0.9,
-                depth: 1.0,
-                phase: 0.0,
-                send: 0.0,
-            },
-            TapFigures {
-                spacing: 0.4,
-                level: 0.8,
-                pan: 0.0,
-                depth: 0.62,
-                phase: THIRD,
-                send: 0.0,
-            },
-            TapFigures {
-                spacing: 0.8,
-                level: 0.8,
-                pan: 0.9,
-                depth: 0.38,
-                phase: 2.0 * THIRD,
-                send: 0.0,
-            },
-            off(3.0, -1.0),
-        ],
-        mod_depth: 0.55,
-        mod_rate_hz: 0.42,
-        mix: 0.5,
-        ..PLAIN
-    },
-    Preset {
         name: "Multiplying Train",
         note: "Two taps feeding the loop as well as the output, so each lap arrives at more \
                places than the last. A share of the feedback, never an addition to it.",
@@ -409,6 +359,54 @@ pub const PRESETS: &[Preset] = &[
         ..PLAIN
     },
     Preset {
+        name: "Circulating",
+        note: "One injection point and four taps around the field, every one of them \
+               feeding the loop, so what goes round is re-placed on every pass instead of \
+               decaying where it is.",
+        // The figure the Lab used to reach through an eight-line ring at one injection
+        // point, which is ADR-0028's claim: that network *is* a multi-tap delay. Here it is
+        // the multi-tap delay directly. Sparse on purpose — the arrivals stay countable,
+        // and a density that washed them together would be a reverb.
+        time_ms: 420.0,
+        feedback: 0.62,
+        crossfeed: 0.35,
+        damping_hz: 9_000.0,
+        tap_count: 4,
+        tap_spread: 1.0,
+        taps: [
+            TapFigures {
+                spacing: 0.0,
+                level: 1.0,
+                pan: -1.0,
+                send: 0.3,
+                ..BASE_TAP
+            },
+            TapFigures {
+                spacing: 0.37,
+                level: 0.82,
+                pan: 0.55,
+                send: 0.25,
+                ..BASE_TAP
+            },
+            TapFigures {
+                spacing: 0.81,
+                level: 0.66,
+                pan: -0.45,
+                send: 0.2,
+                ..BASE_TAP
+            },
+            TapFigures {
+                spacing: 1.44,
+                level: 0.5,
+                pan: 1.0,
+                send: 0.15,
+                ..BASE_TAP
+            },
+        ],
+        mix: 0.42,
+        ..PLAIN
+    },
+    Preset {
         name: "Dotted Cluster",
         note: "Locked to the host, with two taps filling the time before the beat so the \
                figure lands on it rather than after it.",
@@ -435,6 +433,99 @@ pub const PRESETS: &[Preset] = &[
             off(3.0, -1.0),
         ],
         mix: 0.36,
+        ..PLAIN
+    },
+    Preset {
+        name: "Slapback",
+        note: "One short repeat and a little tape on it. No loop at all, so what is heard \
+               is the single reflection and nothing after it.",
+        time_ms: 115.0,
+        feedback: 0.0,
+        damping_hz: 6_000.0,
+        character: 0.25,
+        mix: 0.34,
+        ..PLAIN
+    },
+    Preset {
+        name: "Lo-Fi Digital",
+        note: "Eight bits inside the loop, so the grain accumulates as the repeats decay \
+               rather than sitting at one level.",
+        time_ms: 250.0,
+        feedback: 0.6,
+        damping_hz: 12_000.0,
+        character: 0.8,
+        device: Medium::Dig,
+        mix: 0.4,
+        ..PLAIN
+    },
+    Preset {
+        name: "Tape Echo",
+        note: "Darker repeats with a little wobble, the way a transport never quite holds \
+               its speed.",
+        time_ms: 280.0,
+        feedback: 0.62,
+        damping_hz: 3_200.0,
+        character: 0.6,
+        device: Medium::Tape,
+        mod_depth: 0.12,
+        mod_rate_hz: 0.55,
+        mod_jitter: 0.35,
+        mix: 0.34,
+        ..PLAIN
+    },
+    Preset {
+        name: "Bucket Brigade",
+        note: "An analog register, where the brightness follows the delay time because the \
+               delay is the clock.",
+        time_ms: 320.0,
+        feedback: 0.55,
+        damping_hz: 9_000.0,
+        character: 0.85,
+        device: Medium::Bbd,
+        mix: 0.35,
+        ..PLAIN
+    },
+    Preset {
+        name: "Dotted 8th",
+        note: "Locked to the host at a dotted eighth. The time source is the patch here.",
+        sync: true,
+        div: TempoDivision::EighthDotted,
+        feedback: 0.45,
+        damping_hz: 7_000.0,
+        mix: 0.3,
+        ..PLAIN
+    },
+    Preset {
+        name: "Ping Pong",
+        note: "Each repeat arrives on the other side from the last, which is a layout and \
+               not a cross-feed.",
+        // Cross-feed cannot do this and the panel it used to sit on could not either: both
+        // lines are written from the same signal unless the source is genuinely stereo, so
+        // two lines at one time hold the same samples for ever and the output is centred.
+        // On one line it is the Circular Delays trick again — the line is the *round trip*
+        // and the two sides are two reads of it, so arrivals alternate from any source.
+        time_ms: 600.0,
+        feedback: 0.55,
+        damping_hz: 6_000.0,
+        tap_count: 2,
+        tap_spread: 1.0,
+        taps: [
+            TapFigures {
+                spacing: 0.0,
+                level: 0.5,
+                pan: -1.0,
+                ..BASE_TAP
+            },
+            TapFigures {
+                spacing: -0.5,
+                level: 0.5,
+                pan: 1.0,
+                ..BASE_TAP
+            },
+            off(2.0, 1.0),
+            off(3.0, -1.0),
+        ],
+        mix: 0.35,
         ..PLAIN
     },
 ];

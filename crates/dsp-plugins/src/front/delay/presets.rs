@@ -9,11 +9,12 @@
 //! loaded, with a conversion on the way in and a second one on the way back out; dropping
 //! the Range dropped both, and what is left is the figure a musician would say out loud.
 //!
-//! These are re-cut from the core's Delay family rather than re-tagged, and three of that
-//! family did not come. `Dual Mono Delay` and `Circulating Delay` are network sounds, and a
-//! front end with no network cannot honestly carry them. `Circular Delays` and the multi-tap
-//! trains went to the Multitap Delay, which is where a layout belongs now (ADR-0063). All of
-//! them still load in the Lab, which shows every family.
+//! These are re-cut from the core's Delay family rather than re-tagged. `Circular Delays`
+//! and the multi-tap trains went to the Multitap Delay, which is where a layout belongs now
+//! (ADR-0063). `Circulating Delay` went there too and left the core's list altogether, that
+//! list being the FDN's reverb sounds (ADR-0065). Everything else is here, `Dual Mono Delay`
+//! included: it asked for a reverb tail as well as a delay, and a tail is now the Reverb
+//! plugin after this one rather than a level inside it.
 //!
 //! Out Gain is the one control no preset writes. A preset is a sound, and one that reached
 //! the output level would undo a level set for the track rather than for the patch. Sync is
@@ -24,7 +25,7 @@
 use nice_plug::prelude::*;
 
 use super::DelayParams;
-use crate::units::{ChannelMode, Device, TempoDivision};
+use crate::units::{ChannelMode, Medium, TempoDivision};
 
 /// A named starting point for this front end.
 pub struct Preset {
@@ -50,8 +51,7 @@ pub struct Preset {
     pub damping_hz: f32,
 
     pub character: f32,
-    pub device: Device,
-    pub char_in_loop: bool,
+    pub device: Medium,
 
     /// A share of what the live times allow, which is what the control is.
     pub mod_depth: f32,
@@ -112,7 +112,6 @@ impl Preset {
         set_bool(&p.fb_link, self.fb_link);
         set_bool(&p.cf_link, self.cf_link);
         set_bool(&p.sync, self.sync);
-        set_bool(&p.char_in_loop, self.char_in_loop);
 
         setter.begin_set_parameter(&p.div_l);
         setter.set_parameter(&p.div_l, self.div_l);
@@ -143,7 +142,6 @@ impl Preset {
             || p.fb_link.value() != self.fb_link
             || p.cf_link.value() != self.cf_link
             || p.sync.value() != self.sync
-            || p.char_in_loop.value() != self.char_in_loop
             || p.div_l.value() != self.div_l
             || p.div_r.value() != self.div_r
         {
@@ -201,8 +199,7 @@ const PLAIN: Preset = Preset {
     cf_link: true,
     damping_hz: 8_000.0,
     character: 0.0,
-    device: Device::Tape,
-    char_in_loop: true,
+    device: Medium::Tape,
     mod_depth: 0.0,
     mod_rate_hz: 0.3,
     mod_stereo_degrees: 90.0,
@@ -221,105 +218,12 @@ const PLAIN: Preset = Preset {
 /// Every named starting point, in the order the list shows them.
 ///
 /// Arranged from shortest to longest rather than alphabetically, so the list reads as a walk
-/// along the one axis every delay has: a flange, then a slap, then the rhythmic ones, then
+/// along the one axis every delay has: a slap, then the rhythmic ones, then
 /// the pair that run at odds.
 ///
 /// The notes say what the setting *is*, never what it measures. A measured figure in a note
 /// is a figure with nothing regenerating it, and `dsp-measure` is where those live.
 pub const PRESETS: &[Preset] = &[
-    Preset {
-        name: "Flange",
-        note: "A few milliseconds, swept deep, fed back hard. The comb is the sound.",
-        time_l_ms: 3.0,
-        time_r_ms: 3.0,
-        feedback: 0.5,
-        feedback_r: 0.5,
-        // The ceiling follows the time, so a share means the same thing here as anywhere:
-        // most of what three milliseconds can safely be swept by.
-        mod_depth: 0.9,
-        mod_rate_hz: 0.3,
-        mix: 0.5,
-        ..PLAIN
-    },
-    Preset {
-        name: "Slapback",
-        note: "One short repeat, both sides together, and a little tape on it.",
-        time_l_ms: 115.0,
-        time_r_ms: 115.0,
-        feedback: 0.0,
-        feedback_r: 0.0,
-        damping_hz: 6_000.0,
-        character: 0.25,
-        mix: 0.34,
-        ..PLAIN
-    },
-    Preset {
-        name: "Lo-Fi Digital",
-        note: "Eight bits in the loop, so the grain accumulates as the repeats decay.",
-        time_l_ms: 250.0,
-        time_r_ms: 250.0,
-        feedback: 0.6,
-        feedback_r: 0.6,
-        damping_hz: 12_000.0,
-        character: 0.8,
-        device: Device::Digital,
-        mix: 0.4,
-        ..PLAIN
-    },
-    Preset {
-        name: "Tape Echo",
-        note: "Darker repeats with a little wobble, the way a transport never quite holds.",
-        time_l_ms: 280.0,
-        time_r_ms: 280.0,
-        feedback: 0.62,
-        feedback_r: 0.62,
-        damping_hz: 3_200.0,
-        character: 0.6,
-        mod_depth: 0.12,
-        mod_rate_hz: 0.55,
-        // A transport wanders rather than oscillating, which is what jitter is for.
-        mod_jitter: 0.35,
-        mix: 0.34,
-        ..PLAIN
-    },
-    Preset {
-        name: "Ping Pong",
-        note: "Full cross-feed, so each repeat arrives on the other side from the last.",
-        time_l_ms: 300.0,
-        time_r_ms: 300.0,
-        feedback: 0.55,
-        feedback_r: 0.55,
-        cross_l: 1.0,
-        cross_r: 1.0,
-        damping_hz: 6_000.0,
-        mix: 0.35,
-        ..PLAIN
-    },
-    Preset {
-        name: "Bucket Brigade",
-        note: "An analog register: the brightness follows the delay time, as the clock does.",
-        time_l_ms: 320.0,
-        time_r_ms: 320.0,
-        feedback: 0.55,
-        feedback_r: 0.55,
-        damping_hz: 9_000.0,
-        character: 0.85,
-        device: Device::Analog,
-        mix: 0.35,
-        ..PLAIN
-    },
-    Preset {
-        name: "Dotted 8th",
-        note: "Locked to the host at a dotted eighth. The time source is the patch here.",
-        sync: true,
-        div_l: TempoDivision::EighthDotted,
-        div_r: TempoDivision::EighthDotted,
-        feedback: 0.45,
-        feedback_r: 0.45,
-        damping_hz: 7_000.0,
-        mix: 0.3,
-        ..PLAIN
-    },
     Preset {
         name: "Two Against Three",
         note: "A quarter against a dotted eighth, each side decaying with the other rather \
@@ -333,6 +237,22 @@ pub const PRESETS: &[Preset] = &[
         fb_link: true,
         damping_hz: 7_500.0,
         mix: 0.33,
+        ..PLAIN
+    },
+    Preset {
+        name: "Dual Mono Delay",
+        note: "A quarter against a dotted eighth at 120, stated in milliseconds, with the \
+               sides never mixing and the two tails ending together.",
+        input: ChannelMode::DualMono,
+        time_l_ms: 500.0,
+        time_r_ms: 375.0,
+        feedback: 0.6,
+        // 0.6 to the power of 375/500, which the link computes rather than storing: the
+        // figure the core preset carried as 0.682 was this number written down.
+        feedback_r: 0.6817,
+        fb_link: true,
+        damping_hz: 9_000.0,
+        mix: 0.32,
         ..PLAIN
     },
     Preset {

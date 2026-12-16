@@ -34,13 +34,12 @@ use crate::editor::{
     KNOB_WIDTH,
 };
 use crate::params::GAIN_SMOOTH_MS;
-use crate::units::{set_host_tempo, TempoDivision, DEFAULT_TEMPO};
+use crate::units::{set_host_tempo, Medium, TempoDivision, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
-use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::effects::stereo_delay::Placement;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 use dsp_core::primitives::multitap::{pan_gains, MAX_TAPS};
-use dsp_core::{Biquad, DenormalGuard, LfoShape, ModMapping, OnePoleLp, StereoDelay};
+use dsp_core::{Biquad, DenormalGuard, LfoShape, OnePoleLp, StereoDelay};
 use std::sync::atomic::AtomicU32;
 
 /// The name on the panel and the name the host lists, which are one fact.
@@ -104,75 +103,6 @@ pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Modulation.measured_size()
 }
 
-/// Which machine the sweep is pretending to be.
-///
-/// Its own enumeration rather than `crate::Device`, which has no Clean: the Lab and
-/// the Delay reach a clean sound by winding Character to zero, and on a panel where the
-/// flavour is four buttons in a row that is a state with no button. Clean here is the
-/// absence of a medium rather than a medium of its own, which is why it has no core
-/// flavour to map onto.
-#[derive(Enum, Debug, PartialEq, Eq, Clone, Copy)]
-pub enum SweepFlavour {
-    #[name = "Clean"]
-    Clean,
-    #[name = "BBD"]
-    Bbd,
-    #[name = "Dig"]
-    Dig,
-    #[name = "Tape"]
-    Tape,
-    #[name = "Tube"]
-    Tube,
-    #[name = "Solid"]
-    Solid,
-}
-
-/// Every flavour, in the order the panel shows them. Here rather than in the panel
-/// because the tests walk the same list, as the tremolo's `MEDIA` is.
-pub const FLAVOURS: [SweepFlavour; 6] = [
-    SweepFlavour::Clean,
-    SweepFlavour::Bbd,
-    SweepFlavour::Dig,
-    SweepFlavour::Tape,
-    SweepFlavour::Tube,
-    SweepFlavour::Solid,
-];
-
-impl SweepFlavour {
-    /// The core flavour this stands for, and `None` for the one that stands for nothing.
-    pub fn to_core(self) -> Option<Flavour> {
-        match self {
-            SweepFlavour::Clean => None,
-            SweepFlavour::Bbd => Some(Flavour::Analog),
-            SweepFlavour::Dig => Some(Flavour::Digital),
-            SweepFlavour::Tape => Some(Flavour::Tape),
-            SweepFlavour::Tube => Some(Flavour::Tube),
-            SweepFlavour::Solid => Some(Flavour::SolidState),
-        }
-    }
-
-    /// How the sweep lands on the delay time.
-    ///
-    /// Clock space for the bucket brigade and nothing else. A BBD has a clock where the
-    /// others have a read pointer, and modulating a clock is a reciprocal on the time: the
-    /// sweep reaches further out than in. Part of what the machine is, not a taste.
-    pub fn mapping(self) -> ModMapping {
-        match self {
-            SweepFlavour::Bbd => ModMapping::Clock,
-            _ => ModMapping::Linear,
-        }
-    }
-
-    /// The character this flavour asks of the core, with Clean reaching a clean path
-    /// through an amount of zero rather than through a fourth set of blocks.
-    fn spine(self, amount: f32) -> CharacterSpine {
-        match self.to_core() {
-            Some(core) => CharacterSpine::new(core, amount),
-            None => CharacterSpine::new(Flavour::Digital, 0.0),
-        }
-    }
-}
-
 #[derive(Params)]
 pub struct ModulationParams {
     pub editor_state: Arc<EguiEditorState>,
@@ -189,7 +119,7 @@ pub struct ModulationParams {
     pub sweep_feedback: FloatParam,
 
     #[id = "swflav"]
-    pub flavour: EnumParam<SweepFlavour>,
+    pub flavour: EnumParam<Medium>,
     #[id = "swchar"]
     pub character: FloatParam,
 
@@ -376,7 +306,7 @@ impl Default for ModulationParams {
             .with_value_to_string(formatters::v2s_f32_percentage(0))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            flavour: EnumParam::new("Sweep Flavour", SweepFlavour::Clean),
+            flavour: EnumParam::new("Sweep Flavour", Medium::Clean),
 
             character: FloatParam::new(
                 "Sweep Character",
@@ -873,7 +803,7 @@ pub fn panel(
                     // Clean is no medium at all, so Character has nothing to drive and
                     // `character_moves_a_medium_and_does_nothing_at_all_on_clean` is the
                     // measurement that says so.
-                    let has_medium = p.flavour.value() != SweepFlavour::Clean;
+                    let has_medium = p.flavour.value() != Medium::Clean;
                     knob_enabled(ui, "Character", &p.character, setter, has_medium);
                 });
             });

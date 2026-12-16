@@ -5,6 +5,9 @@
 
 use crate::editor::SCOPE_POINTS;
 use crate::presets::Recorder;
+use crate::units::MEDIA;
+use dsp_core::controls::character::Flavour;
+use dsp_core::primitives::delay::ModMapping;
 use nice_plug::params::InternalParamMut;
 
 use super::sweep::SCOPE_MIN_HALF;
@@ -21,7 +24,7 @@ fn setting() -> SweepSetting {
         bias: 0.0,
         jitter: 0.0,
         mapping: ModMapping::Linear,
-        spine: SweepFlavour::Clean.spine(0.0),
+        spine: Medium::Clean.spine(0.0),
         voices: [
             (1.0, 0.0, 0.11, 0.0),
             (0.0, 0.0, 0.0, 0.0),
@@ -239,9 +242,9 @@ fn the_clock_mapping_leans_the_curve_the_way_a_bucket_brigade_does() {
 /// rather than in a bucket brigade's clock space.
 #[test]
 fn clean_is_no_medium_at_all() {
-    assert!(SweepFlavour::Clean.to_core().is_none());
-    assert_eq!(SweepFlavour::Clean.mapping(), ModMapping::Linear);
-    assert_eq!(SweepFlavour::Bbd.mapping(), ModMapping::Clock);
+    assert!(Medium::Clean.to_core().is_none());
+    assert_eq!(Medium::Clean.mapping(), ModMapping::Linear);
+    assert_eq!(Medium::Bbd.mapping(), ModMapping::Clock);
 
     let s = sweep_setting(&ModulationParams::default());
     assert_eq!(s.spine.amount(), 0.0, "Clean brought a medium with it");
@@ -249,7 +252,7 @@ fn clean_is_no_medium_at_all() {
 
     // And it stays clean however far Character is wound, or the knob would be doing
     // something on a setting that says there is nothing for it to do.
-    assert_eq!(SweepFlavour::Clean.spine(1.0).amount(), 0.0);
+    assert_eq!(Medium::Clean.spine(1.0).amount(), 0.0);
 }
 
 /// The shape axis reaches the picture, and reaches it as a shape rather than as a
@@ -461,8 +464,8 @@ fn moving_any_control_a_preset_set_clears_its_name() {
     let nudges: [Nudge; 13] = [
         ("flavour", |p| unsafe {
             let other = match p.flavour.value() {
-                SweepFlavour::Tape => SweepFlavour::Clean,
-                _ => SweepFlavour::Tape,
+                Medium::Tape => Medium::Clean,
+                _ => Medium::Tape,
             };
             p.flavour._internal_set_plain_value(other);
         }),
@@ -546,7 +549,7 @@ fn moving_any_control_a_preset_set_clears_its_name() {
 /// this measures the engine the plugin builds rather than one that resembles it. The
 /// medium's output filter is not here: it lives in the plugin's own state, and the claim
 /// below is about the character blocks.
-fn wet(flavour: SweepFlavour, character: f32, feedback: f32) -> Vec<f32> {
+fn wet(flavour: Medium, character: f32, feedback: f32) -> Vec<f32> {
     let sr = 48_000.0;
     let mut s = setting();
     s.spine = flavour.spine(character);
@@ -587,8 +590,8 @@ fn furthest_apart(a: &[f32], b: &[f32]) -> f32 {
 /// is checked on its own, because one of them being audible would otherwise hide the rest.
 #[test]
 fn every_medium_is_audible_with_the_feedback_at_zero() {
-    let clean = wet(SweepFlavour::Clean, 0.0, 0.0);
-    for flavour in [SweepFlavour::Bbd, SweepFlavour::Dig, SweepFlavour::Tape] {
+    let clean = wet(Medium::Clean, 0.0, 0.0);
+    for flavour in [Medium::Bbd, Medium::Dig, Medium::Tape] {
         let coloured = wet(flavour, 1.0, 0.0);
         assert!(
             furthest_apart(&clean, &coloured) > 0.01,
@@ -604,15 +607,15 @@ fn every_medium_is_audible_with_the_feedback_at_zero() {
 /// be hiding a control that still did something.
 #[test]
 fn character_moves_a_medium_and_does_nothing_at_all_on_clean() {
-    let quiet = wet(SweepFlavour::Clean, 0.0, 0.0);
-    let loud = wet(SweepFlavour::Clean, 1.0, 0.0);
+    let quiet = wet(Medium::Clean, 0.0, 0.0);
+    let loud = wet(Medium::Clean, 1.0, 0.0);
     assert_eq!(
         furthest_apart(&quiet, &loud),
         0.0,
         "Character moved something on Clean, which has no medium to move"
     );
 
-    for flavour in [SweepFlavour::Bbd, SweepFlavour::Dig, SweepFlavour::Tape] {
+    for flavour in [Medium::Bbd, Medium::Dig, Medium::Tape] {
         let low = wet(flavour, 0.1, 0.0);
         let high = wet(flavour, 1.0, 0.0);
         assert!(
@@ -629,7 +632,7 @@ fn character_moves_a_medium_and_does_nothing_at_all_on_clean() {
 /// not, so the two sets drifted apart in the one direction no one looks.
 #[test]
 fn the_panel_offers_every_flavour_the_core_has_and_one_that_is_not_one() {
-    let reached: Vec<Flavour> = FLAVOURS.iter().filter_map(|f| f.to_core()).collect();
+    let reached: Vec<Flavour> = MEDIA.iter().filter_map(|f| f.to_core()).collect();
     for flavour in Flavour::ALL {
         assert!(
             reached.contains(&flavour),
@@ -637,12 +640,8 @@ fn the_panel_offers_every_flavour_the_core_has_and_one_that_is_not_one() {
         );
     }
     assert_eq!(reached.len(), Flavour::ALL.len(), "a flavour twice over");
-    assert_eq!(
-        FLAVOURS.len(),
-        SweepFlavour::variants().len(),
-        "FLAVOURS is incomplete"
-    );
-    assert_eq!(SweepFlavour::Clean.to_core(), None);
+    assert_eq!(MEDIA.len(), Medium::variants().len(), "MEDIA is incomplete");
+    assert_eq!(Medium::Clean.to_core(), None);
 }
 
 /// Only the bucket brigade modulates a clock.
@@ -651,14 +650,14 @@ fn the_panel_offers_every_flavour_the_core_has_and_one_that_is_not_one() {
 /// sweep lands on the delay time the way it does with no medium at all.
 #[test]
 fn the_amplifier_flavours_sweep_the_way_a_clean_path_does() {
-    for flavour in [SweepFlavour::Tube, SweepFlavour::Solid] {
+    for flavour in [Medium::Tube, Medium::Solid] {
         assert_eq!(
             flavour.mapping(),
-            SweepFlavour::Clean.mapping(),
+            Medium::Clean.mapping(),
             "{flavour:?} modulates something a stage does not have"
         );
     }
-    assert_ne!(SweepFlavour::Bbd.mapping(), SweepFlavour::Clean.mapping());
+    assert_ne!(Medium::Bbd.mapping(), Medium::Clean.mapping());
 }
 
 /// A preset states its rate in hertz, so loading one takes the Rate knob back from Sync.
@@ -740,7 +739,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 #[test]
 fn a_preset_on_clean_leaves_character_alone() {
     for preset in PRESETS {
-        if preset.flavour == SweepFlavour::Clean {
+        if preset.flavour == Medium::Clean {
             assert_eq!(preset.character, 0.0, "{} drives nothing", preset.name);
         }
     }

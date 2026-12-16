@@ -743,10 +743,12 @@ impl Default for TremGroup {
 /// and those four are what the position is heard as.
 ///
 /// Line count and topology are here on narrower evidence. They are the network's own
-/// structure rather than front-panel controls for a delay, but `Circulating Delay` is a
-/// delay-family preset that runs entirely on the network at eight lines and a ping-pong
-/// ring, and a preset that loads a ring the panel cannot move off is worse than a panel
-/// with two controls more than it needs.
+/// structure rather than front-panel controls for a delay. The evidence was `Circulating
+/// Delay`, which ran entirely on the network at eight lines and a ping-pong ring, and a
+/// preset that loads a ring the panel cannot move off is worse than a panel with two
+/// controls more than it needs. That preset has since left this list (ADR-0065), but the
+/// controls stay: the Lab is the whole parameter set, and a ring is still a thing the
+/// network can be wired into.
 #[derive(Params)]
 pub struct ContinuumGroup {
     #[id = "ldensity"]
@@ -856,11 +858,12 @@ impl Default for ContinuumGroup {
 /// delay turns out to need.
 ///
 /// Split out of [`LateGroup`] on the presets, not on taste. Building the Delay front end
-/// on the continuum alone failed its own check: `Circulating Delay` wants no pre-delay,
+/// on the continuum alone failed its own check: `Circulating Delay` wanted no pre-delay,
 /// one injection point and no modulation, and `Dual Mono Delay` wants the rings fully
 /// separated. Those are not the network interior — they are how a delay places and feeds
 /// a tail, and a front end that could not reach them would load those presets quietly
-/// wrong.
+/// wrong. The first of the two has since left the list (ADR-0065); the split it argued for
+/// is unchanged, because the second still asks for it.
 ///
 /// The modulation rate travels with its depth even though no preset asks for it,
 /// because a depth control whose rate lives on another panel is half a control.
@@ -952,7 +955,8 @@ impl Default for TailGroup {
 /// The Delay front end needs `late_density`, `late_size`, `late_decay`, `late_tone` and
 /// `late_level` whatever else it does without: Density is the control that walks a delay to
 /// a cloud (ADR-0028), so a delay without it would deny the claim the project is built on,
-/// and `Circulating Delay` is a delay-family preset that runs entirely on the network.
+/// and the delay family reached the network often enough to be worth the control even now
+/// that no preset of it runs on the network alone (ADR-0065).
 #[derive(Params)]
 pub struct LateGroup {
     #[id = "lmtxdep"]
@@ -1280,7 +1284,6 @@ impl LabParams {
 mod tests {
     use super::*;
     use crate::presets;
-    use dsp_core::Topology;
 
     /// The exact set of parameter IDs the host sees, pinned.
     ///
@@ -1625,14 +1628,10 @@ mod tests {
             brightness(&ambience)
         );
         assert!(cathedral.settings.decay_secs > ambience.settings.decay_secs * 5.0);
-        // Circulating Delay is the one that needs the ring and the focused input.
-        let circ = by("Circulating Delay");
-        assert_eq!(circ.settings.topology, Topology::PingPong);
-        assert!(circ.settings.late_input_focus > 0.9);
-        assert!(
-            circ.settings.density < 0.3,
-            "a circulating delay must stay sparse"
-        );
+        // `Circulating Delay` was checked here for its ring and focused input until this
+        // list became the FDN's reverb sounds and a circulating delay became a delay sound:
+        // the figure is now the Multitap plugin's `Circulating` preset, where
+        // `circulating_walks_the_field_instead_of_decaying_in_place` checks it.
     }
 
     #[test]

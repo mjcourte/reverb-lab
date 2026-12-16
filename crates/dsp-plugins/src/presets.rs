@@ -141,8 +141,8 @@ impl Surface {
             },
             // Written in the defaults. Listed rather than left to a catch-all, so that a
             // preset added to the core arrives here as a compile error and not as a guess.
-            PingPongDelay | TapeEcho | CirculatingDelay | Symphonic | TriStereo | Ambience
-            | Room | Chamber | Plate | Hall | Cathedral | Cloud => Self::default(),
+            PingPongDelay | TapeEcho | Symphonic | TriStereo | Ambience | Room | Chamber
+            | Plate | Hall | Cathedral | Cloud => Self::default(),
         }
     }
 }

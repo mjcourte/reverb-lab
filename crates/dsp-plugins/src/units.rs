@@ -7,6 +7,8 @@
 //! for the chain, because the menu's names and order are not the chain's business.
 
 use crate::MAX_DELAY_SECS;
+use dsp_core::controls::character::{CharacterSpine, Flavour};
+use dsp_core::primitives::delay::ModMapping;
 use dsp_core::{Channels, GateAt, LfoShape, Topology};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -139,6 +141,74 @@ impl ChannelMode {
     }
 }
 
+/// Which machine a swept delay is pretending to be.
+///
+/// Beside [`Device`] rather than replacing it, and the difference is Clean. The Lab reaches
+/// a clean sound by winding Character to zero, which is a state with no button on a panel
+/// that draws the medium as a row of buttons. Clean here is the absence of a medium rather
+/// than a medium of its own, which is why it has no core flavour to map onto. Shared by
+/// Modulation and the two delays, which is why it is here and not in one of their modules.
+#[derive(Enum, Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Medium {
+    #[name = "Clean"]
+    Clean,
+    #[name = "BBD"]
+    Bbd,
+    #[name = "Dig"]
+    Dig,
+    #[name = "Tape"]
+    Tape,
+    #[name = "Tube"]
+    Tube,
+    #[name = "Solid"]
+    Solid,
+}
+
+/// Every medium, in the order a panel shows them. Here rather than in the panel
+/// because the tests walk the same list, as the tremolo's `MEDIA` is.
+pub const MEDIA: [Medium; 6] = [
+    Medium::Clean,
+    Medium::Bbd,
+    Medium::Dig,
+    Medium::Tape,
+    Medium::Tube,
+    Medium::Solid,
+];
+
+impl Medium {
+    /// The core flavour this stands for, and `None` for the one that stands for nothing.
+    pub fn to_core(self) -> Option<Flavour> {
+        match self {
+            Medium::Clean => None,
+            Medium::Bbd => Some(Flavour::Analog),
+            Medium::Dig => Some(Flavour::Digital),
+            Medium::Tape => Some(Flavour::Tape),
+            Medium::Tube => Some(Flavour::Tube),
+            Medium::Solid => Some(Flavour::SolidState),
+        }
+    }
+
+    /// How the sweep lands on the delay time.
+    ///
+    /// Clock space for the bucket brigade and nothing else. A BBD has a clock where the
+    /// others have a read pointer, and modulating a clock is a reciprocal on the time: the
+    /// sweep reaches further out than in. Part of what the machine is, not a taste.
+    pub fn mapping(self) -> ModMapping {
+        match self {
+            Medium::Bbd => ModMapping::Clock,
+            _ => ModMapping::Linear,
+        }
+    }
+
+    /// The character this flavour asks of the core, with Clean reaching a clean path
+    /// through an amount of zero rather than through a fourth set of blocks.
+    pub fn spine(self, amount: f32) -> CharacterSpine {
+        match self.to_core() {
+            Some(core) => CharacterSpine::new(core, amount),
+            None => CharacterSpine::new(Flavour::Digital, 0.0),
+        }
+    }
+}
 /// Which device the character blocks imitate.
 ///
 /// A choice rather than a position on the character axis, because the media differ in

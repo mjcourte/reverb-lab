@@ -18,8 +18,8 @@ fn the_multitap_owns_one_time_and_a_full_grid() {
 
     for owed in [
         "input", "mtime", "msync", "mdiv", "moff", "mfb", "mcross", "mdamp", "mtaps", "mspread",
-        "mchar", "mflav", "mcloop", "moddepth", "modrate", "modaxis", "modskew", "modbias",
-        "modjit", "duckamt", "posthp", "postlp", "mix", "outgain",
+        "mchar", "mflav", "moddepth", "modrate", "modaxis", "modskew", "modbias", "modjit",
+        "duckamt", "posthp", "postlp", "mix", "outgain",
     ] {
         assert!(
             ids.contains(&owed.to_string()),
@@ -117,55 +117,55 @@ fn circular_delays_lands_its_three_arrivals_on_one_line() {
     assert_eq!(arrivals[1].2, arrivals[2].2, "the other two are not");
 }
 
-/// The tri-chorus preset spreads its voices around the turn and trims their depths.
+/// Each tap can be swept to its own depth, at its own place around the turn.
 ///
-/// What the two extra grid rows buy, and a layout no spine can lay out: three voices at a
-/// third of a turn each with its own depth. Taken together with the short time and no
-/// feedback, that is three machines fed from one input rather than a train of echoes.
+/// The two grid rows that exist only because the second delay time left (ADR-0063), and the
+/// reason they are worth their height: four taps a quarter-turn apart at four depths are
+/// four voices swinging against each other, which one line with one sweep cannot be.
+///
+/// Stated against the controls rather than against a preset on purpose. The layout shipped
+/// as `Tri-Chorus` until the Modulation plugin became the place for a chorus; the grid still
+/// reaches it, and a capability that only a preset demonstrated would have left with it.
 #[test]
-fn the_tri_chorus_spreads_its_voices_around_the_turn() {
-    let preset = PRESETS
-        .iter()
-        .find(|p| p.name == "Tri-Chorus")
-        .expect("the preset is in the table");
+fn every_tap_can_be_swept_to_its_own_depth_at_its_own_phase() {
+    use nice_plug::params::InternalParamMut;
 
     let p = MultitapParams::default();
-    let recorder = Recorder::default();
-    preset.apply(&p, &ParamSetter::new(&recorder));
+    unsafe { p.tap_count._internal_set_plain_value(MAX_TAPS as i32) };
+
+    let wanted: [(f32, f32); MAX_TAPS] = [(1.0, 0.0), (0.75, 0.25), (0.5, 0.5), (0.25, 0.75)];
+    for ((_, _, _, _, depth, phase), (d, ph)) in p.taps().into_iter().zip(wanted.iter()) {
+        unsafe { depth._internal_set_plain_value(*d) };
+        unsafe { phase._internal_set_plain_value(*ph) };
+    }
 
     let s = multitap_setting(&p);
-    assert_eq!(s.tap_count, 3);
-    assert_eq!(s.feedback.0, 0.0, "a chorus is not a train of repeats");
-
-    // A third of a turn apart, in order.
-    let phases: Vec<f32> = (0..3).map(|k| s.taps[k].phase_turns).collect();
-    for (i, want) in [0.0, 1.0 / 3.0, 2.0 / 3.0].iter().enumerate() {
+    assert_eq!(s.tap_count, MAX_TAPS);
+    for (k, (d, ph)) in wanted.iter().enumerate() {
         assert!(
-            (phases[i] - want).abs() < 1e-3,
-            "voice {i} reads the oscillator at {}",
-            phases[i]
+            (s.taps[k].depth_scale - d).abs() < 1e-3,
+            "tap {k} reached depth {} rather than {d}",
+            s.taps[k].depth_scale
+        );
+        assert!(
+            (s.taps[k].phase_turns - ph).abs() < 1e-3,
+            "tap {k} reads the sweep at {} rather than {ph}",
+            s.taps[k].phase_turns
         );
     }
 
-    // And each at its own depth, which is the per-voice trimmer a shared one cannot be.
-    let depths: Vec<f32> = (0..3).map(|k| s.taps[k].depth_scale).collect();
-    assert!(
-        depths[0] > depths[1] && depths[1] > depths[2],
-        "the voices share a depth: {depths:?}"
-    );
-
-    // And across the image, which the depths and phases do not imply: three voices swinging
-    // against each other at one point in the image are one voice with a beat in it.
-    assert_eq!(s.tap_spread, 1.0, "the taps are not placing themselves");
-    let pans: Vec<f32> = (0..3).map(|k| s.taps[k].pan).collect();
-    assert!(
-        pans[0] < -0.5 && pans[2] > 0.5,
-        "the outer voices are not apart: {pans:?}"
-    );
-    assert!(
-        pans[1].abs() < 0.2,
-        "the middle voice is off centre: {pans:?}"
-    );
+    // Four distinct depths and four distinct places on the turn, which is the claim: one
+    // shared depth or one shared phase would make this one voice however many taps are up.
+    for k in 1..MAX_TAPS {
+        assert!(
+            s.taps[k].depth_scale != s.taps[0].depth_scale,
+            "tap {k} shares tap 0's depth"
+        );
+        assert!(
+            s.taps[k].phase_turns != s.taps[0].phase_turns,
+            "tap {k} shares tap 0's phase"
+        );
+    }
 }
 
 /// Every preset asks for values its own controls can take.
@@ -302,4 +302,116 @@ fn a_grid_with_nothing_heard_still_has_a_picture() {
         .count();
     assert_eq!(heard, 0, "the grid was not silenced");
     assert!(time > 0.0, "the line has no time to draw about");
+}
+
+/// Circulating walks the field instead of decaying where it is.
+///
+/// The figure the Lab used to reach through an eight-line ring at one injection point, and
+/// the one preset that demonstrated ADR-0028's claim in a click: that an FDN wired that way
+/// *is* a multi-tap delay. The core's preset list is the FDN's reverb sounds now, so the
+/// claim is demonstrated from the other side — here, on the taps themselves.
+///
+/// What makes it circulate rather than repeat is that every tap feeds the loop. The
+/// recirculated signal is then a different mixture on every pass and is re-placed in the
+/// image, where a loop fed by the base read alone sends the same mixture round and the
+/// image stops moving after the first lap — which is exactly what #25 measured.
+#[test]
+fn circulating_walks_the_field_instead_of_decaying_in_place() {
+    let preset = PRESETS
+        .iter()
+        .find(|p| p.name == "Circulating")
+        .expect("the preset is in the table");
+
+    let p = MultitapParams::default();
+    let recorder = Recorder::default();
+    preset.apply(&p, &ParamSetter::new(&recorder));
+
+    let s = multitap_setting(&p);
+    assert_eq!(s.tap_count, 4);
+    assert_eq!(s.tap_spread, 1.0, "the taps are not placing themselves");
+
+    // Every tap feeding the loop is the whole of it.
+    for k in 0..s.tap_count {
+        assert!(
+            s.taps[k].send > 0.0,
+            "tap {k} is heard but sends nothing, so the loop cannot re-place it"
+        );
+    }
+
+    // Around the field rather than along one side: the four sit either side of centre and
+    // reach both extremes, so what comes round lands somewhere new.
+    let pans: Vec<f32> = (0..s.tap_count).map(|k| s.taps[k].pan).collect();
+    assert!(
+        pans.iter().any(|&x| x <= -0.9) && pans.iter().any(|&x| x >= 0.9),
+        "the taps do not reach both sides: {pans:?}"
+    );
+    assert!(
+        pans.windows(2).all(|w| w[0] * w[1] < 0.0),
+        "the taps do not alternate across centre: {pans:?}"
+    );
+
+    // Sparse, which is what keeps it a delay. Arrivals this far apart stay countable; a
+    // layout that packed them together would be a reverb written as a tap grid.
+    let base = s.time_ms.0;
+    let mut arrivals: Vec<f32> = (0..s.tap_count)
+        .map(|k| base * (1.0 + s.taps[k].spacing))
+        .collect();
+    arrivals.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    for pair in arrivals.windows(2) {
+        assert!(
+            pair[1] - pair[0] > 100.0,
+            "two arrivals are {} ms apart, which is a wash and not a walk",
+            pair[1] - pair[0]
+        );
+    }
+}
+
+/// Ping Pong alternates from any source, because it is a layout and not a cross-feed.
+///
+/// It shipped on the Dual Delay as full cross-feed between two lines at one time, and
+/// measured L == R on every arrival: both lines are written from the same signal unless the
+/// source is genuinely stereo, so they hold the same samples for ever and no cross-feed can
+/// part them. `every_preset_actually_uses_both_lines` is the guard against that class.
+///
+/// Here the line is the **round trip** and the two sides are two reads of it, which is the
+/// Circular Delays trick: the base read sits at the end of the lap and the other half a lap
+/// earlier, so arrivals alternate whatever the input is.
+#[test]
+fn ping_pong_alternates_because_it_is_a_layout_and_not_a_crossfeed() {
+    let preset = PRESETS
+        .iter()
+        .find(|p| p.name == "Ping Pong")
+        .expect("the preset is in the table");
+
+    let p = MultitapParams::default();
+    let recorder = Recorder::default();
+    preset.apply(&p, &ParamSetter::new(&recorder));
+
+    let s = multitap_setting(&p);
+    assert_eq!(s.tap_count, 2);
+    assert_eq!(s.tap_spread, 1.0, "the taps are not placing themselves");
+    assert_eq!(
+        s.crossfeed,
+        (0.0, 0.0),
+        "it is leaning on cross-feed after all"
+    );
+
+    // Hard apart, and the two reads half a lap apart.
+    let base = s.time_ms.0;
+    let (a, b) = (s.taps[0], s.taps[1]);
+    assert_eq!(a.pan, -1.0);
+    assert_eq!(b.pan, 1.0);
+    assert!((a.spacing - 0.0).abs() < 1e-6, "the base read moved");
+    assert!(
+        (b.spacing + 0.5).abs() < 1e-6,
+        "the second read is at {} rather than half a lap early",
+        b.spacing
+    );
+
+    // So the arrivals interleave: the early read lands midway between successive laps.
+    let early = base * (1.0 + b.spacing);
+    assert!(
+        (early - base * 0.5).abs() < 1e-3,
+        "the early read lands at {early} ms, not midway through a {base} ms lap"
+    );
 }
