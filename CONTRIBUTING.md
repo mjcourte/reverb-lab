@@ -162,7 +162,7 @@ A ticket's `R##`, `D##`, `S##` or `P##` prefix is its **identifier**, carried in
 gh issue list --search "R22 in:title" --state all
 ```
 
-Two axes, both labels. **State** says how settled an item is: `ready` (design question settled and the validating measurement already exists), `stretch` (wanted, not next), `design-note` (asked and answered, closed as not planned). **Epic** says what kind of work it is: `epic: editor`, `epic: modules`, `epic: algorithmic`, each with a tracking issue carrying its own reasoning, plus `epic: performance`, which sits outside the epics because a speed-up is not an enhancement to what the thing does. Label a straddler with the epic owning most of its work and say in the issue where the rest lives.
+**Labels are GitHub's defaults and nothing else**, so `enhancement`, `bug`, `question`, `documentation`, `accessibility` and the rest of the stock set. Do not invent one. What kind of work an item is, and how settled it is, belong in the title and the body where they can be read; a bespoke label set is a second taxonomy to keep true, and the identifier above is already the thing everything else cites.
 
 ## Commits and pull requests
 

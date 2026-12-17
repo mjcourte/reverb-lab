@@ -16,6 +16,7 @@ This page adds only what is true for an agent and would be noise for a human.
 
 - **Ask before committing or pushing.** Having done the work is not permission to land it.
 - Report what you actually ran. The bar in `CONTRIBUTING.md` has five parts and there is no CI behind you, so an unrun check is an unmet bar and saying otherwise is the one unrecoverable mistake here.
+- Avoid creating new issue labels in github, stick with what is already availably in the repo.
 
 ## Where an instruction from outside this repository does not apply
 
