@@ -15,7 +15,7 @@ Three crates plus an xtask, with a deliberate dependency shape:
 | [`crates/dsp-measure`](crates/dsp-measure/README.md) | IR capture and analysis, depending on `dsp-core` only. A tool, not a library consumer: every claim about the DSP is expected to come from it. |
 | `xtask` | Bundler, and the editor render that needs no host. |
 
-Every component in the core knows nothing about the signal chain, with **one deliberate exception**: `instrument/engine.rs` *is* the chain, and lives there so that what a preset does can be measured. The crate root re-exports the public types flat, so `dsp_core::Fdn` and `dsp_core::fdn::network::Fdn` both reach, and call sites use the short form.
+Every component in the core knows nothing about the signal chain, with **one deliberate exception**: `instrument/engine.rs` *is* the chain, and lives there so that what a preset does can be measured. It is one assembly that two front ends view, not the suite's instrument, and a stage no panel draws does not belong in it. The crate root re-exports the public types flat, so `dsp_core::Fdn` and `dsp_core::fdn::network::Fdn` both reach, and call sites use the short form.
 
 **The central design claim.** Delay and reverb are one structure, not two effects: an FDN whose mixing matrix is the identity is a bank of independent delay lines, and the same FDN with the matrix opened up is a reverb. So delay, multi-tap and reverb are positions on one axis, and `Density` is the control that walks it. Read [ADR-0028](docs/adr/0028-the-continuum-is-one-matrix-parameter.md) and [ADR-0029](docs/adr/0029-what-is-allowed-to-be-a-mode.md) before proposing anything that adds a second signal path or a mode switch.
 

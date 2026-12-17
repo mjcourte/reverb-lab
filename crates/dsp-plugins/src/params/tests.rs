@@ -240,19 +240,16 @@ fn every_preset_value_is_inside_its_parameter_range() {
 }
 
 #[test]
-fn the_delay_presets_and_the_reverb_presets_are_actually_different() {
+fn the_two_ends_of_the_reverb_list_are_actually_different() {
     // A preset list where everything sounds alike is worse than none, because it
-    // suggests the space has been explored when it has not.
-    // The core catalogue rather than this crate's surface, the delay sounds this
-    // contrasts against being the Delay and Multitap plugins' own.
+    // suggests the space has been explored when it has not. The delay sounds this once
+    // contrasted against are the Delay and Multitap plugins' own, written in their
+    // controls, and `front/README.md` is where each went.
     let all = dsp_core::instrument::presets::all();
     let by = |name: &str| all.iter().find(|p| p.name == name).unwrap().clone();
-    let slapback = by("Slapback");
     let cathedral = by("Cathedral");
-    // The delay presets lean on the delay; the reverb presets silence it.
-    assert!(
-        slapback.settings.levels.delay_level > 0.5 && slapback.settings.levels.late_level < 0.01
-    );
+    // A reverb preset silences the delay, which is what lets the Reverb panel carry no
+    // delay controls at all. `no_reverb_preset_reaches_for_the_delay` holds it of every one.
     assert!(
         cathedral.settings.levels.late_level > 0.5 && cathedral.settings.levels.delay_level < 0.01
     );
@@ -270,9 +267,6 @@ fn the_delay_presets_and_the_reverb_presets_are_actually_different() {
         brightness(&ambience)
     );
     assert!(cathedral.settings.decay_secs > ambience.settings.decay_secs * 5.0);
-    // The figure a circulating delay makes is the Multitap plugin's `Circulating`
-    // preset, where `circulating_walks_the_field_instead_of_decaying_in_place`
-    // checks it.
 }
 
 #[test]
@@ -394,13 +388,11 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
             s.ring_amount,
             s.group_separation,
             s.character,
-            s.micropitch_mix,
-            s.tap_spread,
         ]
         .into_iter()
         .map(pct)
         .collect();
-        let times: Vec<f32> = vec![s.size, s.tap_spacing, s.delay_ms.1 / s.delay_ms.0];
+        let times: Vec<f32> = vec![s.size, s.delay_ms.1 / s.delay_ms.0];
 
         for (value, unit) in figures(p.note) {
             let against: Vec<f32> = match unit.as_str() {
@@ -410,7 +402,7 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
                 "%" => percent.clone(),
                 "x" => times.clone(),
                 // A unit nobody quotes settings in. Seconds are the decay, which a
-                // note is welcome to name, and cents are the micropitch.
+                // note is welcome to name.
                 _ => continue,
             };
             // Half a unit, so a note may round what it quotes and may not round it

@@ -241,23 +241,19 @@ mod tests {
         assert_eq!(d.flavour, s.flavour);
         assert_eq!(d.character, s.character);
         assert_eq!(d.character_in_loop, s.character_in_loop);
-        assert_eq!(d.tap_spread, s.tap_spread);
         assert_eq!(d.mod_depth_ms, s.mod_depth_ms);
         assert_eq!(d.mod_rate_hz, s.mod_rate_hz);
         assert_eq!(d.mod_shape_axis, s.mod_shape_axis);
         assert_eq!(d.mod_skew, s.mod_skew);
         assert_eq!(d.mod_stereo_phase_turns, s.mod_stereo_phase_turns);
 
-        // The grid rather than the axes, so this compares what both ends actually apply.
-        // Only the first tap is in use, and only its spacing and gain are live: the pan the
-        // spine hands out is inert while Spread is zero, which it is here.
-        let spined = d.with_tap_spine(s.taps, s.tap_spacing, s.tap_decay_db);
-        assert_eq!(spined.tap_count, s.taps, "one tap");
-        assert_eq!(
-            spined.taps[0].spacing, 0.0,
-            "at the tap that was always there"
-        );
-        assert_eq!(spined.taps[0].gain, 1.0, "at unity");
+        // The spine is the Multitap and Mega panels' own and `Settings` carries none, so
+        // what the engine's delay reads is this default: the one tap that was always there,
+        // at unity, with the pan the spine would hand out inert while Spread is zero.
+        assert_eq!(d.tap_count, 1, "one tap");
+        assert_eq!(d.taps[0].spacing, 0.0, "at the tap that was always there");
+        assert_eq!(d.taps[0].gain, 1.0, "at unity");
+        assert_eq!(d.tap_spread, 0.0, "and placed where the input already is");
     }
 
     /// Applying this is applying the instrument's own delay block.
@@ -278,10 +274,6 @@ mod tests {
             flavour: Flavour::Analog,
             character: 0.7,
             character_in_loop: false,
-            taps: 3,
-            tap_spacing: 0.8,
-            tap_decay_db: 2.0,
-            tap_spread: 0.4,
             mod_depth_ms: 1.5,
             mod_rate_hz: 2.0,
             mod_skew: 0.3,
@@ -302,7 +294,6 @@ mod tests {
             flavour: settings.flavour,
             character: settings.character,
             character_in_loop: settings.character_in_loop,
-            tap_spread: settings.tap_spread,
             mod_depth_ms: settings.mod_depth_ms,
             mod_rate_hz: settings.mod_rate_hz,
             mod_shape_axis: settings.mod_shape_axis,
@@ -310,7 +301,6 @@ mod tests {
             mod_stereo_phase_turns: settings.mod_stereo_phase_turns,
             ..DelaySetting::default()
         }
-        .with_tap_spine(settings.taps, settings.tap_spacing, settings.tap_decay_db)
         .apply_to(&mut mine);
 
         // An impulse and then silence, long enough for several repeats to come round.

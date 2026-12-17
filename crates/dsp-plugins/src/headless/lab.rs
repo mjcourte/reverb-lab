@@ -8,7 +8,7 @@ use nice_plug::context::gui::GuiContext;
 use std::sync::Arc;
 
 use super::gui::OfflineGui;
-use crate::{editor, presets, raster, LabParams};
+use crate::{editor, raster, LabParams};
 
 /// One frame of the editor, laid out and tessellated.
 ///
@@ -20,7 +20,7 @@ pub fn frame(
     params: &LabParams,
     size: (f32, f32),
 ) -> (egui::Context, egui::FullOutput, egui::Vec2) {
-    let presets = presets::all();
+    let presets = crate::front::lab::presets::all();
     let mut last_preset = None;
 
     // The columns' measured extent, which is what `the_layout_fits_the_artwork` asks

@@ -3,13 +3,13 @@
 //! The second table is the one worth having. A tremolo in front of a delay sends a pulsing
 //! signal into it, and the repeat returns a delay time later still pulsing, so where that
 //! lands against the tremolo's own cycle decides whether it deepens the pulse or fills its
-//! troughs. A tremolo on the send cannot do either, because the dry under it is steady.
-//! Which of the two pulses deeper is therefore a fact about the delay time, not about the
-//! positions, and the ordering reverses inside one sweep.
+//! troughs. How deep the pulse arrives is therefore a fact about the delay time, and the
+//! ordering between two mix settings reverses inside one sweep.
 //!
-//! This bin exists because the first test written for the positions asserted the wrong
-//! ordering and failed: the engine's default 50 ms delay against an 8 Hz tremolo is 0.4 of
-//! a period, which sits next to the null.
+//! Measured through a `Tremolo` feeding an `Engine`, which is the Tremolo front end ahead
+//! of a delay in a host and the only arrangement the suite ships. This bin exists because
+//! the first test written for it asserted the wrong ordering and failed: 50 ms against an
+//! 8 Hz tremolo is 0.4 of a period, which sits next to the null.
 //!
 //! The later tables are the Tremolo front end's. Four controls reach the oscillator
 //! rather than one, and an amplifier sits behind it with no loop to be inside, so three
@@ -75,7 +75,16 @@ fn bare(depth: f32, rate: f32, phase_turns: f32) -> (f32, f32, f32) {
     (lo, hi, worst)
 }
 
-fn chain_depth(trem_level: f32, delay_ms: f32, rate: f32, late_level: f32) -> f32 {
+/// A tremolo in front of the engine, which is the Tremolo plugin ahead of a delay.
+///
+/// The suite ships the tremolo as its own front end over `dsp_core::Tremolo`, so this is
+/// the only arrangement a player can reach: its output is the engine's input, and `mix`
+/// decides how much pulsing dry sits beside the repeats it caused.
+fn chain_depth(mix: f32, delay_ms: f32, rate: f32, late_level: f32) -> f32 {
+    let mut trem = Tremolo::new(SR);
+    trem.set_rate(rate);
+    trem.set_depth(1.0);
+
     let mut e = Engine::new(SR, BLOCK, 1.0, 0.3);
     e.delay_mut().set_times_ms(delay_ms, delay_ms);
     e.delay_mut().snap_times();
@@ -84,19 +93,13 @@ fn chain_depth(trem_level: f32, delay_ms: f32, rate: f32, late_level: f32) -> f3
     e.late_mut().set_t60(1.0);
     DensitySpine::new(0.5).apply_to(e.late_mut());
     e.set_levels(Levels {
-        input_to_trem: 1.0,
-        input_to_delay: 0.0,
-        input_to_reverb: 0.0,
-        trem_to_delay: 1.0,
-        trem_to_reverb: 1.0,
-        trem_level,
+        input_to_delay: 1.0,
+        input_to_reverb: 1.0,
         delay_level: 1.0,
-        mix: 0.5,
+        mix,
         late_level,
         ..Levels::default()
     });
-    e.tremolo_mut().set_rate(rate);
-    e.tremolo_mut().set_depth(1.0);
     let routing = Routing::default();
 
     let input = tone((SR * 1.0) as usize);
@@ -104,7 +107,9 @@ fn chain_depth(trem_level: f32, delay_ms: f32, rate: f32, late_level: f32) -> f3
     let (mut ol, mut or) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
     for chunk in input.chunks(BLOCK) {
         let n = chunk.len();
-        e.process(&routing, chunk, chunk, &mut ol[..n], &mut or[..n]);
+        let (mut tl, mut tr) = (chunk.to_vec(), chunk.to_vec());
+        trem.process_in_place(&mut tl, &mut tr);
+        e.process(&routing, &tl, &tr, &mut ol[..n], &mut or[..n]);
         out.extend_from_slice(&ol[..n]);
     }
     pulse_depth(&out)
@@ -211,9 +216,9 @@ fn main() {
     let period_ms = 1_000.0 / rate;
     println!(
         "\nThe tremolo feeding the delay, at {rate} Hz (one period = {period_ms:.1} ms),\n\
-         mix 0.5, depth 1.0. Envelope depth of the output: 0 is steady, 1 reaches silence.\n\
-         `direct` is Trem Level — whether the tremolo's own output is in the mix beside\n\
-         the repeats it caused.\n"
+         depth 1.0. Envelope depth of the output: 0 is steady, 1 reaches silence.\n\
+         `mix` is how much pulsing dry sits beside the repeats it caused: at 1.0 the\n\
+         repeats are alone, at 0.5 the dry is under them.\n"
     );
     for &late in &[0.0f32, 1.0] {
         let what = if late == 0.0 {
@@ -222,11 +227,11 @@ fn main() {
             "delay and network"
         };
         println!("  {what}:");
-        println!("    delay      periods   direct 0   direct 1");
+        println!("    delay      periods    mix 1.0    mix 0.5");
         for mult in [0.25f32, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0] {
             let d = period_ms * mult;
-            let sent = chain_depth(0.0, d, rate, late);
-            let both = chain_depth(1.0, d, rate, late);
+            let sent = chain_depth(1.0, d, rate, late);
+            let both = chain_depth(0.5, d, rate, late);
             let null = if mult.fract() == 0.5 { "  <- null" } else { "" };
             println!("    {d:7.2} ms  {mult:5.2}      {sent:.3}      {both:.3}{null}");
         }

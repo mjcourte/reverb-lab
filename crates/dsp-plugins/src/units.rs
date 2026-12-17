@@ -9,7 +9,7 @@
 use crate::MAX_DELAY_SECS;
 use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::primitives::delay::ModMapping;
-use dsp_core::{Channels, GateAt, LfoShape, Topology};
+use dsp_core::{Channels, GateAt, Topology};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Half a cycle, in the units a phase-offset control is written in.
@@ -336,32 +336,6 @@ pub(crate) fn host_tempo(cell: &AtomicU32) -> f32 {
 /// Store the tempo `process` was handed.
 pub(crate) fn set_host_tempo(cell: &AtomicU32, bpm: f32) {
     cell.store(bpm.to_bits(), Ordering::Relaxed);
-}
-
-/// Host-facing mirror of [`LfoShape`], so `dsp-core` stays free of plugin deps.
-///
-/// Three landmarks on a continuous axis, offered as a menu because the tremolo insert in
-/// `TremGroup` wants one of the three and has no use for the places between them. A panel
-/// that wants the places between takes [`LfoShape::position`] and a knob, which is what the
-/// Tremolo's own shape control is.
-#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ModShape {
-    #[name = "Sine"]
-    Sine,
-    #[name = "Triangle"]
-    Triangle,
-    #[name = "Square"]
-    Square,
-}
-
-impl ModShape {
-    pub(crate) fn to_core(self) -> LfoShape {
-        match self {
-            Self::Sine => LfoShape::Sine,
-            Self::Triangle => LfoShape::Triangle,
-            Self::Square => LfoShape::Square,
-        }
-    }
 }
 
 /// Active delay-line count. 1, then even counts to 16: the matrix is built for any

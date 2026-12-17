@@ -304,7 +304,7 @@ fn the_reverb_opens_at_the_dense_end_of_the_axis() {
 /// already a reverb and they restate the early stage rather than change it.
 ///
 /// It still earns its place. It is what would notice a preset added later that reached
-/// for a delay time or a tremolo, and it is why the four held groups can be held.
+/// for a delay time or a gate, and it is why the eight held groups can be held.
 ///
 /// Every mismatch is collected rather than asserted one at a time, because finding
 /// them singly costs a round of discovery each.
@@ -337,10 +337,6 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
             s.delay_input_focus,
             base.delay_input_focus,
         );
-        differs("taps", s.taps as f32, base.taps as f32);
-        differs("tap spacing", s.tap_spacing, base.tap_spacing);
-        differs("tap decay", s.tap_decay_db, base.tap_decay_db);
-        differs("tap spread", s.tap_spread, base.tap_spread);
         differs("mod depth", s.mod_depth_ms, base.mod_depth_ms);
         differs("mod rate", s.mod_rate_hz, base.mod_rate_hz);
         differs("mod skew", s.mod_skew, base.mod_skew);
@@ -349,12 +345,6 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
             s.mod_stereo_phase_turns,
             base.mod_stereo_phase_turns,
         );
-        // The tremolo.
-        differs("tremolo rate", s.trem.rate_hz, base.trem.rate_hz);
-        differs("tremolo depth", s.trem.depth, base.trem.depth);
-        differs("tremolo phase", s.trem.stereo_phase, base.trem.stereo_phase);
-        differs("tremolo level", s.levels.trem_level, base.levels.trem_level);
-
         // The feed matrix, less the send, which is an early-mix control and is shown.
         differs(
             "input to delay",
@@ -367,33 +357,10 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
             base.levels.input_to_reverb,
         );
         differs(
-            "input to tremolo",
-            s.levels.input_to_trem,
-            base.levels.input_to_trem,
-        );
-        differs(
-            "tremolo to delay",
-            s.levels.trem_to_delay,
-            base.levels.trem_to_delay,
-        );
-        differs(
-            "tremolo to reverb",
-            s.levels.trem_to_reverb,
-            base.levels.trem_to_reverb,
-        );
-        differs(
             "input to out",
             s.levels.input_to_out,
             base.levels.input_to_out,
         );
-
-        // The detuner.
-        differs(
-            "micropitch cents",
-            s.micropitch_cents,
-            base.micropitch_cents,
-        );
-        differs("micropitch mix", s.micropitch_mix, base.micropitch_mix);
 
         // The network's shape, which is one chain with the Lab and one panel fewer.
         differs(
@@ -666,5 +633,63 @@ fn every_control_a_preset_writes_is_one_the_host_can_see() {
     assert!(
         unseen.is_empty(),
         "a preset load writes controls the host never registered: {unseen:?}"
+    );
+}
+
+/// Every control this panel shows is one some preset puts somewhere.
+///
+/// The stronger half of the pair `crate::presets::controls_no_preset_moves` documents: a
+/// control nothing demonstrates is a control nobody finds, and this menu is the only
+/// documentation of the parameter space a player of this panel reads.
+///
+/// Two lists, because the two answers are not the same answer. [`EXEMPT`] is a decision,
+/// one per control and for a reason that is not taste. [`UNDEMONSTRATED`] is a gap: a
+/// control the panel draws and no preset here reaches, which `README.md` names. Checked
+/// both ways, so a gap that gets filled fails here until it leaves the list, and the list
+/// cannot outlive the gap.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    /// Not sounds. A tap count is a CPU ceiling and `params/late.rs` says so, and freeze
+    /// holds whatever is in the tank, so a preset recalled into an empty one arrives silent.
+    const EXEMPT: [&str; 2] = ["Lines (Max)", "Freeze"];
+
+    /// Drawn here and reached by no preset on this menu. `README.md` has the list and what
+    /// each would need to be worth a preset of its own.
+    const UNDEMONSTRATED: [&str; 10] = [
+        "Reverb Mod Shape",
+        "Reverb Mod Skew",
+        "Reverb Mod Bias",
+        "Reverb Mod Jitter",
+        "Spread Mod Depth",
+        "Spread Mod Rate",
+        "Duck",
+        "Duck Thresh",
+        "Duck Release",
+        "Swell",
+    ];
+
+    let p = ReverbParams::default();
+    let list = presets::all();
+    let unmoved = crate::presets::controls_no_preset_moves(&p, list.len(), |index, setter| {
+        presets::apply(&list[index], &p, setter)
+    });
+
+    let undeclared: Vec<&str> = unmoved
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !EXEMPT.contains(name) && !UNDEMONSTRATED.contains(name))
+        .collect();
+    assert!(
+        undeclared.is_empty(),
+        "neither demonstrated by a preset nor declared: {undeclared:?}"
+    );
+
+    let filled: Vec<&str> = UNDEMONSTRATED
+        .into_iter()
+        .filter(|name| !unmoved.iter().any(|got| got == name))
+        .collect();
+    assert!(
+        filled.is_empty(),
+        "a preset now demonstrates these, so they are no gap: {filled:?}"
     );
 }

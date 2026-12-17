@@ -10,7 +10,7 @@ There is no early-reflection stage here at all, and the Reverb exposes no amount
 
 A room's early pattern is this network walked *down* the density axis: at a low density the same structure is a handful of discrete arrivals rather than a wash, which is what the axis is for. A separate early stage would be a second way to make a sound the network already makes, and ADR-0029 is about exactly that: a mode needs a structural obstruction to earn itself, not convenience.
 
-The full early section, with its own times and taps, belongs to the Lab, which is the front end that shows the whole parameter set rather than a view of part of it.
+The full early section, with its own times, belongs to the Lab, which is the front end that shows the whole parameter set rather than a view of part of it. A tap layout is neither panel's: it is the Multitap's and the Mega's, written in the grid each draws (`../README.md`).
 
 ## The controls
 
@@ -25,6 +25,16 @@ Rings, `Input Focus` and `Separation` left this panel with it, and they measure 
 **Ducking** is the dynamics. There is no gate: gated reverb is a real sound, but it is one the host already makes with a gate after this plugin, and here it cost a column of seven controls that are not about the tail. **Output** is the blend, the input menu and the wet filters, outside every feedback loop, so moving them cannot change how long the tail lasts, which is what makes them not substitutes for the in-loop damping.
 
 There is no limiter knob. A ceiling is a mastering control and a reverb is a send, so the Lab keeps it and this panel does not. The limiter still runs, held at its default, which means the tail is caught before it clips without a control saying it is your job to set that.
+
+## Controls no preset here demonstrates
+
+A control nothing demonstrates is a control nobody finds, and this menu is the only documentation of the parameter space a player of this panel reads. Asked of `param_map` rather than of `dsp_core::Settings`, which is how the question used to be put, ten of the controls this panel draws are reached by none of its thirteen presets. They are listed in `tests.rs` as `UNDEMONSTRATED`, checked both ways so the list shrinks as the gap is filled and cannot outlive it.
+
+- **Ducking**, all four of it, and **Swell**. The panel draws a dynamics column and no reverb preset opens it. `Breathing Room` is the patch that would, and it is the Lab's, running both halves.
+- **The modulation shape row**: Shape, Skew, Bias and Jitter on the line sweep. Every preset takes the sine the row opens on.
+- **Input Spread's depth and rate.** `--bin distribution` measures what sweeping it does, 20.8 % to 27.5 % of envelope spread at full depth and 0.3 Hz, and no named sound asks for it.
+
+Two more are exempt rather than missing, and are a decision: **Lines (Max)** is a CPU ceiling and `params/late.rs` says so, and **Freeze** holds whatever is in the tank, so a preset recalled into an empty one would arrive silent.
 
 ## The presets, measured
 

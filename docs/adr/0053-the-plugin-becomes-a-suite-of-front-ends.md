@@ -1,6 +1,6 @@
 # ADR-0053: The plugin becomes several plugins over one core, and a preset belongs to one of them
 
-**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the phaser record, now in [`dsp-core/src/effects/README.md`](../../crates/dsp-core/src/effects/README.md), builds the Modulation front end over the core rather than the network, and says why the plan below could not reach a phaser; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups; the Reverb front end is built, at thirty-seven over seven, and the suite is renamed BitShop) · **Supersedes** ADR-0047, whose record this replaced
+**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-17 (the re-cut is complete and the core list holds only the two engine-backed front ends' presets, as two functions rather than a `Family` tag read at the panel; the Delay is a chain over components, not a view of `Engine`; the tremolo, the detuner and the tap spine left `Engine`, no panel having drawn them; whether a control is demonstrated is now asked of each panel's own parameters; see the Addendum) · 2026-12-14 (the phaser record, now in [`dsp-core/src/effects/README.md`](../../crates/dsp-core/src/effects/README.md), builds the Modulation front end over the core rather than the network, and says why the plan below could not reach a phaser; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups; the Reverb front end is built, at thirty-seven over seven, and the suite is renamed BitShop) · **Supersedes** ADR-0047, whose record this replaced
 
 ## Context
 
@@ -258,3 +258,39 @@ test. It is recorded as thinner. The general rule from the `TailGroup` split sti
 is unaffected: a group no front end can own in part is doing half the job of being a group.
 This is the first time that boundary has moved on a design argument rather than on evidence,
 and the distinction is worth keeping visible, because the two are not equally strong.
+
+## Addendum, 2026-12-17: what finishing the re-cut found
+
+Four parts of this record read as done and were not, and the gap between them is one thing: the plan
+was written when there was one instrument, and nothing was re-scoped when there were thirteen.
+
+**The re-cut happened and the originals stayed.** Eighteen of the core list's forty-one presets were
+delay or modulation sounds, re-cut into the panels that own them, and still sitting in `dsp-core`
+under a family no front end offered. `front/README.md` now carries the table of where each one went;
+the only figure that did not travel is the Micropitch preset's 12 and 18 ms offset, which this
+record already measured as not the effect. `every_family_has_somewhere_to_start` was asserting that
+the delay and modulation families were non-empty, which is a test guarding a door nobody walks
+through.
+
+**Ownership is a function, not a tag.** This record asked for "a module per front end rather than a
+tag read at the view" and only the first half was done. The core list is now `presets::reverb` and
+`presets::lab`, so a preset is in one list or the other by construction, and `Family` is gone. A tag
+was also the thing ADR-0047 forbade being read this way, a family being a property of the sound.
+
+**The Delay is a chain, and the Reverb is the last view that holds groups.** The entry above says
+Delay and Reverb remain views of `Engine`; the Delay has since moved, and
+`dsp-plugins/src/front/DEAD-ENDS.md` closes the view for it on a count of five hidden groups and
+forty parameters. The Reverb still holds eight groups and forty-one parameters after this work,
+which is the same argument with worse figures, and is not decided here.
+
+**A stage with no panel does not belong in the chain.** `Engine` ran a tremolo, a detuner and a tap
+spine while each shipped as a plugin of its own under this record. Holding their parameter groups
+needed `wake_held_smoothers` and an unsafe call per parameter, and its absence shipped the Reverb
+silent at every Mix setting. All three left, and `dsp-core/src/instrument/DEAD-ENDS.md` has the
+figures.
+
+**The demonstration rule was asked of the wrong thing.** "A control nothing demonstrates is a
+control nobody finds" was checked against `dsp_core::Settings` over the whole catalogue, which
+passed, and asked of each panel's own `param_map` against its own presets, which fails: the Reverb
+draws ten controls no preset of its reaches and the Lab eighteen. Each panel's page names its gap,
+and the check runs both ways so a filled gap leaves the list.

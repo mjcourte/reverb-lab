@@ -1,4 +1,4 @@
-//! The whole chain in one place, so that what a preset does can be measured.
+//! One chain in one place, so that what a preset does can be measured.
 //!
 //! Every other module here is a component that knows nothing about the signal chain.
 //! This one is the chain, and it is the exception on purpose: with the assembly in the
@@ -6,36 +6,34 @@
 //! one at a time. An engine over plain slices is what lets `dsp-measure` drive the
 //! instrument rather than its parts (`README.md`).
 //!
+//! **Two front ends view this and eleven do not** (ADR-0053), so every stage below is one
+//! the Lab or the Reverb draws. A stage that only one other plugin shows is that plugin's
+//! own chain over the components, which is where the tremolo, the detuner and the tap
+//! spine went (`DEAD-ENDS.md`).
+//!
 //! ```text
-//!              ┌──────────┐
-//!   in ──┬────►│ tremolo  │──┬──────────────────► × Trem Level ──────┐
-//!        │     └──────────┘  │                                       │
-//!        │     × In→Trem     ├── × Trem→Delay ──┐                     │
-//!        │                   │                  ▼                     │
-//!        │                   │          ┌──────────────┐              │
-//!        ├── × In→Delay ─────┼─────────►│ stereo delay │──┬► × Delay Level ─┤
-//!        │                   │          │ fb/cross/damp│  │              │  │
-//!        │                   │          └──────────────┘  │              ├─► wet ─┐
-//!        │                   └── × Trem→Reverb ──┐        × Send         │        │
-//!        │                                       ▼        │              │        ▼
-//!        ├── × In→Reverb ──────────────────────► + ◄──────┴─► predelay ─► FDN ──┘  Mix ──► × Out ──► out
-//!        │                                                        × Late Level            ▲
-//!        └──────────────────────────────────────────────────────── dry ──────────────────┘
+//!   in ──┬── × In→Delay ──►┌──────────────┐
+//!        │                 │ stereo delay │──┬──► × Delay Level ──┐
+//!        │                 │ fb/cross/damp│  │                    │
+//!        │                 └──────────────┘  × Send               ├─► wet ─┐
+//!        │                                   │                    │        │
+//!        ├── × In→Reverb ──────────────► + ◄─┴─► predelay ─► FDN ─┘        ▼
+//!        │                                            × Late Level     Mix ──► × Out ──► out
+//!        └────────────────────────────────────────────── dry ──────────────────▲
 //! ```
 //!
 //! The `FDN` box has two stages of its own that the art has no room for: a driver on the
 //! way in and a recovery stage on the way out, so the reverb path is `predelay ─► driver
 //! ─► FDN ─► recovery ─► × Late Level` (`tank/README.md`).
 //!
-//! Three inserts in a fixed order, with the feeds between them a triangle that [`Levels`]
+//! Two inserts in a fixed order, with the feeds between them a triangle that [`Levels`]
 //! draws: series and parallel are positions on those feeds rather than a routing mode
 //! (ADR-0029). `the_feeds_place_the_halves_in_series_or_parallel` holds the table, and
 //! `a_feed_reaches_its_destination_and_no_other` holds the triangle.
 //!
 //! The dry path is the one thing outside the matrix: `Mix` blends the *raw* input against
-//! the sum, so what it adds has been through none of the three. Routing the input through
-//! an insert and turning Mix up is not the same as turning Mix down, which is worth
-//! knowing before reaching for Mix to tame a tremolo.
+//! the sum, so what it adds has been through neither insert. Routing the input through an
+//! insert and turning Mix up is not the same as turning Mix down.
 //!
 //! Settings are made on the components rather than on this, which owns the routing: the
 //! order, the feeds, the levels, and which stage the gate acts at. Levels are ramps the
@@ -46,7 +44,7 @@
 use crate::dynamics::follower::Dynamics;
 use crate::dynamics::limiter::Limiter;
 use crate::instrument::tank::TankAmps;
-use crate::{Biquad, DelayLine, Fdn, Gate, Micropitch, StereoDelay, StereoProcessor, Tremolo};
+use crate::{Biquad, DelayLine, Fdn, Gate, StereoDelay, StereoProcessor};
 
 /// Lowest frequency the post high-pass can be set to, and the value at which it is off.
 pub const POST_HP_MIN_HZ: f32 = 20.0;
@@ -114,27 +112,22 @@ impl Default for Routing {
 /// hold delay, and the stability of that is nobody's to guarantee.
 ///
 /// ```text
-///            from in   from trem   from delay        out
-///   trem     in→Trem       —            —         Trem Level
-///   delay    in→Delay   Trem→Delay      —         Delay Level
-///   reverb   in→Reverb  Trem→Reverb   Send        Late Level
+///            from in    from delay        out
+///   delay    in→Delay       —         Delay Level
+///   reverb   in→Reverb     Send        Late Level
 /// ```
 ///
 /// Series and parallel are positions on these rather than a routing mode (ADR-0029):
 /// in→Reverb at zero with Send up is series, both input feeds up with Send at zero is
-/// parallel, and the same holds a row higher for the tremolo. Late Level at zero is a
-/// pure stereo delay; Delay Level and Send at zero is a plain reverb with the delay
-/// running but inaudible. Every point between is reachable and there is no switch.
+/// parallel. Late Level at zero is a pure stereo delay; Delay Level and Send at zero is a
+/// plain reverb with the delay running but inaudible. Every point between is reachable and
+/// there is no switch.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Levels {
-    pub input_to_trem: f32,
     pub input_to_delay: f32,
     pub input_to_reverb: f32,
-    pub trem_to_delay: f32,
-    pub trem_to_reverb: f32,
     /// Delay→Reverb. Named for what it was when it was the only send.
     pub send: f32,
-    pub trem_level: f32,
     pub delay_level: f32,
     pub late_level: f32,
     /// The dry's own level, the matrix's fourth output: In→Out.
@@ -149,17 +142,10 @@ pub struct Levels {
 
 impl Default for Levels {
     fn default() -> Self {
-        // The tremolo's row is silent, so the default is the two-insert chain this had
-        // before it gained a third: anything that does not mention the tremolo gets
-        // exactly what it got then, sample for sample.
         Self {
-            input_to_trem: 0.0,
             input_to_delay: 1.0,
             input_to_reverb: 1.0,
-            trem_to_delay: 0.0,
-            trem_to_reverb: 0.0,
             send: 0.0,
-            trem_level: 0.0,
             delay_level: 1.0,
             late_level: 1.0,
             input_to_out: 1.0,
@@ -181,11 +167,43 @@ pub struct LevelRamps<'a> {
     pub late_level: &'a mut [f32],
     pub mix: &'a mut [f32],
     pub output_gain: &'a mut [f32],
-    pub input_to_trem: &'a mut [f32],
-    pub trem_to_delay: &'a mut [f32],
-    pub trem_to_reverb: &'a mut [f32],
-    pub trem_level: &'a mut [f32],
     pub input_to_out: &'a mut [f32],
+}
+
+/// Which row of [`Engine::levels_mut`] each level is, so `process` names what it reads.
+///
+/// `levels_mut` hands out one disjoint mutable slice per level, which has to be a
+/// positional destructure for the borrow checker to accept it. Reading those rows back by
+/// number is the part that was fragile, and `each_level_ramp_is_the_row_it_names` is what
+/// holds the two halves together.
+mod ramp {
+    pub const INPUT_TO_DELAY: usize = 0;
+    pub const INPUT_TO_REVERB: usize = 1;
+    pub const SEND: usize = 2;
+    pub const DELAY_LEVEL: usize = 3;
+    pub const LATE_LEVEL: usize = 4;
+    pub const MIX: usize = 5;
+    pub const OUTPUT_GAIN: usize = 6;
+    pub const INPUT_TO_OUT: usize = 7;
+    /// How many there are, which is the length of the array they index.
+    pub const COUNT: usize = 8;
+}
+
+/// Every level in row order, which is the one place that order is written down.
+///
+/// Both the constructor and `set_levels` fill the ramps from this, so neither states the
+/// order itself and `levels_mut` is the only other place it appears.
+fn level_rows(levels: Levels) -> [f32; ramp::COUNT] {
+    let mut rows = [0.0; ramp::COUNT];
+    rows[ramp::INPUT_TO_DELAY] = levels.input_to_delay;
+    rows[ramp::INPUT_TO_REVERB] = levels.input_to_reverb;
+    rows[ramp::SEND] = levels.send;
+    rows[ramp::DELAY_LEVEL] = levels.delay_level;
+    rows[ramp::LATE_LEVEL] = levels.late_level;
+    rows[ramp::MIX] = levels.mix;
+    rows[ramp::OUTPUT_GAIN] = levels.output_gain;
+    rows[ramp::INPUT_TO_OUT] = levels.input_to_out;
+    rows
 }
 
 /// What the delay is given.
@@ -217,8 +235,6 @@ pub struct Engine {
     late: Fdn,
     /// The driver and recovery stages the network sits between (`README.md`).
     tank: TankAmps,
-    micropitch: Micropitch,
-    tremolo: Tremolo,
     gate: Gate,
     dynamics: Dynamics,
     limiter: Limiter,
@@ -237,9 +253,7 @@ pub struct Engine {
     del: [Vec<f32>; 2],
     send: [Vec<f32>; 2],
     wet: [Vec<f32>; 2],
-    /// What the tremolo produced this block, before any of its three destinations.
-    trm: [Vec<f32>; 2],
-    ramps: [Vec<f32>; 12],
+    ramps: [Vec<f32>; ramp::COUNT],
 }
 
 impl Engine {
@@ -265,8 +279,6 @@ impl Engine {
             ],
             late: Fdn::new(sample_rate),
             tank: TankAmps::new(sample_rate),
-            micropitch: Micropitch::new(sample_rate),
-            tremolo: Tremolo::new(sample_rate),
             gate: Gate::new(sample_rate),
             dynamics: Dynamics::new(sample_rate),
             limiter: Limiter::new(sample_rate),
@@ -280,26 +292,10 @@ impl Engine {
             del: buffer(),
             send: buffer(),
             wet: buffer(),
-            trm: buffer(),
-            // From the default levels rather than a blanket 1.0: a tremolo ramp left at
-            // unity would put the tremolo in circuit for a caller that never set levels,
-            // and `Send` had the same wart in the other direction.
+            // From the default levels rather than a blanket 1.0, which would put `Send` in
+            // circuit for a caller that never set them.
             ramps: {
-                let d = Levels::default();
-                let values = [
-                    d.input_to_delay,
-                    d.input_to_reverb,
-                    d.send,
-                    d.delay_level,
-                    d.late_level,
-                    d.mix,
-                    d.output_gain,
-                    d.input_to_trem,
-                    d.trem_to_delay,
-                    d.trem_to_reverb,
-                    d.trem_level,
-                    d.input_to_out,
-                ];
+                let values = level_rows(Levels::default());
                 std::array::from_fn(|i| vec![values[i]; max_block])
             },
         }
@@ -321,8 +317,6 @@ impl Engine {
         self.late.prepare(sample_rate, max_block);
         self.tank.set_sample_rate(sample_rate);
         self.delay.set_sample_rate(sample_rate, max_delay_secs);
-        self.micropitch.prepare(sample_rate);
-        self.tremolo.prepare(sample_rate);
         self.gate.prepare(sample_rate);
         self.limiter.prepare(sample_rate);
         self.dynamics.prepare(sample_rate);
@@ -339,7 +333,6 @@ impl Engine {
             .chain(self.del.iter_mut())
             .chain(self.send.iter_mut())
             .chain(self.wet.iter_mut())
-            .chain(self.trm.iter_mut())
         {
             buffer.clear();
             buffer.resize(max_block, 0.0);
@@ -399,14 +392,6 @@ impl Engine {
         &mut self.tank
     }
 
-    pub fn micropitch_mut(&mut self) -> &mut Micropitch {
-        &mut self.micropitch
-    }
-
-    pub fn tremolo_mut(&mut self) -> &mut Tremolo {
-        &mut self.tremolo
-    }
-
     pub fn gate_mut(&mut self) -> &mut Gate {
         &mut self.gate
     }
@@ -425,7 +410,7 @@ impl Engine {
 
     /// The level ramps, to be written before each block by a caller that smooths.
     pub fn levels_mut(&mut self) -> LevelRamps<'_> {
-        let [a, b, c, d, e, f, g, h, i, j, k, l] = &mut self.ramps;
+        let [a, b, c, d, e, f, g, h] = &mut self.ramps;
         LevelRamps {
             input_to_delay: a,
             input_to_reverb: b,
@@ -434,31 +419,13 @@ impl Engine {
             late_level: e,
             mix: f,
             output_gain: g,
-            input_to_trem: h,
-            trem_to_delay: i,
-            trem_to_reverb: j,
-            trem_level: k,
-            input_to_out: l,
+            input_to_out: h,
         }
     }
 
     /// Hold every level constant for the blocks that follow.
     pub fn set_levels(&mut self, levels: Levels) {
-        let values = [
-            levels.input_to_delay,
-            levels.input_to_reverb,
-            levels.send,
-            levels.delay_level,
-            levels.late_level,
-            levels.mix,
-            levels.output_gain,
-            levels.input_to_trem,
-            levels.trem_to_delay,
-            levels.trem_to_reverb,
-            levels.trem_level,
-            levels.input_to_out,
-        ];
-        for (ramp, value) in self.ramps.iter_mut().zip(values) {
+        for (ramp, value) in self.ramps.iter_mut().zip(level_rows(levels)) {
             ramp.fill(value);
         }
     }
@@ -471,7 +438,6 @@ impl Engine {
         }
         self.late.reset();
         self.tank.reset();
-        self.tremolo.reset();
         self.gate.reset();
         self.dynamics.reset();
         self.limiter.reset();
@@ -564,39 +530,17 @@ impl Engine {
             self.fed[1][k] = r;
         }
 
-        // The tremolo, the first insert, fed from `fed` so a gate set Into Effects decides
-        // what it is given. It is a module like the other two: its own feed in, its own
-        // level out, and sends to everything downstream of it. The enum that used to say
-        // where it sat is gone: the feeds say it, and say more.
-        for k in 0..n {
-            self.trm[0][k] = self.fed[0][k] * self.ramps[7][k];
-            self.trm[1][k] = self.fed[1][k] * self.ramps[7][k];
-        }
-        {
-            let (trm_l, trm_r) = self.trm.split_at_mut(1);
-            self.tremolo
-                .process_in_place(&mut trm_l[0][..n], &mut trm_r[0][..n]);
-        }
-
-        // The delay's feed: the input's own, plus whatever the tremolo sends it. Focus is
-        // applied to each term rather than to their sum, which is the same thing —
-        // `delay_input` is linear in the pair — and keeps its table of routing positions
-        // readable one source at a time.
+        // The delay's feed. Focus is applied to the pair rather than to a sum, which keeps
+        // `delay_input`'s table of routing positions readable one source at a time.
         for k in 0..n {
             let (il, ir) = delay_input(
                 self.fed[0][k],
                 self.fed[1][k],
                 routing.input_focus,
-                self.ramps[0][k],
+                self.ramps[ramp::INPUT_TO_DELAY][k],
             );
-            let (tl, tr) = delay_input(
-                self.trm[0][k],
-                self.trm[1][k],
-                routing.input_focus,
-                self.ramps[8][k],
-            );
-            self.din[0][k] = il + tl;
-            self.din[1][k] = ir + tr;
+            self.din[0][k] = il;
+            self.din[1][k] = ir;
         }
 
         let (din, del) = (&self.din, &mut self.del);
@@ -612,12 +556,10 @@ impl Engine {
         // the same delay, so in the mono cases summing after it equals summing before. In
         // the stereo cases it is what lets left and right reach the network as themselves.
         for k in 0..n {
-            let feed = self.ramps[1][k];
-            let send = self.ramps[2][k];
-            let from_trem = self.ramps[9][k];
+            let feed = self.ramps[ramp::INPUT_TO_REVERB][k];
+            let send = self.ramps[ramp::SEND][k];
             for ch in 0..2 {
-                let source = reverb_input(self.fed[ch][k], self.del[ch][k], feed, send)
-                    + self.trm[ch][k] * from_trem;
+                let source = reverb_input(self.fed[ch][k], self.del[ch][k], feed, send);
                 self.predelay[ch].write(source);
                 // The driver: the last thing before the network, so what the springs are
                 // given is already clipped and what comes back is a reverb of a
@@ -649,19 +591,14 @@ impl Engine {
         }
 
         for k in 0..n {
-            let delay_level = self.ramps[3][k];
-            let late_level = self.ramps[4][k];
-            let mix = self.ramps[5][k];
-            let gain = self.ramps[6][k];
+            let delay_level = self.ramps[ramp::DELAY_LEVEL][k];
+            let late_level = self.ramps[ramp::LATE_LEVEL][k];
+            let mix = self.ramps[ramp::MIX][k];
+            let gain = self.ramps[ramp::OUTPUT_GAIN][k];
             let (dry_l, dry_r) = (self.dry[0][k], self.dry[1][k]);
 
-            let trem_level = self.ramps[10][k];
-            let mut wet_l = self.trm[0][k] * trem_level
-                + self.del[0][k] * delay_level
-                + self.wet[0][k] * late_level;
-            let mut wet_r = self.trm[1][k] * trem_level
-                + self.del[1][k] * delay_level
-                + self.wet[1][k] * late_level;
+            let mut wet_l = self.del[0][k] * delay_level + self.wet[0][k] * late_level;
+            let mut wet_r = self.del[1][k] * delay_level + self.wet[1][k] * late_level;
 
             // Keyed on the dry rather than on the tail it is cutting: self-keying would
             // follow the tail's own decay and only shorten it.
@@ -670,12 +607,6 @@ impl Engine {
                 wet_l = l;
                 wet_r = r;
             }
-            // On the summed wet path, so it widens delay and reverb together, and ahead
-            // of the post filters so the detuned copy stays inside the same band.
-            let detuned = self.micropitch.process_sample(wet_l, wet_r);
-            wet_l = detuned.0;
-            wet_r = detuned.1;
-
             // Wet only. Filtering the dry as well would make this an EQ on the track
             // rather than a reverb tone control.
             if hp_active {
@@ -696,7 +627,7 @@ impl Engine {
             // In→Out scales the dry before the blend, so it is the matrix's fourth output
             // level and `mix` stays the master between dry and wet. Stacked rather than
             // either-or, which keeps every setting that predates the control.
-            let to_out = self.ramps[11][k];
+            let to_out = self.ramps[ramp::INPUT_TO_OUT][k];
             let mut left = (dry_l * to_out * (1.0 - mix) + wet_l * mix) * gain;
             let mut right = (dry_r * to_out * (1.0 - mix) + wet_r * mix) * gain;
 
@@ -748,7 +679,6 @@ mod tests {
             late_mod_skew: 0.0,
             late_mod_bias: 0.0,
             late_mod_jitter: 0.0,
-            micropitch_mix: 0.0,
             levels: crate::Levels {
                 input_to_delay: 0.0,
                 input_to_reverb: 1.0,
@@ -760,7 +690,6 @@ mod tests {
                 input_to_out: 0.0,
                 mix: 1.0,
                 output_gain: 1.0,
-                ..crate::Levels::default()
             },
             ..crate::Settings::base()
         }
@@ -1063,10 +992,15 @@ mod tests {
 
     /// A steady tone rather than the impulse [`run`] uses: a tremolo is an envelope, and
     /// an impulse has no envelope to shape.
-    fn run_tone(e: &mut Engine, routing: &Routing, len: usize, block: usize) -> Vec<f32> {
-        let input: Vec<f32> = (0..len)
+    /// A 400 Hz sine, which is what every routing test is driven with.
+    fn tone(len: usize) -> Vec<f32> {
+        (0..len)
             .map(|k| 0.2 * (k as f32 * 400.0 * std::f32::consts::TAU / SR).sin())
-            .collect();
+            .collect()
+    }
+
+    fn run_tone(e: &mut Engine, routing: &Routing, len: usize, block: usize) -> Vec<f32> {
+        let input = tone(len);
         let mut out = Vec::new();
         let (mut ol, mut or) = (vec![0.0f32; block], vec![0.0f32; block]);
         for chunk in input.chunks(block) {
@@ -1098,93 +1032,139 @@ mod tests {
     /// 8 Hz, so one tremolo period is 125 ms and a delay time can be placed against it.
     const TREM_HZ: f32 = 8.0;
 
-    fn tremolo_engine_at(levels: Levels, delay_ms: f32) -> Engine {
+    fn engine_at(levels: Levels, delay_ms: f32) -> Engine {
         let mut e = engine();
         e.delay_mut().set_times_ms(delay_ms, delay_ms);
         e.delay_mut().snap_times();
         e.set_levels(levels);
-        let trem = e.tremolo_mut();
-        trem.set_rate(TREM_HZ);
-        trem.set_depth(1.0);
         e
+    }
+
+    /// Each named row is the row `levels_mut` hands out under that name.
+    ///
+    /// The two halves of the level plumbing are a positional destructure and a set of
+    /// named indices, and nothing in the language ties them together. A marker per row,
+    /// written through the name and read back at the index, is what does.
+    #[test]
+    fn each_level_ramp_is_the_row_it_names() {
+        let mut e = engine();
+        e.set_levels(Levels {
+            input_to_delay: 0.0,
+            input_to_reverb: 1.0,
+            send: 2.0,
+            delay_level: 3.0,
+            late_level: 4.0,
+            mix: 5.0,
+            output_gain: 6.0,
+            input_to_out: 7.0,
+        });
+
+        let rows = [
+            ("input_to_delay", ramp::INPUT_TO_DELAY),
+            ("input_to_reverb", ramp::INPUT_TO_REVERB),
+            ("send", ramp::SEND),
+            ("delay_level", ramp::DELAY_LEVEL),
+            ("late_level", ramp::LATE_LEVEL),
+            ("mix", ramp::MIX),
+            ("output_gain", ramp::OUTPUT_GAIN),
+            ("input_to_out", ramp::INPUT_TO_OUT),
+        ];
+        for (name, index) in rows {
+            assert_eq!(e.ramps[index][0], index as f32, "{name} is not row {index}");
+        }
+
+        // And the same order the other way round, through the slices a caller writes.
+        let mut e = engine();
+        let ramps = e.levels_mut();
+        for (slot, (_, index)) in [
+            (ramps.input_to_delay, rows[0]),
+            (ramps.input_to_reverb, rows[1]),
+            (ramps.send, rows[2]),
+            (ramps.delay_level, rows[3]),
+            (ramps.late_level, rows[4]),
+            (ramps.mix, rows[5]),
+            (ramps.output_gain, rows[6]),
+            (ramps.input_to_out, rows[7]),
+        ] {
+            slot.fill(index as f32);
+        }
+        for (name, index) in rows {
+            assert_eq!(
+                e.ramps[index][0], index as f32,
+                "{name} is not the slice at row {index}"
+            );
+        }
     }
 
     /// Each feed reaches where it is pointed and nowhere else.
     ///
-    /// This is the whole of the routing claim, and it replaces the position enum the
-    /// tremolo used to carry: with its output going only to the mix, nothing downstream can
-    /// reach it, and with its output going only to the delay, the direct path is silent.
+    /// The whole of the routing claim: the delay's feed reaches the delay, and with the
+    /// delay neither fed nor heard, moving its time cannot change a sample.
     #[test]
     fn a_feed_reaches_its_destination_and_no_other() {
         let len = (SR * 0.5) as usize;
 
-        // Tremolo straight out: the delay is fed nothing and heard at nothing, so moving
-        // its time cannot change a sample.
-        let direct = Levels {
-            input_to_trem: 1.0,
+        // The reverb's own feed, with the delay silent on both sides of itself.
+        let reverb_only = Levels {
             input_to_delay: 0.0,
-            input_to_reverb: 0.0,
-            trem_level: 1.0,
+            input_to_reverb: 1.0,
+            send: 0.0,
             delay_level: 0.0,
-            late_level: 0.0,
+            late_level: 1.0,
             mix: 1.0,
             ..Levels::default()
         };
-        let mut a = tremolo_engine_at(direct, 50.0);
-        let mut b = tremolo_engine_at(direct, 211.0);
-        let short = run_tone(&mut a, &Routing::default(), len, 128);
-        let long = run_tone(&mut b, &Routing::default(), len, 128);
-        assert_eq!(short, long, "the delay leaked into a path it is not fed to");
-        assert!(
-            pulse_depth(&short) > 0.9,
-            "the tremolo should be heard in full on its own feed"
+        let mut a = engine_at(reverb_only, 50.0);
+        let mut b = engine_at(reverb_only, 211.0);
+        assert_eq!(
+            run_tone(&mut a, &Routing::default(), len, 128),
+            run_tone(&mut b, &Routing::default(), len, 128),
+            "the delay leaked into a path it is not fed to"
         );
 
-        // Tremolo to the delay only: its own output is at zero, so what is heard is the
-        // repeat and not the tremolo.
-        let sent = Levels {
-            trem_level: 0.0,
-            delay_level: 1.0,
-            ..direct
+        // Fed but not heard, and nothing downstream is up either, so the output is silent.
+        let fed_and_unheard = Levels {
+            input_to_delay: 1.0,
+            input_to_reverb: 0.0,
+            late_level: 0.0,
+            ..reverb_only
         };
-        let mut c = tremolo_engine_at(sent, 50.0);
+        let mut c = engine_at(fed_and_unheard, 50.0);
         let quiet = run_tone(&mut c, &Routing::default(), len, 128);
         assert!(
             quiet.iter().all(|x| x.abs() < 1e-9),
-            "with no send to the delay and no direct level, something was still audible"
+            "with the delay fed and at no level, something was still audible"
         );
 
-        let sent = Levels {
-            trem_to_delay: 1.0,
-            ..sent
+        let heard = Levels {
+            delay_level: 1.0,
+            ..fed_and_unheard
         };
-        let mut d = tremolo_engine_at(sent, 50.0);
-        let heard = run_tone(&mut d, &Routing::default(), len, 128);
+        let mut d = engine_at(heard, 50.0);
+        let out = run_tone(&mut d, &Routing::default(), len, 128);
         assert!(
-            heard.iter().any(|x| x.abs() > 1e-4),
-            "the send to the delay carried nothing"
+            out.iter().any(|x| x.abs() > 1e-4),
+            "the feed to the delay carried nothing"
         );
     }
 
-    /// The triangle is forward-only, which is what makes the three safe to chain.
+    /// The triangle is forward-only, which is what makes the two safe to chain.
     #[test]
     fn no_feed_runs_backwards_through_the_chain() {
         let len = (SR * 0.5) as usize;
-        // The reverb heard alone, fed only from the input. Nothing downstream of the delay
-        // exists, so nothing the delay does may reach the output.
+        // The reverb heard alone, fed only from the input, with the delay running and
+        // Send at zero. Nothing the delay does may reach the output.
         let reverb_only = Levels {
-            input_to_trem: 1.0,
             input_to_delay: 1.0,
             input_to_reverb: 1.0,
-            trem_level: 0.0,
             delay_level: 0.0,
             late_level: 1.0,
             send: 0.0,
             mix: 1.0,
             ..Levels::default()
         };
-        let mut a = tremolo_engine_at(reverb_only, 50.0);
-        let mut b = tremolo_engine_at(reverb_only, 311.0);
+        let mut a = engine_at(reverb_only, 50.0);
+        let mut b = engine_at(reverb_only, 311.0);
         assert_eq!(
             run_tone(&mut a, &Routing::default(), len, 128),
             run_tone(&mut b, &Routing::default(), len, 128),
@@ -1192,63 +1172,57 @@ mod tests {
         );
     }
 
-    /// Off is off: the chain is bit-identical to one with no tremolo in it.
-    #[test]
-    fn a_tremolo_set_off_changes_nothing_at_any_depth() {
-        let len = (SR * 0.25) as usize;
-        let mut plain = engine();
-        plain.set_levels(Levels::default());
-        let reference = run_tone(&mut plain, &Routing::default(), len, 128);
-
-        let mut loud = engine();
-        loud.set_levels(Levels::default());
-        loud.tremolo_mut().set_depth(1.0);
-        loud.tremolo_mut().set_rate(8.0);
-        let off = run_tone(&mut loud, &Routing::default(), len, 128);
-        assert_eq!(
-            reference, off,
-            "the default feeds give the tremolo no input, so it cannot be heard"
-        );
-    }
-
     /// Where the pulse goes deep and where it nulls is a fact about the delay time.
     ///
     /// A tremolo feeding a delay with feedback sends a pulsing signal into it and every
     /// repeat comes back still pulsing, so depth is a function of the delay time against
-    /// the tremolo period, with nulls at the odd half-periods. It holds whether or not the
-    /// tremolo's own output is in the mix, which is why this is about the delay time and
-    /// not the routing: no feed setting rescues half a period.
+    /// the tremolo period, with nulls at the odd half-periods.
     ///
-    /// The first two things asserted here were both wrong (`DEAD-ENDS.md`, `--bin trem`).
+    /// Measured through a [`Tremolo`](crate::Tremolo) in front of the engine rather than
+    /// inside it, which is the Tremolo plugin ahead of a delay in a host and is the only
+    /// arrangement the suite ships. The first two things asserted here were both wrong
+    /// (`DEAD-ENDS.md`, `--bin trem`).
     #[test]
     fn the_pulse_nulls_where_the_delay_is_half_a_tremolo_period() {
         let len = (SR * 1.0) as usize;
         let period_ms = 1_000.0 / TREM_HZ;
 
-        for &direct in &[0.0f32, 1.0] {
-            let levels = Levels {
-                input_to_trem: 1.0,
-                input_to_delay: 0.0,
-                input_to_reverb: 0.0,
-                trem_to_delay: 1.0,
-                trem_level: direct,
-                delay_level: 1.0,
-                late_level: 0.0,
-                mix: 0.5,
-                ..Levels::default()
-            };
-            let depth = |mult: f32| {
-                let mut e = tremolo_engine_at(levels, period_ms * mult);
-                pulse_depth(&run_tone(&mut e, &Routing::default(), len, 128))
-            };
-            let whole = depth(1.0);
-            let half = depth(0.5);
-            assert!(
-                half + 0.2 < whole,
-                "at trem_level {direct} the half-period null should be far below the \
-                 whole-period depth: {half:.3} against {whole:.3}"
-            );
-        }
+        // With the tremolo ahead of the engine its own output is the engine's input, so
+        // the dry under the repeats pulses too. `mix` is what sets how much of it there is.
+        let levels = Levels {
+            input_to_delay: 1.0,
+            input_to_reverb: 0.0,
+            delay_level: 1.0,
+            late_level: 0.0,
+            mix: 0.5,
+            ..Levels::default()
+        };
+        let depth = |mult: f32| {
+            let mut trem = crate::Tremolo::new(SR);
+            trem.set_rate(TREM_HZ);
+            trem.set_depth(1.0);
+            let mut e = engine_at(levels, period_ms * mult);
+
+            let input = tone(len);
+            let mut out = Vec::with_capacity(len);
+            let (mut ol, mut or) = (vec![0.0f32; 128], vec![0.0f32; 128]);
+            for chunk in input.chunks(128) {
+                let n = chunk.len();
+                let (mut tl, mut tr) = (chunk.to_vec(), chunk.to_vec());
+                trem.process_in_place(&mut tl, &mut tr);
+                e.process(&Routing::default(), &tl, &tr, &mut ol[..n], &mut or[..n]);
+                out.extend_from_slice(&ol[..n]);
+            }
+            pulse_depth(&out)
+        };
+
+        let whole = depth(1.0);
+        let half = depth(0.5);
+        assert!(
+            half + 0.2 < whole,
+            "the half-period null should be far below the whole-period depth: \
+             {half:.3} against {whole:.3}"
+        );
     }
 
     fn energy(v: &[f32], from_ms: f32, to_ms: f32) -> f32 {
@@ -1373,14 +1347,10 @@ mod tests {
         };
         let mut big = engine();
         big.set_levels(levels);
-        big.micropitch_mut().set_detune_cents(9.0);
-        big.micropitch_mut().set_mix(0.5);
         let (a, _) = run(&mut big, &routing, (SR * 0.25) as usize, 512);
 
         let mut small = engine();
         small.set_levels(levels);
-        small.micropitch_mut().set_detune_cents(9.0);
-        small.micropitch_mut().set_mix(0.5);
         let (b, _) = run(&mut small, &routing, (SR * 0.25) as usize, 37);
 
         let worst = a

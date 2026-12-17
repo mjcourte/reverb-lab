@@ -6,40 +6,22 @@ use super::*;
 use crate::presets::Recorder;
 use crate::LabParams;
 
+/// No sound has two routes to it: the two menus share no preset.
+///
+/// Each list is a function in the core rather than a tag read here, so a preset is in one
+/// or the other by construction and this cannot fail by a filter going wrong. What it can
+/// still catch is the same sound written into both lists, which nothing else would notice:
+/// the Lab is the series path and the Reverb is the tail, and a name on both menus means
+/// one of them is offering something it cannot describe.
 #[test]
-fn the_lab_offers_the_series_path_presets_and_only_those() {
-    // The menu's job is the Reverb's: offer this front end's family, whole. The core's
-    // delay and modulation entries stay where they are, being what
-    // `dsp-measure --bin presets` measures, and the panel that owns each
-    // sound is where a player reaches for it.
-    let offered = presets::all();
-    let core = dsp_core::instrument::presets::all();
-    let mine: Vec<_> = core
-        .iter()
-        .filter(|p| p.family == dsp_core::Family::Lab)
-        .collect();
-
-    assert_eq!(
-        offered.len(),
-        mine.len(),
-        "the Lab offers {} of its own {} presets",
-        offered.len(),
-        mine.len()
-    );
-    for preset in &mine {
+fn the_two_menus_share_no_preset() {
+    for mine in presets::all() {
         assert!(
-            offered.iter().any(|p| p.name == preset.name),
-            "the Lab hides {}",
-            preset.name
-        );
-    }
-    for preset in &offered {
-        assert_eq!(
-            preset.family,
-            dsp_core::Family::Lab,
-            "{} is {:?}, which another panel owns",
-            preset.name,
-            preset.family
+            !crate::front::reverb::presets::all()
+                .iter()
+                .any(|theirs| theirs.name == mine.name),
+            "{} is on both menus",
+            mine.name
         );
     }
 }
@@ -78,77 +60,106 @@ fn every_control_a_preset_writes_is_one_the_host_can_see() {
     );
 }
 
-/// No Lab preset needs a setting this panel cannot write.
+/// No Lab preset asks for a setting that no parameter carries.
 ///
-/// The test above is the writing side and this is the asking side. A preset that wants a
-/// tremolo depth asks for one in its `Settings` whether or not `apply` writes it, and the
-/// Lab has no tremolo, no detuner and no tap spine to write it with, so what loads is the
-/// sound the last preset left behind. `character_in_loop` is the engine's own: it is
-/// pinned, with no parameter anywhere to carry it.
+/// The Lab registers every group there is, so there is nothing for it to hide. What is
+/// left are the three settings `crate::engine` pins: the tank's amplifier, its drive and
+/// the character's position in the loop. A preset moving any of them would describe a
+/// sound no front end in the suite can play, and it would load silently as whatever the
+/// resolve pins instead.
 ///
 /// Every mismatch is collected rather than asserted one at a time, because finding them
 /// singly costs a round of discovery each.
 #[test]
-fn no_lab_preset_needs_a_group_the_panel_hides() {
+fn no_lab_preset_asks_for_a_setting_no_parameter_carries() {
     let base = dsp_core::Settings::base();
     let mut wrong: Vec<String> = Vec::new();
 
     for preset in presets::all() {
         let s = &preset.settings;
         let name = preset.name;
-        let mut differs = |what: &str, got: f32, want: f32| {
-            if (got - want).abs() > 1e-6 {
-                wrong.push(format!("{name} wants {what} {got} against {want}"));
-            }
-        };
-
-        // The tap spine.
-        differs("taps", s.taps as f32, base.taps as f32);
-        differs("tap spacing", s.tap_spacing, base.tap_spacing);
-        differs("tap decay", s.tap_decay_db, base.tap_decay_db);
-        differs("tap spread", s.tap_spread, base.tap_spread);
-
-        // The tremolo, both its own settings and the three feeds that reach it.
-        differs("tremolo rate", s.trem.rate_hz, base.trem.rate_hz);
-        differs("tremolo depth", s.trem.depth, base.trem.depth);
-        differs("tremolo phase", s.trem.stereo_phase, base.trem.stereo_phase);
-        differs("tremolo level", s.levels.trem_level, base.levels.trem_level);
-        differs(
-            "input to tremolo",
-            s.levels.input_to_trem,
-            base.levels.input_to_trem,
-        );
-        differs(
-            "tremolo to delay",
-            s.levels.trem_to_delay,
-            base.levels.trem_to_delay,
-        );
-        differs(
-            "tremolo to reverb",
-            s.levels.trem_to_reverb,
-            base.levels.trem_to_reverb,
-        );
-
-        // The detuner.
-        differs(
-            "micropitch cents",
-            s.micropitch_cents,
-            base.micropitch_cents,
-        );
-        differs("micropitch mix", s.micropitch_mix, base.micropitch_mix);
-
-        // After the closure, which holds `wrong` while it lives.
-        if s.trem.shape != base.trem.shape {
-            wrong.push(format!("{name} wants a tremolo shape"));
-        }
         if s.character_in_loop != base.character_in_loop {
             wrong.push(format!("{name} wants character in the loop"));
+        }
+        if s.tank_amp != base.tank_amp {
+            wrong.push(format!("{name} wants a tank amplifier"));
+        }
+        if (s.tank_drive - base.tank_drive).abs() > 1e-6 {
+            wrong.push(format!("{name} wants tank drive {}", s.tank_drive));
         }
     }
 
     assert!(
         wrong.is_empty(),
-        "these Lab presets need a group the panel hides:\n  {}",
+        "these Lab presets ask for a setting nothing can write:\n  {}",
         wrong.join("\n  ")
+    );
+}
+
+/// Every control this panel shows is one some preset puts somewhere.
+///
+/// The stronger half of the pair `crate::presets::controls_no_preset_moves` documents: a
+/// control nothing demonstrates is a control nobody finds, and this menu is the only
+/// documentation of the parameter space a player of this panel reads.
+///
+/// Two lists, because the two answers are not the same answer. [`EXEMPT`] is a decision,
+/// one per control and for a reason that is not taste. [`UNDEMONSTRATED`] is a gap: a
+/// control the panel draws and no preset here reaches, which `README.md` names. Checked
+/// both ways, so a gap that gets filled fails here until it leaves the list, and the list
+/// cannot outlive the gap.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    /// Not sounds. The channel menu says what arrives, which is the host's question and not
+    /// the patch's; the two mutes are monitoring, and `crate/presets.rs` is why a preset
+    /// that cleared them would break auditioning; freeze holds whatever is in the tank, so a
+    /// preset recalled into an empty one arrives silent.
+    const EXEMPT: [&str; 4] = ["Channel Mode", "Mute Delay", "Mute Reverb", "Freeze"];
+
+    /// Drawn here and reached by no preset on this menu. `README.md` has the list and the
+    /// reason it is longer here than on any other panel.
+    const UNDEMONSTRATED: [&str; 18] = [
+        "Delay Offset L",
+        "Delay Sync",
+        "Delay Div L",
+        "Delay Div R",
+        "Delay Input",
+        "Delay Cross-feed",
+        "Mod Stereo Phase",
+        "Input -> Delay",
+        "Ring Separation",
+        "Reverb Mod Shape",
+        "Reverb Mod Skew",
+        "Reverb Mod Bias",
+        "Reverb Mod Jitter",
+        "Matrix Mod Depth",
+        "Matrix Mod Rate",
+        "Spread Mod Depth",
+        "Spread Mod Rate",
+        "Width",
+    ];
+
+    let p = LabParams::default();
+    let list = presets::all();
+    let unmoved = crate::presets::controls_no_preset_moves(&p, list.len(), |index, setter| {
+        presets::apply(&list[index], &p, setter)
+    });
+
+    let undeclared: Vec<&str> = unmoved
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !EXEMPT.contains(name) && !UNDEMONSTRATED.contains(name))
+        .collect();
+    assert!(
+        undeclared.is_empty(),
+        "neither demonstrated by a preset nor declared: {undeclared:?}"
+    );
+
+    let filled: Vec<&str> = UNDEMONSTRATED
+        .into_iter()
+        .filter(|name| !unmoved.iter().any(|got| got == name))
+        .collect();
+    assert!(
+        filled.is_empty(),
+        "a preset now demonstrates these, so they are no gap: {filled:?}"
     );
 }

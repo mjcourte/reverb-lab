@@ -1,15 +1,13 @@
 //! Which presets this front end offers, and what loading one writes.
 //!
 //! Unlike the other front ends' preset modules, there is no table here. These presets are
-//! the core's own, a [`Preset`] carries a whole [`Settings`](dsp_core::Settings), and the
-//! Lab plays the same ones, so what this module owns is the two decisions the Reverb makes
-//! about them: which of them are its, and which of its parameter groups a load may write.
+//! the core's own and a [`Preset`] carries a whole [`Settings`](dsp_core::Settings), so what
+//! this module owns is one decision: which of the Reverb's parameter groups a load may write.
 //!
-//! Both were written out twice before this module existed, once in the picker and once in
-//! the test that checks the picker, which is how a list of six `apply_` calls and a list of
-//! five come to be in one file.
+//! The list is `dsp_core::instrument::presets::reverb`, which is the tail with nothing in
+//! front of it. The Lab's own are the series path and are a disjoint list, so no sound has
+//! two routes to it (ADR-0053).
 
-use dsp_core::Family;
 use nice_plug::prelude::*;
 
 pub(crate) use crate::presets::Preset;
@@ -20,10 +18,7 @@ use super::ReverbParams;
 
 /// The presets this front end offers, in the core's order.
 pub(crate) fn all() -> Vec<Preset> {
-    core_presets::all()
-        .into_iter()
-        .filter(|preset| preset.family == Family::Reverb)
-        .collect()
+    core_presets::reverb()
 }
 
 /// Write a preset into the groups this panel shows.

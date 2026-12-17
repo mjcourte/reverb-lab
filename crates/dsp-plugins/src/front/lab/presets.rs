@@ -5,11 +5,10 @@
 //! Lab decides about them is narrower than what every other front end decides, and that
 //! narrowness is the whole of this module.
 //!
-//! It offers the [`Family::Lab`] presets, the ones that run the series path, a delay into
-//! a reverb, which is the thing no other front end can be asked for. The delay and
-//! modulation families are each a plugin's own subject, re-cut against the panel that owns
-//! them, so offering them here would be a second route to a sound the player already has a
-//! panel for.
+//! The list is `dsp_core::instrument::presets::lab`, the ones that run the series path, a
+//! delay into a reverb, which is the thing no other front end can be asked for. Naming the
+//! function rather than filtering a tag is what makes ownership structural: a preset is in
+//! that list or in the Reverb's, and there is nowhere else to put it (ADR-0053).
 //!
 //! **A load writes the groups this front end nests and no others.** The tremolo, the
 //! detuner and the tap spine are held, so a write to one of them reaches a parameter the
@@ -18,7 +17,6 @@
 //! writers for the groups it composes is what makes that structural rather than a rule
 //! somebody remembers, as the Delay's module header says.
 
-use dsp_core::Family;
 use nice_plug::prelude::*;
 
 pub(crate) use crate::presets::Preset;
@@ -28,10 +26,7 @@ use crate::LabParams;
 
 /// The presets this front end offers, in the core's order.
 pub(crate) fn all() -> Vec<Preset> {
-    core_presets::all()
-        .into_iter()
-        .filter(|preset| preset.family == Family::Lab)
-        .collect()
+    core_presets::lab()
 }
 
 /// Write a preset into the groups this panel registers.

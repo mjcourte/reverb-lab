@@ -14,6 +14,16 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **Why it is closed.** It inverts the dependency shape the project is built on (ADR-0054) and drags a host contract and an editor into every measurement, and it would still be measuring the plugin's parameter plumbing rather than the chain. A trait both crates implement shares nothing except the name.
 
+### A stage in the chain that no panel draws
+
+**The idea.** The engine is the whole instrument, so every stage the suite can make belongs in it. A front end that does not draw one holds it at its default.
+
+**Why it is closed.** A tremolo, a detuner and a tap spine sat in the chain while each shipped as a plugin of its own. Holding a group costs more than it looks: it is absent from `param_map`, so a wrapper never wakes its smoothers and they read zero for ever, which left the Reverb panel silent at every Mix setting until `wake_held_smoothers` was written to poke each by hand. Removing the three took fourteen settings out of `Settings`, four rows out of `Levels` and the ramp array, the Lab's held groups to none, and the Reverb's from eleven groups and fifty-five parameters to eight and forty-one (`README.md`).
+
+**The general lesson.** A stage earns its place in a shared chain from the panels that draw it, not from the suite being able to make the sound. Where one plugin owns a sound, the chain over components is where it goes.
+
+**Re-run it with** `--bin trem`, `--bin presets`, `--bin chain`.
+
 ### A Reverb → Delay feed
 
 **The idea.** Three feeds exist, so complete the matrix.
@@ -36,22 +46,20 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 ### Which side of a tremolo pulses deeper is a fact about the delay time
 
-The tremolo has two positions mirroring the gate's: `Input`, ahead of the dry split, so the dry heard under the effects pulses with them; and `IntoEffects`, on the effect feed alone. The structural difference is small and exact: `fed` is copied from `dry`, so `Input` reaches the effects as well, and the only thing that changes is whether the dry term in the output mix has been through the tremolo.
+The tremolo once had two positions mirroring the gate's: ahead of the dry split, so the dry heard under the effects pulses with them, and on the effect feed alone. The first test asserted the obvious consequence, that with half the dry in the mix the position that also pulses the dry pulses deeper. **It failed**, by half as much again, the wrong way round.
 
-The first test asserted the obvious consequence, that with half the dry in the mix the position that also pulses the dry pulses deeper. **It failed.** `Input` measured 0.235 and `IntoEffects` 0.365, the wrong way round by half as much again.
-
-The explanation is not about the positions. A tremolo in front of a delay sends a pulsing signal into it, and the repeat comes back a delay time later still pulsing. Where that lands against the tremolo's own cycle decides whether it reinforces the dry's pulse or fills its troughs, and at the engine's default 50 ms against an 8 Hz tremolo it is 0.4 of a period, next to the null:
+The explanation is not about the positions. A tremolo in front of a delay sends a pulsing signal into it, and the repeat comes back a delay time later still pulsing. Where that lands against the tremolo's own cycle decides whether it reinforces the dry's pulse or fills its troughs, and at 50 ms against an 8 Hz tremolo it is 0.4 of a period, next to the null. Read now through a `Tremolo` feeding an `Engine`, which is the arrangement the suite ships, `mix` standing in for the two positions:
 
 ```text
-  delay only          periods    Input   Send
-    31.25 ms            0.25      0.967   0.802
-    62.50 ms            0.50      0.200   0.286
-   125.00 ms            1.00      0.999   0.664
-   187.50 ms            1.50      0.231   0.351
-   250.00 ms            2.00      0.999   0.636
+  delay only          periods   mix 1.0   mix 0.5
+    31.25 ms            0.25      0.984     0.967
+    62.50 ms            0.50      0.501     0.200
+   125.00 ms            1.00      0.999     0.999
+   187.50 ms            1.50      0.619     0.231
+   250.00 ms            2.00      0.999     0.999
 ```
 
-**The ordering reverses twice inside one sweep**, and opening the network moves the figures again, a tail being a low-pass on the envelope. So the test was rewritten to measure the structural claim with the wet path silenced, where the only difference left is the one being asserted, and a second test pins the reversal itself at one period and at half of one. Both catch a swap of the two positions; neither would have caught it at 50 ms.
+**The ordering reverses twice inside one sweep**, and opening the network moves the figures again, a tail being a low-pass on the envelope. So the claim is measured where the delay time is the only thing varying, and `the_pulse_nulls_where_the_delay_is_half_a_tremolo_period` pins the reversal at one period and at half of one. Neither would have caught anything at 50 ms.
 
 **The default operating point was the worst one available**, and the first number looked plausible enough to write a test around.
 

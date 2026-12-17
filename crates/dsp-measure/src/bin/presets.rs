@@ -135,16 +135,17 @@ fn main() {
 fn patterns() {
     let mut any = false;
     for preset in presets::all() {
-        // A pattern is a tap layout or two sides that disagree, both heard as where the
-        // arrivals land rather than as a density.
+        // A pattern is two sides that disagree, heard as where the arrivals land rather
+        // than as a density. A tap layout is the same question asked of the Multitap and
+        // the Mega, whose grids are their own (`dsp-plugins/src/front/README.md`).
         let two_sided = (preset.settings.delay_ms.0 - preset.settings.delay_ms.1).abs() > 1.0
             && preset.settings.levels.delay_level > 0.0;
-        if preset.settings.taps <= 1 && !two_sided {
+        if !two_sided {
             continue;
         }
         if !any {
             println!(
-                "\n\n  Tap patterns, arrival by arrival. Balance is +1 hard right, -1 hard left.\n"
+                "\n\n  Arrival patterns, arrival by arrival. Balance is +1 hard right, -1 hard left.\n"
             );
             any = true;
         }
@@ -171,21 +172,14 @@ fn patterns() {
             at += take;
         }
 
-        if settings.taps > 1 {
-            println!(
-                "  {} ({} taps, spacing {:+.3})",
-                preset.name, settings.taps, settings.tap_spacing
-            );
-        } else {
-            println!(
-                "  {} ({:.0} ms left against {:.0} ms right, feedback {:.2} / {:.2})",
-                preset.name,
-                settings.delay_ms.0,
-                settings.delay_ms.1,
-                settings.feedback.0,
-                settings.feedback.1
-            );
-        }
+        println!(
+            "  {} ({:.0} ms left against {:.0} ms right, feedback {:.2} / {:.2})",
+            preset.name,
+            settings.delay_ms.0,
+            settings.delay_ms.1,
+            settings.feedback.0,
+            settings.feedback.1
+        );
         let peak = left
             .iter()
             .zip(right.iter())
