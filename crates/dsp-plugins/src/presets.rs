@@ -13,8 +13,9 @@
 //! the user can see they caused. If that ever stops being true, the exemption is the thing
 //! to revisit.
 //!
+use dsp_core::instrument::presets as core;
 use dsp_core::instrument::presets::PresetId;
-use dsp_core::{Family, Settings};
+use dsp_core::Settings;
 use nice_plug::prelude::*;
 
 use crate::{
@@ -79,56 +80,12 @@ impl Surface {
     /// and, because there is no catch-all, makes adding a preset a compile error here until
     /// somebody decides what it should look like (ADR-0053).
     ///
-    /// The delay and modulation ids are still listed, and still carry their link and sync
-    /// flags, even though no front end loads them through this layer any more: they remain
-    /// the core's measured catalogue, and an id listed here is one nobody can add without
-    /// deciding what its controls are.
     fn for_id(id: PresetId) -> Self {
         use PresetId::*;
         match id {
-            // One time written once, because the two sides hold the same delay and the
-            // width is the half-turn sweep phase rather than the times disagreeing.
-            DimensionOne | DimensionTwo | DimensionThree | DimensionFour => Self {
-                link: true,
-                ..Self::default()
-            },
-            // One time, written once: these are not stereo delays and linking says so.
-            BucketBrigade | LoFiDigital | Slapback => Self {
-                link: true,
-                ..Self::default()
-            },
-            // Two free-running times, neither following the other. Feedback is unlinked
-            // because the two tails differing is the sound.
-            DualDigital => Self {
-                fb_link: false,
-                ..Self::default()
-            },
-            // Both sides read the same line: the figure is made by the taps, not by the
-            // two channels disagreeing.
-            CircularDelays => Self {
-                link: true,
-                ..Self::default()
-            },
-            // Two independent sides at a quarter and a dotted eighth, which is what makes
-            // it two delays rather than one wide one.
-            DualMonoDelay => Self {
-                sync: true,
-                div_l: TempoDivision::Quarter,
-                div_r: TempoDivision::EighthDotted,
-                fb_link: false,
-                ..Self::default()
-            },
-            DottedEighthSync => Self {
-                sync: true,
-                div_l: TempoDivision::EighthDotted,
-                div_r: TempoDivision::EighthDotted,
-                link: true,
-                ..Self::default()
-            },
             // Written in the defaults. Listed rather than left to a catch-all, so that a
             // preset added to the core arrives here as a compile error and not as a guess.
-            Micropitch | Chorus | Flange | PingPongDelay | TapeEcho | Symphonic | TriStereo
-            | Ambience | Room | Chamber | Plate | Hall | Cathedral | Cloud | Undertow
+            Ambience | Room | Chamber | Plate | Hall | Cathedral | Cloud | Undertow
             | Glassworks | Driftwood | Nebula | EventHorizon | Keyhole => Self::default(),
             // The Lab's own, where the two sides hold different delays. The feedbacks
             // disagree, which is what keeps the sides from decaying as one voice, so the
@@ -156,7 +113,6 @@ impl Surface {
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
-    pub family: Family,
     pub settings: Settings,
     pub surface: Surface,
 }
@@ -324,21 +280,32 @@ impl Preset {
     }
 }
 
-/// Every preset, grouped loosely from delay to reverb.
+/// Both engine-backed front ends' presets, in the core's order.
 ///
-/// Built once and handed to the editor as its user state, rather than rebuilt on every
-/// frame of an immediate-mode GUI.
+/// A panel is handed its own list, so the only thing that wants the pair at once is the
+/// test asking whether the shared resolve handles every preset that reaches it.
+#[cfg(test)]
 pub fn all() -> Vec<Preset> {
-    dsp_core::instrument::presets::all()
+    dressed(core::all())
+}
+
+/// The Lab's own: the series path, a delay into a reverb.
+pub fn lab() -> Vec<Preset> {
+    dressed(core::lab())
+}
+
+/// The Reverb's own: the network with nothing in front of it.
+pub fn reverb() -> Vec<Preset> {
+    dressed(core::reverb())
+}
+
+/// A core preset with the surface added that a resolved `Settings` cannot carry.
+fn dressed(presets: Vec<core::Preset>) -> Vec<Preset> {
+    presets
         .into_iter()
-        // The families a front end of this crate loads. The core table is the measured
-        // catalogue and keeps the delay and modulation entries; the panels that own those
-        // sounds carry their own re-cut tables, written in the controls they draw.
-        .filter(|preset| matches!(preset.family, Family::Lab | Family::Reverb))
         .map(|preset| Preset {
             name: preset.name,
             note: preset.note,
-            family: preset.family,
             settings: preset.settings,
             surface: Surface::for_id(preset.id),
         })
@@ -401,4 +368,51 @@ impl GuiContextInner for Recorder {
     }
 
     fn request_restart(&self) {}
+}
+
+/// Every control no preset in a list ever moves off its default, by name.
+///
+/// The stronger half of a pair. Each front end's
+/// `every_control_is_either_a_presets_business_or_declared_exempt` asks whether `apply`
+/// *wrote* a control, which a table that states every field satisfies by writing the
+/// default back. This asks whether the list ever puts a control somewhere else, because a
+/// control nothing demonstrates is a control nobody finds, and a menu is the only
+/// documentation of the parameter space that a player reads.
+///
+/// Asked of `param_map` rather than of a struct of settings, so there is no written list to
+/// keep in step: a control added later is reported here until some preset uses it or its
+/// own front end declares it exempt. A caller holds the exemptions, each being a fact about
+/// that panel.
+#[cfg(test)]
+pub(crate) fn controls_no_preset_moves<P: Params>(
+    params: &P,
+    count: usize,
+    apply: impl Fn(usize, &ParamSetter),
+) -> Vec<String> {
+    let recorder = Recorder::default();
+    let setter = ParamSetter::new(&recorder);
+    let mut moved = vec![false; params.param_map().len()];
+
+    for index in 0..count {
+        apply(index, &setter);
+        for (slot, (_, ptr, _)) in moved.iter_mut().zip(params.param_map()) {
+            // Safe: the parameter set outlives this call, which is the requirement.
+            unsafe {
+                if (ptr.unmodulated_normalized_value() - ptr.default_normalized_value()).abs()
+                    > 1e-6
+                {
+                    *slot = true;
+                }
+            }
+        }
+    }
+
+    params
+        .param_map()
+        .into_iter()
+        .zip(moved)
+        .filter(|(_, moved)| !moved)
+        // Safe: as above.
+        .map(|((_, ptr, _), _)| unsafe { ptr.name() }.to_owned())
+        .collect()
 }

@@ -1,4 +1,10 @@
-//! One resolved description of the instrument, which is what a preset is.
+//! One resolved description of [`Engine`]'s chain, which is what a preset is.
+//!
+//! Of the suite, this is the Lab's parameter space and the Reverb's, not the player's: the
+//! other eleven front ends are chains over components and carry their own tables of figures
+//! (ADR-0053). So a setting here is one those two panels can reach, and whether every
+//! control a panel draws is demonstrated by some preset is asked of `param_map` in
+//! `dsp-plugins`, where the controls are.
 //!
 //! The plugin's parameters are not this: they are a control surface, with normalised
 //! times that mean nothing without a range, tempo divisions that mean nothing without a
@@ -17,36 +23,6 @@ use crate::controls::character::{Flavour, ValveKind};
 use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::{Engine, GateAt, Levels, Routing};
 use crate::{DensitySpine, LfoShape, Tone, Topology};
-
-/// The tremolo's numbers, which say nothing about where it sits or whether it is heard.
-///
-/// The feeds in [`Levels`] decide that: `input_to_trem` is whether it is fed at all, and
-/// `trem_level` with the two sends is where what it produces goes. So a preset can carry a
-/// shape it does not use, and the shape is one question and the routing another.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TremSettings {
-    pub rate_hz: f32,
-    /// How far the gain falls at the bottom of the cycle, 0 to 1.
-    pub depth: f32,
-    /// Phase offset of the right channel, in turns. Half a turn is an auto-pan.
-    pub stereo_phase: f32,
-    pub shape: LfoShape,
-}
-
-impl Default for TremSettings {
-    fn default() -> Self {
-        // As with the gate below: the values a tremolo would want if it were switched on,
-        // so a preset that turns it on does not also have to supply four numbers. A depth
-        // short of full, because full depth reaches silence and that is an effect rather
-        // than a default.
-        Self {
-            rate_hz: 4.0,
-            depth: 0.6,
-            stereo_phase: 0.0,
-            shape: LfoShape::Sine,
-        }
-    }
-}
 
 /// The gate's own six numbers. Separate because they are one effect's worth of settings
 /// and a flat struct of sixty fields is harder to read than four of fifteen.
@@ -149,16 +125,6 @@ pub struct Settings {
     pub flavour: Flavour,
     pub character_in_loop: bool,
     pub delay_input_focus: f32,
-    /// How many output pickups the delay has, tap zero included.
-    pub taps: usize,
-    /// Where the pickups sit, as a fraction of the base time, signed: forwards they fill
-    /// the time after the first repeat, backwards the time before it
-    /// (`../primitives/multitap/README.md`).
-    pub tap_spacing: f32,
-    /// How far each pickup falls below the one before it.
-    pub tap_decay_db: f32,
-    /// How much of the pattern's image is the taps' own, rather than the input's.
-    pub tap_spread: f32,
 
     /// Modulation depth in milliseconds, after the range has scaled it. The character's
     /// own wow and flutter is added to this rather than replacing it.
@@ -214,13 +180,10 @@ pub struct Settings {
     pub tank_drive: f32,
 
     // ---- the shared output stage ----
-    pub micropitch_cents: f32,
-    pub micropitch_mix: f32,
     pub post_hp_hz: f32,
     pub post_lp_hz: f32,
     pub gate_at: GateAt,
     pub gate: GateSettings,
-    pub trem: TremSettings,
     pub duck: DuckSettings,
     pub ceiling_db: f32,
 
@@ -241,12 +204,6 @@ impl Default for Settings {
             flavour: Flavour::Tape,
             character_in_loop: true,
             delay_input_focus: 0.0,
-            // One tap is the delay as it was before taps existed, which is what a
-            // setting that says nothing about the pattern should mean.
-            taps: 1,
-            tap_spacing: 1.0,
-            tap_decay_db: 3.0,
-            tap_spread: 0.0,
             mod_depth_ms: 0.0,
             mod_rate_hz: 0.3,
             mod_shape_axis: 0.0,
@@ -276,13 +233,10 @@ impl Default for Settings {
             group_separation: 0.0,
             tank_amp: ValveKind::Tube,
             tank_drive: 0.0,
-            micropitch_cents: 9.0,
-            micropitch_mix: 0.0,
             post_hp_hz: crate::instrument::engine::POST_HP_MIN_HZ,
             post_lp_hz: crate::instrument::engine::POST_LP_MAX_HZ,
             gate_at: GateAt::Off,
             gate: GateSettings::default(),
-            trem: TremSettings::default(),
             duck: DuckSettings::default(),
             // A little under unity, where the limiter earns its place without being
             // heard: at exactly 0 dB a true-peak overshoot leaves the plugin.
@@ -354,7 +308,6 @@ impl Settings {
             flavour: self.flavour,
             character: self.character,
             character_in_loop: self.character_in_loop,
-            tap_spread: self.tap_spread,
             mod_depth_ms: self.mod_depth_ms,
             mod_rate_hz: self.mod_rate_hz,
             // Both, agreeing: the landmark is what the named route takes and the axis is the
@@ -365,7 +318,6 @@ impl Settings {
             mod_stereo_phase_turns: self.mod_stereo_phase_turns,
             ..DelaySetting::default()
         }
-        .with_tap_spine(self.taps, self.tap_spacing, self.tap_decay_db)
         .apply_to(engine.delay_mut());
 
         // Swell scales the decay, and `set_t60` recomputes every line's gain, so it is
@@ -412,10 +364,6 @@ impl Settings {
             tank.set_drive(self.tank_drive);
         }
 
-        engine
-            .micropitch_mut()
-            .set_detune_cents(self.micropitch_cents);
-        engine.micropitch_mut().set_mix(self.micropitch_mix);
         engine.limiter_mut().set_ceiling_db(self.ceiling_db);
         let sample_rate = engine.sample_rate();
         {
@@ -434,12 +382,6 @@ impl Settings {
             gate.set_hold_ms(self.gate.hold_ms);
             gate.set_release_ms(self.gate.release_ms);
         }
-        let trem = engine.tremolo_mut();
-        trem.set_rate(self.trem.rate_hz);
-        trem.set_depth(self.trem.depth);
-        trem.set_stereo_phase(self.trem.stereo_phase);
-        trem.set_shape(self.trem.shape);
-
         engine.set_levels(self.levels);
 
         Routing {

@@ -1,9 +1,15 @@
-//! Chains: the assembled instrument, and what it can be set to.
+//! Chains: one assembled instrument, and what it can be set to.
 //!
 //! This tier and [`effects`](crate::effects) divide on one question. **A component below
 //! would serve a different instrument unchanged; everything here names this one, or knows
 //! the order of its stages.** It is in the core rather than in the plugin so that
 //! `dsp-measure` can play the assembled thing and not only its parts (`README.md`, R53).
+//!
+//! **One of the suite's thirteen front ends, not the suite.** [`engine`] is the chain the
+//! Lab and the Reverb are views of and the one `dsp-measure` drives; the other eleven are
+//! chains over the components below, assembling what each needs and no engine at all
+//! (ADR-0053). So [`settings`] describes this chain rather than the parameter space a
+//! player meets, and a stage no panel draws does not belong in it.
 //!
 //! [`engine`] is the chain, and the only module in this crate allowed to know the order of
 //! the stages. [`settings`] is what that chain is set to, [`presets`] are named settings,

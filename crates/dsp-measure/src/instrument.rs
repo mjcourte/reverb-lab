@@ -43,17 +43,6 @@ pub fn preset(name: &str) -> Settings {
         .settings
 }
 
-/// The settings with nothing feeding the wet bus, which is what a component-only front end
-/// would be.
-pub fn without_a_carrier(settings: &Settings) -> Settings {
-    let mut s = *settings;
-    s.levels.input_to_delay = 0.0;
-    s.levels.input_to_trem = 0.0;
-    s.levels.delay_level = 0.0;
-    s.levels.late_level = 0.0;
-    s
-}
-
 /// An engine resolved from `settings`, with the routing those settings imply.
 ///
 /// The two ceilings are the figures every bin used when each built its own, and they are
@@ -120,57 +109,6 @@ pub fn width_of(settings: &Settings, seconds: f32) -> f32 {
 mod tests {
     use super::*;
     use dsp_core::dynamics::follower::BYPASS_AMOUNT_DB;
-
-    /// Long enough for nine cents to walk the sides a full cycle apart, and short enough
-    /// that two of these are not the slowest thing in the suite.
-    const SECONDS: f32 = 0.8;
-
-    /// The detuner cannot be heard with nothing in front of it, which is the whole reason a
-    /// Micropitch front end cannot be the component on its own.
-    ///
-    /// It sits on the summed wet bus, `trem + delay + late`, and the dry bypasses every
-    /// insert, so silencing the three sources silences it however high its own mix is set.
-    #[test]
-    fn the_detuner_cannot_be_heard_without_something_feeding_it() {
-        let preset = preset("Micropitch");
-        assert_eq!(
-            preset.micropitch_mix, 1.0,
-            "the preset should run it wide open"
-        );
-
-        let carried = width_of(&preset, SECONDS);
-        let alone = width_of(&without_a_carrier(&preset), SECONDS);
-        assert!(
-            alone < -100.0,
-            "with nothing feeding the wet bus the output should be the mono dry, but the \
-             sides measured {alone} dB"
-        );
-        assert!(
-            carried > alone + 50.0,
-            "a carrier should be the difference between an effect and none, but carried \
-             measured {carried} dB against {alone} dB alone"
-        );
-    }
-
-    /// The 12 and 18 ms offset is a flavour, not the effect: a level carrier reaches the
-    /// same width. This is what lets the preset be re-cut for a front end that does not own
-    /// the stereo delay's controls.
-    #[test]
-    fn a_level_carrier_reaches_the_same_width_as_the_offset_one() {
-        let shipped_settings = preset("Micropitch");
-        let mut level = shipped_settings;
-        level.delay_ms = (1.0, 1.0);
-
-        let (shipped, flat) = (
-            width_of(&shipped_settings, SECONDS),
-            width_of(&level, SECONDS),
-        );
-        assert!(
-            (shipped - flat).abs() < 1.5,
-            "the offset carrier measured {shipped} dB and the level one {flat} dB: the \
-             offset is doing more than flavouring"
-        );
-    }
 
     /// How far a preset's balance may sit from unity, in decibels.
     ///

@@ -175,10 +175,7 @@ impl FrontEnd {
             }
             FrontEnd::Reverb => {
                 let params = crate::front::reverb::ReverbParams::default();
-                let presets: Vec<_> = presets::all()
-                    .into_iter()
-                    .filter(|preset| preset.family == dsp_core::Family::Reverb)
-                    .collect();
+                let presets = presets::reverb();
                 frame_with(size, |ui, setter| {
                     content.set(crate::front::reverb::panel(
                         ui,
@@ -346,11 +343,9 @@ impl FrontEnd {
             FrontEnd::Reverb => {
                 let params = crate::front::reverb::ReverbParams::default();
                 out.extend(param_text(&params));
-                for preset in presets::all() {
-                    if preset.family == dsp_core::Family::Reverb {
-                        out.push(preset.name.to_string());
-                        out.push(preset.note.to_string());
-                    }
+                for preset in presets::reverb() {
+                    out.push(preset.name.to_string());
+                    out.push(preset.note.to_string());
                 }
             }
             FrontEnd::Tremolo => {

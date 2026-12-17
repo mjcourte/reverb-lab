@@ -61,7 +61,6 @@ fn bench(size: f32) -> Settings {
         predelay_ms: 0.0,
         late_mod_depth: 0.0,
         matrix_depth: 0.0,
-        micropitch_mix: 0.0,
         gate_at: GateAt::Off,
         duck: dsp_core::DuckSettings {
             amount_db: 0.0,
@@ -79,7 +78,6 @@ fn bench(size: f32) -> Settings {
             input_to_out: 0.0,
             mix: 1.0,
             output_gain: 1.0,
-            ..Default::default()
         },
         ..Settings::default()
     }

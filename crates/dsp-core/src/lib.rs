@@ -49,11 +49,10 @@ pub use effects::tremolo::Tremolo;
 pub use fdn::mixer::{Mixer, Topology, MAX_LINES};
 pub use fdn::network::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
 pub use instrument::engine::{Engine, GateAt, Levels, Routing};
-pub use instrument::presets::Family;
 pub use instrument::regions::{
     by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS,
 };
-pub use instrument::settings::{Channels, DuckSettings, GateSettings, Settings, TremSettings};
+pub use instrument::settings::{Channels, DuckSettings, GateSettings, Settings};
 pub use instrument::spring_tank::{SpringTank, SIZE_RANGE as SPRING_SIZE_RANGE, SPRINGS};
 pub use instrument::tank::TankAmps;
 pub use primitives::allpass::{LatticeAllpass, SchroederAllpass};

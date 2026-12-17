@@ -14,18 +14,15 @@ impl LabParams {
             early_mix: &self.early_mix,
             continuum: &self.continuum,
             network_shape: &self.network_shape,
-            taps: &self.taps,
             late_mix: &self.late_mix,
             tail: &self.tail,
             late: &self.late,
             monitor: &self.monitor,
-            trem: &self.trem,
             routing: &self.routing,
             output: &self.output,
             limiter: &self.limiter,
             gate: &self.gate,
             dynamics: &self.dynamics,
-            micro: &self.micro,
         }
     }
 }

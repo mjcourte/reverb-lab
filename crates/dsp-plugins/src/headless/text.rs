@@ -2,7 +2,7 @@
 
 use nice_plug::prelude::Params;
 
-use crate::{presets, LabParams};
+use crate::LabParams;
 
 include!(concat!(env!("OUT_DIR"), "/panel_sources.rs"));
 
@@ -103,7 +103,7 @@ pub fn drawable_text(params: &LabParams) -> Vec<String> {
 
     out.extend(param_text(params));
 
-    for preset in presets::all() {
+    for preset in crate::front::lab::presets::all() {
         out.push(preset.name.to_string());
         out.push(preset.note.to_string());
     }

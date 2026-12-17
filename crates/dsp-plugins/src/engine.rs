@@ -8,8 +8,8 @@
 use crate::meters::{Balance, Meters};
 use crate::params::{
     audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LateGroup,
-    LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
-    RoutingGroup, TailGroup, TapsGroup, TremGroup, GAIN_SMOOTH_MS,
+    LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup,
+    TailGroup, GAIN_SMOOTH_MS,
 };
 use crate::units::{delay_time_ms, GatePosition, MAX_MOD_DEPTH_MS};
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
@@ -247,22 +247,12 @@ impl EngineState {
             // the character sat, and with one place left to put it there is nothing to say.
             character_in_loop: true,
             delay_input_focus: ep.early.delay_input_focus.value(),
-            taps: ep.taps.delay_taps.value() as usize,
-            tap_spacing: ep.taps.delay_tap_spacing.value(),
-            tap_decay_db: ep.taps.delay_tap_decay.value(),
-            tap_spread: ep.taps.delay_tap_spread.value(),
             mod_depth_ms: ep.early.mod_depth.value() * MAX_MOD_DEPTH_MS,
             mod_rate_hz: ep.early.mod_rate.value(),
             mod_shape_axis: ep.early.mod_shape.value(),
             mod_skew: ep.early.mod_skew.value(),
             mod_stereo_phase_turns: ep.early.mod_stereo_phase.value() / 360.0,
 
-            trem: dsp_core::TremSettings {
-                rate_hz: ep.trem.trem_rate.value(),
-                depth: ep.trem.trem_depth.value(),
-                stereo_phase: ep.trem.trem_stereo_phase.value() / 360.0,
-                shape: ep.trem.trem_shape.value().to_core(),
-            },
             predelay_ms: ep.tail.late_predelay.value(),
             density,
             lines: ep.continuum.late_lines.value().count(),
@@ -290,8 +280,6 @@ impl EngineState {
             // plays exactly as it did. See `dsp-core/src/instrument/README.md`.
             tank_amp: dsp_core::ValveKind::Tube,
             tank_drive: 0.0,
-            micropitch_cents: ep.micro.micropitch_cents.value(),
-            micropitch_mix: ep.micro.micropitch_mix.value(),
             post_hp_hz: ep.output.post_highpass.value(),
             post_lp_hz: ep.output.post_lowpass.value(),
             gate_at: gate_at.to_core(),
@@ -338,10 +326,6 @@ impl EngineState {
                 ramps.late_level[k] = ep.late_mix.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = ep.output.mix.smoothed.next();
                 ramps.output_gain[k] = ep.output.output_gain.smoothed.next();
-                ramps.input_to_trem[k] = ep.trem.input_to_trem.smoothed.next();
-                ramps.trem_to_delay[k] = ep.trem.trem_to_delay.smoothed.next();
-                ramps.trem_to_reverb[k] = ep.trem.trem_to_reverb.smoothed.next();
-                ramps.trem_level[k] = ep.trem.trem_level.smoothed.next();
                 ramps.input_to_out[k] = ep.routing.input_to_out.smoothed.next();
             }
         }
@@ -374,18 +358,15 @@ pub(crate) struct EngineParams<'a> {
     pub early_mix: &'a EarlyMixGroup,
     pub continuum: &'a ContinuumGroup,
     pub network_shape: &'a NetworkShapeGroup,
-    pub taps: &'a TapsGroup,
     pub late_mix: &'a LateMixGroup,
     pub tail: &'a TailGroup,
     pub late: &'a LateGroup,
     pub monitor: &'a MonitorGroup,
-    pub trem: &'a TremGroup,
     pub routing: &'a RoutingGroup,
     pub output: &'a OutputGroup,
     pub limiter: &'a LimiterGroup,
     pub gate: &'a GateGroup,
     pub dynamics: &'a DynamicsGroup,
-    pub micro: &'a MicropitchGroup,
 }
 
 #[cfg(test)]

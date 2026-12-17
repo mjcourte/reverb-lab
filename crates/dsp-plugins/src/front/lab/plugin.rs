@@ -75,7 +75,6 @@ impl Plugin for BitShopLab {
         // wakes its smoothers and they read zero for the life of the instance. The
         // tremolo's level is one of them, and zero there is silence where the parameter
         // says unity.
-        self.params.wake_held_smoothers(buffer_config.sample_rate);
         self.state.activate(
             buffer_config.sample_rate,
             (buffer_config.max_buffer_size as usize).max(1),

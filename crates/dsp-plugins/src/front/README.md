@@ -4,21 +4,23 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 
 **Nothing in here is shared.** A front end that wants a control another one has reaches *down* for the parameter group rather than across for the front end, so these are a listing of what the suite exports rather than a hierarchy to read.
 
-| Front end | What it is |
-| --- | --- |
-| [Lab](lab/README.md) | Every column and every control, over the whole engine |
-| [Modulation](modulation/README.md) | Chorus, vibrato and flange over one swept delay |
-| [Tremolo](tremolo/README.md) | Tremolo, auto-pan and harmonic tremolo, through an amplifier |
-| [Phaser](phaser/README.md) | An allpass cascade, whose notches sit where no delay can put them |
-| [Micropitch](micropitch/README.md) | Two voices, each detuned a little and each able to start late |
-| [Spring](spring/README.md) | A spring tank, and the one operator the network does not have |
-| [Dual Delay](delay/README.md) | Two delay lines, a medium and a sweep over both |
-| [Mono Delay](mono/README.md) | One line read once: the delay with nothing to talk down |
-| [Mega Delay](mega/README.md) | Two tap engines in parallel, each with its own time and grid |
-| [Multitap Delay](multitap/README.md) | One line read from four places, each with its own sweep |
-| [Reverb](reverb/README.md) | One network at the dense end of the axis, and no early reflections |
-| [Flutter](flutter/README.md) | A compressor with an oscillator inside its detector |
-| [Ring](ring/README.md) | One carrier, from slow tremolo to hard ring modulation |
+**Two kinds, and the words for them are worth having.** A **view of the assembly** composes parameter groups and resolves through `dsp_core::Engine`, which is one particular chain; the Lab and the Reverb are the two. A **chain over components** assembles the pieces it needs from `dsp-core` and holds no engine at all; the other eleven are those. Which a front end is decides almost everything else about it: what its presets are made of, whether `dsp-measure` can play them, and whether it has to hold groups its panel does not draw. The Delay moved from the first kind to the second and `DEAD-ENDS.md` is why.
+
+| Front end | What it is | Backed by |
+| --- | --- | --- |
+| [Lab](lab/README.md) | Every column and every control, over the whole engine | the assembly |
+| [Modulation](modulation/README.md) | Chorus, vibrato and flange over one swept delay | components |
+| [Tremolo](tremolo/README.md) | Tremolo, auto-pan and harmonic tremolo, through an amplifier | components |
+| [Phaser](phaser/README.md) | An allpass cascade, whose notches sit where no delay can put them | components |
+| [Micropitch](micropitch/README.md) | Two voices, each detuned a little and each able to start late | components |
+| [Spring](spring/README.md) | A spring tank, and the one operator the network does not have | components |
+| [Dual Delay](delay/README.md) | Two delay lines, a medium and a sweep over both | components |
+| [Mono Delay](mono/README.md) | One line read once: the delay with nothing to talk down | components |
+| [Mega Delay](mega/README.md) | Two tap engines in parallel, each with its own time and grid | components |
+| [Multitap Delay](multitap/README.md) | One line read from four places, each with its own sweep | components |
+| [Reverb](reverb/README.md) | One network at the dense end of the axis, and no early reflections | the assembly |
+| [Flutter](flutter/README.md) | A compressor with an oscillator inside its detector | components |
+| [Ring](ring/README.md) | One carrier, from slow tremolo to hard ring modulation | components |
 
 ## What goes where
 
@@ -45,9 +47,25 @@ The arithmetic a panel decision rests on usually belongs to the component. Two o
 
 ### A chain front end's presets are figures, not a resolved `Settings`
 
-A front end that is a chain over components has no engine for a `dsp_core::Settings` to resolve against, so each one carries a local table instead. ADR-0053 says presets are re-cut per front end rather than re-tagged, and what re-cutting needs from `PresetId` and `Surface` is R91; until that is answered, re-cut is the honest word for a local table.
+A front end that is a chain over components has no engine for a `dsp_core::Settings` to resolve against, so each one carries a local table instead. ADR-0053 says presets are re-cut per front end rather than re-tagged, and the local table is what re-cutting turned out to mean: mjcourte/reverb-lab#74 asked what `PresetId` and `Surface` are for a chain, and the answer is that a chain needs neither, a figure in a table being already in the units its own controls work in.
 
 Every field in one of those tables is a control on the panel, deliberately. A preset that set something the panel does not show would be a patch nobody could get back to by hand. Out Gain is the standing exception in the other direction, written by none of these tables, which is why each one declares it exempt. The engine-backed front ends go the other way: a core preset carries a measured make-up there, so that every entry in the list gives back the level it was given, and `dsp-core/src/instrument/README.md` is the reading and the reason.
+
+**The re-cut is complete, and the core list no longer holds the originals.** Every delay and modulation sound the single plugin shipped now lives on the panel that owns it:
+
+| Was, in the core list | Is, and where |
+| --- | --- |
+| Slapback, Tape Echo, Bucket Brigade, Lo-Fi Digital | Mono Delay and Multitap, at the same time, feedback, damping and character |
+| Dotted 8th (sync) | Mono Delay and Multitap as Dotted 8th, the division being the panel's own |
+| Ping Pong Delay | Multitap as Ping Pong, re-cut: hard-panned taps at 600 ms reach an alternation that a cross-feed at 300 ms cannot |
+| Dual Mono Delay, Dual Digital | Dual Delay, the two times and the feedback pair unchanged |
+| Circular Delays | Multitap, the three arrivals and the lap unchanged |
+| Chorus, Flange | Modulation, re-cut onto voices, which is the sound ADR-0053 measured as the better of the two |
+| Symphonic, Tri-Stereo | Modulation, re-cut from eight network lines to voices at falling depths |
+| Dimension 1 to 4 | Modulation, the four depth-and-rate pairs the hardware's buttons select |
+| Micropitch | Micropitch as Detune, nine cents apart |
+
+**One figure did not travel and is not owed.** The core preset put its nine cents at 12 ms against 18 ms, and ADR-0053 measured that the offset is not what makes it wide, a level 1 ms carrier reaching -7.7 dB against the shipped preset's -7.8. What a few hundred milliseconds of offset is instead is a second take, which `DEAD-ENDS.md` retracts the narrow reading of, and the Micropitch panel carries both: Detune is the nine cents and Dual Wide and EVH are the offsets.
 
 
 ### The Delay front end is a chain over the stereo delay, and its taps are a grid

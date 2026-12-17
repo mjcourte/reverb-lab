@@ -3,11 +3,11 @@
 use nice_plug::prelude::*;
 
 use super::dynamics::{DynamicsGroup, GateGroup, LimiterGroup};
-use super::early::{EarlyGroup, EarlyMixGroup, RoutingGroup, TapsGroup, TremGroup};
+use super::early::{EarlyGroup, EarlyMixGroup, RoutingGroup};
 use super::late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
-use super::output::{MicropitchGroup, OutputGroup};
+use super::output::OutputGroup;
 use crate::meters::Meters;
 use std::sync::Arc;
 
@@ -25,10 +25,6 @@ pub struct LabParams {
     #[nested]
     pub limiter: LimiterGroup,
 
-    // ---- Post tone, outside every feedback loop ----
-    pub micro: MicropitchGroup,
-    pub taps: TapsGroup,
-
     // ---- Delay section ----
     #[nested]
     pub early: EarlyGroup,
@@ -37,8 +33,6 @@ pub struct LabParams {
 
     #[nested]
     pub routing: RoutingGroup,
-
-    pub trem: TremGroup,
 
     // ---- Late reflections (FDN) ----
     #[nested]
@@ -71,34 +65,6 @@ pub struct LabParams {
     pub meters: Arc<Meters>,
 }
 
-impl LabParams {
-    /// Every group this panel holds, as `Params`, for walking their parameters.
-    ///
-    /// The tremolo, the micropitch and the tap spine still run; what they are not is
-    /// controls, here or in a host. A stage with no panel must not be left automatable
-    /// from a host where the player cannot see it. Each of the three is a plugin of its
-    /// own, which is the reason they can be held and the reason the gate cannot: a gate
-    /// is on no other panel in the suite (`../front/lab/README.md`).
-    fn held_groups(&self) -> [&dyn Params; 3] {
-        [&self.micro, &self.trem, &self.taps]
-    }
-
-    /// Bring the held groups' smoothers to their parameters' values.
-    ///
-    /// The wrapper does this at activate for everything in `param_map`, and a held group is
-    /// by definition not in it, so without this their smoothers read zero for the life of
-    /// the instance. That is not a quiet stage: `trem_level` at zero is silence where the
-    /// parameter says unity.
-    pub(crate) fn wake_held_smoothers(&self, sample_rate: f32) {
-        for group in self.held_groups() {
-            for (_, ptr, _) in group.param_map() {
-                // Safe: the parameter set outlives this call, which is the requirement.
-                unsafe { ptr._internal_update_smoother(sample_rate, true) };
-            }
-        }
-    }
-}
-
 impl Default for LabParams {
     fn default() -> Self {
         Self::new()
@@ -115,12 +81,8 @@ impl LabParams {
 
             meters: Arc::new(Meters::new()),
 
-            micro: MicropitchGroup::default(),
-            taps: TapsGroup::default(),
-
             early: EarlyGroup::new(),
             early_mix: EarlyMixGroup::default(),
-            trem: TremGroup::default(),
             routing: RoutingGroup::default(),
 
             // ---- Late ----

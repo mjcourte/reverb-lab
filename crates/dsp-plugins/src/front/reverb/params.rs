@@ -7,8 +7,8 @@ use super::panel::default_state;
 use crate::meters::Meters;
 use crate::{
     ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, EngineParams, GateGroup, LateGroup,
-    LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
-    RoutingGroup, TailGroup, TapsGroup, TremGroup,
+    LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup,
+    TailGroup,
 };
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -52,16 +52,13 @@ pub struct ReverbParams {
     // column for seven controls that are not about the tail. The Lab draws the same group,
     // so a patch that wants one is a panel away.
     pub network_shape: NetworkShapeGroup,
-    pub taps: TapsGroup,
     pub gate: GateGroup,
     pub monitor: MonitorGroup,
     pub late_mix: LateMixGroup,
     pub limiter: LimiterGroup,
     pub early: EarlyGroup,
     pub early_mix: EarlyMixGroup,
-    pub trem: TremGroup,
     pub routing: RoutingGroup,
-    pub micro: MicropitchGroup,
 
     /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
     /// `crate::meters` says why a reading does not travel as one.
@@ -70,19 +67,16 @@ pub struct ReverbParams {
 
 impl ReverbParams {
     /// Every group this front end holds, as `Params`, for walking their parameters.
-    pub(crate) fn held_groups(&self) -> [&dyn Params; 11] {
+    pub(crate) fn held_groups(&self) -> [&dyn Params; 8] {
         [
             &self.network_shape,
-            &self.taps,
             &self.gate,
             &self.monitor,
             &self.late_mix,
             &self.limiter,
             &self.early,
             &self.early_mix,
-            &self.trem,
             &self.routing,
-            &self.micro,
         ]
     }
 
@@ -124,14 +118,11 @@ impl ReverbParams {
 
             monitor: MonitorGroup::default(),
             network_shape: NetworkShapeGroup::default(),
-            taps: TapsGroup::default(),
             late_mix: LateMixGroup::default(),
             limiter: LimiterGroup::default(),
             early: EarlyGroup::new(),
             early_mix: EarlyMixGroup::default(),
-            trem: TremGroup::default(),
             routing: RoutingGroup::default(),
-            micro: MicropitchGroup::default(),
         }
     }
 
@@ -142,18 +133,15 @@ impl ReverbParams {
             early_mix: &self.early_mix,
             continuum: &self.continuum,
             network_shape: &self.network_shape,
-            taps: &self.taps,
             late_mix: &self.late_mix,
             tail: &self.tail,
             late: &self.late,
             monitor: &self.monitor,
-            trem: &self.trem,
             routing: &self.routing,
             output: &self.output,
             limiter: &self.limiter,
             gate: &self.gate,
             dynamics: &self.dynamics,
-            micro: &self.micro,
         }
     }
 }

@@ -26,12 +26,12 @@ mod smoothing;
 mod tests;
 
 pub use dynamics::{DynamicsGroup, GateGroup, LimiterGroup};
-pub use early::{EarlyGroup, EarlyMixGroup, RoutingGroup, TapsGroup, TremGroup};
+pub use early::{EarlyGroup, EarlyMixGroup, RoutingGroup};
 pub use lab::LabParams;
 pub use late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
-pub use output::{MicropitchGroup, OutputGroup};
+pub use output::OutputGroup;
 
 pub(crate) use output::{audible_halves, output_gain_param};
 pub(crate) use smoothing::GAIN_SMOOTH_MS;
