@@ -18,7 +18,7 @@
 //! [`Compander`] is that pair, with the register's noise between its halves, which is the
 //! only place noise can go if the expander is to act on it.
 
-use super::Rng;
+use super::rng::Rng;
 use crate::primitives::envelope::Envelope;
 
 /// The cutoff a bucket-brigade delay would have at this delay time.

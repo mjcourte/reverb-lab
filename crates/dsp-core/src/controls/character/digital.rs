@@ -24,7 +24,7 @@
 //! the axis: see [`Decimator::set_antialias`]. The reconstruction filter after the hold is
 //! not, and never will be — `README.md`, and the whistle it was added to kill.
 
-use super::Rng;
+use super::rng::Rng;
 use crate::primitives::magnitude::Biquad;
 
 /// Full resolution. Above this a quantiser's step is below a 32-bit float's own noise.

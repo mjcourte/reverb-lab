@@ -18,9 +18,29 @@
 //! one amount, clean at zero, so no second control appears and no second signal path
 //! exists (ADR-0029). `README.md`.
 
-use super::{soft_knee, solid_state, tube};
+use super::{solid_state, tube};
 use crate::primitives::envelope::Envelope;
 use crate::primitives::magnitude::DcBlocker;
+
+/// The house saturator: linear below `threshold`, compressing above it, ceiling at 1.
+///
+/// Odd-symmetric, so a caller may hand it a negative value and get the mirror back.
+///
+/// The obvious `tanh(g*x)/g` has unity small-signal gain too, and a ceiling of `1/g`: at
+/// a drive of 12 nothing in the loop could exceed 0.083, which measured as a crushed echo
+/// rather than a bounded one. Lowering a threshold keeps both ends right, gain exactly 1
+/// for quiet signals so the requested decay survives, and a ceiling of exactly 1 so the
+/// loop has headroom. At a threshold of zero the shaper is plain `tanh`.
+#[inline]
+pub(super) fn soft_knee(x: f32, threshold: f32) -> f32 {
+    let t = threshold.clamp(0.0, 1.0);
+    let a = x.abs();
+    if a <= t {
+        return x;
+    }
+    let over = if t >= 1.0 { 0.0 } else { (a - t) / (1.0 - t) };
+    x.signum() * (t + (1.0 - t) * over.tanh())
+}
 
 /// Which amplifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -397,5 +417,31 @@ mod tests {
             })
             .collect();
         assert_eq!(alone, interleaved, "channel 1 disturbed channel 0");
+    }
+
+    #[test]
+    fn the_saturator_is_a_wire_below_its_threshold_and_bounded_above_it() {
+        // `soft_knee` is used by the plain drive stage and by both amplifiers, so its two
+        // properties are worth one test rather than three.
+        for t in [0.0f32, 0.2, 0.75, 1.0] {
+            // Several points below the knee, not one: a single probe at half the
+            // threshold cannot tell a knee at `t` from a knee at `t / 2`, because the
+            // probe sits exactly on the second one.
+            for frac in [0.05f32, 0.3, 0.6, 0.95] {
+                let x = t * frac;
+                assert_eq!(
+                    soft_knee(x, t),
+                    x,
+                    "bent below threshold {t} at {frac} of it"
+                );
+                assert_eq!(soft_knee(-x, t), -x, "asymmetric at {t}");
+            }
+            let slammed = soft_knee(50.0, t);
+            assert!(
+                slammed <= 1.0 && slammed >= t.max(0.5),
+                "threshold {t} has a ceiling of {slammed}"
+            );
+            assert_eq!(soft_knee(-50.0, t), -slammed, "not odd at threshold {t}");
+        }
     }
 }

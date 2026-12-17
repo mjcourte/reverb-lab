@@ -129,7 +129,8 @@ to justify it.
   zero leaves a usable delay. `delay.rs` is the effect.
 - The three macros, each one axis driving several settings with **staged** (not parallel) knees:
   `controls/density.rs` (`DensitySpine`), `controls/character/` (`CharacterSpine`, flavour + amount, blocks placed
-  *inside* the feedback loop; one file per device, plus `block.rs` for the chain and its order,
+  *inside* the feedback loop; `spine.rs` is the axis, `block.rs` the chain and its order, and the
+  rest is one file per device,
   all of it in `controls/character/README.md`), `controls/tone.rs` (decay colour; in-loop damping
   floors at 7 kHz or the tail throbs). There is intentionally no `Macro` trait; shared behaviour
   lives in test helpers in `controls/checks.rs` (ADR-0015-era decision, see its header).

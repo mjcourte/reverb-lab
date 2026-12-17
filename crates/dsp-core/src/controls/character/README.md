@@ -1,6 +1,6 @@
 # character
 
-One discrete choice of medium and one continuous amount of it. `mod.rs` is the spine, `block.rs` is the in-loop chain and its order, and the rest is one file per device: `tape`, `bbd`, `digital`, `tube` and `solid_state`. The last two share their drive stage, which is `amp.rs`; what is in their own files is the five constants each, and the physics those come from.
+One discrete choice of medium and one continuous amount of it. `spine.rs` is the spine, `block.rs` is the in-loop chain and its order, and the rest is one file per device: `tape`, `bbd`, `digital`, `tube` and `solid_state`. The last two share their drive stage, which is `amp.rs`; what is in their own files is the five constants each, and the physics those come from.
 
 Everything here is a nonlinear or lo-fi stage placed **inside** the feedback path, which is the decision the whole folder rests on.
 
@@ -80,7 +80,7 @@ Drive a triode past grid conduction and the coupling capacitor charges, moving t
 
 Every nonlinear and lo-fi stage could be placed after the delay or inside its feedback path. **The placement matters more than the block.** So: inside the loop, with a user switch (`Character In Loop`) to move it out.
 
-A saturator after the delay squashes every repeat identically; inside, repeat *k* has passed the shaper *k* times. Quantisation is the case that cannot be faked outside at all, for the reason in the mathematics above, and `grain_in_the_loop_cannot_be_faked_outside_it` is the test.
+A saturator after the delay squashes every repeat identically; inside, repeat *k* has passed the shaper *k* times. Quantisation is the case that cannot be faked outside at all, for the reason in the mathematics above, and `grain_in_the_loop_cannot_be_faked_outside_it` is the test. The converse is as load-bearing: an in-loop block processes only what is circulating, so at zero feedback there is nothing for one to process, and a chorus hears none of them until the placement is `Post`.
 
 **Order within the block is fixed and load-bearing**: drive, then sample-and-hold, then quantise, which is a real converter chain's order. Decimating first makes the quantiser run at the reduced rate, which is what makes a low bit depth and a low sample rate sound like one device rather than two effects. The other order holds an already-quantised signal and smooths away the grain that was wanted.
 
