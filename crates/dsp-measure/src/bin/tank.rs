@@ -14,7 +14,7 @@
 //! (ADR-0012, and `dsp-core/src/controls/DEAD-ENDS.md`).
 
 use dsp_core::dynamics::limiter::MAX_CEILING_DB;
-use dsp_core::{GateAt, Settings, ValveKind};
+use dsp_core::{Settings, ValveKind};
 use dsp_measure::instrument::{engine_for, BLOCK};
 use dsp_measure::SAMPLE_RATE as SR;
 
@@ -61,7 +61,6 @@ fn bench(size: f32) -> Settings {
         predelay_ms: 0.0,
         late_mod_depth: 0.0,
         matrix_depth: 0.0,
-        gate_at: GateAt::Off,
         duck: dsp_core::DuckSettings {
             amount_db: 0.0,
             swell: 0.0,

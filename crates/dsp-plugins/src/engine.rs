@@ -11,7 +11,7 @@ use crate::params::{
     LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup,
     TailGroup, GAIN_SMOOTH_MS,
 };
-use crate::units::{delay_time_ms, GatePosition, MAX_MOD_DEPTH_MS};
+use crate::units::{delay_time_ms, MAX_MOD_DEPTH_MS};
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
 use dsp_core::{Engine, Settings};
 use nice_plug::prelude::*;
@@ -51,9 +51,6 @@ pub(crate) struct EngineState {
     /// is not its business.
     pub engine: Engine,
 
-    /// So the gate can be reset when it moves, rather than resuming with a stale
-    /// envelope and whatever was left of its hold.
-    pub gate_was: GatePosition,
     /// A mute as a smoothed gain rather than a branch. A `BoolParam` carries no
     /// smoother, and switching a level between 0 and 1 in one sample is a click on
     /// anything already sounding, which a tail always is, since that is when the button
@@ -80,7 +77,6 @@ impl EngineState {
                 MAX_DELAY_SECS,
                 MAX_PREDELAY_MS * 1e-3,
             ),
-            gate_was: GatePosition::Off,
             delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             density_now: f32::NAN,
@@ -206,14 +202,6 @@ impl EngineState {
             ep.early.delay_feedback_r.value()
         };
 
-        // The gate's position is reset when it moves, rather than resuming with a stale
-        // envelope and whatever was left of its hold.
-        let gate_at = ep.gate.gate_position.value();
-        if gate_at != self.gate_was {
-            self.engine.gate_mut().reset();
-            self.gate_was = gate_at;
-        }
-
         // Everything the engine needs, resolved: normalised times become milliseconds,
         // divisions become milliseconds, links become two values, and the channel mode
         // becomes what it promises. Resolving here and applying there is what lets a
@@ -282,7 +270,6 @@ impl EngineState {
             tank_drive: 0.0,
             post_hp_hz: ep.output.post_highpass.value(),
             post_lp_hz: ep.output.post_lowpass.value(),
-            gate_at: gate_at.to_core(),
             gate: dsp_core::GateSettings {
                 threshold_db: ep.gate.gate_threshold.value(),
                 range_db: ep.gate.gate_range.value(),
@@ -395,13 +382,6 @@ mod tests {
             Device::SolidState,
         ] {
             assert_eq!(Device::from_core(flavour.to_core()), flavour, "{flavour:?}");
-        }
-        for at in [
-            GatePosition::Off,
-            GatePosition::IntoEffects,
-            GatePosition::WetOutput,
-        ] {
-            assert_eq!(GatePosition::from_core(at.to_core()), at, "{at:?}");
         }
         for topology in [
             MixTopology::Scatter,

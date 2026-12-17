@@ -48,7 +48,7 @@ pub use effects::stereo_delay::StereoDelay;
 pub use effects::tremolo::Tremolo;
 pub use fdn::mixer::{Mixer, Topology, MAX_LINES};
 pub use fdn::network::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
-pub use instrument::engine::{Engine, GateAt, Levels, Routing};
+pub use instrument::engine::{Engine, Levels, Routing};
 pub use instrument::regions::{
     by_name, containing, nearest, notate, Coord, Extent, Region, REGIONS,
 };

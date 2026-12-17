@@ -20,8 +20,8 @@
 //! point. Ducking separates the two: full wet in the gaps, less of it while the source is
 //! there.
 //!
-//! The key is the dry input, not the wet. This is the same choice the gate makes at
-//! `WetOutput` and for the same reason: keyed on itself, a ducker follows the tail's own
+//! The key is the dry input, not the wet. This is the same choice the gate makes, and for
+//! the same reason: keyed on itself, a ducker follows the tail's own
 //! smooth decay and merely shortens it, which is a decay control written the hard way.
 //! Keyed on the dry, it opens when the source stops, which is the whole effect. Taking
 //! the key from the input rather than from the dry *output* also means it still works at

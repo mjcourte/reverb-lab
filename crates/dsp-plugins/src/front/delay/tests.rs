@@ -36,7 +36,7 @@ fn the_dual_delay_owns_only_what_it_uses() {
     // The network and its company, which `../README.md` sent away.
     for gone in [
         "ldensity", "lsize", "ldecay", "ltone", "llevel", "llines", "ltopo", "lpre", "lfreeze",
-        "tremrate", "gatepos", "mpcents", "chanmode",
+        "tremrate", "gatethr", "mpcents", "chanmode",
     ] {
         assert!(!ids.contains(&gone.to_string()), "{gone} is still here");
     }

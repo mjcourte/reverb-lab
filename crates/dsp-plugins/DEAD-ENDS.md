@@ -34,6 +34,14 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **Why it is closed.** It takes 699 ms to cross a third of the axis. One a second was taken as the point where a nudge still reads as immediate, which is a judgement the measurement cannot make.
 
+### `gatepos`, a menu for where the gate acts
+
+**The idea.** The core carried the gate in two places, so the Lab drew a Position menu over them: off, into the effects, or across the wet output.
+
+**Why it is closed.** The second place is closed in `dsp-core/src/dynamics/DEAD-ENDS.md`, and with one place left the menu is a bypass written as a list, over a block whose `Ratio` at 1:1 is already a wire. The gate's own control is the switch, as the ducker's Amount is.
+
+**What it costs a saved patch.** `gatepos` is gone and `gaterat` now defaults to 1:1, so a patch saved with the gate off and the ratio left high loads with the gate in circuit. Nothing in the file says which of the two the player meant, the id that would have said it being the one removed.
+
 ### Solo in place, beside the mutes
 
 **The idea.** The desk's pair: a mute and a solo on each half, with mute winning over solo on the same half.

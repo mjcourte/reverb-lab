@@ -39,7 +39,7 @@ fn the_reverb_front_end_shows_the_six_groups_it_owns() {
     // end has no early reflections at all, so it has no amount of them either.
     for hidden in [
         "dlevel", "dsend", "outceil", "llevel", "lmute", "dtimel", "dtaps", "dflav", "tremrate",
-        "in2dly", "mpcents", "ltopo", "linfocus", "lringamt", "lgsep", "gatepos", "gatethr",
+        "in2dly", "mpcents", "ltopo", "linfocus", "lringamt", "lgsep", "gatethr",
     ] {
         assert!(
             !ids.iter().any(|id| id == hidden),
@@ -396,9 +396,6 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
         }
         if s.topology != base.topology {
             wrong.push(format!("{name} wants a mix topology"));
-        }
-        if s.gate_at != base.gate_at {
-            wrong.push(format!("{name} wants the gate somewhere"));
         }
     }
 

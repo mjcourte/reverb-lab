@@ -36,7 +36,7 @@
 //! insert and turning Mix up is not the same as turning Mix down.
 //!
 //! Settings are made on the components rather than on this, which owns the routing: the
-//! order, the feeds, the levels, and which stage the gate acts at. Levels are ramps the
+//! order, the feeds and the levels. Levels are ramps the
 //! caller renders into [`Engine::levels_mut`], because a host smooths a parameter its own
 //! way and a block-linear approximation of that is audibly not the same on a moving
 //! fader. Measurement fills them with a constant through [`Engine::set_levels`].
@@ -55,20 +55,6 @@ pub const POST_LP_MAX_HZ: f32 = 20_000.0;
 /// Butterworth, so two cascaded stages are maximally flat rather than peaking.
 pub const BUTTERWORTH_Q: f32 = core::f32::consts::FRAC_1_SQRT_2;
 
-/// Where in the chain the gate acts.
-///
-/// Two positions because they are different effects. Ahead of the effects it is a dynamic
-/// feed, quiet playing never reaching the delay or the network. On the wet output, keyed
-/// on the dry, it chops the tail when the source stops: the gated-reverb sound.
-/// `../dynamics/README.md`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum GateAt {
-    #[default]
-    Off,
-    IntoEffects,
-    WetOutput,
-}
-
 /// The routing decisions that are not levels, resolved for one block.
 #[derive(Clone, Copy, Debug)]
 pub struct Routing {
@@ -78,7 +64,6 @@ pub struct Routing {
     pub mono_in: bool,
     /// Collapse the output after the wet path has been allowed to develop its field.
     pub mono_out: bool,
-    pub gate_at: GateAt,
     /// How much of the delay's input is the mono sum rather than the side's own channel.
     pub input_focus: f32,
     pub predelay_ms: f32,
@@ -91,7 +76,6 @@ impl Default for Routing {
         Self {
             mono_in: false,
             mono_out: false,
-            gate_at: GateAt::Off,
             input_focus: 0.0,
             predelay_ms: 0.0,
             post_hp_hz: POST_HP_MIN_HZ,
@@ -245,10 +229,6 @@ pub struct Engine {
     post_lp_hz: f32,
 
     dry: [Vec<f32>; 2],
-    /// The dry signal as the effects hear it: the gated copy when the gate is ahead of
-    /// them. Separate from `dry`, because gating what the delay is fed must not gate what
-    /// the listener hears underneath it.
-    fed: [Vec<f32>; 2],
     din: [Vec<f32>; 2],
     del: [Vec<f32>; 2],
     send: [Vec<f32>; 2],
@@ -287,7 +267,6 @@ impl Engine {
             post_hp_hz: POST_HP_MIN_HZ,
             post_lp_hz: POST_LP_MAX_HZ,
             dry: buffer(),
-            fed: buffer(),
             din: buffer(),
             del: buffer(),
             send: buffer(),
@@ -328,7 +307,6 @@ impl Engine {
         for buffer in self
             .dry
             .iter_mut()
-            .chain(self.fed.iter_mut())
             .chain(self.din.iter_mut())
             .chain(self.del.iter_mut())
             .chain(self.send.iter_mut())
@@ -517,25 +495,12 @@ impl Engine {
             }
         }
 
-        // The gate ahead of the effects, keyed on the signal it is attenuating.
-        let gating = routing.gate_at == GateAt::IntoEffects;
-        for k in 0..n {
-            let (dry_l, dry_r) = (self.dry[0][k], self.dry[1][k]);
-            let (l, r) = if gating {
-                self.gate.process_sample(dry_l, dry_r, dry_l, dry_r)
-            } else {
-                (dry_l, dry_r)
-            };
-            self.fed[0][k] = l;
-            self.fed[1][k] = r;
-        }
-
         // The delay's feed. Focus is applied to the pair rather than to a sum, which keeps
         // `delay_input`'s table of routing positions readable one source at a time.
         for k in 0..n {
             let (il, ir) = delay_input(
-                self.fed[0][k],
-                self.fed[1][k],
+                self.dry[0][k],
+                self.dry[1][k],
                 routing.input_focus,
                 self.ramps[ramp::INPUT_TO_DELAY][k],
             );
@@ -559,7 +524,7 @@ impl Engine {
             let feed = self.ramps[ramp::INPUT_TO_REVERB][k];
             let send = self.ramps[ramp::SEND][k];
             for ch in 0..2 {
-                let source = reverb_input(self.fed[ch][k], self.del[ch][k], feed, send);
+                let source = reverb_input(self.dry[ch][k], self.del[ch][k], feed, send);
                 self.predelay[ch].write(source);
                 // The driver: the last thing before the network, so what the springs are
                 // given is already clipped and what comes back is a reverb of a
@@ -601,12 +566,11 @@ impl Engine {
             let mut wet_r = self.del[1][k] * delay_level + self.wet[1][k] * late_level;
 
             // Keyed on the dry rather than on the tail it is cutting: self-keying would
-            // follow the tail's own decay and only shorten it.
-            if routing.gate_at == GateAt::WetOutput {
-                let (l, r) = self.gate.process_sample(wet_l, wet_r, dry_l, dry_r);
-                wet_l = l;
-                wet_r = r;
-            }
+            // follow the tail's own decay and only shorten it. At a ratio of 1:1, which is
+            // the default, the block returns the pair untouched.
+            let (gated_l, gated_r) = self.gate.process_sample(wet_l, wet_r, dry_l, dry_r);
+            wet_l = gated_l;
+            wet_r = gated_r;
             // Wet only. Filtering the dry as well would make this an EQ on the track
             // rather than a reverb tone control.
             if hp_active {
@@ -1337,7 +1301,6 @@ mod tests {
             predelay_ms: 20.0,
             post_hp_hz: 120.0,
             post_lp_hz: 8_000.0,
-            gate_at: GateAt::WetOutput,
             ..Routing::default()
         };
         let levels = Levels {
@@ -1345,12 +1308,20 @@ mod tests {
             mix: 0.7,
             ..Levels::default()
         };
+        // A gate steep enough to be in circuit, so the stage that carries per-sample
+        // state across a block boundary is one of the stages under test.
+        let armed = |e: &mut Engine| {
+            e.gate_mut().set_ratio(20.0);
+            e.gate_mut().set_threshold_db(-30.0);
+        };
         let mut big = engine();
         big.set_levels(levels);
+        armed(&mut big);
         let (a, _) = run(&mut big, &routing, (SR * 0.25) as usize, 512);
 
         let mut small = engine();
         small.set_levels(levels);
+        armed(&mut small);
         let (b, _) = run(&mut small, &routing, (SR * 0.25) as usize, 37);
 
         let worst = a

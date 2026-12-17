@@ -10,6 +10,14 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **Re-run it with** `--bin gate`.
 
+### A second gate position, ahead of the delay and the network
+
+**The idea.** The same block in front of the effects is a different device: a dynamic feed, where quiet playing never reaches the delay or the network and the tail belongs to the notes that earned it. Two devices from one component, for the price of a selector.
+
+**Why it is closed.** It is a second place in the chain for one component to act, which the engine paid for in a `fed` copy of the dry carried through the whole process loop, a reset whenever the selector moved, and a routing field that `Settings` and every measurement bin had to state. What it bought is a dynamic send, and a gate in front of a send is a gate on the track, which is upstream of this plugin and already there. One position leaves the gate as the last stage of the wet path, before the blend, and `Ratio` as its only switch.
+
+**The general lesson.** A selector that makes one component into two devices is two devices to keep true, and the one nobody reaches for still costs the signal path its bookkeeping (ADR-0029).
+
 ### Attenuating to silence at the gate's range floor
 
 **The idea.** A gate should gate, so take the closed state to zero.

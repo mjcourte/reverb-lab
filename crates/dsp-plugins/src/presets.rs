@@ -20,9 +20,8 @@ use nice_plug::prelude::*;
 
 use crate::{
     delay_norm_from_ms, ContinuumGroup, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup,
-    GateGroup, GatePosition, InputMode, LateGroup, LateMixGroup, LimiterGroup, LineCount,
-    MixTopology, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TempoDivision,
-    MAX_MOD_DEPTH_MS,
+    GateGroup, InputMode, LateGroup, LateMixGroup, LimiterGroup, LineCount, MixTopology,
+    NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TempoDivision, MAX_MOD_DEPTH_MS,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -261,7 +260,6 @@ impl Preset {
     /// The gate and expander.
     pub fn apply_gate(&self, g: &GateGroup, setter: &ParamSetter) {
         let s = &self.settings;
-        set!(setter, &g.gate_position, GatePosition::from_core(s.gate_at));
         set!(setter, &g.gate_threshold, s.gate.threshold_db);
         set!(setter, &g.gate_range, s.gate.range_db);
         set!(setter, &g.gate_ratio, s.gate.ratio);

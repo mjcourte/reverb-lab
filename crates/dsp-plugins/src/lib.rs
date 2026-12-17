@@ -60,8 +60,8 @@ pub use crate::params::{
     TailGroup,
 };
 pub use crate::units::{
-    delay_norm_from_ms, delay_time_ms, Device, GatePosition, InputMode, LineCount, MixTopology,
-    TempoDivision, DELAY_TIME_MS, MAX_MOD_DEPTH_MS,
+    delay_norm_from_ms, delay_time_ms, Device, InputMode, LineCount, MixTopology, TempoDivision,
+    DELAY_TIME_MS, MAX_MOD_DEPTH_MS,
 };
 
 pub(crate) use crate::engine::EngineParams;

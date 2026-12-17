@@ -6,11 +6,11 @@
 pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {
         "Tremolo" => {
-            "Where the tremolo sits, and as with the gate the two places are different \
-             devices. Input puts it in front of everything, so the dry you hear under the \
-             effects pulses with them — a tremolo pedal. Into Effects pulses only what \
-             the delay and the network are fed, leaving the dry steady underneath. At \
-             full wet the two are the same thing."
+            "Where the tremolo sits, and the two places are different devices. Input \
+             puts it in front of everything, so the dry you hear under the effects pulses \
+             with them, a tremolo pedal. Into Effects pulses only what the delay and the \
+             network are fed, leaving the dry steady underneath. At full wet the two are \
+             the same thing."
         }
         "Trem Rate" => "How fast the level pulses.",
         "Trem Sync" => {
