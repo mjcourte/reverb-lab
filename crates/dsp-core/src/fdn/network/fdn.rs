@@ -10,7 +10,7 @@ use crate::primitives::delay::DelayLine;
 use crate::primitives::lfo::Lfo;
 use crate::primitives::magnitude::{DcBlocker, LowShelf, OnePoleLp};
 use crate::util::{feedback_gain, is_prime, prime_avoiding};
-use crate::Reverb;
+use crate::StereoProcessor;
 
 /// SchroederAllpass diffusers per delay line.
 pub const DIFFUSERS_PER_LINE: usize = 4;
@@ -983,7 +983,7 @@ impl Fdn {
     }
 }
 
-impl Reverb for Fdn {
+impl StereoProcessor for Fdn {
     fn prepare(&mut self, sample_rate: f32, _max_block: usize) {
         self.sample_rate = sample_rate;
         self.lines = (0..MAX_LINES).map(|_| Line::new(sample_rate)).collect();

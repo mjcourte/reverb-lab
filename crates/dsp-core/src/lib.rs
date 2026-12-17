@@ -3,7 +3,7 @@
 //! Design rules for everything in this crate:
 //!
 //! * No allocation, locking, or panicking paths inside `process`. Allocation happens
-//!   in [`Reverb::prepare`], which is called off the audio thread.
+//!   in [`StereoProcessor::prepare`], which is called off the audio thread.
 //! * A component knows nothing about the signal chain, with one exception:
 //!   [`instrument::engine`] is the chain. It is here rather than in the plugin so that
 //!   what a preset does can be measured through the path it describes rather than
@@ -26,7 +26,7 @@ pub mod effects;
 pub mod fdn;
 pub mod instrument;
 pub mod primitives;
-pub mod reverb;
+pub mod processor;
 pub mod util;
 
 pub use controls::character::{Character, ValveKind};
@@ -63,4 +63,4 @@ pub use primitives::lfo::{Lfo, LfoShape};
 pub use primitives::loudness::{AWeighting, Loudness, A_WEIGHT_REFERENCE_HZ};
 pub use primitives::magnitude::{Biquad, DcBlocker, LowShelf, OnePoleLp};
 pub use primitives::multitap::{Tap, TapSpine, MAX_TAPS};
-pub use reverb::Reverb;
+pub use processor::StereoProcessor;

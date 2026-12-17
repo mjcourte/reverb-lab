@@ -13,7 +13,7 @@
 //! Zero crossings give the period without needing an FFT, and a settled tone has clean
 //! ones.
 
-use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, StereoProcessor, Topology};
 
 const CARRIER_HZ: f32 = 4_000.0;
 

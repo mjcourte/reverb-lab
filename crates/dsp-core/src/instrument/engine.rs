@@ -46,7 +46,7 @@
 use crate::dynamics::follower::Dynamics;
 use crate::dynamics::limiter::Limiter;
 use crate::instrument::tank::TankAmps;
-use crate::{Biquad, DelayLine, Fdn, Gate, Micropitch, Reverb, StereoDelay, Tremolo};
+use crate::{Biquad, DelayLine, Fdn, Gate, Micropitch, StereoDelay, StereoProcessor, Tremolo};
 
 /// Lowest frequency the post high-pass can be set to, and the value at which it is off.
 pub const POST_HP_MIN_HZ: f32 = 20.0;

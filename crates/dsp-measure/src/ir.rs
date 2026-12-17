@@ -1,6 +1,6 @@
 //! Impulse-response and noise capture, and WAV output.
 
-use dsp_core::{DenormalGuard, Engine, Reverb, Routing};
+use dsp_core::{DenormalGuard, Engine, Routing, StereoProcessor};
 use std::path::Path;
 
 /// A captured stereo impulse response.
@@ -37,7 +37,12 @@ impl Ir {
 ///
 /// Processing is blocked at `block` samples so the capture exercises the same code path
 /// a host would, including any block-boundary behaviour such as block-rate modulation.
-pub fn capture_ir<R: Reverb>(reverb: &mut R, sample_rate: f32, secs: f32, block: usize) -> Ir {
+pub fn capture_ir<R: StereoProcessor>(
+    reverb: &mut R,
+    sample_rate: f32,
+    secs: f32,
+    block: usize,
+) -> Ir {
     let len = (secs * sample_rate).ceil() as usize;
     reverb.prepare(sample_rate, block);
     reverb.reset();

@@ -12,7 +12,8 @@
 //! set of 4 for the side path.
 
 use dsp_core::{
-    DensitySpine, Fdn, Reverb, Topology, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS,
+    DensitySpine, Fdn, StereoProcessor, Topology, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS,
+    INPUT_DIFFUSER_MS,
 };
 use dsp_measure::SAMPLE_RATE as SR;
 use dsp_measure::{density_at, echo_density, mixing_time_secs};

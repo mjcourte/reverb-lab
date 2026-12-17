@@ -222,7 +222,7 @@ fn ring_tap_structure() {
 /// The prediction the backlog recorded: more rings means fewer distinct paths, so the
 /// tail should be less dense and mix more slowly at the same line count.
 fn rings_vs_density() {
-    use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
+    use dsp_core::{DensitySpine, Fdn, StereoProcessor, Topology};
     use dsp_measure::{capture_ir, echo_density, mean_density, mixing_time_secs};
 
     let sr = 48_000.0;

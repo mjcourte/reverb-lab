@@ -30,8 +30,7 @@ A folder inside a tier is one component whose record outgrew a shared page: `all
 `multitap/`, `stereo_delay/`, `character/` and `tank/` each hold their own `mod.rs`,
 `README.md` and closed ideas.
 
-`denormal.rs`, `reverb.rs` and `util.rs` sit at the root because every tier reaches for them, and
-`lib.rs` re-exports the public types flat, so `dsp_core::Fdn` is the path call sites use.
+`denormal.rs` and `util.rs` sit at the root because every tier reaches for them, and `processor.rs` holds the block contract `fdn` implements and the measurement tools drive. `lib.rs` re-exports the public types flat, so `dsp_core::Fdn` is the path call sites use.
 
 Two of these need their reason stated rather than inferred.
 

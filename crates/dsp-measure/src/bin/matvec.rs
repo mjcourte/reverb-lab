@@ -16,7 +16,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use dsp_core::fdn::mixer::{Mixer, Topology, MAX_LINES};
-use dsp_core::{DensitySpine, Fdn, Reverb, DIFFUSERS_PER_LINE};
+use dsp_core::{DensitySpine, Fdn, StereoProcessor, DIFFUSERS_PER_LINE};
 
 type Matrix = [[f32; MAX_LINES]; MAX_LINES];
 

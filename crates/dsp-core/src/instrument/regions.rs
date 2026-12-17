@@ -520,7 +520,7 @@ mod tests {
 
     #[test]
     fn every_landmark_is_reachable_and_stable() {
-        use crate::Reverb;
+        use crate::StereoProcessor;
         for region in REGIONS {
             let mut fdn = Fdn::new(48_000.0);
             // The post cutoff is dropped on purpose: there is no post filter in this

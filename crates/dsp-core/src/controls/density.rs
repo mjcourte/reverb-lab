@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn applying_the_density_spine_leaves_the_network_stable() {
-        use crate::Reverb;
+        use crate::StereoProcessor;
         for k in 0..=10 {
             let density = k as f32 / 10.0;
             let mut fdn = Fdn::new(48_000.0);

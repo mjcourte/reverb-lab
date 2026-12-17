@@ -19,7 +19,7 @@
 //! a steady sine, so period spread is pitch wobble and envelope spread is movement without
 //! it. The levels come from the same settled window, so they are comparable across rows.
 
-use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, StereoProcessor, Topology};
 
 const CARRIER_HZ: f32 = 4_000.0;
 const SR: f32 = 48_000.0;

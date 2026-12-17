@@ -5,7 +5,7 @@
 //! Prints measured T60 per octave band against the requested value, writes the IR as a
 //! WAV you can drop into any editor, and dumps the broadband EDC as CSV for plotting.
 
-use dsp_core::{util, DenormalGuard, Fdn, Reverb};
+use dsp_core::{util, DenormalGuard, Fdn, StereoProcessor};
 use dsp_measure::{capture_ir, write_wav};
 use dsp_measure::{decay, octave_band, schroeder_edc, OCTAVE_CENTERS};
 use std::time::Instant;

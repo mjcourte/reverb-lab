@@ -3,7 +3,7 @@ use super::pan::{pan_pattern, ring_members, ring_pan};
 use super::*;
 use crate::fdn::mixer::{Topology, MAX_LINES};
 use crate::util::{feedback_gain, is_prime};
-use crate::Reverb;
+use crate::StereoProcessor;
 
 const LINE_COUNTS: [usize; 9] = [1, 2, 4, 6, 8, 10, 12, 14, 16];
 
@@ -26,7 +26,7 @@ fn impulse_response(rev: &mut Fdn, len: usize) -> Vec<f32> {
 ///
 /// [`crate::Settings::apply_to`] runs in that order for every topology except
 /// `Scatter`: it resolves the density spine, sets the field, then overrides the count
-/// with the ceiling. A later [`Reverb::prepare`] rebuilds every line and hides it,
+/// with the ceiling. A later [`StereoProcessor::prepare`] rebuilds every line and hides it,
 /// which is why only a host sees it: the plugin prepares once at `initialize` and
 /// resolves settings every block after.
 #[test]

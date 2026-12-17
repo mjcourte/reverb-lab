@@ -12,7 +12,7 @@
 //! difference smaller than the scatter printed beside it is not an effect
 //! (`dsp-core/src/controls/DEAD-ENDS.md`).
 
-use dsp_core::{Biquad, DensitySpine, Fdn, Reverb};
+use dsp_core::{Biquad, DensitySpine, Fdn, StereoProcessor};
 use dsp_measure::capture_ir;
 
 const Q: f32 = 30.0;

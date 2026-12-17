@@ -10,7 +10,7 @@
 //! fluctuates on its own: without the reference there is no telling an excessive wobble
 //! from the irreducible one.
 
-use dsp_core::{DensitySpine, Fdn, Reverb};
+use dsp_core::{DensitySpine, Fdn, StereoProcessor};
 use dsp_measure::capture_ir;
 
 const WINDOW_MS: f32 = 20.0;

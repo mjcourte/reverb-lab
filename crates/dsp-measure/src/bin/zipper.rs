@@ -16,7 +16,7 @@
 //! position is reported beside its height. Both are there because of readings the bin's
 //! own setup produced: `../../DEAD-ENDS.md`.
 
-use dsp_core::{DensitySpine, Fdn, Reverb};
+use dsp_core::{DensitySpine, Fdn, StereoProcessor};
 use dsp_measure::SAMPLE_RATE as SR;
 
 const BLOCK: usize = 64;

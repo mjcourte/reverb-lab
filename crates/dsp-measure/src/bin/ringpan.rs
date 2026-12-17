@@ -9,7 +9,7 @@
 //! count puts more lines at position 0, all of them at +1, all of them near the input.
 //! This renders the actual impulse response and measures the stereo balance over time.
 
-use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, StereoProcessor, Topology};
 use dsp_measure::SAMPLE_RATE as SR;
 
 fn balance(groups: usize, focus: f32, window_ms: f32) -> (f32, usize) {

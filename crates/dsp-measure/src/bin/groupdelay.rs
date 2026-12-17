@@ -24,7 +24,7 @@
 //! every frequency, so that is the first thing here, and the error it reports is the
 //! tool's own error floor.
 
-use dsp_core::{DensitySpine, Fdn, Reverb, SchroederAllpass, Topology};
+use dsp_core::{DensitySpine, Fdn, SchroederAllpass, StereoProcessor, Topology};
 use dsp_measure::analysis::dispersion::{band, group_delay};
 use dsp_measure::SAMPLE_RATE as SR;
 /// The tool's own error floor, against a case with an exact answer.

@@ -16,7 +16,7 @@
 //! `taps`, where the peak understates a fractional arrival and the energy mis-weights it,
 //! and only the area is both preserved by the interpolation kernel and pan-invariant.
 
-use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, StereoProcessor, Topology};
 use dsp_measure::SAMPLE_RATE as SR;
 
 struct Arrival {

@@ -9,7 +9,7 @@
 //! Echo density is averaged over seven mode layouts rather than read from one capture,
 //! because the layout spread is larger than most of the differences here (ADR-0012).
 
-use dsp_core::{DensitySpine, Fdn, Reverb, Topology};
+use dsp_core::{DensitySpine, Fdn, StereoProcessor, Topology};
 
 /// Sizes used as independent mode layouts. Spread wide enough that no two share a
 /// comb pattern, and all within the allocated buffer.
