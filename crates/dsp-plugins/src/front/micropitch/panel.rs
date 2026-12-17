@@ -5,8 +5,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::voices::{detune_trace, voice_setting, VOICES};
 use crate::editor::{
-    chrome, grid_row, group, knob, knobs, scope, section, title, user_bank_row, Trace, UserBank,
-    KNOB_WIDTH,
+    cell_width, centred, chrome, group, knob, knobs, scope, section, section_row, title,
+    user_bank_row, Trace, UserBank, SCOPE_KNOB_GAP,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -21,10 +21,6 @@ use std::sync::Arc;
 const SCOPE_WIDTH: f32 = 404.0;
 
 const SCOPE_HEIGHT: f32 = 206.0;
-
-const SCOPE_KNOB_GAP: f32 = 10.0;
-
-const SECTION_GAP: f32 = 6.0;
 
 /// How small the window may be dragged. Below this the knobs start to clip.
 pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(560.0, 320.0);
@@ -96,12 +92,12 @@ pub fn panel(
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 
-        ui.horizontal_top(|ui| {
+        section_row(ui, "micropitch-top", |row| {
             // A group per control with the voices inside it, which is the delay panel's
             // idiom: the caption says what the pair is and the knobs under it say which
             // voice. They are V1 and V2 rather than L and R because a voice is placed by
             // its own Pan and is not a channel; hard apart is only where they start.
-            section(ui, "Voices", None, |ui| {
+            row.section("Voices", |ui| {
                 knobs(ui, |ui| {
                     group(ui, "Detune", VOICES, |ui| {
                         knob(ui, "V1", &p.cents_1, setter);
@@ -126,7 +122,7 @@ pub fn panel(
                 });
             });
 
-            section(ui, "Output", None, |ui| {
+            row.compact("Output", |ui| {
                 knobs(ui, |ui| {
                     // The component's own blend, not a second one over it.
                     knob(ui, "Mix", &p.mix, setter);
@@ -134,8 +130,6 @@ pub fn panel(
                 });
             });
         });
-
-        ui.add_space(SECTION_GAP);
 
         // The picture is of the detunes themselves, signed, so a pair leaning opposite
         // ways is two curves either side of zero and the depth opens them out. Drawn
@@ -164,8 +158,7 @@ pub fn panel(
                     " \u{a2}",
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
-                let lead = (SCOPE_WIDTH - 5.0 * KNOB_WIDTH) * 0.5;
-                grid_row(ui, lead.max(0.0), |ui| {
+                centred(ui, SCOPE_WIDTH, cell_width(5), |ui| {
                     knob(ui, "Depth", &p.mod_depth, setter);
                     knob(ui, "Rate", &p.mod_rate, setter);
                     knob(ui, "Shape", &p.mod_shape, setter);

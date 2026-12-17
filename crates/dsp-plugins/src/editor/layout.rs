@@ -65,6 +65,18 @@ impl SectionRow<'_> {
         let drawn = section_sized(self.ui, title, None, Some(self.held), body);
         self.tallest = self.tallest.max(drawn);
     }
+
+    /// One section that keeps its own height, and sets the row's.
+    ///
+    /// For a box with one or two knobs in it standing beside a picture. Stretched to a
+    /// scope's height it is a tall empty frame, and framed emptiness reads as broken where
+    /// the same gap outside the box reads as a small box meaning what it says. A section
+    /// holding a comparable amount to its neighbours wants [`section`](Self::section);
+    /// reach for this one when the render says the box is mostly air.
+    pub(crate) fn compact(&mut self, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+        let drawn = section_sized(self.ui, title, None, None, body);
+        self.tallest = self.tallest.max(drawn);
+    }
 }
 
 #[cfg(test)]
@@ -142,6 +154,51 @@ mod tests {
             pass(&ctx),
             0,
             "a settled row should not ask for another pass every frame"
+        );
+    }
+
+    #[test]
+    fn a_compact_section_keeps_its_own_height_and_still_sets_the_row_s() {
+        crate::editor::clear_panel_widths();
+        let (_, out, _) = frame_with((1200.0, 800.0), |ui, _| {
+            section_row(ui, "compact", |row| {
+                // The tall one is the compact one, so the row's height has to come from a
+                // section that is not itself held to it.
+                row.compact("Tall", |ui| {
+                    for _ in 0..8 {
+                        ui.label("a");
+                    }
+                });
+                row.section("Short", |ui| {
+                    ui.label("a");
+                });
+                row.compact("Compact", |ui| {
+                    ui.label("a");
+                });
+            });
+        });
+        let mut textures = out.textures_delta;
+        textures.clear();
+
+        let drawn = crate::editor::panel_widths();
+        let by = |name: &str| {
+            drawn
+                .iter()
+                .rev()
+                .find(|p| p.title == name)
+                .unwrap_or_else(|| panic!("no {name} panel was laid out"))
+                .height
+        };
+        assert!(
+            (by("Short") - by("Tall")).abs() < 0.5,
+            "a stretched section should have reached the compact one's {}, not {}",
+            by("Tall"),
+            by("Short")
+        );
+        assert!(
+            by("Compact") < by("Tall") - 1.0,
+            "a compact section should have kept its own height, not grown to {}",
+            by("Tall")
         );
     }
 

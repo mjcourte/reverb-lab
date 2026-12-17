@@ -4,8 +4,8 @@ use super::params::{carrier_hz, configure, region, RingParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_switched, knobs, scope, section, title, user_bank_row, Trace, UserBank,
-    SCOPE_POINTS,
+    chrome, knob, knob_switched, knobs, scope, section_row, title, user_bank_row, Trace, UserBank,
+    SCOPE_KNOB_GAP, SCOPE_POINTS,
 };
 use dsp_core::RingMod;
 use nice_plug::context::gui::GuiContext;
@@ -68,9 +68,6 @@ const SCOPE_WIDTH: f32 = 240.0;
 
 const SCOPE_HEIGHT: f32 = 110.0;
 
-/// The gap between the picture and the knobs under it, as the Flutter's panel spaces its own.
-const SCOPE_KNOB_GAP: f32 = 10.0;
-
 pub struct RingApp {
     params: Arc<RingParams>,
     gui: Option<GuiContext>,
@@ -124,8 +121,8 @@ pub fn panel(
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 
-        ui.horizontal_top(|ui| {
-            section(ui, "Carrier", None, |ui| {
+        section_row(ui, "ring-top", |row| {
+            row.section("Carrier", |ui| {
                 knobs(ui, |ui| {
                     knob_switched(ui, "Rate", &p.carrier, &p.carrier_div, &p.sync, setter);
                     knob(ui, "Depth", &p.depth, setter);
@@ -140,7 +137,7 @@ pub fn panel(
             // Its own section rather than four more knobs beside Depth: these decide what
             // the carrier *is*, and the three to the left decide where it sits against the
             // signal.
-            section(ui, "Shape", None, |ui| {
+            row.section("Shape", |ui| {
                 // The carrier as the signal meets it: the gain law, not the oscillator.
                 // Depth belongs to the section on the left and the shape to this one, and
                 // the picture wants both, because what this panel is about is the one
@@ -176,7 +173,7 @@ pub fn panel(
                 });
             });
 
-            section(ui, "Output", None, |ui| {
+            row.compact("Output", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Gain", &p.output_gain, setter);
                 });

@@ -6,8 +6,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 
 use crate::editor::{
-    choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs, scope, section, title,
-    user_bank_row, Trace, UserBank, KNOB_WIDTH,
+    cell_width, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, scope, section,
+    section_row, title, user_bank_row, Trace, UserBank, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -38,14 +38,6 @@ pub fn size() -> (u32, u32) {
 const SCOPE_WIDTH: f32 = 881.0;
 
 const SCOPE_HEIGHT: f32 = 240.0;
-
-/// Between the picture and the knobs under it. The scope draws its own border, so without
-/// this the dials sit against it and read as part of the frame.
-const SCOPE_KNOB_GAP: f32 = 10.0;
-
-/// How many knobs sit under the scope, so the centring arithmetic has a name for the thing
-/// it is halving rather than a bare four.
-const SHAPE_KNOBS: usize = 4;
 
 pub fn default_state() -> Arc<EguiEditorState> {
     // Measuring computes the window size, so it cannot be asked for here. Any size will
@@ -117,8 +109,8 @@ pub fn panel(
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 
-        ui.horizontal_top(|ui| {
-            section(ui, "Tremolo", None, |ui| {
+        section_row(ui, "tremolo-top", |row| {
+            row.section("Tremolo", |ui| {
                 knobs(ui, |ui| {
                     knob_switched(ui, "Rate", &p.rate, &p.rate_div, &p.sync, setter);
                     knob(ui, "Depth", &p.depth, setter);
@@ -128,7 +120,7 @@ pub fn panel(
             // Its own section rather than two more knobs beside Rate and Depth: these
             // two are about how the signal is divided before the cycle reaches it, and
             // the three to the left are about the cycle itself.
-            section(ui, "Bands", None, |ui| {
+            row.section("Bands", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Bands", &p.band_phase, setter);
                     // One band and the crossover decides nothing, which the component
@@ -137,7 +129,7 @@ pub fn panel(
                     knob_enabled(ui, "Split", &p.crossover, setter, split);
                 });
             });
-            section(ui, "Medium", None, |ui| {
+            row.section("Medium", |ui| {
                 ui.horizontal_top(|ui| {
                     choice(ui, "Flavour", &p.medium, setter);
                     // Clean is no medium at all, so Character has nothing to drive.
@@ -145,7 +137,7 @@ pub fn panel(
                     knob_enabled(ui, "Character", &p.character, setter, has_medium);
                 });
             });
-            section(ui, "Output", None, |ui| {
+            row.section("Output", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Gain", &p.output_gain, setter);
@@ -187,8 +179,7 @@ pub fn panel(
                     "",
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
-                let lead = (SCOPE_WIDTH - SHAPE_KNOBS as f32 * KNOB_WIDTH) * 0.5;
-                grid_row(ui, lead.max(0.0), |ui| {
+                centred(ui, SCOPE_WIDTH, cell_width(SHAPE_KNOBS), |ui| {
                     knob(ui, "Shape", &p.shape, setter);
                     knob(ui, "Skew", &p.skew, setter);
                     knob(ui, "Bias", &p.bias, setter);

@@ -5,8 +5,8 @@ use super::params::PhaserParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, grid_row, knob, knob_switched, knobs, scope, section, steps, title, user_bank_row,
-    Trace, UserBank, KNOB_WIDTH,
+    cell_width, centred, chrome, knob, knob_switched, knobs, scope, section_row, steps, title,
+    user_bank_row, Trace, UserBank, SCOPE_KNOB_GAP,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -29,11 +29,6 @@ pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(660.0, 340.0);
 const SCOPE_WIDTH: f32 = 470.0;
 
 const SCOPE_HEIGHT: f32 = 190.0;
-
-/// Between the picture and the row of controls under it.
-///
-/// The box has a border, and the controls hard against it read as part of the drawing.
-const SCOPE_KNOB_GAP: f32 = 10.0;
 
 /// The window this front end opens at, which `cargo xtask render` and the glyph test need
 /// without building one to ask.
@@ -109,8 +104,8 @@ pub fn panel(
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 
-        ui.horizontal_top(|ui| {
-            section(ui, "Phase", None, |ui| {
+        section_row(ui, "phaser-top", |row| {
+            row.section("Phase", |ui| {
                 // A count, so buttons: six values on a knob sit a fifth of a travel apart
                 // and the control reads as though it sticks.
                 steps(ui, "Notches", &p.notches, setter);
@@ -135,7 +130,7 @@ pub fn panel(
             // are. Beside the Phase column rather than under it: the two are the same
             // height this way, and stacked they make a window twice as tall as it is
             // wide for a panel of eight controls.
-            section(ui, "Sweep", None, |ui| {
+            row.section("Sweep", |ui| {
                 let trace = notch_trace(&notch_setting(p));
                 let traces: Vec<Trace<'_>> = trace
                     .rows
@@ -159,16 +154,17 @@ pub fn panel(
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
                 // Centred beneath the picture, as the tremolo's four are.
+                // Three rather than the four every other sweep has: Bias and Jitter are
+                // not in this derivation.
                 const SHAPE_KNOBS: usize = 3;
-                let row = SHAPE_KNOBS as f32 * KNOB_WIDTH;
-                grid_row(ui, ((SCOPE_WIDTH - row) * 0.5).max(0.0), |ui| {
+                centred(ui, SCOPE_WIDTH, cell_width(SHAPE_KNOBS), |ui| {
                     knob(ui, "Shape", &p.shape, setter);
                     knob(ui, "Skew", &p.skew, setter);
                     knob(ui, "Stereo", &p.stereo_phase, setter);
                 });
             });
 
-            section(ui, "Output", None, |ui| {
+            row.compact("Output", |ui| {
                 knob(ui, "Out Gain", &p.output_gain, setter);
             });
         });

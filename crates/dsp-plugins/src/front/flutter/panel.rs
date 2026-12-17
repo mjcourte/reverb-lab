@@ -4,8 +4,8 @@ use super::params::FlutterParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, group, knob, knobs, lfo_cycle, meter, scope, section, title, user_bank_row,
-    MeterOrigin, Trace, UserBank, KNOB_WIDTH, ROW_SPACING,
+    cell_width, centred, chrome, group, knob, knobs, lfo_cycle, meter, scope, section, section_row,
+    title, user_bank_row, MeterOrigin, Trace, UserBank, SCOPE_KNOB_GAP,
 };
 use crate::meters::{METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
@@ -85,10 +85,10 @@ pub fn panel(
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 
-        ui.horizontal_top(|ui| {
+        section_row(ui, "flutter-top", |row| {
             // The ordinary compressor, which has to be a good one first: the flutter is
             // worth nothing on top of a compressor nobody would otherwise use.
-            section(ui, "Compressor", None, |ui| {
+            row.section("Compressor", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Threshold", &p.threshold, setter);
                     knob(ui, "Ratio", &p.ratio, setter);
@@ -103,7 +103,7 @@ pub fn panel(
                 });
             });
 
-            section(ui, "Output", None, |ui| {
+            row.compact("Output", |ui| {
                 // The two bars in the row with the two knobs that move them: Out Gain
                 // raises the level bar directly, and Mix decides how much of the
                 // compressed signal, and so how much of the reduction, reaches the bar. A
@@ -148,25 +148,20 @@ pub fn panel(
             let (points, window_ms) = sweep_trace(p);
             let reach = p.flutter_sweep.preview_plain(1.0);
             let rest = p.threshold.value();
-            let row_width = 4.0 * KNOB_WIDTH + 3.0 * ROW_SPACING;
-            ui.allocate_ui_with_layout(
-                egui::vec2(row_width, SCOPE_HEIGHT),
-                egui::Layout::top_down(egui::Align::Center),
-                |ui| {
-                    scope(
-                        ui,
-                        egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                        &[Trace {
-                            points: &points,
-                            weight: 1.0,
-                        }],
-                        (rest - reach, rest + reach),
-                        rest,
-                        window_ms,
-                        " dB",
-                    );
-                },
-            );
+            centred(ui, cell_width(4), SCOPE_WIDTH, |ui| {
+                scope(
+                    ui,
+                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                    &[Trace {
+                        points: &points,
+                        weight: 1.0,
+                    }],
+                    (rest - reach, rest + reach),
+                    rest,
+                    window_ms,
+                    " dB",
+                );
+            });
             ui.add_space(SCOPE_KNOB_GAP);
             knobs(ui, |ui| {
                 group(ui, "Destination", 2, |ui| {
@@ -228,10 +223,6 @@ const WAVE_WIDTH: f32 = 180.0;
 const WAVE_HEIGHT: f32 = 96.0;
 
 const SCOPE_HEIGHT: f32 = 128.0;
-
-/// Between the picture and the controls under it, so the two read as one block rather
-/// than as a box that happens to sit above some knobs.
-const SCOPE_KNOB_GAP: f32 = 10.0;
 
 /// The bare oscillator over one cycle, and the window it spans in milliseconds.
 ///

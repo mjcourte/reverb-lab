@@ -7,8 +7,9 @@ use super::params::{
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs, picker, scope, section,
-    sweep_picture, title, user_bank_row, SweepVoice, Trace, UserBank, KNOB_CELL_HEIGHT, KNOB_WIDTH,
+    cell_width, cells, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs,
+    picker, scope, section, sweep_picture, title, user_bank_row, SweepVoice, Trace, UserBank,
+    PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
@@ -30,13 +31,7 @@ pub fn size() -> (u32, u32) {
 }
 
 /// How wide the sweep picture is drawn, and how tall.
-const SCOPE_SIZE: egui::Vec2 = egui::Vec2::new(4.0 * KNOB_WIDTH, 2.0 * KNOB_CELL_HEIGHT);
-
-/// The gap between the picture and the knobs under it.
-pub(crate) const SCOPE_KNOB_GAP: f32 = 6.0;
-
-/// How wide the preset menu is drawn, so the longest name does not set the header's width.
-const PRESET_MENU_WIDTH: f32 = 4.0 * KNOB_WIDTH;
+const SCOPE_SIZE: egui::Vec2 = cells(4, 2);
 
 pub fn default_state() -> Arc<EguiEditorState> {
     let (w, h) = if crate::editor::measuring() {
@@ -101,6 +96,9 @@ pub fn panel(
         });
 
         ui.vertical(|ui| {
+            // Not a `section_row`: `engine_medium` draws the box between these two, and
+            // the Mega draws that same helper in a column, so it cannot take a row. A row
+            // levels what it draws itself, and this one would level two boxes of three.
             ui.horizontal_top(|ui| {
                 section(ui, "Ducking", None, |ui| {
                     knobs(ui, |ui| {
@@ -281,7 +279,7 @@ pub(crate) fn engine_mod(
             ui.vertical(|ui| {
                 sweep_view(ui, e, s, bpm);
                 ui.add_space(SCOPE_KNOB_GAP);
-                centred_knobs(ui, 4, |ui| {
+                centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
                     knob(ui, "Shape", &s.mod_shape, setter);
                     knob(ui, "Skew", &s.mod_skew, setter);
                     knob(ui, "Bias", &s.mod_bias, setter);
@@ -308,18 +306,6 @@ pub(crate) fn engine_body(
         engine_mod(ui, e, s, setter, bpm);
     });
     engine_taps(ui, "Taps", e, None, setter);
-}
-
-/// Centre a row of `n` knobs under the picture above it.
-///
-/// The row is narrower than the trace, and left-aligned it reads as a row that ran out
-/// rather than as a row belonging to the picture.
-fn centred_knobs(ui: &mut egui::Ui, n: usize, body: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        let slack = SCOPE_SIZE.x - n as f32 * KNOB_WIDTH;
-        ui.add_space((slack * 0.5).max(0.0));
-        body(ui);
-    });
 }
 
 /// The picture: what the sweep does to each tap, in milliseconds about where it rests.

@@ -31,16 +31,13 @@ mod widgets;
 pub use lab::{create, default_state, LabApp};
 pub use userbank::UserBank;
 
-pub(crate) use knob::{
-    knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH,
-};
+pub(crate) use knob::{knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_WIDTH};
 pub(crate) use lab::{late_mod_traces, layout};
 pub(crate) use layout::{centred, section_row};
 pub(crate) use meter::{meter, MeterOrigin};
 pub use metrics::WINDOW;
 pub(crate) use metrics::{
-    cell_width, cells, PRESET_MENU_WIDTH, ROW_SPACING, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
-    SHAPE_KNOBS,
+    cell_width, cells, PRESET_MENU_WIDTH, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH, SHAPE_KNOBS,
 };
 pub(crate) use scope::{lfo_cycle, scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_picture, SweepVoice};

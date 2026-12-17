@@ -3,7 +3,7 @@
 use super::params::SpringParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
-use crate::editor::{chrome, knob, knobs, section, title, user_bank_row, UserBank};
+use crate::editor::{chrome, knob, knobs, section_row, title, user_bank_row, UserBank};
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -82,9 +82,9 @@ pub fn panel(
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 
-        ui.horizontal_top(|ui| {
+        section_row(ui, "spring-top", |row| {
             // The tank, which is one physical property and nothing else.
-            section(ui, "Tank", None, |ui| {
+            row.section("Tank", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Size", &p.size, setter);
                 });
@@ -92,14 +92,14 @@ pub fn panel(
 
             // The amplifier it sits in. Both of these are the circuit around the tank
             // rather than the tank, which is why they are not in the box above.
-            section(ui, "Amplifier", None, |ui| {
+            row.section("Amplifier", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Drive", &p.drive, setter);
                     knob(ui, "Emphasis", &p.emphasis, setter);
                 });
             });
 
-            section(ui, "Output", None, |ui| {
+            row.section("Output", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);

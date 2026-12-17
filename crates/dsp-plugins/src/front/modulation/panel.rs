@@ -5,8 +5,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
-    choice, chrome, grid_row, knob, knob_enabled, knob_switched, scope, section, title,
-    user_bank_row, Trace, UserBank, KNOB_WIDTH,
+    cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, scope,
+    section_row, title, user_bank_row, Trace, UserBank, KNOB_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::Medium;
 use nice_plug::context::gui::GuiContext;
@@ -26,16 +26,6 @@ pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(880.0, 560.0);
 const SCOPE_WIDTH: f32 = 404.0;
 
 const SCOPE_HEIGHT: f32 = 206.0;
-
-/// How many knobs sit under the scope. Here so the centring arithmetic has a name for the
-/// thing it is halving rather than a bare four.
-/// Between the picture and the knobs under it.
-///
-/// The scope draws its own border, so without this the top row of dials sits against it
-/// and reads as part of the frame rather than as a row of controls.
-const SCOPE_KNOB_GAP: f32 = 10.0;
-
-const SHAPE_KNOBS: usize = 4;
 
 /// The window this front end opens at, which `cargo xtask render` and the glyph test need
 /// without building one to ask.
@@ -111,15 +101,15 @@ pub fn panel(
         });
 
         // What the delay is, before anything is said about voices.
-        ui.horizontal_top(|ui| {
-            section(ui, "Sweep", None, |ui| {
+        section_row(ui, "modulation-top", |row| {
+            row.section("Sweep", |ui| {
                 grid_row(ui, 0.0, |ui| {
                     knob(ui, "Delay Time", &p.sweep_time, setter);
                     knob_switched(ui, "Rate", &p.sweep_rate, &p.rate_div, &p.sync, setter);
                     knob(ui, "Feedback", &p.sweep_feedback, setter);
                 });
             });
-            section(ui, "Medium", None, |ui| {
+            row.section("Medium", |ui| {
                 ui.horizontal_top(|ui| {
                     choice(ui, "Flavour", &p.flavour, setter);
                     // Clean is no medium at all, so Character has nothing to drive and
@@ -129,7 +119,7 @@ pub fn panel(
                     knob_enabled(ui, "Character", &p.character, setter, has_medium);
                 });
             });
-            section(ui, "Output", None, |ui| {
+            row.section("Output", |ui| {
                 grid_row(ui, 0.0, |ui| {
                     knob(ui, "Wet HPF", &p.wet_hp, setter);
                     knob(ui, "Wet LPF", &p.wet_lp, setter);
@@ -138,11 +128,11 @@ pub fn panel(
             });
         });
 
-        ui.horizontal_top(|ui| {
+        section_row(ui, "modulation-body", |row| {
             // A column per channel, a row per thing a channel has. The dry has two of the
             // four, which is why its column stops after Pan rather than carrying two
             // controls that would mean nothing on it.
-            section(ui, "Voices", None, |ui| {
+            row.section("Voices", |ui| {
                 // Explicit, because this section sits in a horizontal row and a frame's
                 // contents inherit the layout around it: without this the four rows below
                 // lay themselves out side by side.
@@ -180,7 +170,7 @@ pub fn panel(
             // controls that feed it because every section on this panel feeds it, the
             // depths and phases to the left, the mapping from Medium, so under any one
             // of them it would read as that section's own.
-            section(ui, "Sweep Shape", None, |ui| {
+            row.section("Sweep Shape", |ui| {
                 ui.vertical(|ui| {
                     let trace = sweep_trace(&sweep_setting(p));
                     let traces: Vec<Trace<'_>> = trace
@@ -210,8 +200,7 @@ pub fn panel(
                     // four knobs are narrower than the box above them, and left-aligned
                     // they read as a column that ran out rather than as a row belonging
                     // to the whole picture.
-                    let lead = (SCOPE_WIDTH - SHAPE_KNOBS as f32 * KNOB_WIDTH) * 0.5;
-                    grid_row(ui, lead.max(0.0), |ui| {
+                    centred(ui, SCOPE_WIDTH, cell_width(SHAPE_KNOBS), |ui| {
                         knob(ui, "Shape", &p.sweep_shape, setter);
                         knob(ui, "Skew", &p.sweep_skew, setter);
                         knob(ui, "Bias", &p.sweep_bias, setter);

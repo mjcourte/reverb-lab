@@ -55,6 +55,10 @@ The stored height only ever grows. A row that discarded on a shrink too could si
 
 **Level is not the same as balanced, and the Delay is what showed it.** Holding the Modulation box to the Delay Lines beside it replaced a 120-point ragged step with a 120-point void. What closed the gap was stating the picture in knob cells and making it three cells tall rather than two, so the section's own contents come to what the row comes to. The row flushes the remainder; it cannot fill a section that is under-filled, and a large void in one is the panel telling you so.
 
+**Where the void cannot be closed, the box should not stretch, which is `compact`.** Rolling the row across the other eleven found one case the Delay does not have: an Output box of one or two knobs standing beside a picture, on the Ring, the Phaser, the Micropitch and the Flutter. Stretched to a scope's height it is a tall empty frame, and framed emptiness reads as broken where the same gap outside the box reads as a small box meaning what it says. A compact section keeps its own height and still sets the row's, so its neighbours reach it when it is the tallest. Which one a section wants is a judgement a render settles, not a rule: seven panels wanted none of them.
+
+**A row levels what it draws itself.** The Multitap's top row keeps `horizontal_top`, because `engine_medium` draws the box between its two sections and the Mega draws that same helper in a column; a helper that takes a row cannot serve both, and a row that levelled two boxes of three would be worse than one that levels none.
+
 ### The knob is written here, and the wheel turns it without a click
 
 A knob as a sixth primitive was asked for, pointing at `egui_knob` rather than writing one. What settles it is what a crate could have supplied: the bar is `ParamSlider`'s gestures, begin and set and end around every change, reset, fine adjustment, and typing a value. **None of that is drawing.** A generic knob widget hands back an `f32`; the gesture plumbing, the `ParamSetter` calls and the entry buffer would have been written here anyway, and the arc is about twenty lines.

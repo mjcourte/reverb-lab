@@ -4,8 +4,8 @@ use super::params::ReverbParams;
 use super::plugin::TITLE;
 use super::presets;
 use crate::editor::{
-    choice_row, chrome, group, knob, knobs, late_mod_traces, picker, scope, section, title, toggle,
-    user_bank_row, Trace, UserBank, KNOB_WIDTH, ROW_SPACING, SCOPE_HEIGHT, SCOPE_KNOB_GAP,
+    cell_width, centred, choice_row, chrome, group, knob, knobs, late_mod_traces, picker, scope,
+    section_row, title, toggle, user_bank_row, Trace, UserBank, SCOPE_HEIGHT, SCOPE_KNOB_GAP,
     SCOPE_WIDTH,
 };
 use nice_plug::context::gui::GuiContext;
@@ -171,8 +171,8 @@ pub fn panel(
         // the plugin's output rather than about its tail, where the eye expects them.
         // No Ceiling, a limiter is a mastering control and a reverb is a send. It still
         // runs, held at its default; see `ReverbParams`.
-        ui.horizontal_top(|ui| {
-            section(ui, "Ducking", None, |ui| {
+        section_row(ui, "reverb-top", |row| {
+            row.section("Ducking", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Duck", &p.dynamics.duck_amount, setter);
                     knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
@@ -185,7 +185,7 @@ pub fn panel(
             // their top row the same way. Not a right-aligned layout: the panel sizes
             // itself from its contents, so a layout that fills the available width
             // measures four thousand points wide and the window opens at it.
-            section(ui, "Output", None, |ui| {
+            row.section("Output", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Wet HP", &p.output.post_highpass, setter);
                     knob(ui, "Wet LP", &p.output.post_lowpass, setter);
@@ -195,7 +195,7 @@ pub fn panel(
             });
         });
 
-        ui.horizontal_top(|ui| {
+        section_row(ui, "reverb-tail", |row| {
             // One box, not three. "Reverb", "Tail" and "Network" were the Lab's own
             // grouping, where they separate the late stage from the delay stage in front
             // of it; here there is no other stage to be separate from, so the three
@@ -203,7 +203,7 @@ pub fn panel(
             // under. Density leads, because it is the control that walks the panel from a
             // wash back to a pattern of discrete reflections, and the rest of the box is
             // what that position is heard as (ADR-0028).
-            section(ui, "Reverb", None, |ui| {
+            row.section("Reverb", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Density", &p.continuum.late_density, setter);
                     knob(ui, "Size", &p.continuum.late_size, setter);
@@ -231,7 +231,7 @@ pub fn panel(
             // four controls under it mean anything: two move the read heads and two move
             // the matrix, and nothing but the trace says they are the same kind of thing
             // or shows what either is doing.
-            section(ui, "Modulation", None, |ui| {
+            row.section("Modulation", |ui| {
                 let (rows, window_ms) = late_mod_traces(&p.tail, &p.late);
                 // Drawn in the order the captions below read, and all at full weight:
                 // none of the three is the subject, and fading the later ones would say
@@ -247,22 +247,17 @@ pub fn panel(
                 // is given their exact width rather than the available one: a layout
                 // that centres by filling what it is offered measures four thousand
                 // points wide during the headless pass, where nothing bounds it.
-                let row_width = 4.0 * KNOB_WIDTH + 3.0 * ROW_SPACING;
-                ui.allocate_ui_with_layout(
-                    egui::vec2(row_width, SCOPE_HEIGHT),
-                    egui::Layout::top_down(egui::Align::Center),
-                    |ui| {
-                        scope(
-                            ui,
-                            egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                            &traces,
-                            (-1.0, 1.0),
-                            0.0,
-                            window_ms,
-                            "",
-                        );
-                    },
-                );
+                centred(ui, cell_width(4), SCOPE_WIDTH, |ui| {
+                    scope(
+                        ui,
+                        egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                        &traces,
+                        (-1.0, 1.0),
+                        0.0,
+                        window_ms,
+                        "",
+                    );
+                });
                 ui.add_space(SCOPE_KNOB_GAP);
                 // Captioned by what each pair moves, because "Mod" and "Matrix" named
                 // neither: all three are modulation, and only one of them is the matrix.

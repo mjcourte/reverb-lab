@@ -4,7 +4,8 @@ use super::params::MegaParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_enabled, knobs, picker, section, title, user_bank_row, UserBank,
+    chrome, knob, knob_enabled, knobs, picker, section_row, title, user_bank_row, UserBank,
+    PRESET_MENU_WIDTH,
 };
 use crate::front::multitap::{
     engine_line, engine_medium, engine_mod, engine_taps, publish_engine_time,
@@ -82,15 +83,15 @@ pub fn panel(
         ui.vertical(|ui| {
             // Everything the plugin has one of, before either engine: the two levels that
             // balance them, the ducker they share and the output they land in.
-            ui.horizontal_top(|ui| {
-                section(ui, "Balance", None, |ui| {
+            section_row(ui, "mega-top", |row| {
+                row.section("Balance", |ui| {
                     knobs(ui, |ui| {
                         knob(ui, "A Level", &p.level_a, setter);
                         knob(ui, "B Level", &p.level_b, setter);
                     });
                 });
 
-                section(ui, "Ducking", None, |ui| {
+                row.section("Ducking", |ui| {
                     knobs(ui, |ui| {
                         knob(ui, "Duck", &p.duck_amount, setter);
                         let ducking = p.duck_amount.value() > 0.0;
@@ -99,7 +100,7 @@ pub fn panel(
                     });
                 });
 
-                section(ui, "Output", None, |ui| {
+                row.section("Output", |ui| {
                     knobs(ui, |ui| {
                         knob(ui, "Wet HP", &p.post_highpass, setter);
                         knob(ui, "Wet LP", &p.post_lowpass, setter);
@@ -113,7 +114,6 @@ pub fn panel(
             // the shared boxes have gone. A label above each rather than a tab, because
             // both grids are the patch and a patch half of which is behind a tab is one
             // nobody can read at a glance.
-            ui.add_space(SECTION_GAP);
             ui.horizontal_top(|ui| {
                 // Each engine's grid names the two sends for where they land, so the
                 // far one reads as "into the other engine" rather than as a second
@@ -154,12 +154,6 @@ pub fn panel(
         });
     })
 }
-
-/// The space between the two engine blocks, so they read as two and not as one tall one.
-const SECTION_GAP: f32 = 6.0;
-
-/// As wide as the Multitap's, so the two plugins' headers line up.
-const PRESET_MENU_WIDTH: f32 = 4.0 * crate::editor::KNOB_WIDTH;
 
 fn preset_row(
     ui: &mut egui::Ui,
