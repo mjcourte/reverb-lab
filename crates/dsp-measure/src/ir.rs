@@ -99,8 +99,8 @@ impl Rng {
 /// Drive `engine` with `secs` of the same noise in both channels and capture the output.
 ///
 /// An impulse says what a network does to one arrival. Some questions are about what it
-/// does to a signal that keeps arriving — anything whose answer is a steady state, such as
-/// how wide a detuner opens a summed bus — and those need something to detune for longer
+/// does to a signal that keeps arriving, anything whose answer is a steady state, such as
+/// how wide a detuner opens a summed bus, and those need something to detune for longer
 /// than an impulse lasts. The noise is deterministic, so two settings are compared over the
 /// same burst and not over two draws.
 pub fn capture_noise(

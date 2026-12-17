@@ -1,25 +1,16 @@
 //! Is the allpass diffusion enough, or does the tail ring?
 //!
-//! A first attempt at this measured T60 in sixth-octave *steps* using `octave_band`,
-//! which filters an octave *wide*. Adjacent bands were then almost the same signal, so
-//! comparing each with its neighbours' median returned 0.0 % roughness at every setting
-//! tested, including settings that should plainly have differed. Resolution comes from
-//! the filter's bandwidth, not from how finely you step the centre frequency. That run
-//! measured nothing and is kept here as the reason this one is built differently.
+//! Ringing is a few modes standing out from their neighbours in the late tail, so: narrow
+//! filters (Q 30, cascaded, roughly a thirtieth of an octave), late-tail energy per band,
+//! then the damping filter's smooth tilt divided out with a running median. What is left is
+//! peakiness, and its spread is the number that matters. Resolution has to come from the
+//! filter's bandwidth and not from the step between centres (`../../DEAD-ENDS.md`).
 //!
-//! **Every figure here is a mean over several nearby sizes, with its scatter beside it.**
-//! One capture is one draw: size sets every prime delay length, so whether a given mode
-//! lands inside a Q=30 band is luck, and a single reading moves by about four points for
-//! no change in setting. This tool used to print single draws. That is how asynchronous
-//! per-line modulation rates appeared to win six points at one operating point when they
-//! do nothing at all: averaged, the win was 1.6 points against a scatter of 3.4. A
-//! difference smaller than the scatter printed beside it is not an effect.
-//! `dsp-core/src/controls/README.md`.
-//!
-//! Ringing is a few modes standing out from their neighbours in the late tail, so:
-//! narrow filters (Q 30, cascaded, roughly a thirtieth of an octave), late-tail energy
-//! per band, then the smooth frequency tilt from the damping filter divided out with a
-//! running median. What is left is peakiness, and its spread is the number that matters.
+//! Every figure is a mean over several nearby sizes with its scatter beside it. One capture
+//! is one draw: size sets every prime delay length, so whether a mode lands inside a Q=30
+//! band is luck and a single reading moves about four points for no change in setting. A
+//! difference smaller than the scatter printed beside it is not an effect
+//! (`dsp-core/src/controls/DEAD-ENDS.md`).
 
 use dsp_core::{Biquad, DensitySpine, Fdn, Reverb};
 use dsp_measure::capture_ir;
@@ -96,8 +87,8 @@ fn at(diffusion: Option<f32>, mod_ms: Option<f32>) -> (f32, f32, f32) {
 
 /// The same reading at a stated point on the density axis.
 ///
-/// Separated out for R65: `ringing` only ever measured the top of the axis, so "the
-/// middle is starved" was a hypothesis about a region nothing had looked at.
+/// Separate because `ringing` measures the top of the axis, which says nothing about the
+/// middle.
 fn at_density(
     density: f32,
     size: f32,
@@ -113,9 +104,8 @@ fn at_density(
         rev.set_t60(2.2);
         rev.set_size(size * (1.0 + frac));
         rev.set_damping_hz(9_500.0);
-        // Left alone when `None`, so the spine's own value stands and the line cannot
-        // go stale against it. The shipped reading used to pass 0.0375 ms by hand, a
-        // figure the spine stopped using when MAX_MOD_DEPTH_MS went to 0.5.
+        // Left alone when `None`, so the spine's own value stands and a figure passed by
+        // hand here cannot go stale against it.
         if let Some(d) = diffusion {
             rev.set_diffusion(d);
         }
@@ -145,10 +135,8 @@ fn measure(label: &str, diffusion: Option<f32>, mod_ms: Option<f32>) {
 
 /// An ideally diffuse tail: Gaussian noise with the same exponential decay.
 ///
-/// The calibration this metric needs. In narrow bands the energy of a diffuse random
-/// field fluctuates on its own, so some spread is natural and says nothing about
-/// ringing. Without knowing what ideal reads, a reading from the network cannot be
-/// called good or bad.
+/// The calibration this metric needs: in narrow bands a diffuse random field's energy
+/// fluctuates on its own, so some spread is natural and says nothing about ringing.
 fn reference(sr: f32, t60: f32, secs: f32) -> Vec<f32> {
     let n = (secs * sr) as usize;
     let mut state = 0x1234_5678u32;
@@ -199,7 +187,7 @@ fn main() {
     measure("both", Some(0.78), Some(0.35));
     measure("both, more", Some(0.80), Some(0.80));
 
-    // R65: is the middle of the axis genuinely worse, or merely unmeasured? The
+    // Is the middle of the axis genuinely worse, or merely unmeasured? The
     // modulation ramp starts at 0.55, so everything below that gets none at all and the
     // shoulder just above it gets very little.
     println!("\nAcross the density axis, the spine's own values at each point:");
@@ -231,7 +219,7 @@ fn main() {
         );
     }
 
-    // And the experiment R65 actually asks for: at the worst point, is it the missing
+    // And the experiment that follows from it: at the worst point, is it the missing
     // modulation? Everything else is left at the spine's, so only the depth moves.
     println!("\nAt the spike, modulation forced to what nearby densities get:");
     for m in [0.0, 0.078, 0.15, 0.233, 0.35, 0.50] {

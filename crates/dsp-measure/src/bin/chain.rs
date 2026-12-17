@@ -1,4 +1,4 @@
-//! The whole instrument, not its parts (R53).
+//! The whole instrument, not its parts (ADR-0053).
 //!
 //! Until the chain lived in `dsp-core` this bin could not exist: this crate depends on
 //! the core alone, the assembly was in the plugin, and so every figure about the

@@ -76,7 +76,7 @@ mod tests {
     /// The detuner cannot be heard with nothing in front of it, which is the whole reason a
     /// Micropitch front end cannot be the component on its own.
     ///
-    /// It sits on the summed wet bus — `trem + delay + late` — and the dry bypasses every
+    /// It sits on the summed wet bus, `trem + delay + late`, and the dry bypasses every
     /// insert, so silencing the three sources silences it however high its own mix is set.
     #[test]
     fn the_detuner_cannot_be_heard_without_something_feeding_it() {

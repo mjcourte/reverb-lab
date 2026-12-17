@@ -1,7 +1,7 @@
 //! The tremolo: what the gain law does, and where the two positions sit.
 //!
 //! The second table is the one worth having. A tremolo in front of a delay sends a pulsing
-//! signal into it, and the repeat returns a delay time later still pulsing — so where that
+//! signal into it, and the repeat returns a delay time later still pulsing, so where that
 //! lands against the tremolo's own cycle decides whether it deepens the pulse or fills its
 //! troughs. A tremolo on the send cannot do either, because the dry under it is steady.
 //! Which of the two pulses deeper is therefore a fact about the delay time, not about the
@@ -17,7 +17,7 @@
 //! shape is no longer a sine, what the normalisation in `Lfo::set_bias` takes off the end
 //! the bias leans away from, and how much of the depth a driven amplifier eats before the
 //! listener hears it. The last of those is why the panel carries Character as something
-//! the tremolo *does* rather than a colour behind it. Issue #71.
+//! the tremolo *does* rather than a colour behind it.
 
 use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::{Character, DensitySpine, Engine, Levels, Routing, Tremolo};

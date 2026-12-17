@@ -1,15 +1,13 @@
-//! What skew does to a sweep, and whether it survives being played (R78).
+//! What skew does to a sweep, and whether it survives being played.
 //!
-//! The question the ticket raised is a null-result risk: at chorus depths the sweep is a
-//! few samples, and a skewed sine may differ from a sine by less than the interpolator's
-//! own noise. So this measures both ends — the shape itself, and a tone played through a
-//! delay modulated by it.
+//! There is a null-result risk: at chorus depths the sweep is a few samples, and a skewed
+//! sine may differ from a sine by less than the interpolator's own noise. So this measures
+//! both ends, the shape itself and a tone played through a delay modulated by it.
 //!
-//! The figure that matters is **detune**, not shape. A sweep's pitch shift is its rate of
-//! change: a delay lengthening at `r` seconds per second sounds `1200 log2(1 - r)` cents
-//! flat. A symmetric sweep detunes equally either way; a skewed one spends less time
-//! going up than coming down, so it detunes further one way than the other, and that
-//! asymmetry is what "asymmetric sine-ish" means to a listener.
+//! The figure that matters is detune rather than shape. A sweep's pitch shift is its rate
+//! of change, a delay lengthening at `r` seconds per second sounding `1200 log2(1 - r)`
+//! cents flat, so a symmetric sweep detunes equally either way and a skewed one spends less
+//! time going up than coming down. That asymmetry is what an asymmetric sweep is heard as.
 
 use dsp_core::{Levels, Lfo, LfoShape, Settings};
 use dsp_measure::engine_for;
@@ -18,7 +16,7 @@ use realfft::RealFftPlanner;
 
 const CARRIER: f32 = 440.0;
 const WINDOW: usize = 1 << 18;
-/// A chorus setting, which is where the ticket expects the difference to vanish.
+/// A chorus setting, which is where the difference is at risk of vanishing.
 const DEPTH_MS: f32 = 1.5;
 const RATE_HZ: f32 = 0.8;
 
@@ -64,12 +62,10 @@ fn detune_with(setup: impl Fn(&mut Lfo)) -> (f32, f32, f32) {
 /// The extremes of detune a jittered sweep reaches, walked in time rather than sampled by
 /// phase.
 ///
-/// Separate from [`detune_with`] because the two measure different kinds of thing.
-/// `detune_with` asks what *shape* the cycle has, and reads it by evaluating the
-/// oscillator at phase offsets — which is exact for a shape and blind to anything with
-/// state. The noise has state: it only moves in `advance`, so a phase sweep would read it
-/// frozen at zero and report the blend as a quieter sweep rather than as a wobbling one.
-/// Reading it here as several seconds of actual advancing is the only honest way round.
+/// Separate from [`detune_with`], which asks what shape the cycle has by evaluating the
+/// oscillator at phase offsets: exact for a shape and blind to anything with state. The
+/// noise has state, moving only in `advance`, so a phase sweep reads it frozen at zero and
+/// reports the blend as a quieter sweep rather than a wobbling one.
 fn wander(jitter: f32) -> (f32, f32) {
     let mut lfo = Lfo::new(RATE_HZ, SR);
     lfo.set_jitter(jitter);
@@ -92,11 +88,10 @@ fn wander(jitter: f32) -> (f32, f32) {
 
 /// How far the carrier's energy reaches above it and below it, in cents.
 ///
-/// Two numbers rather than one, because the first version of this measured a symmetric
-/// half-width and read 12.5 cents for every skew: a band drawn around the carrier cannot
-/// see an asymmetry by construction. A sweep that goes up quickly and comes down slowly
-/// spends most of its time flat and a little of it far sharp, so the two sides of the
-/// line differ — which is the thing being asked about.
+/// Two numbers rather than one: a symmetric half-width cannot see an asymmetry by
+/// construction and reads 12.5 cents for every skew. A sweep that goes up quickly and comes
+/// down slowly spends most of its time flat and a little of it far sharp, so the two sides
+/// of the line differ.
 fn sides(tone: &[f32]) -> (f32, f32) {
     let start = tone.len().saturating_sub(WINDOW);
     let mut buf: Vec<f32> = tone[start..].to_vec();
@@ -124,9 +119,8 @@ fn sides(tone: &[f32]) -> (f32, f32) {
         .filter(|(c, _)| c.abs() <= 1200.0)
         .collect();
 
-    // The edge of each side: where 97 % of that side's energy is inside. A high
-    // percentile rather than a mean, because the interesting part of a skewed sweep is
-    // the brief excursion, not where it sits most of the time.
+    // The edge of each side, where 97 % of that side's energy is inside: a percentile
+    // rather than a mean, the interesting part being the brief excursion.
     let edge = |above: bool| {
         let side: f32 = band
             .iter()
@@ -166,8 +160,8 @@ fn played(shape: LfoShape, skew: f32) -> Vec<f32> {
         feedback: (0.0, 0.0),
         mod_depth_ms: DEPTH_MS,
         mod_rate_hz: RATE_HZ,
-        // The axis, which is what the oscillator reads: naming the landmark alone left
-        // `apply_to` to write the default axis over it, so every shape measured as a sine.
+        // The axis, which is what the oscillator reads. Naming the landmark alone leaves
+        // `apply_to` to write the default axis over it, and every shape measures as a sine.
         mod_shape_axis: shape.position(),
         mod_skew: skew,
         levels: Levels {
@@ -251,9 +245,8 @@ fn main() {
          to the 97th percentile of that side."
     );
 
-    // The axis, read off the oscillator alone. No played tone here: what the first table
-    // established is that the played figures track the computed ones, and these rows are
-    // about the control's own behaviour rather than about whether a delay can carry it.
+    // The axis, read off the oscillator alone. No played tone, the first table having
+    // established that the played figures track the computed ones.
     println!("\n\nThe shape axis, and what bias and jitter do to the same sweep");
     println!(
         "  at {DEPTH_MS} ms and {RATE_HZ} Hz, so every row is the chorus setting with one \

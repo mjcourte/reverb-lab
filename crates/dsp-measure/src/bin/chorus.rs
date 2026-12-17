@@ -1,39 +1,30 @@
 //! Does the continuum already reach a multi-voice chorus, and if not, what is in the way?
 //!
-//! R73's question, and it is a test of the project's central claim rather than a feature
-//! request: an FDN with its matrix near identity, its lines at chorus lengths and its
-//! modulation up *is* a bank of detuned voices summed, which is what a multi-voice chorus
-//! is. If that is true the region earns a name beside Slapback and Plate; if it is not,
-//! the reason is the result.
+//! A test of the central claim rather than a feature request: an FDN with its matrix near
+//! identity, its lines at chorus lengths and its modulation up is a bank of detuned voices
+//! summed, which is what a multi-voice chorus is. If that holds the region earns a name
+//! beside Slapback and Plate; if it does not, the reason is the result.
 //!
-//! Three things a chorus is, and all three are measured here rather than asserted:
+//! Three things a chorus is, all measured here:
 //!
 //! * **Voices.** A handful of copies a few milliseconds apart, not a continuum of them.
 //!   Counted as arrivals in the first 60 ms of the impulse response.
 //! * **Detune spread.** The copies disagree about pitch, by a few cents, continuously.
 //!   Measured as the half-width in cents of the band holding 80 % of the energy around a
-//!   steady carrier — a chorus widens the line, a reverb demolishes it.
+//!   steady carrier, a chorus widens the line, a reverb demolishes it.
 //! * **No tail.** What is left after the voices should be nothing. Quoted as T60 at
 //!   500 Hz, and as the share of energy more than 100 cents from the carrier, which is
 //!   what a tail does to a sine that a chorus does not.
 //!
-//! **The tap-voiced rows measure a different structure and needed a fourth figure.** A
-//! tri-chorus is several swept pickups on one delayed history, each with its own depth, and
-//! they all sit at one centre time — so the first three figures go blind. The arrival
-//! counter smears them into one arrival, because they *are* at one delay. Detune spread
-//! reads how far the line is widened, and two voices in antiphase widen it exactly as far
-//! as one voice does, since one is long whenever the other is short. Both rows read the
-//! same, and so do a pair of rows that differ only in a voice's depth.
+//! The tap-voiced rows measure a different structure and need a fourth figure. A
+//! tri-chorus is several swept pickups on one delayed history, all at one centre time, so
+//! the arrival counter smears them into one arrival and detune spread reads a line that
+//! two opposed voices widen exactly as far as one does. What distinguishes the
+//! arrangements is which side is long while the other is short, which is a stereo
+//! quantity, so width is reported for those rows alone.
 //!
-//! Width is what does see them, because what distinguishes these arrangements is *which
-//! side* is long while the other is short, which is a stereo quantity and not a spectral
-//! one. It is reported for the tap rows alone: the network rows above it are a different
-//! question, and a column they do not fill would read as a figure of zero rather than as
-//! one nobody asked for.
-//!
-//! The reference is this plugin's own Chorus preset, which is the stereo delay rather than
-//! the network: it is what the project already calls a chorus, so it is the figure the
-//! network has to reach.
+//! The reference is the Chorus preset, which is the stereo delay rather than the network:
+//! it is what the project already calls a chorus, so it is the figure to reach.
 
 use dsp_core::{Levels, LfoShape, Settings, StereoDelay, Tap};
 use dsp_measure::engine_for;
@@ -63,11 +54,8 @@ fn run(settings: &Settings, input: &[f32]) -> Vec<f32> {
     wet.levels.mix = 1.0;
     let (mut engine, routing) = engine_for(&wet);
 
-    // Silence first, because the delay glides to its time over 50 ms from wherever the
-    // engine was built. Without this the read pointer is still sweeping down from the
-    // default 250 ms when the impulse arrives, and it sweeps straight past it: the first
-    // run of this reported the Chorus preset as a single arrival at 0.0 ms, which is the
-    // glide rather than the preset.
+    // Silence first: the delay glides to its time over 50 ms from wherever the engine was
+    // built, and an impulse arriving mid-glide reads as one arrival at 0.0 ms.
     let warm = (SR * 0.3) as usize;
     let mut fed = vec![0.0f32; warm];
     fed.extend_from_slice(input);
@@ -122,9 +110,8 @@ fn run_stereo(settings: &Settings, input: &[f32]) -> (Vec<f32>, Vec<f32>) {
 
 /// Where each voice sits: its arrival time and its balance, +1 being hard right.
 ///
-/// Balance by energy over a window rather than by peak height, because a voice panned
-/// to the centre is two equal-power halves and reads quieter than a hard-panned one
-/// sample for sample. R82 found that the first time, measuring taps.
+/// Balance by energy over a window, not by peak height: a centred voice is two
+/// equal-power halves and reads quieter than a hard-panned one sample for sample.
 fn field(settings: &Settings) -> Vec<(f32, f32)> {
     let n = (SR * 0.2) as usize;
     let mut impulse = vec![0.0f32; n];
@@ -188,9 +175,8 @@ fn spread(tone: &[f32]) -> (f32, f32) {
     let start = tone.len().saturating_sub(WINDOW);
     let mut buf: Vec<f32> = tone[start..].to_vec();
     buf.resize(WINDOW, 0.0);
-    // Hann, so the carrier's own leakage does not read as spread. A rectangular window
-    // on a 440 Hz tone smears across tens of cents by itself, which is larger than the
-    // effect being measured.
+    // Hann, so the carrier's own leakage does not read as spread: a rectangular window on
+    // a 440 Hz tone smears across tens of cents by itself.
     for (k, s) in buf.iter_mut().enumerate() {
         let w = 0.5 - 0.5 * (std::f32::consts::TAU * k as f32 / WINDOW as f32).cos();
         *s *= w;
@@ -295,10 +281,9 @@ fn network(size: f32, density: f32, depth: f32, rate: f32, t60: f32) -> Settings
 
 /// A chorus made of taps on one delay line, which is the structure a tri-chorus is.
 ///
-/// Beside [`read`] rather than inside it because the two reach the instrument by different
-/// routes: that one goes through `Settings`, which has one modulation depth and one phase
-/// for the whole engine, and voices with their own depths cannot be said in it. This goes
-/// straight to the component. Same analysis either way, so the figures are comparable.
+/// Beside [`read`] because the two reach the instrument differently: that one goes through
+/// `Settings`, which has one modulation depth and phase for the whole engine and cannot
+/// say voices with their own depths. Same analysis either way, so the figures compare.
 fn run_delay(taps: &[Tap], depth_ms: f32, rate: f32, input: &[f32]) -> (Vec<f32>, Vec<f32>) {
     let mut d = StereoDelay::new(SR, 0.2);
     d.set_times_ms(CENTRE_MS, CENTRE_MS);
@@ -340,13 +325,7 @@ fn read_taps(taps: &[Tap], depth_ms: f32, rate: f32) -> (Reading, f32) {
     let (tone_l, tone_r) = run_delay(taps, depth_ms, rate, &tone);
     let (spread_cents, far_share) = spread(&tone_l);
 
-    // Width, because the two figures above cannot see these voices and this one can.
-    // Arrivals and detune spread were built for the network, where voices sit at
-    // different delay lengths; tap voices sit at one centre time and differ only in where
-    // they are in the cycle, so the arrival counter smears them into one and the spread
-    // reads the width of the line, which two opposed voices widen exactly as far as one
-    // voice does. What changes is which side is long while the other is short, and that
-    // is a stereo quantity.
+    // Width, the one figure that sees voices sitting at a single centre time.
     let width = dsp_measure::width_db(
         &dsp_measure::Ir {
             left: tone_l,
@@ -422,7 +401,7 @@ fn row(name: &str, r: &Reading) {
 }
 
 fn main() {
-    println!("Is a multi-voice chorus a position on the density axis? (R73)\n");
+    println!("Is a multi-voice chorus a position on the density axis?\n");
     println!(
         "  {:<34} {:>3}  {:>6} {:>6}  {:>7} {:>8} {:>6} {:>7}",
         "setting", "n", "first", "last", "spread", "far", "T60", "width"
@@ -432,10 +411,8 @@ fn main() {
         "", "", "", "", "", "", "", ""
     );
 
-    // Voices as taps on one line, which is what a tri-chorus physically is: several
-    // swept pickups on one history, each with its own depth trimmer and no mix control.
-    // At 14 ms and 2 ms of depth throughout, so the rows differ only in how the voices
-    // are arranged.
+    // Voices as taps on one line, at 14 ms and 2 ms of depth throughout, so the rows
+    // differ only in how the voices are arranged.
     const DEPTH: f32 = 2.0;
     const RATE: f32 = 0.8;
     tap_row("taps: one voice", &[voice(0.0, 1.0, 0.0)], DEPTH, RATE);

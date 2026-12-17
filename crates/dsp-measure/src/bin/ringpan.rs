@@ -56,7 +56,7 @@ fn balance_in(groups: usize, focus: f32, window_ms: f32, both: bool) -> (f32, us
 
 /// How much of the network a ring count actually leaves alive, and how dense it sounds.
 ///
-/// R22's question. Rings never mix between groups, so with the input focused on line 0
+/// Rings never mix between groups, so with the input focused on line 0
 /// the other groups can only be fed by the input vector focus has just zeroed.
 ///
 /// Read the last row with care: at `groups == lines` the ring length is 1, the shift wraps
@@ -115,7 +115,7 @@ fn main() {
     }
     println!();
 
-    // R22: what the group count buys, and what it costs. Rings do not mix between
+    // What the group count buys, and what it costs. Rings do not mix between
     // groups, so with the input focused on one line the other groups have nothing to
     // feed them.
     for focus in [1.0f32, 0.0] {

@@ -1,18 +1,15 @@
-//! What do more allpasses per line buy, and what do they cost? (The R16 item.)
+//! What do more allpasses per line buy, and what do they cost?
 //!
-//! `DIFFUSERS_PER_LINE` is 4 and `INPUT_DIFFUSERS` is 4, neither chosen on evidence at the
-//! time. Cost has since answered half of it: doubling the input chain is free, and doubling
-//! the per-line chain costs about 77 %, because the per-line stages are inside the loop and
-//! there are four of them per line (R66). Echo density and CPU are both already measurable, so
-//! this is answerable rather than arguable. The same applies to the input chain (R66).
+//! `DIFFUSERS_PER_LINE` and `INPUT_DIFFUSERS` are both 4. Cost answers half the question:
+//! doubling the input chain is free, and doubling the per-line chain costs about 77 %, the
+//! per-line stages being inside the loop and four to a line.
 //!
-//! The count is a compile-time constant, so this binary measures whatever it was built
-//! with and prints it. Sweeping means rebuilding — which is the right trade while the
-//! question is still open, because making it a runtime knob is itself part of the answer
-//! and should not be assumed before the measurement says it is worth having.
+//! Both counts are compile-time constants, so this bin measures whatever it was built with.
+//! Sweeping means rebuilding, which is the right trade while the question is open, since
+//! making either a runtime knob is part of the answer rather than a premise.
 //!
-//! For reference, the **input** diffuser chain is 4 allpasses in series (4.77, 3.59,
-//! 12.73 and 9.31 ms), with a second set of 4 for the side path.
+//! The input chain is 4 allpasses in series (4.77, 3.59, 12.73 and 9.31 ms), with a second
+//! set of 4 for the side path.
 
 use dsp_core::{
     DensitySpine, Fdn, Reverb, Topology, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS,
@@ -70,9 +67,8 @@ fn cost(lines: usize) -> f64 {
     start.elapsed().as_secs_f64() / (blocks * block) as f64 * 1e9
 }
 
-/// Sizes the input-chain average is taken over. Each moves every line length, so each is
-/// an independent mode layout — one capture of an early-density figure scatters by more
-/// than the effect being looked for, which is ADR-0012.
+/// Sizes the input-chain average is taken over. Each moves every line length, so each is an
+/// independent mode layout: one capture scatters by more than the effect (ADR-0012).
 const SIZE_SPREAD: [f32; 5] = [-0.06, -0.03, 0.0, 0.03, 0.06];
 
 /// Early echo density with the input chain at a given diffusion amount, meaned over
@@ -126,7 +122,7 @@ fn main() {
     println!(
         "\n  Built with INPUT_DIFFUSERS = {INPUT_DIFFUSERS}, {chain_ms:.1} ms nominal in series"
     );
-    println!("  (R66: the count is a compile-time constant, so this is answered by rebuilding)");
+    println!("  (the count is a compile-time constant, so this is answered by rebuilding)");
     println!(
         "\n  Early echo density, meaned over {} mode layouts.",
         SIZE_SPREAD.len()
@@ -178,13 +174,11 @@ fn main() {
 
 /// The delay's own chain, which is a different question from the network's.
 ///
-/// `StereoDelay` diffuses in the feedback path (`dsp-core/src/effects/stereo_delay/README.md`), so the
-/// thing to ask is not how
-/// much density it buys — the network's four lines already answer that — but whether a
-/// diffused delay becomes a reverb. ADR-0028's founding table makes diffusion one of four
-/// coordinates and puts the delay in the two rows where it reads "none"; filling that
-/// column is movement along the table's own axis, and this is where the delay lands when
-/// it moves.
+/// `StereoDelay` diffuses in the feedback path
+/// (`dsp-core/src/effects/stereo_delay/README.md`), so the question is not how much density
+/// it buys but whether a diffused delay becomes a reverb. Diffusion is one of ADR-0028's
+/// four coordinates and the delay sits in the rows where it reads none, so filling that
+/// column is movement along the table's own axis.
 mod delay {
     use super::*;
     use dsp_core::effects::stereo_delay::{StereoDelay, DIFFUSER_MS};
@@ -222,11 +216,10 @@ mod delay {
 
     /// How far below the repeat the straight-through copy of it sits, in dB.
     ///
-    /// This is the figure that sets `MAX_DIFFUSION` in the delay, and the reason that
-    /// ceiling is a third of the network's. A Schroeder section passes `-g` of its input
-    /// with no delay at all, so the chain passes `g^4`; the loop-length correction then
-    /// lands that copy a chain-length ahead of the repeat, as a pre-echo. Above the
-    /// masking threshold it stops being a smear and becomes a flam.
+    /// The figure that sets `MAX_DIFFUSION` in the delay at a third of the network's. A
+    /// Schroeder section passes `-g` of its input undelayed, so the chain passes `g^4`, and
+    /// the loop-length correction lands that copy a chain-length ahead of the repeat. Above
+    /// the masking threshold the pre-echo stops being a smear and becomes a flam.
     pub fn pre_echo_db(time_ms: f32, amount: f32) -> f32 {
         let lead_ms = {
             let mut d = StereoDelay::new(SR, 4.0);
@@ -272,11 +265,9 @@ mod delay {
 
     /// The repeat period, in ms, read off the envelope's autocorrelation.
     ///
-    /// Not off the peaks. A diffused repeat is a smear tens of milliseconds long, so the
-    /// first sample over a threshold sits on its leading edge and the brightest sample
-    /// wanders inside it: picking peaks reports a period that shortens with diffusion and
-    /// the shortening is the peak-finder's, not the loop's. Autocorrelation of `|x|` asks
-    /// the question the loop actually answers — at what lag does the response repeat —
+    /// Not off the peaks: a diffused repeat is a smear tens of milliseconds long, so the
+    /// brightest sample wanders inside it and picking peaks reports a period that shortens
+    /// with diffusion. Autocorrelation of `|x|` asks the lag at which the response repeats,
     /// and a smear that repeats every `T` still correlates at `T`.
     pub fn period_ms(time_ms: f32, diffusion: f32) -> f32 {
         let x = ir(time_ms, diffusion, 0.75, time_ms * 1e-3 * 6.0 + 0.2);

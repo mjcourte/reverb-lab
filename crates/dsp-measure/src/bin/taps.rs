@@ -1,4 +1,4 @@
-//! Where a tap pattern actually puts its echoes (the R74 item, and R72's check).
+//! Where a tap pattern actually puts its echoes.
 //!
 //! Taps are read positions outside the feedback loop, so the thing to measure is simply
 //! the impulse response: each tap is one peak, and its time, level and stereo balance
@@ -6,11 +6,10 @@
 //! with feedback the repeats land on top of the taps and no peak is attributable to one
 //! or the other.
 //!
-//! The PCM70 case is the point of the exercise. R72 asks whether the engine can reach
-//! Lexicon's Circular Delays — three taps at 292, 584 and 888 ms, panned right, left and
-//! centre, the third of which is heard but never recirculated. Every tap here is heard
-//! and never recirculated, so the layout is a pattern rather than a feature: this bin is
-//! how we find out whether the numbers come out where they were asked for.
+//! The PCM70 case is the point: whether the engine reaches Lexicon's Circular Delays,
+//! three taps at 292, 584 and 888 ms panned right, left and centre. Every tap here is heard
+//! and never recirculated, so the layout is a pattern rather than a feature, and the
+//! question is whether the numbers come out where they were asked for.
 
 use dsp_core::effects::stereo_delay::StereoDelay;
 use dsp_core::primitives::multitap::{Tap, TapSpine};
@@ -68,14 +67,11 @@ fn echoes_fb(base_ms: f32, taps: &[Tap], spread: f32, secs: f32, fb: f32) -> Vec
         let rising = mag >= l[k - 1].abs() + r[k - 1].abs();
         let falling = mag > l[k + 1].abs() + r[k + 1].abs();
         if rising && falling && (found.is_empty() || k - last > guard) {
-            // The signed area over a window, not the peak and not the energy. A tap sits
-            // at a fractional position, so the cubic interpolator spreads one arrival
-            // over several samples: the peak then understates it by a decibel or two
-            // depending only on where it fell, and so does the energy, because the
-            // interpolation kernel sums to one but its squares do not. The area is what
-            // the kernel preserves. Taking it per channel and combining as a magnitude
-            // also makes it pan-invariant, which the peak of |L|+|R| is not — that reads
-            // a centre tap 3 dB hot.
+            // The signed area over a window, which is what the interpolation kernel
+            // preserves: it sums to one but its squares do not, so a tap at a fractional
+            // position reads a decibel or two low by peak and by energy alike. Taken per
+            // channel and combined as a magnitude it is also pan-invariant, where the peak
+            // of |L|+|R| reads a centre tap 3 dB hot.
             let lo = k.saturating_sub(guard);
             let hi = (k + guard).min(n - 1);
             let (mut sl, mut sr) = (0.0f32, 0.0f32);
@@ -111,12 +107,11 @@ fn side(balance: f32) -> &'static str {
 
 /// The same, with the loop running.
 ///
-/// This is the part of R72 that the zero-feedback capture cannot speak to. The PCM70
-/// sums its first two taps into the feedback bus; this engine recirculates the base tap
-/// only, because a tap is by definition not recirculated
-/// (`dsp-core/src/primitives/multitap/README.md`). Both land their
-/// arrivals on multiples of the base time, so the difference is not where the echoes are
-/// but how loud each one is and which way it is panned.
+/// The part a zero-feedback capture cannot speak to. The PCM70 sums its first two taps into
+/// the feedback bus and this engine recirculates the base tap only, a tap being by
+/// definition not recirculated (`dsp-core/src/primitives/multitap/README.md`). Both land
+/// their arrivals on multiples of the base time, so what differs is each one's level and
+/// pan.
 fn report_fb(title: &str, base_ms: f32, taps: &[Tap], spread: f32, secs: f32, fb: f32) {
     println!("\n{title}");
     println!("  base {base_ms} ms, spread {spread:.2}, feedback {fb:.2}");
@@ -179,10 +174,9 @@ fn main() {
         1.0,
     );
 
-    // R72: Lexicon PCM70 Circular Delays. 292 right and 3 dB down, 584 left, 888 centre.
-    // Written out rather than generated, because the centre tap and the first tap's trim
-    // are exactly what a spine does not produce — which is the reason `set_taps` takes a
-    // slice.
+    // Lexicon PCM70 Circular Delays: 292 right and 3 dB down, 584 left, 888 centre. The
+    // centre tap and the first tap's trim are what a spine cannot produce, which is why
+    // `set_taps` takes a slice.
     let base = 292.0;
     let pcm70 = [
         Tap {
@@ -202,15 +196,9 @@ fn main() {
             ..Tap::default()
         },
     ];
-    report(
-        "PCM70 Circular Delays (R72), feedback 0",
-        base,
-        &pcm70,
-        1.0,
-        1.5,
-    );
+    report("PCM70 Circular Delays, feedback 0", base, &pcm70, 1.0, 1.5);
     report_fb(
-        "PCM70 Circular Delays (R72), feedback 0.5",
+        "PCM70 Circular Delays, feedback 0.5",
         base,
         &pcm70,
         1.0,
@@ -218,25 +206,23 @@ fn main() {
         0.5,
     );
 
-    // The same layout with the second tap sending into the feedback bus, which is the
-    // preset's own routing: its first two taps feed back and the third does not. The
-    // sequence above pins because the loop carries one arrival; this one should keep
-    // changing side because the loop carries a blend and the taps re-pan it each pass.
+    // The same layout with the second tap sending into the feedback bus, the preset's own
+    // routing. The sequence above pins because the loop carries one arrival; this one
+    // should keep changing side, the loop carrying a blend the taps re-pan each pass.
     let mut circular = pcm70;
     circular[1].send = 1.0;
     report_fb(
-        "PCM70 Circular Delays (R72), feedback 0.5, second tap sending",
+        "PCM70 Circular Delays, feedback 0.5, second tap sending",
         base,
         &circular,
         1.0,
         2.5,
         0.5,
     );
-    // The other way to reach the preset: make the LOOP the whole pattern rather than its
+    // The other way to reach the preset: make the loop the whole pattern rather than its
     // first step. The base read sits at the cluster's end, 876 ms, and the two earlier
-    // arrivals are taps at negative spacings — shorter reads on the same line, which is
-    // causal and costs nothing. Then what recirculates is the pattern, so the pattern
-    // repeats, which is what "circular" means.
+    // arrivals are shorter reads on the same line, which is causal and costs nothing. What
+    // recirculates is then the pattern, which is what "circular" means.
     let cluster = [
         Tap {
             spacing: 0.0,
@@ -256,7 +242,7 @@ fn main() {
         },
     ];
     report_fb(
-        "PCM70 Circular Delays (R72), loop is the cluster, feedback 0.5",
+        "PCM70 Circular Delays, loop is the cluster, feedback 0.5",
         3.0 * base,
         &cluster,
         1.0,
@@ -267,7 +253,7 @@ fn main() {
     let mut half = pcm70;
     half[1].send = 0.4;
     report_fb(
-        "PCM70 Circular Delays (R72), feedback 0.5, second tap sending 0.4",
+        "PCM70 Circular Delays, feedback 0.5, second tap sending 0.4",
         base,
         &half,
         1.0,

@@ -1,29 +1,22 @@
 //! Is a phaser a different effect from a flanger, or the same one tuned differently?
 //!
-//! The question matters because this project resists adding a signal path: ADR-0028 makes
-//! delay and reverb positions on one axis, and the Flange preset already proves a short
-//! delay summed with the dry makes notches. If a phaser's notches were the same notches,
-//! [`dsp_core::Phaser`] would be a second path where one would do.
+//! The question matters because this project resists adding a signal path (ADR-0028), and
+//! the Flange preset already proves a short delay summed with the dry makes notches. If a
+//! phaser's notches were the same notches, [`dsp_core::Phaser`] would be a second path
+//! where one would do. They are not: a comb's are evenly spaced and an allpass cascade's
+//! are not (`dsp-core/src/effects/README.md`).
 //!
-//! **A comb's notches are evenly spaced and a phaser's are not.** One delay summed with the
-//! dry nulls wherever the copy arrives half a cycle late, at `(2k+1)/2τ` — evenly spaced by
-//! `1/τ`, which is what [`comb`] finds and reports as a delay. An allpass cascade nulls
-//! wherever its phase passes an odd half turn, and its phase is a function of
-//! `arctan(tan(pi f / fs) / tan(pi fb / fs))`, which is not linear in frequency. So the
-//! notches land spread wide apart, a handful of them, at ratios no delay produces.
+//! Four figures:
 //!
-//! Four figures, none asserted:
-//!
-//! * **Notches.** How many, where, and how deep, against the stage count. The claim under
-//!   test is `n/2`, and that the break is a notch only when the stage count leaves two on
+//! * Notches: how many, where and how deep, against the stage count. The claim under test
+//!   is `n/2`, and that the break is a notch only when the stage count leaves two on
 //!   division by four.
-//! * **Comb coherence.** The same figure `--bin flange` quotes, so the two are comparable:
-//!   the Flange preset scores 0.983 there. A phaser scoring near it would be a flanger.
-//! * **What the coefficient glide buys.** The sweep is read once per
-//!   [`SWEEP_SEGMENT`] and interpolated between readings. Quoted as error against a
-//!   per-sample reference, beside the error from holding the segment's opening value, and
-//!   beside the realisation the textbook says to use for a swept allpass.
-//! * **Resonance.** Peak gain against feedback, which should track `1 / (1 - g)`.
+//! * Comb coherence, the figure `--bin flange` quotes, so the two compare: the Flange preset
+//!   scores 0.983 there, and a phaser scoring near it would be a flanger.
+//! * What the coefficient glide buys. The sweep is read once per [`SWEEP_SEGMENT`] and
+//!   interpolated, quoted against a per-sample reference, beside the error from holding the
+//!   segment's opening value and beside the textbook realisation for a swept allpass.
+//! * Resonance: peak gain against feedback, which should track `1 / (1 - g)`.
 
 use dsp_core::effects::phaser::SWEEP_SEGMENT;
 use dsp_core::{LatticeAllpass, Lfo, Phaser, MAX_PHASER_STAGES};
@@ -70,10 +63,10 @@ fn impulse(p: &mut Phaser, n: usize) -> Vec<f32> {
 /// their surroundings.
 ///
 /// Prominence rather than an absolute floor: the mean-removed spectrum of a six notch
-/// phaser sits lower overall than a one notch phaser's, and a fixed threshold would count a
+/// phaser sits lower overall than a one notch phaser's, so a fixed threshold would count a
 /// different number of the same notches at each stage count. The window is clamped at the
-/// ends rather than the ends being skipped, because the lowest notch of a deep cascade sits
-/// close to the floor of any band wide enough to hold the rest.
+/// ends rather than skipped there, the lowest notch of a deep cascade sitting close to the
+/// floor of any band wide enough to hold the rest.
 fn notches(ir: &[f32]) -> Vec<(f32, f32)> {
     let s = log_spectrum(ir, SR, WINDOW, NOTCH_BAND_HZ);
     let mut found = Vec::new();
@@ -131,9 +124,9 @@ fn gain_at(p: &mut Phaser, freq: f32) -> f32 {
 
 /// The loudest the parked phaser gets, scanned over whole divisors of the sample rate.
 ///
-/// Measured in the time domain rather than off the spectrum, because the resonance is an
-/// absolute gain and `log_spectrum` removes the mean. Against a true zero in the same
-/// response, a peak read off a mean-removed spectrum is mostly the depth of the notch.
+/// In the time domain rather than off the spectrum: the resonance is an absolute gain, and
+/// against a true zero in the same response a peak read off a mean-removed spectrum is
+/// mostly the depth of the notch.
 fn peak_gain(stages: usize, feedback: f32) -> (f32, f32) {
     const SCAN: [f32; 24] = [
         100.0, 125.0, 150.0, 200.0, 240.0, 250.0, 300.0, 320.0, 400.0, 480.0, 500.0, 600.0, 750.0,

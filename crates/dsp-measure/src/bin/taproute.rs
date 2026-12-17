@@ -1,7 +1,7 @@
 //! Two delays wired to each other's cross bus: does the share normalisation hold them?
 //!
-//! `--bin megacross` measured the obvious coupling — each engine's output into the other's
-//! input — and found it diverging above about 0.4. A scalar added on top of loops that
+//! `--bin megacross` measured the obvious coupling, each engine's output into the other's
+//! input, and found it diverging above about 0.4. A scalar added on top of loops that
 //! already spend gain on feedback and four sends is element-wise control of a two-line
 //! feedback matrix, which is what `fdn/mixer.rs` will not expose.
 //!

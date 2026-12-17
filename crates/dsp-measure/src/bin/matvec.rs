@@ -1,16 +1,16 @@
-//! Is the mixer's matrix-vector product worth a library? (the R13 item)
+//! Is the mixer's matrix-vector product worth a library?
 //!
 //! `Mixer::apply` is a dense `y = A x` over up to 16 lines, run once per sample, so at 16
-//! lines it is 256 multiply-adds, and the obvious candidate for `glam` or hand-written
-//! SIMD. It turned out to be 11 % of the network rather than the third it looked like,
-//! which the P1 appendix at the bottom measures properly.
+//! lines it is 256 multiply-adds and the obvious candidate for `glam` or hand-written SIMD.
+//! It is 11 % of the network rather than the third it looks like, which the appendix at the
+//! bottom measures.
 //!
-//! Before reaching for either, this measures the variant that needs no dependency at all.
-//! The loop bound in `apply` is `self.n`, a runtime value, which is exactly what stops
-//! LLVM unrolling and vectorising the inner product. The matrix is padded with the
-//! identity outside the active lines, not with zeros, so a loop fixed at 16 computes the
-//! same answer for the lines that matter and copies the rest — which costs arithmetic at
-//! small line counts and might still win by being vectorisable.
+//! Before reaching for either, this measures the variant that needs no dependency. The loop
+//! bound in `apply` is `self.n`, a runtime value, which is what stops LLVM unrolling and
+//! vectorising the inner product. The matrix is padded with the identity outside the active
+//! lines rather than with zeros, so a loop fixed at 16 computes the same answer for the
+//! lines that matter and copies the rest: arithmetic spent at small line counts, against
+//! being vectorisable.
 
 use std::hint::black_box;
 use std::time::Instant;
@@ -79,7 +79,7 @@ fn chunked(a: &Matrix, _n: usize, x: &[f32; MAX_LINES], y: &mut [f32; MAX_LINES]
 }
 
 /// Both bounds compile-time constants, but at the *actual* line count rather than always
-/// 16. Since R11 the line count is a power of two, so five instantiations cover
+/// 16. The line count is a power of two, so five instantiations cover
 /// everything the network can be set to.
 #[inline(always)]
 fn apply_const<const N: usize>(a: &Matrix, x: &[f32; MAX_LINES], y: &mut [f32; MAX_LINES]) {
@@ -102,7 +102,7 @@ fn dispatched(a: &Matrix, n: usize, x: &[f32; MAX_LINES], y: &mut [f32; MAX_LINE
         4 => apply_const::<4>(a, x, y),
         2 => apply_const::<2>(a, x, y),
         1 => apply_const::<1>(a, x, y),
-        // Nothing can reach this since R11, but a silent wrong answer would be worse
+        // Nothing can reach this, but a silent wrong answer would be worse
         // than a slow right one.
         _ => dynamic(a, n, x, y),
     }
@@ -146,9 +146,8 @@ fn agrees(f: Variant, a: &Matrix, n: usize) -> f32 {
 /// The network's cost at a given line count and size.
 ///
 /// `size` scales every line's delay, so it changes how much memory the network walks
-/// without changing a single arithmetic operation. That is the experiment that decides
-/// P1: if the cost per sample rises with size alone, the loop is waiting on memory and
-/// vectorising the arithmetic cannot help it.
+/// without changing a single arithmetic operation. If the cost per sample rises with size
+/// alone, the loop is waiting on memory and vectorising the arithmetic cannot help it.
 fn network_cost_at(lines: usize, size: f32) -> f64 {
     let mut rev = Fdn::new(48_000.0);
     let mut spine = DensitySpine::new(1.0);
@@ -171,7 +170,7 @@ fn network_cost_at(lines: usize, size: f32) -> f64 {
     start.elapsed().as_secs_f64() / (blocks * block) as f64 * 1e9
 }
 
-/// The whole network's cost per sample, for the P1 question.
+/// The whole network's cost per sample.
 fn network_cost(lines: usize) -> f64 {
     let mut rev = Fdn::new(48_000.0);
     let mut spine = DensitySpine::new(1.0);
@@ -234,8 +233,8 @@ fn main() {
     println!("\n  Every variant agrees with the current one to within 1e-5 over the");
     println!("  active lines, which is checked before each figure is taken.");
 
-    // What this is worth against the whole network: the FDN at 16 lines was measured at
-    // 252 to 341 ns a sample over the R16 sweep.
+    // Against the whole network: the FDN at 16 lines measures 252 to 341 ns a sample over
+    // the diffuser-count sweep.
     let mut m = Mixer::new(MAX_LINES);
     m.set_topology(Topology::Scatter);
     m.set_scatter(1.0);
@@ -259,21 +258,20 @@ fn main() {
     appendix();
 }
 
-/// The P1 question, rolled in here because it is the same investigation: is the rest of
-/// the network worth a SIMD rewrite now that the matrix is no longer the biggest part?
+/// Is the rest of the network worth a SIMD rewrite, now that the matrix is not the biggest
+/// part?
 ///
-/// P1 proposed a block-transpose. That pattern vectorises across *time*, which an FDN
-/// cannot do: it is a feedback network, so sample k+1 is not available until sample k has
-/// been mixed and written back. The parallelism that does exist is across *lines*, which
-/// is what the matrix dispatch above just exploited.
+/// A block transpose vectorises across time, which an FDN cannot do: sample k+1 is not
+/// available until sample k has been mixed and written back. The parallelism that exists is
+/// across lines, which is what the matrix dispatch above exploits.
 ///
-/// What is left is per-line work — an interpolated delay read, a damping low-pass, a low
+/// What is left is per-line work, an interpolated delay read, a damping low-pass, a low
 /// shelf, four diffusing allpasses and a write, times the line count. That is SIMD-able
-/// four or eight lines at a time, but only after the layout changes from each line owning
-/// its filters to each filter owning an array over lines. The figures below are what that
-/// refactor would be competing for.
+/// four or eight lines at a time, but only once the layout changes from each line owning its
+/// filters to each filter owning an array over lines. The figures below are what such a
+/// refactor would compete for.
 fn appendix() {
-    println!("\n\n  P1: where the rest of the network's time goes");
+    println!("\n\n  Where the rest of the network's time goes");
     println!("  (built with DIFFUSERS_PER_LINE = {DIFFUSERS_PER_LINE})\n");
     println!("  lines    network    matvec    matvec %    per line    per line/n");
     println!("  -----    -------    ------    --------    --------    ----------");

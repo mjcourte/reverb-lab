@@ -46,7 +46,7 @@ The shelf sits inside the feedback loop, where `set_bass_multiply`'s guarantee i
 
 ### Drive six structural settings from one density control, staged not parallel
 
-The network has six structural controls — line count, scatter, per-line diffusion, input diffusion, pan spread, modulation depth — plus per-line overrides. Exposed individually that is roughly 400 values, and they are not independent in any useful way: the settings that sound good form a one-dimensional curve. One `density` control is the arc length along it.
+The network has six structural controls, line count, scatter, per-line diffusion, input diffusion, pan spread and modulation depth, plus per-line overrides. Exposed individually that is roughly 400 values, and they are not independent in any useful way: the settings that sound good form a one-dimensional curve. One `density` control is the arc length along it.
 
 **The curves are staged, not parallel, and the staging is the reason this is a module rather than six `lerp` calls.** Scatter opens first, because it is the actual delay-to-reverb axis: it turns independent taps into a network. Per-line diffusion follows, since smearing a still-isolated tap only makes one blurry echo. Input diffusion comes last of the three because it costs transient definition, which a listener notices first and forgives least. Modulation arrives only once the tail is dense enough for pitch movement to read as shimmer rather than wobble. Ramping everything together gives a half-scattered, half-diffuse mush in the middle that is neither a delay nor a reverb.
 
@@ -60,7 +60,7 @@ Certain dark presets were reported as throbbing. Loop damping, bass multiply and
 
 The mechanism is in the mathematics above, and it is why plain brightness is the post low-pass's job instead: darkness taken outside the loop costs nothing. Two different things, which is why they stay two controls.
 
-Every leg is geometric, because all three quantities are ratios: a factor matters, an offset does not. `--bin throb` measures envelope fluctuation against in-loop damping and post-filter cutoff, and taking darkness outside the loop measures strictly better on both axes — 2500 Hz in-loop alone reads 18.4 % throb at an HF share of 0.717, while 9000 in-loop with a 2200 post filter reads 13.4 % at 0.509, darker *and* smoother.
+Every leg is geometric, because all three quantities are ratios: a factor matters, an offset does not. `--bin throb` measures envelope fluctuation against in-loop damping and post-filter cutoff, and taking darkness outside the loop measures strictly better on both axes: 2500 Hz in-loop alone reads 18.4 % throb at an HF share of 0.717, while 9000 in-loop with a 2200 post filter reads 13.4 % at 0.509, darker *and* smoother.
 
 ### The region space's third axis is effective brightness, not in-loop damping
 
@@ -70,7 +70,7 @@ Seven of the nine landmarks were reachable. Hall's closest approach was 1.009 an
 
 So the axis is **effective brightness**, the lower of the in-loop damping cutoff and the post low-pass, because the darker filter decides what is still audible. `Coord::new` takes both and does the `min`. The centres do not move: in-loop spans 7-18 kHz and the post filter 1-20 kHz, so effective brightness spans 1-18 kHz and every centre is inside it. With the presets exactly as they ship, Hall lands at 0.731 and Cathedral at 0.231. `Region::apply_to` returns the post low-pass the caller must apply, and is `#[must_use]`, because an `Fdn` cannot hold a region's brightness by itself.
 
-The falsifiability check had to learn brightness, since it compares echo density and mixing time and both are blind to a post filter: with the dark end outside the loop, Hall and Cathedral measured as one region with two names. The measure it gained, `hf_share`, is confounded — a tail's spectrum comes from the network as much as from the filters, so it is not monotonic in cutoff, Slapback at 8 kHz reading 0.619 against Plex at 6 kHz reading 0.689. It is only ever asked to separate pairs already alike in density and timing. Its threshold is load-bearing: Hall and Cathedral differ by 0.076 against a 0.05 limit, so at the 0.08 used for the density axes they would merge.
+The falsifiability check had to learn brightness, since it compares echo density and mixing time and both are blind to a post filter: with the dark end outside the loop, Hall and Cathedral measured as one region with two names. The measure it gained, `hf_share`, is confounded, a tail's spectrum coming from the network as much as from the filters, so it is not monotonic in cutoff, Slapback at 8 kHz reading 0.619 against Plex at 6 kHz reading 0.689. It is only ever asked to separate pairs already alike in density and timing. Its threshold is load-bearing: Hall and Cathedral differ by 0.076 against a 0.05 limit, so at the 0.08 used for the density axes they would merge.
 
 **What was missing all along was a reachability test.** `--regions` checked that the landmarks measure differently from one another, which says nothing about whether you can get to one. `every_region_is_reachable_with_the_controls` sweeps the controls and asserts every landmark is inside their reach.
 

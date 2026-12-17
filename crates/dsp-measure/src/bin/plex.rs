@@ -1,18 +1,18 @@
-//! Does the network keep the image moving, where the delay's repeats pin? (R72)
+//! Does the network keep the image moving, where the delay's repeats pin?
 //!
 //! The delay's own answer is in `taps`: with the loop running, the stereo balance of
 //! successive arrivals reads +1.00, -0.48, -0.15, -0.15, -0.15 and never moves again,
 //! because this engine recirculates the base tap alone
 //! (`dsp-core/src/primitives/multitap/README.md`) so the circulating
-//! signal is a fixed mixture that only decays. R72's last question is whether the FDN,
+//! signal is a fixed mixture that only decays. The last question is whether the FDN,
 //! which re-mixes everything it circulates, does better at the plex end of the density
-//! axis — and whether R27's interior taps change it.
+//! axis, and whether the interior taps change it.
 //!
 //! **The metric is per arrival, not per window.** A 50 ms window is coarser than one
 //! arrival at these delay lengths, so it averages away the alternation it is meant to
 //! measure; a first attempt at this did exactly that and reported a settled image at
 //! every setting. Arrivals are found as local maxima and weighed as the signed area over
-//! a window around each, per channel, combined as a magnitude — the same reasoning as
+//! a window around each, per channel, combined as a magnitude, the same reasoning as
 //! `taps`, where the peak understates a fractional arrival and the energy mis-weights it,
 //! and only the area is both preserved by the interpolation kernel and pan-invariant.
 

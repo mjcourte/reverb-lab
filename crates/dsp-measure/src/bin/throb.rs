@@ -1,15 +1,14 @@
 //! Envelope fluctuation in the tail: "throbbing".
 //!
-//! Distinct from the per-band peakiness `ringing` measures. That asks whether some
-//! frequencies ring longer than others, and found the network already as smooth as ideal
-//! noise. This asks whether the tail's *level* wobbles over time, which is a temporal
-//! property no spectral measure can see.
+//! Distinct from the per-band peakiness `ringing` measures, which asks whether some
+//! frequencies ring longer than others. This asks whether the tail's level wobbles over
+//! time, a temporal property no spectral measure can see.
 //!
 //! Method: short-window RMS, the exponential decay removed by a running median in the log
 //! domain, then the coefficient of variation of what is left. Calibrated against
-//! exponentially-decaying Gaussian noise, because a diffuse tail is a random field and
-//! fluctuates on its own — without the reference there is no way to tell an excessive
-//! wobble from the irreducible one.
+//! exponentially decaying Gaussian noise, since a diffuse tail is a random field and
+//! fluctuates on its own: without the reference there is no telling an excessive wobble
+//! from the irreducible one.
 
 use dsp_core::{DensitySpine, Fdn, Reverb};
 use dsp_measure::capture_ir;
@@ -100,9 +99,8 @@ fn main() {
     println!("\n  Cathedral: envelope fluctuation in the tail, 1-5 s.");
     println!("  An ideally diffuse tail of the same decay reads {ideal:.1} %.\n");
 
-    // Read from the spine rather than written here, because a hand-copied depth is how
-    // this tool last went stale: the figure it swept was one the spine had stopped
-    // asking for. At full density the ramp is complete, so this *is* the ceiling.
+    // Read from the spine rather than written here, so a hand-copied depth cannot go stale
+    // against it. At full density the ramp is complete, so this is the ceiling.
     let shipped = DensitySpine::new(1.0).mod_depth();
 
     println!("  Modulation depth, at the shipped 0.7 Hz rate:");

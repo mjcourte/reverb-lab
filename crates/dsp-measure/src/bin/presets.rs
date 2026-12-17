@@ -1,10 +1,8 @@
-//! What every preset actually does, measured through the path the plugin plays (R53).
+//! What every preset actually does, measured through the path the plugin plays (ADR-0053).
 //!
-//! This is the bin two retracted notes needed and could not have: the chain used to be
-//! assembled in the plugin crate, so nothing here could play a preset, and the figures
-//! in those notes were assembled by hand from measurements of components. A preset is
-//! now `dsp_core::Settings`, and `Settings::apply_to` is the same code the plugin's
-//! `process` calls, so a figure below is a figure about the instrument.
+//! A preset is a `dsp_core::Settings`, and `Settings::apply_to` is the same code the
+//! plugin's `process` calls, so a figure below is a figure about the instrument rather than
+//! one assembled by hand from measurements of components.
 //!
 //! Decay is quoted per octave band, never broadband (ADR-0023). The three density
 //! numbers are the usual windows; a dash means the response never crossed the threshold
@@ -36,18 +34,15 @@ fn main() {
 
     for preset in presets::all() {
         // Captured wet. Mix is a balance control rather than part of what the instrument
-        // does, and leaving the dry in costs the measurement twice: the dry impulse sets
-        // the peak the echo-density analyser floors against, so every window of the tail
-        // falls below it and reads as "no arrivals" — which is how a first run of this
-        // reported no density at all for every reverb preset but one.
+        // does, and the dry impulse sets the peak the echo-density analyser floors against,
+        // so every window of the tail falls below it and reads as no arrivals.
         let mut settings = preset.settings;
         settings.levels.mix = 1.0;
         let (mut engine, routing) = engine_for(&settings);
 
-        // Long enough for the tail it asks for. A fit over a truncated decay is a fit
-        // over a curve that has not finished bending, and the r-squared guard below then
-        // throws the band away — which is how a 4 s capture lost Cloud's low bands
-        // entirely while reporting its top one.
+        // Long enough for the tail it asks for: a fit over a truncated decay is a fit over
+        // a curve that has not finished bending, and the r-squared guard below then throws
+        // the band away. A 4 s capture loses Cloud's low bands and keeps its top one.
         let secs = (settings.decay_secs * 1.5).max(2.0);
         let n = (SR * secs) as usize;
 
@@ -72,11 +67,9 @@ fn main() {
         for hz in BANDS {
             let filtered = dsp_measure::octave_band(&left, hz, SR);
             let edc = dsp_measure::schroeder_edc(&filtered);
-            // A band with almost nothing in it still fits a line, and the line is almost
-            // flat, so the extrapolation to -60 dB comes back as hundreds of seconds. A
-            // first run of this reported 894.84 s at 8 kHz for a delay preset whose top
-            // end is simply gone. The r-squared the fit already reports is the guard:
-            // below it the decay is not a straight line and the number means nothing.
+            // A band with almost nothing in it still fits a line, and an almost flat line
+            // extrapolates to hundreds of seconds: 894.84 s at 8 kHz for a delay preset
+            // whose top end is gone. The r-squared the fit reports is the guard.
             let t60 = dsp_measure::decay(&edc, SR)
                 .filter(|d| d.r_squared >= MIN_R_SQUARED)
                 .map(|d| d.t60);
@@ -116,15 +109,14 @@ fn main() {
 
 /// Arrival by arrival, for the presets whose sound is a pattern rather than a wash.
 ///
-/// A table of decay and density says nothing about these: a figure that comes round is
-/// the same density as one that marches away. What it is, is where each arrival lands in
-/// time and across the field.
+/// A table of decay and density says nothing about these, a figure that comes round being
+/// the same density as one that marches away. Where each arrival lands in time and across
+/// the field is what differs.
 fn patterns() {
     let mut any = false;
     for preset in presets::all() {
-        // A pattern is a tap layout or two sides that disagree: both are heard as
-        // where the arrivals land rather than as a density, and neither shows up in a
-        // table of decay times.
+        // A pattern is a tap layout or two sides that disagree, both heard as where the
+        // arrivals land rather than as a density.
         let two_sided = (preset.settings.delay_ms.0 - preset.settings.delay_ms.1).abs() > 1.0
             && preset.settings.levels.delay_level > 0.0;
         if preset.settings.taps <= 1 && !two_sided {
@@ -193,10 +185,9 @@ fn patterns() {
             if !(rising && falling) || (last > 0 && k - last <= guard) {
                 continue;
             }
-            // Energy over the window rather than the peak sample. A peak compares a hard
-            // pan against a centre one as if equal power were a level change, and reads
-            // whatever the interpolator left at one instant; the energy in the window is
-            // the arrival.
+            // Energy over the window, not the peak sample: a peak compares a hard pan
+            // against a centre one as if equal power were a level change, and reads
+            // whatever the interpolator left at one instant.
             let lo = k.saturating_sub(guard);
             let hi = (k + guard).min(n - 1);
             let (mut sum_l, mut sum_r) = (0.0f32, 0.0f32);

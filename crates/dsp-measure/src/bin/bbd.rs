@@ -1,49 +1,25 @@
 //! Where does the character of a bucket-brigade chorus actually come from?
 //!
-//! Three candidates were on the table, and the folklore ranks them in the order this bin
-//! is built to disagree with:
+//! Two candidates make the pitch sweep asymmetric, so "it sounds lopsided" cannot tell
+//! them apart. What distinguishes them is which asymmetry:
 //!
-//! * **The clock mapping.** A BBD has no read pointer, only a clock, and its delay is
-//!   `tau = N / 2 f_clock`. So the LFO modulates the clock and the *time* moves as the
-//!   reciprocal of it — further out than it moves in, for a symmetric swing.
-//! * **Up/down rate asymmetry.** The CE-2's LFO is an RC triangle whose charge and
-//!   discharge paths differ, which this project already models as `Lfo::set_skew` (R78).
-//! * **Delay-time darkening.** The clock-coupled anti-alias filter, which
-//!   `bbd_cutoff_hz` already has. Not measured here: it is a brightness claim and this
-//!   bin only reads pitch.
+//! * A skewed LFO, the CE-2's RC triangle, reaches the same two delay times as an unskewed
+//!   one and takes different lengths of time getting between them, so the excursion is
+//!   symmetric and the pitch deviation is not.
+//! * A clock-mapped sweep reaches different delay times, so the excursion is asymmetric
+//!   and the peak pitch deviation is not
+//!   (`dsp-core/src/primitives/README.md`, and the retraction beside it).
 //!
-//! **The two pitch candidates are separable, and that is the whole design of this bin.**
-//! Both of them make the sweep asymmetric, so "it sounds lopsided" cannot tell them apart.
-//! What distinguishes them is *which* asymmetry:
+//! So the bin prints both ratios per setting, position and velocity, and a mechanism shows
+//! in one or in both. Reading only whether the result is lopsided would confirm the
+//! hypothesis by finding an asymmetry of the wrong kind (ADR-0012).
 //!
-//! * A **skewed** LFO reaches the same two delay times as an unskewed one and takes
-//!   different lengths of time getting between them. So the excursion is symmetric and the
-//!   pitch deviation is not.
-//! * A **clock-mapped** sweep reaches different delay times. So the excursion is
-//!   asymmetric — and the pitch deviation, it turns out, is not.
+//! The clock-coupled anti-alias filter is the third candidate and is not measured here,
+//! being a brightness claim where this reads pitch alone (`--bin character`).
 //!
-//! **That last clause is a retraction, and it is why this bin reads two figures instead of
-//! one.** The clock mapping was expected to lean the pitch over as well, on the argument
-//! that `d tau / dt` carries a factor of `1/(1 - delta m)^2` and that factor is larger on
-//! the long side. It is — but the *peak* deviation does not happen on the long side. It
-//! happens where `dm/dt` is largest, which is at `m = 0`, and `m = 0` is exactly where
-//! that factor is one. Both crossings of zero, rising and falling, see a factor of one. So
-//! the mapping moves where the sweep reaches and leaves the peak deviation where it was,
-//! and the asymmetric *pitch* a bucket brigade is described by comes from the LFO's own
-//! rise-and-fall asymmetry rather than from the clock.
-//!
-//! The mapping earns its place for a different reason, which the depth sweep below shows:
-//! at the same nominal depth the long side reaches much further, so there is more total
-//! pitch movement for the same setting. It is a depth effect, not a shape one.
-//!
-//! Reading both figures per setting says which mechanism is in play, rather than asking
-//! whether the result is lopsided at all. Reading only the second one would have confirmed
-//! the hypothesis by finding an asymmetry and not asking which kind. ADR-0012.
-//!
-//! Pitch is read the way `--bin cents` reads it — upward zero crossings of a settled tone,
-//! no FFT — but per interval rather than over the whole window, because the quantity
-//! wanted here is the *instantaneous* deviation at the extremes of the sweep and not its
-//! average, which is zero by construction for any sweep that returns to where it started.
+//! Pitch is read as `--bin cents` reads it, from upward zero crossings of a settled tone,
+//! but per interval rather than over the window: what is wanted is the instantaneous
+//! deviation at the extremes, and the average is zero for any sweep that returns.
 
 use dsp_core::{LfoShape, ModMapping, StereoDelay};
 use dsp_measure::SAMPLE_RATE as SR;
@@ -68,9 +44,7 @@ struct Reading {
 }
 
 impl Reading {
-    /// Both asymmetries as ratios, which is the pair of numbers this bin exists to print.
-    /// One is the position and the other is the velocity, and a mechanism shows in one or
-    /// in both.
+    /// Both asymmetries as ratios: position and velocity.
     fn excursion_ratio(&self) -> f32 {
         self.out_ms / self.back_ms.max(1e-9)
     }
@@ -98,8 +72,8 @@ fn measure(mapping: ModMapping, depth_ms: f32, skew: f32, shape: LfoShape) -> Re
     let (mut ol, mut or_) = (vec![0.0f32; block], vec![0.0f32; block]);
 
     let mut wet: Vec<f32> = Vec::with_capacity(total);
-    // The read position per block, so the excursion is read from the thing itself rather
-    // than recomputed from the parameters it was set from.
+    // The read position per block, so the excursion comes from the delay rather than from
+    // the parameters it was set from.
     let mut reads: Vec<f32> = Vec::with_capacity(total / block);
     while wet.len() < total {
         for k in 0..block {
@@ -134,9 +108,8 @@ fn measure(mapping: ModMapping, depth_ms: f32, skew: f32, shape: LfoShape) -> Re
     }
     let mut flat = 0.0f32;
     let mut sharp = 0.0f32;
-    // Over several periods rather than one: a single period at this carrier is 48
-    // samples, and the crossing interpolation's own error is a sizeable share of the
-    // deviation being chased at chorus depths. ADR-0012's rule, applied in the small.
+    // Over several periods: one period at this carrier is 48 samples, and the crossing
+    // interpolation's own error is a sizeable share of the deviation at chorus depths.
     const SPAN: usize = 16;
     for w in crossings.windows(SPAN + 1) {
         let period = (w[SPAN] - w[0]) / SPAN as f32;
@@ -184,8 +157,8 @@ fn main() {
             measure(ModMapping::Clock, depth, 0.0, LfoShape::Sine),
         ));
     }
-    // The candidate this bin is built to rank against the mapping. Full skew, which is
-    // further than any real RC network goes, so it is the most generous case for it.
+    // Full skew, further than any real RC network goes, so it is the mapping's most
+    // generous rival.
     for skew in [0.5f32, 1.0] {
         rows.push((
             format!("linear, 11% depth, skew {skew}"),

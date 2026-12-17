@@ -2,7 +2,7 @@
 //!
 //! The idea is a tremolo the signal has to earn: release governs how fast gain reduction
 //! recovers, so walking it makes the recovery alternately lazy and eager, and the
-//! amplitude moves — but only where the compressor is working. The question this bin
+//! amplitude moves, but only where the compressor is working. The question this bin
 //! exists to answer is how much it moves, and on what material, because release acts only
 //! while gain reduction is coming *back* and different material gives it very different
 //! amounts of recovering to do.

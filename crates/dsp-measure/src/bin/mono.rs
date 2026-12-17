@@ -1,15 +1,15 @@
-//! Is a true single-line slapback reachable, and which controls break it? (R56)
+//! Is a true single-line slapback reachable, and which controls break it?
 //!
 //! `MonoToMono` sums the input and collapses the output at the very end, deliberately, so
-//! the wet path can develop a field before it is folded down. The consequence R56 reports
+//! the wet path can develop a field before it is folded down. The consequence reported
 //! is that two delay sides running at different times are still two delays when they are
 //! summed: mono out is not one line, it is two lines added up.
 //!
 //! So "mono" is a claim about the output, and "one line" is a claim about the structure,
 //! and this measures both separately:
 //!
-//! * **arrivals** — how many echoes land, from the summed signal. One line means one.
-//! * **sides** — how far apart the two channels are before the collapse, as the energy in
+//! * **arrivals**. How many echoes land, from the summed signal. One line means one.
+//! * **sides**. How far apart the two channels are before the collapse, as the energy in
 //!   their difference against the energy in their sum, in dB. Below about -60 dB they are
 //!   the same signal; a figure near 0 dB means the two channels share almost nothing.
 //!
@@ -111,7 +111,7 @@ fn row(name: &str, settings: &Settings) {
 }
 
 fn main() {
-    println!("Is a single-line slapback reachable, and what breaks it? (R56)\n");
+    println!("Is a single-line slapback reachable, and what breaks it?\n");
     println!(
         "  {:<42} {:>3}  {:>7}  arrivals (ms)",
         "setting", "n", "sides"
@@ -130,7 +130,7 @@ fn main() {
     );
 
     // Each control that can put the two sides out of step, one at a time, with the mode
-    // still saying mono. These are the ones R57 would have to grey out.
+    // still saying mono. These are the ones a panel would have to grey out.
     let mono = Settings {
         channels: Channels::MonoToMono,
         ..slapback

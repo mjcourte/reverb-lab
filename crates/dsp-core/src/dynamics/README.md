@@ -66,8 +66,8 @@ The detector rectifies, so its input is at twice the key's frequency. A release 
 
 ### One ratio knob for gate and expander, in either of two positions
 
-A gated-reverb sound needs a gate across the wet output. A dynamic feed — quiet playing
-never reaching the effects — needs one ahead of them. Hardware splits gate and expander
+A gated-reverb sound needs a gate across the wet output. A dynamic feed, quiet playing
+never reaching the effects, needs one ahead of them. Hardware splits gate and expander
 with a mode switch. Here it is one block with a `ratio` parameter and a position selector:
 off, into the effects, or across the wet output.
 

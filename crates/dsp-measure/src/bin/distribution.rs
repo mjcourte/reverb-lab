@@ -5,7 +5,7 @@
 //! Focus decides where the input enters: at zero it is spread over every line, at one it
 //! goes into the first line of each ring. Under rings that is the difference between a wash
 //! and a circulating delay, and `--bin topology` shows it plainly. Under Scatter there is
-//! one ring, so full focus means one line of sixteen — and the question this bin exists for
+//! one ring, so full focus means one line of sixteen, and the question this bin exists for
 //! is whether that is audible at all once the matrix has mixed it, or whether a Scatter
 //! network simply erases where the energy came in.
 //!

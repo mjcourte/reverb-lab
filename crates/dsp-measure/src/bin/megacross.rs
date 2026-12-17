@@ -17,7 +17,7 @@ use dsp_measure::SAMPLE_RATE as SR;
 /// Two tap engines in parallel, optionally feeding each other's input.
 ///
 /// The cross path is a block boundary late, which is what a plugin can actually do with two
-/// separate `StereoDelay`s — a sample-accurate cross would need them to be one object, and
+/// separate `StereoDelay`s, a sample-accurate cross would need them to be one object, and
 /// that object is the FDN this project already has.
 fn render(cross: f32, feedback: f32, taps_each: usize, secs: f32) -> Vec<f32> {
     let mut a = StereoDelay::new(SR, 3.0);

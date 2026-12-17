@@ -6,12 +6,12 @@
 //! Two things want it. A spring reverb's signature is a chirp whose frequency slides with
 //! time, and a slope is a ridge, not a number. And micropitch's cents figure is a mean
 //! over seconds, which hides whether the pitch is steady at that value or wandering
-//! around it — the zero-crossing measurement in `cents` cannot tell those apart, and this
+//! around it, the zero-crossing measurement in `cents` cannot tell those apart, and this
 //! can.
 //!
 //! # Refining the peak
 //!
-//! A bin is `SR/N` wide — about 12 Hz here — which is far too coarse for a nine-cent
+//! A bin is `SR/N` wide, about 12 Hz here, which is far too coarse for a nine-cent
 //! question, where the whole effect is 5 Hz at 1 kHz. Fitting a parabola through the
 //! peak bin and its two neighbours in the log domain recovers the true peak to a small
 //! fraction of a bin, which is the standard trick and costs three multiplies. The

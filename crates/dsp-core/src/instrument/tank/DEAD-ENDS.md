@@ -37,7 +37,7 @@ Worth stating plainly, because it would otherwise look like a missing feature: a
 Each is a trap the next person would fall into.
 
 1. **The driver was never in the chain.** The edit that was meant to place it matched nothing, so
-   for an hour every reading of it was exactly a bypassed pair — the sound was plausible, the code
+   for an hour every reading of it was exactly a bypassed pair. The sound was plausible, the code
    read correctly, and the numbers were a lie.
    `each_tank_stage_is_wired_to_its_own_end_of_the_network` exists for this: it asserts that
    driver-only differs from bypassed, that recovery-only does, and that the two differ from each

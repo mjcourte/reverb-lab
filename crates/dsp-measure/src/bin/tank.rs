@@ -1,21 +1,17 @@
 //! The two amplifier stages around the tank, and the measurement that separates them.
 //!
-//! Both stages are the same device at the same drive seeing roughly the same level, so the
-//! only thing that differs is where they sit. In steady state that difference does not show
-//! at all: a nonlinearity in front of a nearly linear network and the same one behind it
-//! read within a couple of dB of each other. The signature is in the *decay*. The driver's
-//! harmonics were made before the network and are reverberated along with everything else,
-//! so their level relative to the fundamental tracks whatever a reverberated harmonic does;
-//! the recovery stage's are made from the tail itself, and a compressive stage makes
-//! distortion in proportion to level, so they fall away as the tail does.
-//! `dsp-core/src/instrument/tank/README.md`.
+//! Both stages are the same device at the same drive seeing roughly the same level, so only
+//! their position differs, and in steady state that does not show. The signature is in the
+//! decay: the driver's harmonics are made before the network and reverberate with
+//! everything else, while the recovery stage's are made from the tail itself and a
+//! compressive stage distorts in proportion to level, so they fall away as the tail does
+//! (`dsp-core/src/instrument/tank/README.md`).
 //!
-//! **One capture is not a measurement here.** The driver's third harmonic reaches a probe
-//! through the network's response at 1200 Hz while its fundamental arrives through the
-//! response at 400 Hz, and those two are independent: the ratio of the pair scatters by
-//! tens of dB from one mode layout to the next, which is far more than the trend being
-//! chased. Every figure below is taken over independent layouts and two tones, which is the
-//! discipline ADR-0012 states and R23 is the cautionary tale for.
+//! One capture is not a measurement here. A third harmonic reaches a probe through the
+//! network's response at 1200 Hz while its fundamental arrives through the response at
+//! 400 Hz, and the ratio of two independent responses scatters by tens of dB from one mode
+//! layout to the next. Every figure is taken over independent layouts and two tones
+//! (ADR-0012, and `dsp-core/src/controls/DEAD-ENDS.md`).
 
 use dsp_core::dynamics::limiter::MAX_CEILING_DB;
 use dsp_core::{GateAt, Settings, ValveKind};
@@ -26,17 +22,14 @@ const BURST_SECS: f32 = 0.6;
 const TAIL_SECS: f32 = 1.5;
 const LEVEL: f32 = 0.8;
 
-/// Headroom under the limiter, which is the last thing in the chain and whose ceiling
-/// cannot be lifted out of the way: [`MAX_CEILING_DB`] is 0 dBFS, so a bench that leaves
-/// the wet path at unity is measuring the limiter as well. The first run here read a peak
-/// of exactly 1.000 at five of six sizes, which is that clamp and not the network.
-/// Trimming Late Level is the way out, because both stages sit ahead of it.
+/// Headroom under the limiter, whose ceiling cannot be lifted out of the way:
+/// [`MAX_CEILING_DB`] is 0 dBFS, so a bench at unity reads a peak of exactly 1.000 and
+/// measures the clamp. Late Level is the way out, both stages sitting ahead of it.
 const WET_TRIM: f32 = 0.25;
 
-/// Raised-cosine ends on the burst. A hard gate injects broadband energy that the network
-/// reverberates, and that lands in the harmonic's bin as a floor: the first attempt here
-/// bottomed out near -55 dBc in every column at once, which is the floor and not the
-/// stage. Fading the ends is what lets the ratio keep falling.
+/// Raised-cosine ends on the burst. A hard gate injects broadband energy the network
+/// reverberates, which lands in the harmonic's bin as a floor near -55 dBc in every column
+/// at once. Fading the ends is what lets the ratio keep falling.
 const FADE_SECS: f32 = 0.025;
 
 /// Where down the tail the ratio is read, in seconds from the burst's end.
@@ -153,7 +146,7 @@ fn mean(values: impl Iterator<Item = f32>) -> f32 {
 /// Every (tail level, third-harmonic ratio) pair the probes yield, grouped by probe.
 ///
 /// The third harmonic rather than the second: both devices put a second out by their
-/// asymmetry, so an odd harmonic keeps *where the stage sits* — the thing being measured —
+/// asymmetry, so an odd harmonic keeps *where the stage sits*, the thing being measured,
 /// clear of *which half it clips*.
 fn down_the_tail(kind: ValveKind, driver: f32, recovery: f32) -> Vec<Vec<(f32, f32)>> {
     let window = (WINDOW_SECS * SR) as usize;
@@ -175,9 +168,9 @@ fn down_the_tail(kind: ValveKind, driver: f32, recovery: f32) -> Vec<Vec<(f32, f
 
 /// How many dB the harmonic ratio moves per dB the tail falls, by least squares.
 ///
-/// A regression rather than a difference of two probes, because the per-probe ratio
-/// scatters: a slope over every capture at every probe uses all of the data and is not
-/// hostage to which mode layout happened to put a null under one of them.
+/// A regression rather than a difference of two probes, since the per-probe ratio scatters:
+/// a slope over every capture uses all of the data and is not hostage to which mode layout
+/// put a null under one probe.
 fn slope_against_level(points: &[Vec<(f32, f32)>]) -> f32 {
     let flat: Vec<(f32, f32)> = points.iter().flatten().copied().collect();
     let mx = mean(flat.iter().map(|p| p.0));
@@ -320,14 +313,11 @@ fn the_two_amplifiers_are_still_two_amplifiers_here() {
 
 /// How far up the control's travel the departure holds.
 ///
-/// It does not hold at the top, and the reason is in the device rather than in the
-/// arrangement: a valve's drive is a threshold coming down, and at full drive the threshold
-/// reaches zero, so the conduction term that moves the operating point is driven by the
-/// whole rectified signal rather than by what exceeds a knee. A shift proportional to level
-/// is scale-invariant — the same *relative* distortion at every level — so the stage stops
-/// linearising as the tail decays and the departure narrows. That is a fact about `Valve`
-/// which the delay's own devices never had to face, because nothing there was ever asked to
-/// linearise as a signal faded.
+/// It does not hold at the top, and the reason is the device rather than the arrangement.
+/// A valve's drive is a threshold coming down, and at full drive the threshold reaches
+/// zero, so the whole rectified signal moves the operating point rather than what exceeds a
+/// knee. A shift proportional to level is scale-invariant, the same relative distortion at
+/// every level, so the stage stops linearising as the tail decays.
 fn the_departure_narrows_as_the_threshold_reaches_zero() {
     println!("\n== the departure, across the control's travel ==");
     println!("Driver and recovery slopes at each drive, and the gap between them. The driver");

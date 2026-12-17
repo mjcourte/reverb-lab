@@ -2,29 +2,27 @@
 //!
 //! Three questions, in the order they have to be asked.
 //!
-//! **Are the sidebands where multiplication says they are?** A tone times a sine carrier is
+//! Are the sidebands where multiplication says they are? A tone times a sine carrier is
 //! energy at the sum and the difference and nowhere else, each at half the amplitude of the
 //! product, so the first table is the instrument agreeing with the arithmetic. It also says
-//! what [`dsp_core::RingMod::set_depth`] does to the input tone, which is the whole of this
-//! block's design claim: the gain's mean is `1 - depth`, so the surviving tone should fall
-//! 6 dB as the depth doubles and vanish at one.
+//! what [`dsp_core::RingMod::set_depth`] does to the input tone
+//! (`dsp-core/src/effects/README.md`).
 //!
-//! **Do the three names measure apart?** Tremolo, AM and ring modulation are regions of one
-//! control (`dsp-core/src/effects/README.md`), and a region is only worth naming if it
-//! measures differently from its
-//! neighbours — the same bar `--bin regions` holds the network's rooms to.
+//! Do the three names measure apart? Tremolo, AM and ring modulation are regions of one
+//! control, and a region is worth naming only if it measures differently from its
+//! neighbours, the same bar `--bin regions` holds the network's rooms to.
 //!
-//! **What folds?** Multiplying puts energy at the sum of every pair of partials, and a sum
+//! What folds? Multiplying puts energy at the sum of every pair of partials, and a sum
 //! above Nyquist comes back as something unrelated to either. Nothing here band-limits the
-//! product, so the question is not whether it folds but at what settings and how loudly.
+//! product, so the question is at what settings and how loudly.
 //!
-//! The fold is measured by **difference against an oversampled render of the same
-//! settings**, rather than by predicting where each image should land. The reference runs
-//! at [`OVERSAMPLE`] times the rate with a window [`OVERSAMPLE`] times as long, so the two
-//! spectra share a bin spacing and can be subtracted bin by bin; everything the base render
-//! has below Nyquist that the reference does not have is energy that folded. That way the
-//! figure does not depend on a list of which images were expected, which is exactly the
-//! thing a wrong carrier harmonic model would get wrong without saying so.
+//! The fold is measured by difference against an oversampled render of the same settings,
+//! rather than by predicting where each image should land. The reference runs at
+//! [`OVERSAMPLE`] times the rate with a window [`OVERSAMPLE`] times as long, so the two
+//! spectra share a bin spacing and subtract bin by bin, and whatever the base render has
+//! below Nyquist that the reference does not is energy that folded. The figure then does
+//! not depend on a list of expected images, which a wrong carrier model would get wrong
+//! without saying so.
 
 use dsp_core::{ring_region, LfoShape, RingMod, RingRegion};
 use dsp_measure::{levels, Levels, SAMPLE_RATE};
@@ -38,8 +36,8 @@ const OVERSAMPLE: usize = 4;
 const WINDOW: usize = 1 << 15;
 
 /// The level a folded partial has to reach before it is worth calling out, in dB below the
-/// input tone. Not a threshold of hearing — it is where a partial stops being maskable by
-/// the program material that produced it, which is a judgement and is labelled as one.
+/// input tone. Not a threshold of hearing: roughly where a partial stops being maskable by
+/// the material that produced it, which is a judgement.
 const NOTABLE_DB: f32 = -60.0;
 
 /// One render's spectrum, at whatever rate it was taken.
@@ -52,10 +50,9 @@ fn render(tone_hz: f32, carrier_hz: f32, depth: f32, shape: f32, rate_multiple: 
     ring.set_depth(depth);
     ring.set_shape_axis(shape);
 
-    // Phase wrapped in double, rather than `sin(TAU * f * k / fs)`. The argument of that
-    // form reaches four million radians over the reference render, where an `f32` has no
-    // fraction left to hold and the tone comes out as noise — which the first version of
-    // this bin reported as 36 dB of folded energy at settings that cannot fold at all.
+    // Phase wrapped in double, not `sin(TAU * f * k / fs)`, whose argument reaches four
+    // million radians over the reference render: an `f32` has no fraction left there and
+    // the tone comes out as noise, which reads as folded energy.
     let mut phase = 0.0f64;
     let step = tone_hz as f64 / sample_rate as f64;
     let mut l: Vec<f32> = Vec::with_capacity(window);
@@ -86,12 +83,11 @@ struct Fold {
 /// How far below the input tone a reference bin has to sit before it counts as empty, in
 /// dB.
 ///
-/// The difference is only readable where the reference has nothing. Two renders of the
-/// same settings agree on a strong partial to about six thousandths of a decibel, and on a
-/// partial 6 dB down that is already a difference of -38 dB — so subtracting them at a
-/// partial measures the arithmetic rather than the fold. In an empty bin they agree to
-/// about -110 dB, which is the headroom this needs. What it gives up is a fold that lands
-/// on top of a partial, which the partial masks anyway.
+/// The difference is readable only where the reference has nothing. Two renders of the
+/// same settings agree on a strong partial to about six thousandths of a decibel, which on
+/// a partial 6 dB down is a difference of -38 dB, so subtracting at a partial measures the
+/// arithmetic. In an empty bin they agree to about -110 dB, which is the headroom this
+/// needs. What it gives up is a fold landing on a partial, which that partial masks.
 const EMPTY_DB: f32 = -80.0;
 
 fn fold(tone_hz: f32, carrier_hz: f32, depth: f32, shape: f32) -> Fold {
@@ -217,10 +213,9 @@ fn what_folds() {
     println!("of the same settings does not, in dB against the input tone. Depth 1 throughout,");
     println!("which is the worst case: the carrier is at full excursion.\n");
 
-    // The floor first, and every row below is read against it. A sine carrier at 500 Hz
-    // on a 1 kHz tone puts its highest partial at 1.5 kHz, so nothing it produces can
-    // reach Nyquist and whatever this difference reports is the method's own noise: two
-    // renders whose oscillators accumulated phase in `f32` at two different rates.
+    // The floor, which every row below is read against. A sine carrier at 500 Hz on a
+    // 1 kHz tone puts its highest partial at 1.5 kHz, so nothing it produces can reach
+    // Nyquist and what the difference reports is the method's own noise.
     let floor = fold(1_000.0, 500.0, 1.0, 0.0);
     println!(
         "    floor: a sine carrier with nothing above Nyquist to fold reads {:+.2} dB,",
@@ -228,12 +223,10 @@ fn what_folds() {
     );
     println!("    which is this method's noise and not a fold.\n");
 
-    // Every figure here is incommensurate with 48 kHz on purpose. Round numbers hide the
-    // answer rather than giving it: 48 kHz is twelve times 4 kHz, so with a 4 kHz carrier
-    // every image folds back onto a partial that is already there, the mask takes it as
-    // belonging, and the row reads as though nothing folded. It is a real property — an
-    // image landing on a harmonic is masked by it — but it is a property of that carrier
-    // setting and not of the block, and a table of such rows would be saying nothing.
+    // Incommensurate with 48 kHz on purpose. 48 kHz is twelve times 4 kHz, so with a
+    // 4 kHz carrier every image folds back onto a partial already there and the row reads
+    // as though nothing folded. That masking is real, but it is a property of the carrier
+    // setting rather than of the block.
     println!("    shape      tone   carrier    worst     at        all of it  readable");
     for shape in [0.0f32, 1.0] {
         for tone_hz in [980.0f32, 5_170.0, 11_030.0] {

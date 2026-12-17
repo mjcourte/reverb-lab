@@ -60,7 +60,7 @@ There is no decay control. Decay here is a consequence of the lengths, the feedb
 
 ### The chain lives with the components, not with the plugin
 
-`engine` is the chain — the delay, the two pre-delay lines, the network, and the shared output stage of micropitch, post filters, ducking and limiter, in that order, over plain slices. It is the one module in the crate allowed to know the order of the stages, and the crate header says so. The plugin keeps the parameters, the panel and the host contract.
+`engine` is the chain: the delay, the two pre-delay lines, the network, and the shared output stage of micropitch, post filters, ducking and limiter, in that order, over plain slices. It is the one module in the crate allowed to know the order of the stages, and the crate header says so. The plugin keeps the parameters, the panel and the host contract.
 
 With the core holding components and no assembly, nothing could measure what the instrument does, only what its pieces do one at a time. The gap has a shape worth naming: **the claims most likely to be wrong are precisely the ones about interaction.** Series and parallel are positions on five controls rather than a routing mode, so the routing table in the plugin's header was a set of assertions about the assembled chain that nothing could test, and the test guarding preset notes had to *forbid* measured figures rather than check them.
 

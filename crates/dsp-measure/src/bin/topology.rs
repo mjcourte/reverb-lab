@@ -231,7 +231,7 @@ fn rings_vs_density() {
     // wrong that gets re-derived from first principles every time somebody looks at the
     // matrix. Measured, density, mixing time and T60 come out flat across every ring
     // count. The one figure that moves is L/R correlation, and only at sixteen rings,
-    // where it reaches +1.000 — sixteen rings of one line each is sixteen independent
+    // where it reaches +1.000: sixteen rings of one line each is sixteen independent
     // delays, so there is nothing left to decorrelate the channels. Under uniform
     // injection every line is struck at once and its own delay sounds, which buries the
     // circulating pattern the ring count is supposed to produce: the topology does not

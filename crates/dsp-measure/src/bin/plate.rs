@@ -1,7 +1,7 @@
 //! How close the existing network gets to a plate, and where it falls short.
 //!
 //! Two delay lines cross-coupled by the ring, with heavy in-loop diffusion, is the
-//! figure-eight's own shape expressed in this structure (R27). Measuring it says what a
+//! figure-eight's own shape expressed in this structure. Measuring it says what a
 //! sibling network would have to beat, and the answer is specific: the two-line
 //! configuration is as dense as any of them late and almost empty early, because the
 //! only place the loop is read is the end of each line.
@@ -199,10 +199,10 @@ fn main() {
 /// What the interior taps do to the level, which is what their normalisation is for.
 ///
 /// The taps are treated as incoherent with the line ends, so the output is divided by the
-/// square root of the number of reads. They are not fully incoherent — they read the same
-/// delay a little earlier — so the term under-compensates, and this is the sweep that says
-/// by how much. The late window moving down is the control working rather than an error:
-/// the whole response is held and some of its energy moves earlier.
+/// square root of the number of reads. They are not fully incoherent, reading the same
+/// delay a little earlier, so the term under-compensates and this says by how much. The
+/// late window moving down is the control working: the whole response is held and some of
+/// its energy moves earlier.
 fn level_shift(sr: f32) {
     println!("\n  interior taps off against full, at T60 2.0 s:");
     println!("  lines  diffusion   whole response   300-800 ms");
@@ -232,12 +232,11 @@ fn level_shift(sr: f32) {
 
 /// What the taps cost per sample, which is the reason they default to off.
 ///
-/// Six cubic reads a line is more arithmetic than the rest of the line put together at
-/// low line counts, and the reads are scattered through a buffer much larger than the
-/// cache, so the figure is dominated by misses rather than by multiplies. Linear
-/// interpolation costs about half as much and was measured too; cubic is kept because
-/// `size` sweeps these positions, which is the rule in
-/// `dsp-core/src/primitives/allpass/README.md`.
+/// Six cubic reads a line is more arithmetic than the rest of the line put together at low
+/// line counts, and the reads are scattered through a buffer much larger than the cache, so
+/// misses dominate the figure. Linear interpolation costs about half as much; cubic is kept
+/// because `size` sweeps these positions
+/// (`dsp-core/src/primitives/allpass/README.md`).
 fn cost(sr: f32) {
     use std::time::Instant;
     let _guard = dsp_core::DenormalGuard::new();
@@ -255,9 +254,8 @@ fn cost(sr: f32) {
             let (mut l, mut r) = (vec![0.0f32; 256], vec![0.0f32; 256]);
             let mut impulse = vec![0.0f32; 256];
             impulse[0] = 1.0;
-            // Warm the tail, so the timing covers a loop doing real work rather than one
-            // multiplying zeros — denormals are flushed, but an empty network is still
-            // not what the host pays for.
+            // Warm the tail, so the timing covers a loop doing real work. Denormals are
+            // flushed, but an empty network is still not what the host pays for.
             rev.process(&impulse, &impulse, &mut l, &mut r);
             for _ in 0..200 {
                 rev.process(&block, &block, &mut l, &mut r);
@@ -280,10 +278,10 @@ fn cost(sr: f32) {
 
 /// The three things that could fill the early window at low line counts, measured.
 ///
-/// Only one of them does anything, and not enough: extra pickups. Input diffusion moves
-/// the early window at four lines and not at all at two, which is the clue — the input
-/// chain smears what arrives, and at two lines almost nothing arrives in that window to
-/// smear. `dsp-core/src/fdn/README.md` has the conclusion the three rows together force.
+/// Only extra pickups do anything, and not enough. Input diffusion moves the early window
+/// at four lines and not at two, which is the clue: the input chain smears what arrives, and
+/// at two lines almost nothing arrives in that window to smear
+/// (`dsp-core/src/fdn/README.md`).
 fn what_fills_it(sr: f32) {
     println!("\n  what fills the early window, ring topology, in-loop diffusion 0.8:");
     println!("  lines  input diff  taps   30-100ms  100-300ms      mix");
@@ -334,9 +332,8 @@ fn what_fills_it(sr: f32) {
 
 /// Taps against more lines, at equal cost, along the density spine.
 ///
-/// The question wiring the taps into the spine would have to answer: for a given number
-/// of nanoseconds, is early density cheaper to buy with pickups or with delay lines? The
-/// answer is lines, which is why the spine does not drive this control.
+/// For a given number of nanoseconds, is early density cheaper to buy with pickups or with
+/// delay lines? Lines, which is why the spine does not drive this control.
 fn on_the_spine(sr: f32) {
     println!("\n  along the density spine, taps against more lines:");
     println!("  density  lines  taps   30-100ms  100-300ms      mix    ns/sample");

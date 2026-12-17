@@ -27,9 +27,8 @@ pub struct Decay {
 
 /// Schroeder backward integration: the energy decay curve in dB, normalised to 0 dB.
 ///
-/// Integrating the squared IR from the tail backwards removes the fluctuation you get
-/// from reading the squared IR directly, which is what makes a straight-line fit
-/// meaningful in the first place.
+/// Integrating the squared IR backwards from the tail removes the fluctuation a squared IR
+/// read directly carries, which is what makes a straight-line fit meaningful at all.
 pub fn schroeder_edc(ir: &[f32]) -> Vec<f32> {
     let mut edc = vec![0.0f32; ir.len()];
     let mut acc = 0.0f64;
@@ -49,9 +48,9 @@ pub fn schroeder_edc(ir: &[f32]) -> Vec<f32> {
 
 /// Least-squares fit of an EDC between two dB levels, extrapolated to -60 dB.
 ///
-/// The default window is -5 dB to -35 dB (i.e. T30, the ISO 3382 convention): starting
-/// below 0 dB skips the direct sound and the early reflections, and stopping at -35 dB
-/// stays above the noise or numerical floor.
+/// The default window is -5 to -35 dB, the ISO 3382 T30 convention: starting below 0 dB
+/// skips the direct sound and the early reflections, and stopping at -35 dB stays above the
+/// noise or numerical floor.
 pub fn decay_from_edc(edc_db: &[f32], sample_rate: f32, from_db: f32, to_db: f32) -> Option<Decay> {
     let start = edc_db.iter().position(|&v| v <= from_db)?;
     let end = edc_db.iter().position(|&v| v <= to_db)?;
@@ -93,17 +92,11 @@ pub fn decay_from_edc(edc_db: &[f32], sample_rate: f32, from_db: f32, to_db: f32
 
 /// Fit with the standard T30 window.
 ///
-/// On a **banded** curve this is a decay time. On a broadband one it is a straight-line
-/// fit to something that is not a straight line: the tail is a sum of bands that decay at
-/// different rates, so the broadband curve bends, and where the window lands on that bend
-/// depends on how much spectrum there is to integrate. That makes a broadband T60 a
-/// function of the sample rate: measured 44.1 kHz against 192 kHz it reads 20.4 % shorter at
-/// a 1 s request, 14.5 % at 2 s and 10.1 % at 3 s, while every octave band held within a
-/// few per cent of its own value throughout.
-///
-/// So a broadband figure is usable for comparing two settings at one sample rate, which is
-/// what `matrixmod` and `topology` do with it, and is not comparable to anything measured
-/// at another rate. Quote the bands. See ADR-0023.
+/// On a banded curve this is a decay time. On a broadband one it is a straight-line fit to
+/// something that is not a straight line, and so a function of the sample rate
+/// (`../../DEAD-ENDS.md`). A broadband figure compares two settings at one rate, which is
+/// what `matrixmod` and `topology` ask of it, and nothing across rates. Quote the bands
+/// (ADR-0023).
 pub fn decay(edc_db: &[f32], sample_rate: f32) -> Option<Decay> {
     decay_from_edc(edc_db, sample_rate, -5.0, -35.0)
 }

@@ -1,4 +1,4 @@
-//! What the gate's controls actually do, in milliseconds and decibels (the R18 item).
+//! What the gate's controls actually do, in milliseconds and decibels.
 //!
 //! The unit tests assert that each control works. This prints the numbers behind them,
 //! because two of them do not mean what the knob says and that is worth having written

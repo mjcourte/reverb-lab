@@ -8,7 +8,7 @@
 //! Two candidates, both landing near the same frequency, which is why this needs a
 //! spectrum rather than an argument. At the preset's downsample of 3.03 the decimated
 //! Nyquist is `48000 / 3.03 / 2` = 7.9 kHz. That is both the highest frequency the
-//! decimated path can carry *and* the corner the anti-alias filter is set to — and the
+//! decimated path can carry *and* the corner the anti-alias filter is set to, and the
 //! second section of a 4th-order Butterworth has a Q of 1.31, which peaks above unity
 //! near that corner. A peak above unity inside a feedback loop is not a filter, it is an
 //! oscillator.

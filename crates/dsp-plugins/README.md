@@ -124,7 +124,7 @@ A jump across a line-count boundary is unaffected, because the count change rest
 
 ### A user preset is plain values in the player's own folder
 
-Presets are JSON files under the platform's per-user data directory — `%LOCALAPPDATA%\BitShop\presets\<plugin>\` and its macOS and XDG equivalents, one folder per front end, because the plugins share a binary and a bundle but not a parameter set.
+Presets are JSON files under the platform's per-user data directory, `%LOCALAPPDATA%\BitShop\presets\<plugin>\` and its macOS and XDG equivalents, one folder per front end, because the plugins share a binary and a bundle but not a parameter set.
 
 The factory presets stay a table in the source, which is right for presets that ship: they are reviewed, measured and versioned with the code, and no use at all to a player who wants to keep the sound they just made.
 

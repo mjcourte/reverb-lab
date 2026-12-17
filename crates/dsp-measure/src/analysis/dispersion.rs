@@ -2,8 +2,8 @@
 //!
 //! Both answer the same question from opposite ends: does this structure delay some
 //! frequencies more than others? Group delay asks it of the response, the ridge asks it
-//! of a tail as it sounds. A diffuse field has a flat mean with a large spread — energy
-//! arrives at all delays at every frequency about equally — and a dispersive one has the
+//! of a tail as it sounds. A diffuse field has a flat mean with a large spread, energy
+//! arrives at all delays at every frequency about equally, and a dispersive one has the
 //! **mean** sloping. That is the figure a spring has to beat, and `--bin groupdelay`
 //! holds the network's baseline for it.
 //!

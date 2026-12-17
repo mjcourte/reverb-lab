@@ -2,14 +2,14 @@
 //!
 //! The statistic is scale-invariant, comparing a window against its own standard
 //! deviation, so a window holding nothing but a settling artefact still reports a density.
-//! That is what the validity floor on [`EchoDensity`] exists to catch, and why
-//! [`mean_density`] is the figure to act on rather than [`density_at`].
+//! That is what the validity floor on [`EchoDensity`] catches, and why [`mean_density`] is
+//! the figure to act on (`../../README.md`, `../../DEAD-ENDS.md`).
 
 /// Fraction of a Gaussian signal's samples lying more than one standard deviation from
 /// the mean: `erfc(1/sqrt(2))`.
 ///
-/// This is the normalising constant for [`echo_density`], and it is specifically a
-/// *Gaussian* figure. Uniform noise sits at about 1.33 on the same scale, not 1.0.
+/// The normalising constant for [`echo_density`], and a Gaussian figure specifically:
+/// uniform noise sits at about 1.33 on the same scale.
 const GAUSSIAN_OUTLIER_FRACTION: f32 = 0.317_310_5;
 
 /// A point on the echo-density profile.
@@ -22,12 +22,11 @@ pub struct EchoDensity {
     pub normalised: f32,
     /// False when the window holds too little energy for the statistic to mean anything.
     ///
-    /// This matters more than it looks. The measure is **scale-invariant**: it compares a
-    /// window's samples against that same window's own standard deviation. So a window
-    /// containing nothing but a DC blocker's -66 dB settling tail still reports a
-    /// density — the shape of the artifact, not of any reverb. Measured on a single
-    /// delay line, that read as 0.955, i.e. "fully diffuse", which is nonsense. Windows
-    /// below the floor are marked here and skipped by the summary functions.
+    /// The measure compares a window's samples against that same window's standard
+    /// deviation, so a window holding nothing but a DC blocker's -66 dB settling tail
+    /// reports the shape of the artefact: on a single delay line that read 0.955, which is
+    /// fully diffuse and nonsense. Windows below the floor are marked here and skipped by
+    /// the summary functions.
     pub valid: bool,
 }
 
@@ -39,9 +38,8 @@ const VALID_FLOOR_DB: f32 = -50.0;
 /// echoes has most samples near zero and a few large ones, so the fraction is small; a
 /// diffuse wash looks Gaussian, so the ratio approaches 1.
 ///
-/// This is the metric the density spine is tuned against. "Lusher" is not a quantity,
-/// but this is, and it is the only way to tell whether a macro control progresses
-/// smoothly or collapses somewhere in the middle.
+/// The metric the density spine is tuned against, and the only way to tell whether a macro
+/// control progresses smoothly or collapses somewhere in the middle.
 pub fn echo_density(ir: &[f32], sample_rate: f32, window_ms: f32, hop_ms: f32) -> Vec<EchoDensity> {
     let window = ((window_ms * 1e-3 * sample_rate) as usize).max(16);
     let hop = ((hop_ms * 1e-3 * sample_rate) as usize).max(1);
@@ -59,12 +57,9 @@ pub fn echo_density(ir: &[f32], sample_rate: f32, window_ms: f32, hop_ms: f32) -
         sigmas.push(mean_square.sqrt() as f32);
         start += hop;
     }
-    // The floor is referenced to the impulse response's PEAK, not to the loudest
-    // window's RMS. A window RMS reference is too lenient: a DC blocker with
-    // r = 0.9995 leaves a 42 ms exponential after every echo, and although that sits
-    // around -66 dB it is smooth, so a window containing only that tail reports a
-    // high density. Measured on a single delay line that read 0.63 at 150 ms, which
-    // is meaningless: the window simply held no echo.
+    // Referenced to the response's peak, not to the loudest window's RMS, which is too
+    // lenient: a DC blocker at r = 0.9995 leaves a smooth 42 ms exponential after every
+    // echo, and a window holding only that read 0.63 at 150 ms on a single delay line.
     let peak = ir.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
     let floor = peak * 10f32.powf(VALID_FLOOR_DB / 20.0);
 
@@ -91,8 +86,8 @@ pub fn echo_density(ir: &[f32], sample_rate: f32, window_ms: f32, hop_ms: f32) -
 /// Time at which the response first becomes statistically indistinguishable from noise,
 /// i.e. the echo density first reaches 1.0. `None` if it never does.
 ///
-/// This is the single most useful scalar for the spine: it says how long the ear waits
-/// before the tail stops sounding like separate echoes.
+/// The most useful single scalar for the spine: how long the ear waits before the tail
+/// stops sounding like separate echoes.
 pub fn mixing_time_secs(profile: &[EchoDensity]) -> Option<f32> {
     profile
         .iter()
@@ -116,11 +111,9 @@ pub fn density_at(profile: &[EchoDensity], time_secs: f32) -> Option<f32> {
 
 /// Mean echo density over a time range, ignoring windows below the validity floor.
 ///
-/// Prefer this to [`density_at`] for anything you intend to act on. A single window is
-/// 25 ms wide and a sparse response may or may not happen to have an echo in it, so
-/// point samples of a sparse tail swing wildly: measured along the density spine, point
-/// samples at 150 ms read 0.305, 0.194, 0.286, 0.118 at four adjacent settings, which
-/// looks like a broken curve rather than the sampling artefact it is.
+/// Prefer this to [`density_at`] for anything to be acted on: a window is 25 ms wide and a
+/// sparse response may or may not have an echo in it, so point samples of a sparse tail
+/// swing wildly (`../../DEAD-ENDS.md`).
 pub fn mean_density(profile: &[EchoDensity], from_secs: f32, to_secs: f32) -> Option<f32> {
     let considered: Vec<f32> = profile
         .iter()

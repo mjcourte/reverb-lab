@@ -77,7 +77,7 @@ fn main() {
     }
 
     // Is the 110 Hz outlier about low frequency, or about where the two taps land?
-    // They sit half a window apart — 1200 samples — and every carrier above happens to
+    // They sit half a window apart, 1200 samples, and every carrier above happens to
     // put a near-integer number of periods in that gap (25 at 1 kHz, 100 at 4 kHz, 250
     // at 10 kHz, 11 at 440). 110 Hz puts 2.75 there. If the gap is what matters, a
     // *high* carrier with a half-integer gap must fail the same way; if it is really

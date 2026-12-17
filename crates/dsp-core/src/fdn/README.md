@@ -10,7 +10,7 @@ Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.
 
 ### The network
 
-An FDN is `n` delay lines joined by three pieces of routing: an input vector `b`, a feedback matrix `A`, and an output vector `c`. Writing the per-line state as `s` and each line's own transfer as the diagonal `G(z)` — delay, allpass chain, damping, gain —
+An FDN is `n` delay lines joined by three pieces of routing: an input vector `b`, a feedback matrix `A`, and an output vector `c`. Writing the per-line state as `s` and each line's own transfer as the diagonal `G(z)`, which is delay, allpass chain, damping and gain,
 
 ```text
     s = A G(z) s + b x,        y = c^T s
@@ -36,7 +36,7 @@ Determinant +1 throughout is what forces the ring construction below: nothing in
 
 ### Ring routing, and which permutations are reachable
 
-A ping-pong is a cyclic permutation of the lines. The plain cycle over `m` lines has determinant `(-1)^(m-1)`, so at even `m` it sits outside `SO(m)` and no continuous energy-preserving path reaches it. The negacyclic shift — the last line returning to the first with inverted polarity — has determinant +1 for even `m`, and eigenvalues the `m`-th roots of −1, none of which is −1 itself. Every eigenvalue therefore sits in a conjugate pair and a real fractional power exists, which is what makes ring amount a control rather than a switch. Odd ring lengths use the plain cycle.
+A ping-pong is a cyclic permutation of the lines. The plain cycle over `m` lines has determinant `(-1)^(m-1)`, so at even `m` it sits outside `SO(m)` and no continuous energy-preserving path reaches it. The negacyclic shift, the last line returning to the first with inverted polarity, has determinant +1 for even `m`, and eigenvalues the `m`-th roots of −1, none of which is −1 itself. Every eigenvalue therefore sits in a conjugate pair and a real fractional power exists, which is what makes ring amount a control rather than a switch. Odd ring lengths use the plain cycle.
 
 More generally a shift-by-`k` permutation on `n` lines has `gcd(k, n)` disjoint cycles and determinant `(-1)^(n - gcd(k, n))`, so about half are continuously reachable: on 16 lines, the shifts by 2, 4, 6, 8, 10, 12 and 14. Negating one row of the single-cycle ring also gives +1. `--bin topology` computes the table; the derivation of the fractional power is in `cycle_power`'s doc comment.
 
@@ -52,7 +52,7 @@ The word "mean" is the whole of it. A line is a delay of `L`, a chain of Schroed
     P(z) = z^L * prod_i (z^m_i - g)  -  gf * prod_i (1 - g z^m_i)
 ```
 
-which is monic of degree `L + sum(m_i)` with `P(0) = -gf`. The product of the root magnitudes is therefore `gf` exactly, whatever `g` is and however many allpasses there are, so the geometric mean pole radius is `gf^(1/loop)` — which is what `feedback_gain` solves for. The correction is exact, and exact on the mean alone.
+which is monic of degree `L + sum(m_i)` with `P(0) = -gf`. The product of the root magnitudes is therefore `gf` exactly, whatever `g` is and however many allpasses there are, so the geometric mean pole radius is `gf^(1/loop)`, which is what `feedback_gain` solves for. The correction is exact, and exact on the mean alone.
 
 What the allpass coefficient changes is the spread. Root-found on a scale model of the shipped geometry, for a 2 s request:
 
@@ -91,7 +91,7 @@ Project-wide records this folder leans on: ADR-0012 on measuring with more than 
 
 `b` and `c` take any values at all; `A` is never editable element-wise. The asymmetry is the per-pass argument above: `b` and `c` change level and imaging and nothing else, while a single editable cell of `A` is enough to diverge or to add unasked-for decay. What the user gets instead is the scatter axis, constrained to stay orthogonal.
 
-The vocabulary follows. `A` is a type, `Mixer`, with a `Topology` enum naming its settings. **"Topology" in this project means `A` and nothing else** — a reader tracing the network will find three distributors and only one of them under that name. `b` and `c` are per-line gain arrays inside `Fdn`, assembled in the `process` loop and owned by nothing. Per-line pan lives in `c` and is therefore unconstrained, continuous and unlimited: panning a line cannot affect its decay or the network's stability.
+The vocabulary follows. `A` is a type, `Mixer`, with a `Topology` enum naming its settings. **"Topology" in this project means `A` and nothing else**, so a reader tracing the network will find three distributors and only one of them under that name. `b` and `c` are per-line gain arrays inside `Fdn`, assembled in the `process` loop and owned by nothing. Per-line pan lives in `c` and is therefore unconstrained, continuous and unlimited: panning a line cannot affect its decay or the network's stability.
 
 **`b` and `c` are unconstrained, not independent.** Both are derived from shared state, and some of that state belongs to `A`:
 
@@ -110,7 +110,7 @@ The cost is `n^2` multiply-adds per sample, 256 against 64 at 16 lines, which `-
 
 `Mixer::apply` dispatches once per sample on the line count to a `const`-generic body, so both loop bounds are compile-time constants. The inner bound is the whole of it: a runtime trip count stops LLVM unrolling and vectorising the inner product, and fixing only the row bound measures 70.29 ns against 70.44. The cost was never the arithmetic.
 
-Roughly 2.8x faster at four lines, 1.9x at eight, 1.8x at sixteen. Five instantiations cover every reachable count because line counts are powers of two (ADR-0015); the fallback arm is unreachable and deliberately slow rather than wrong. **The shape is load-bearing and fragile to tidying** — folding the match back into one loop over `self.n` silently restores the original cost. `--bin matvec` keeps every variant, including the losers.
+Roughly 2.8x faster at four lines, 1.9x at eight, 1.8x at sixteen. Five instantiations cover every reachable count because line counts are powers of two (ADR-0015); the fallback arm is unreachable and deliberately slow rather than wrong. **The shape is load-bearing and fragile to tidying**: folding the match back into one loop over `self.n` silently restores the original cost. `--bin matvec` keeps every variant, including the losers.
 
 ### The rotation angle that mixes best depends on the line count
 
@@ -125,19 +125,19 @@ Fan-out is `1/sum(a^4)` on a unit-norm row, reading 1 for a permutation and `n` 
 
 The table is owned by testing the property, not the figures. `mixing_rises_to_a_maximum_at_full_scatter` asserts that fan-out never falls as scatter rises and that nothing beats full scatter, which no entry can be moved without breaking. `two_lines_mix_as_well_as_two_lines_can` anchors it against the analytic answer for one plane: 45 degrees, both entries `1/sqrt(2)`, fan-out exactly 2. Changing `GENERATOR_SEED` invalidates the table, and the tests fail rather than the mixing quietly degrading.
 
-**Echo density does not follow fan-out all the way down.** The two objectives agree to within 2 % at 8 and 16 lines and part company below: at 4 lines echo density peaks near 0.70 and reads 0.31 at full, against a 0.44 peak. Fan-out is the basis because it is a property of the matrix, the thing scatter controls — exact, cheap to re-derive in a test, and independent of size, damping, diffusion and sample rate, none of which echo density is. Of the nine landmark regions only Chamber's mixing time moves at all, 78 to 72 ms, because the density spine brings diffusion with it and a diffused tail is already mixed. The audible difference is concentrated at the delay end of the continuum and in any setup whose line count has been capped by hand.
+**Echo density does not follow fan-out all the way down.** The two objectives agree to within 2 % at 8 and 16 lines and part company below: at 4 lines echo density peaks near 0.70 and reads 0.31 at full, against a 0.44 peak. Fan-out is the basis because it is a property of the matrix, the thing scatter controls: exact, cheap to re-derive in a test, and independent of size, damping, diffusion and sample rate, none of which echo density is. Of the nine landmark regions only Chamber's mixing time moves at all, 78 to 72 ms, because the density spine brings diffusion with it and a diffused tail is already mixed. The audible difference is concentrated at the delay end of the continuum and in any setup whose line count has been capped by hand.
 
 ### Sixteen lines is the ceiling, and density comes from diffusion
 
-`MAX_LINES` is 16, storage is always allocated for that many, and there is no mechanism for more. Eight is the usual minimum for a convincing tail and sixteen is where most commercial FDNs sit. Memory is not the constraint — sixteen lines of 100 ms at 48 kHz is about 300 KB. Two other things are: more lines make the delay-length distribution harder to tune, since every length has to stay distinct and mutually prime, and long decays need longer lines rather than more of them to satisfy the mode-density bound.
+`MAX_LINES` is 16, storage is always allocated for that many, and there is no mechanism for more. Eight is the usual minimum for a convincing tail and sixteen is where most commercial FDNs sit. Memory is not the constraint, sixteen lines of 100 ms at 48 kHz being about 300 KB. Two other things are: more lines make the delay-length distribution harder to tune, since every length has to stay distinct and mutually prime, and long decays need longer lines rather than more of them to satisfy the mode-density bound.
 
-**So if sixteen lines sound thin, the fix is nested allpass diffusion inside each line, not thirty-two lines.** A bare 16-line FDN sounds grainy and slightly metallic; a Dattorro plate sounds lush with four lines, and the difference is the allpasses. The rings measurement makes the case harder than the argument did: at sixteen lines echo density is flat to within noise at every ring count, and sixteen groups of one line — sixteen parallel combs with no inter-line mixing at all — measures the same density as one fully mixed ring of sixteen. Density is made by the per-line allpasses, not by how many lines exchange energy. What ring count actually moves is L/R correlation.
+**So if sixteen lines sound thin, the fix is nested allpass diffusion inside each line, not thirty-two lines.** A bare 16-line FDN sounds grainy and slightly metallic; a Dattorro plate sounds lush with four lines, and the difference is the allpasses. The rings measurement makes the case harder than the argument did: at sixteen lines echo density is flat to within noise at every ring count, and sixteen groups of one line, sixteen parallel combs with no inter-line mixing at all, measure the same density as one fully mixed ring of sixteen. Density is made by the per-line allpasses, not by how many lines exchange energy. What ring count actually moves is L/R correlation.
 
 With ADR-0015's restriction to powers of two the reachable counts are 1, 2, 4, 8 and 16. The ceiling is a CPU budget rather than a sound control: `Lines (Max)` caps what the density macro may use, and the macro still makes its whole journey within whatever cap is set (`../controls/README.md`).
 
 ### Four allpasses per delay line
 
-`DIFFUSERS_PER_LINE` is four, a compile-time constant. The literature suggests four to eight for an input chain; the question was what a per-line chain gains, and the answer is a failure rather than a ratio — at density 0.5 on eight lines, one and two diffusers never reach the mixing threshold at all.
+`DIFFUSERS_PER_LINE` is four, a compile-time constant. The literature suggests four to eight for an input chain; the question was what a per-line chain gains, and the answer is a failure rather than a ratio: at density 0.5 on eight lines, one and two diffusers never reach the mixing threshold at all.
 
 ```text
   count   mixing time, 16 lines, full density   density at 50 ms
@@ -149,7 +149,7 @@ With ADR-0015's restriction to powers of two the reachable counts are 1, 2, 4, 8
 
 **The methodology matters more than the numbers.** Mixing time is a threshold crossing, so it jumps about and 155 against 150 is noise; echo density at a fixed time is monotonic. The decision rests on the density column, and the mixing-time column is shown because omitting it would hide that it disagrees. `--bin diffusers` is the measurement.
 
-The cost is 242 to 341 ns a sample, 1.21 % of a core becoming 1.64 %. It also moves T60, which is real and not hidden: measured decay drifts from 1.68-1.79 s to 1.64-1.74 s against a 2.0 s request, because allpasses sit in the feedback loop and lengthen the loop the decay gain is calibrated against. The clean end is unaffected — density 0.0 to 0.2 still never mixes, which is what it is for.
+The cost is 242 to 341 ns a sample, 1.21 % of a core becoming 1.64 %. It also moves T60, which is real and not hidden: measured decay drifts from 1.68-1.79 s to 1.64-1.74 s against a 2.0 s request, because allpasses sit in the feedback loop and lengthen the loop the decay gain is calibrated against. The clean end is unaffected: density 0.0 to 0.2 still never mixes, which is what it is for.
 
 Sweeping the count is a rebuild rather than a knob, deliberately: a runtime control would multiply the state every line carries for a parameter nobody sets twice.
 
@@ -200,4 +200,4 @@ With the spine's diffusion, every band shortens as scatter rises, by 12 % to 21 
  1.00         2.07   2.13   2.05   1.74   1.33
 ```
 
-That is the mean-versus-measured gap read along the scatter axis: mixing narrows a spread the allpasses opened, so it shows up as scatter shortening the fit. Both figures survived the two checks that would have made them artefacts — the fall is present in every octave band and not only broadband (ADR-0023), and the fits are good throughout, r-squared 0.993 to 0.999, so it is not a sparse tail defeating the fit at the unmixed end.
+That is the mean-versus-measured gap read along the scatter axis: mixing narrows a spread the allpasses opened, so it shows up as scatter shortening the fit. Both figures survived the two checks that would have made them artefacts: the fall is present in every octave band and not only broadband (ADR-0023), and the fits are good throughout, r-squared 0.993 to 0.999, so it is not a sparse tail defeating the fit at the unmixed end.

@@ -1,8 +1,8 @@
-//! The three character flavours, each measured on the signature that distinguishes it.
+//! Each character flavour measured on the signature that distinguishes it.
 //!
-//! The point of the flavour being a choice rather than a position on one axis is that
-//! each medium has blocks the others do not. So each gets its own measurement, and none
-//! of the three would show up in the others' table.
+//! A flavour is a choice and not a position on an axis, because each medium has blocks
+//! the others do not, so none of the five would show up in the others' table
+//! (`dsp-core/src/controls/character/README.md`).
 
 use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::effects::stereo_delay::{Placement, StereoDelay};
@@ -104,17 +104,12 @@ fn analog_brightness_follows_the_delay_time() {
     println!("  with the delay time, because in a bucket brigade the time *is* the clock.");
 }
 
-/// Tape: what in-loop saturation actually buys.
+/// Tape: what in-loop saturation buys, which is a bounded loop and not more distortion.
 ///
-/// Not growing distortion. A compressive shaper distorts in proportion to level, so a
-/// *decaying* echo passes through it more linearly each repeat and relative distortion
-/// falls — measured falling from 0.435 to 0.340 over six repeats, which is the opposite
-/// of what this function originally claimed and printed underneath its own table.
-///
-/// What the placement really does is bound the loop. A nonlinearity inside the feedback
-/// path cuts its own loop gain as level rises, so feedback at or past unity settles into
-/// a saturated howl instead of diverging. That is the tape-delay behaviour worth having,
-/// and a saturator after the delay cannot produce it at all.
+/// A nonlinearity inside the feedback path cuts its own loop gain as level rises, so
+/// feedback at or past unity settles into a saturated howl instead of diverging. A
+/// saturator after the delay cannot do that. The distortion claim it replaced is in
+/// `dsp-core/src/controls/character/DEAD-ENDS.md`.
 fn tape_in_the_loop_makes_runaway_feedback_settle() {
     println!("\n\n  Tape: feedback at and past unity, saturator in the loop and after it.");
     println!("    feedback   in-loop peak   post peak");
@@ -127,9 +122,8 @@ fn tape_in_the_loop_makes_runaway_feedback_settle() {
         *v = (std::f32::consts::TAU * 500.0 * k as f32 / SR).sin() * env * 0.8;
     }
     let peak = |v: &[f32]| v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-    // Damping wide open, so the loop gain is the feedback figure and not the feedback
-    // figure minus a broadband filter loss. With tape's own damping in the way the loop
-    // never reached unity and nothing built at all.
+    // Damping wide open, so the loop gain is the feedback figure alone. With tape's own
+    // damping in the way the loop never reached unity and nothing built.
     for fb in [0.9f32, 1.0, 1.1, 1.3, 1.5] {
         let mut a = delay_with(Flavour::Tape, 1.0, ms, fb, 20_000.0);
         a.set_placement(Placement::InLoop);
@@ -183,22 +177,16 @@ fn main() {
     println!();
 }
 
-/// Reported from dogfooding: "digital character still has some late white noise that
-/// stands out. expected artifact from bit reduction?"
+/// Late noise in the digital flavour has two candidate sources, and they separate.
 ///
-/// There are two candidate sources and they are separable, so guessing is unnecessary.
-/// Quantisation noise sits at a fixed amplitude regardless of signal level, so as a tail
-/// decays the noise stays put and the ratio worsens — that part is authentic and is what
-/// an 8-bit device does. Aliasing from the sample-rate reducer is a different matter: the
-/// anti-alias filter is one pole, which is gentle, and whatever folds back recirculates.
+/// Quantisation noise sits at a fixed amplitude, so a decaying tail leaves it behind and
+/// the ratio worsens, which is what an 8-bit device does. Aliasing from the sample-rate
+/// reducer is the other, and it recirculates.
 fn which_of_the_two_digital_noises_is_it() {
     let sr = 48_000.0f32;
 
-    // Band-splitting the output was the first attempt and it failed informatively: a
-    // one-pole at 2 kHz leaves most of a 1 kHz tone in its own residual, so the "noise"
-    // band read -47 dB for a clean 24-bit path with no decimation, identical to 8 bits.
-    // It was measuring the signal. Subtracting the clean run instead isolates exactly
-    // what the character block added, which is the thing being complained about.
+    // Subtracting a clean run, so the figure is what the block added and nothing else.
+    // Band-splitting measured the signal instead: `../../DEAD-ENDS.md`.
     let render = |bits: f32, down: f32| -> Vec<f32> {
         let mut d = StereoDelay::new(sr, 2.0);
         d.set_times_ms(250.0, 250.0);
@@ -272,16 +260,13 @@ fn which_of_the_two_digital_noises_is_it() {
     println!("  climbs faster than the tail falls is something being recirculated.");
 }
 
-/// Aliasing on its own, with no loop and no ambiguity.
+/// Aliasing on its own, with no loop.
 ///
-/// The decaying-tail measurement above cannot answer this: subtracting a clean run
-/// measures *any* difference, and a steeper anti-alias filter legitimately darkens the
-/// signal more, so it scores worse while sounding better. Aliasing needs a test that
-/// only aliasing can pass.
-///
-/// Feed one tone above the fold point. Decimating by `F` folds everything above
-/// `SR/(2F)` back down; a tone at `f` reappears at `|SR/F - f|`, which is a frequency
-/// nothing else in the signal can produce. Measure there.
+/// Subtracting a clean run measures any difference, and a steeper anti-alias filter
+/// darkens the signal more, so it scores worse while sounding better. Aliasing needs a
+/// test only aliasing can pass. Decimating by `F` folds everything above `SR/(2F)` back
+/// down, so a tone at `f` reappears at `|SR/F - f|`, a frequency nothing else here can
+/// produce. Measure there.
 fn how_much_actually_folds_back() {
     let sr = 48_000.0f32;
     // Goertzel: one bin, no FFT, no windowing argument to have.
@@ -299,8 +284,7 @@ fn how_much_actually_folds_back() {
 
     println!("\n\n  Aliasing alone: one tone above the fold point, through the character");
     println!("  block only - no delay, no feedback, nothing else that could make noise.");
-    // The filter this replaced, reproduced here so the change can be judged rather
-    // than asserted: one pole at the same corner, `a = exp(-pi/factor)`.
+    // One pole at the same corner, `a = exp(-pi/factor)`, as the column to beat.
     let one_pole = |factor: f32, input_hz: f32, n: usize| -> Vec<f32> {
         let a = (-std::f32::consts::PI / factor).exp();
         let (mut z, mut hold, mut ph) = (0.0f32, 0.0f32, 0.0f32);
@@ -340,13 +324,9 @@ fn how_much_actually_folds_back() {
         // Skip the filter's settling.
         let tail = &out[(sr * 0.2) as usize..];
         let alias = power_at(tail, folded);
-        // Against the **input** tone, not the output fundamental. The filter is meant
-        // to remove the fundamental, so using it as the reference rewards a filter for
-        // doing its job by making the ratio look worse - the first version of this read
-        // +6 to +8 dBc for exactly that reason.
-        // Measured the same way as the alias, on the unprocessed input: a Goertzel's
-        // scale depends on the block length, so a hand-written 0.5 here is not the same
-        // units and made the suppression look 40-odd dB worse than it is.
+        // Against the input tone, not the output fundamental, which the filter is meant
+        // to remove. Measured the same way as the alias: a Goertzel's scale depends on
+        // the block length, so a hand-written 0.5 would not be the same units.
         let reference = power_at(&dry[(sr * 0.2) as usize..], input_hz).max(1e-30);
         let old = one_pole(factor, input_hz, n);
         let old_alias = power_at(&old[(sr * 0.2) as usize..], folded);
@@ -409,17 +389,14 @@ fn bin_amplitude(x: &[f32], hz: f32) -> f32 {
 
 /// The area the transfer curve encloses over one cycle, per unit amplitude squared.
 ///
-/// Trapezoidal: the rectangle rule has a discretisation bias of `N A^2 (1 - cos w) / 2`,
-/// which is the same order as the effect and in the same direction, so a memoryless stage
-/// reads as hysteretic. The unit tests in `tape` record that mistake.
+/// Trapezoidal: the rectangle rule's discretisation bias is the same order and sign as
+/// the effect, so a memoryless stage reads as hysteretic
+/// (`dsp-core/src/controls/character/DEAD-ENDS.md`).
 fn loop_area(flavour: Flavour, hz: f32, amplitude: f32) -> f32 {
     let period = (SR / hz).round() as usize;
-    // **Settle for a fixed time, not for a fixed number of cycles.** Four cycles is 200 ms
-    // at 20 Hz and 2 ms at 2 kHz, and the envelope followers in these blocks have
-    // time constants in between — so a fixed cycle count reads a half-charged envelope at
-    // the top of the sweep and makes every block look rate-dependent. Tape's area fell
-    // 4.5-fold across the table for that reason alone, which is the shape of the artefact
-    // this whole function exists to rule out.
+    // A fixed time, not a fixed number of cycles: four cycles is 200 ms at 20 Hz and
+    // 2 ms at 2 kHz, either side of these envelope followers' time constants, so a cycle
+    // count reads a half-charged envelope at the top of the sweep.
     let settle = ((SR * 0.4) / period as f32).ceil() as usize;
     let out = through_the_blocks(flavour, 1.0, hz, amplitude, period * (settle + 1));
     let (mut prev_x, mut prev_y) = (0.0f32, 0.0f32);
@@ -436,10 +413,6 @@ fn loop_area(flavour: Flavour, hz: f32, amplitude: f32) -> f32 {
 }
 
 /// All five devices, side by side, on the metrics that separate them.
-///
-/// The point of a device being a choice rather than a position on one axis is that each
-/// has blocks the others do not, so the table has to be wide enough that no two rows can
-/// agree: a single metric would put two of them in the same place and say nothing.
 ///
 /// `no_two_flavours_sound_the_same_at_full_amount` asserts the same claim through the
 /// assembled delay and only has to catch a collapse; this is where the figures live.
@@ -458,9 +431,8 @@ fn every_device_measures_differently_from_every_other() {
         let h2 = 20.0 * (bin_amplitude(settled, 440.0) / f1).max(1e-12).log10();
         let h3 = 20.0 * (bin_amplitude(settled, 660.0) / f1).max(1e-12).log10();
         let area = loop_area(flavour, 100.0, 0.5);
-        // What the blocks add that the input did not have, found by subtracting the
-        // input rather than by band-splitting: a filter's colour is not noise, and a
-        // band split reads it as if it were.
+        // Found by subtracting the input, not by band-splitting: a filter's colour is
+        // not noise, and a band split reads it as if it were.
         let added = {
             let quiet = through_the_blocks(flavour, 1.0, 220.0, 0.01, n);
             let ref_rms = 0.01 / 2.0f32.sqrt();
@@ -512,24 +484,15 @@ fn every_device_measures_differently_from_every_other() {
     println!("  hysteron from a lowpass.");
 }
 
-/// Tape's claim, and the one it had to replace.
+/// Hysteresis is a claim no waveshaper can pass: a transfer curve enclosing an area.
 ///
-/// Tape hysteresis was once left out rather than faked, on the argument that the
-/// usual shortcut — frequency-dependent saturation — is a waveshaper in costume with no
-/// measurable claim the drive block does not already make. That argument is still right
-/// about that shortcut. What makes this one different is that it has a claim no
-/// waveshaper can pass: a transfer curve that encloses an area.
-///
-/// **An enclosed area alone does not single out hysteresis, and the first version of this
-/// table claimed it did.** Every row had one. A minimum-phase filter also puts the output
-/// out of step with the input, and an ellipse encloses an area as surely as a loop does —
-/// so the decimator's lowpass and the valve's coupling capacitor both read as memory,
-/// which they are.
-///
-/// What separates them is how the area moves with frequency. A lowpass's phase lag grows
-/// with frequency and a highpass's shrinks, so a filter's area has a slope; hysteresis is
-/// rate-independent and its area has none. Reading one frequency says "something here has
-/// memory"; reading three says which kind.
+/// An enclosed area alone does not single one out, because a minimum-phase filter also
+/// puts the output out of step with the input, so the decimator's lowpass and the valve's
+/// coupling capacitor both read as memory. What separates them is how the area moves with
+/// frequency: a lowpass's phase lag grows with frequency and a highpass's shrinks, so a
+/// filter's area has a slope and a rate-independent hysteron's has none. One frequency
+/// says something here has memory; three say which kind
+/// (`dsp-core/src/controls/character/DEAD-ENDS.md`).
 fn only_tapes_transfer_loop_is_rate_independent() {
     println!("\n\n  Hysteresis: the area the transfer curve encloses over one cycle, per");
     println!("  unit amplitude squared, at 0.5 amplitude. Any memory in the path shows up");
@@ -676,8 +639,7 @@ fn the_companders_noise_goes_down_with_the_signal() {
                 })
                 .sum::<f32>()
                 / (n - 8192) as f32;
-            // Absolute, not relative to the signal: the question is whether the floor
-            // moves at all, and a relative figure answers a different one.
+            // Absolute, not relative: the question is whether the floor moves at all.
             print!("   {:8.1}", 20.0 * d.sqrt().max(1e-12).log10());
         }
         println!();

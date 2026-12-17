@@ -31,3 +31,11 @@ Attack and release are the same recurrence with different `tau`, chosen by wheth
 ### The LFO is a phase accumulator
 
 Phase advances by `rate / fs` a sample and wraps at one, so the shapes are functions of a number in `0..1` and a shape change cannot move the phase. Jitter perturbs the *timing* rather than the waveform, which is why a shape or a skew still comes round the same every cycle and only jitter makes one cycle differ from the next.
+
+### A clock-swept delay is a reciprocal, and its asymmetry is in position alone
+
+A bucket brigade has no read pointer, only a clock, and its delay is `tau = N / 2 f_clock`. A clock swept symmetrically to `f(1 - delta m)` therefore gives `tau / (1 - delta m)`, which reaches further out than in: that is the whole difference between a digital chorus and a bucket-brigade one, and it is why `delta` is a depth as a fraction of the base time rather than a time.
+
+The asymmetry stops at position. Differentiating, `d tau / dt` carries a factor `1/(1 - delta m)^2` which is indeed larger on the long side, but peak pitch deviation happens where `dm/dt` is largest, at `m = 0`, and both crossings of zero see that factor at one. So the mapping moves how far the sweep reaches and leaves the peak deviation where it was, and a bucket brigade's lopsided *pitch* comes from the LFO's own rise-and-fall asymmetry instead (`DEAD-ENDS.md`). At the same nominal depth the long side reaches much further, so the mapping is a depth effect rather than a shape one (`dsp-measure` `--bin bbd`).
+
+Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.

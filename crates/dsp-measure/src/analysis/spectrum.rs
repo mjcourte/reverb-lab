@@ -1,24 +1,22 @@
 //! Spectrum: the log-magnitude spectrum, how strongly it combs, and what level each
 //! partial stands at.
 //!
-//! A comb makes `log|H(f)|` periodic in frequency, so asking "is this a flange" is asking
-//! how much of the log spectrum is one sinusoid. [`comb`] carries why two earlier attempts
-//! at it were wrong.
+//! A comb makes `log|H(f)|` periodic in frequency, so asking whether this is a flange is
+//! asking how much of the log spectrum is one sinusoid (`../../README.md`).
 //!
-//! [`levels`] answers the other question — what is at this frequency, and how loud — and
-//! is a separate function rather than a mode of [`log_spectrum`] because the two differ in
-//! what they are allowed to throw away. A comb lives in the *shape* of the spectrum, so
-//! removing the mean is free and keeping the band tight is a help; a partial's level is an
-//! absolute figure, and a spectrum with its mean removed cannot be read against another
-//! one's.
+//! [`levels`] answers the other question, what is at this frequency and how loud. It is a
+//! separate function rather than a mode of [`log_spectrum`] because the two differ in what
+//! they may throw away: a comb lives in the shape of the spectrum, so removing the mean is
+//! free, while a partial's level is absolute and a spectrum with its mean removed cannot
+//! be read against another's.
 
 use realfft::RealFftPlanner;
 
 /// A log-magnitude spectrum over one band, mean removed, carrying where its bins stand.
 ///
-/// [`comb`] reads a period off this and reports it as a delay, which it can only do if it
-/// knows the frequency each bin sits at. Keeping the two figures with the spectrum is what
-/// stops a spectrum taken over one band from being read against another's bin spacing.
+/// [`comb`] reports a period as a delay, which needs the frequency each bin sits at.
+/// Keeping both figures here stops one band's spectrum being read against another's bin
+/// spacing.
 pub struct LogSpectrum {
     /// Magnitudes in dB, mean removed.
     pub db: Vec<f32>,
@@ -30,11 +28,10 @@ pub struct LogSpectrum {
 
 /// The log-magnitude spectrum of `ir` over `band_hz`, mean removed.
 ///
-/// `window` is the FFT length, and it sets what the result can resolve: one bin is
+/// `window` is the FFT length and sets what the result can resolve: one bin is
 /// `sample_rate / window`, so a comb's spacing has to be several bins wide before
-/// [`comb`] has anything to find. The band exists because the ends are not worth reading
-/// — below it the window cannot resolve a period, and above it a damped tail's spectrum
-/// is noise on noise.
+/// [`comb`] has anything to find. The band's ends are not worth reading, the window
+/// resolving no period below it and a damped tail being noise on noise above.
 pub fn log_spectrum(
     ir: &[f32],
     sample_rate: f32,
@@ -69,19 +66,17 @@ pub fn log_spectrum(
 
 /// Absolute partial levels, in dB, against a full-scale sine.
 ///
-/// Two captures taken at different sample rates can be read against each other, provided
-/// their windows are in the same ratio as their rates so that [`Levels::bin_hz`] agrees.
-/// That is the whole reason this is absolute: it is how `--bin sidebands` says what a
-/// render has in it that an oversampled render of the same thing does not.
+/// Two captures at different sample rates read against each other, provided their windows
+/// are in the same ratio as their rates so [`Levels::bin_hz`] agrees. That is why this is
+/// absolute: it is how `--bin sidebands` says what a render has that an oversampled
+/// render of the same thing does not.
 pub struct Levels {
     /// Per-bin magnitudes in dB, from DC upwards, scaled so that a bin-centred full-scale
     /// sine peaks at `0`.
     ///
-    /// Raw, so a partial between two bins reads up to 1.4 dB low — the Hann window's
-    /// scalloping loss. That is the right figure for comparing two captures bin by bin,
-    /// since a partial at the same frequency in both is off-centre by the same amount in
-    /// both and the loss cancels in the difference. It is the wrong figure for the level
-    /// of one partial, which is what [`Levels::partial_at`] is for.
+    /// Raw, so a partial between two bins reads up to 1.4 dB low to Hann scalloping. The
+    /// loss cancels when two captures are compared bin by bin, and does not when one
+    /// partial's level is wanted, which is [`Levels::partial_at`].
     pub db: Vec<f32>,
     /// The spacing between neighbouring bins.
     pub bin_hz: f32,
@@ -98,8 +93,8 @@ const MAIN_LOBE_BINS: usize = 2;
 ///
 /// Bin-centred, a Hann-windowed unit sine puts `1` in its own bin and `1/2` in each
 /// neighbour on this scaling, so the power sum is `1 + 1/4 + 1/4`. Off-centre it spreads
-/// differently and sums to the same thing, which is Parseval and not a coincidence — and
-/// `the_level_of_a_partial_does_not_depend_on_where_it_falls_between_bins` is the check.
+/// differently and sums to the same thing, by Parseval;
+/// `the_level_of_a_partial_does_not_depend_on_where_it_falls_between_bins` checks it.
 const MAIN_LOBE_AMPLITUDE: f32 = 1.5;
 
 impl Levels {
@@ -124,8 +119,7 @@ impl Levels {
 
     /// The loudest bin in `band_hz`, as (frequency, its raw dB).
     ///
-    /// For finding where something landed. The level that comes back is the raw bin's, so
-    /// read it as a location and ask [`Levels::partial_at`] for the figure.
+    /// A location. The level is the raw bin's, so ask [`Levels::partial_at`] for a figure.
     pub fn loudest_in(&self, band_hz: (f32, f32)) -> (f32, f32) {
         let lo = (band_hz.0 / self.bin_hz).floor().max(0.0) as usize;
         let hi = ((band_hz.1 / self.bin_hz).ceil() as usize).min(self.db.len() - 1);
@@ -141,10 +135,9 @@ impl Levels {
 
 /// The absolute level of every bin of `signal`, in dB against a full-scale sine.
 ///
-/// Hann-windowed and scaled by `window / 4`, which is what a Hann window puts in the peak
-/// bin of a unit sine, so a full-scale tone reads 0 dB whatever the window length. Without
-/// the window a partial that is not bin-centred leaks across the whole spectrum and buries
-/// everything this is meant to find; with it the leakage is three bins wide.
+/// Hann-windowed and scaled by `window / 4`, what a Hann window puts in the peak bin of a
+/// unit sine, so a full-scale tone reads 0 dB whatever the window length. Unwindowed, an
+/// off-centre partial leaks across the whole spectrum; windowed, over three bins.
 pub fn levels(signal: &[f32], sample_rate: f32, window: usize) -> Levels {
     let mut planner = RealFftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(window);
@@ -169,34 +162,25 @@ pub fn levels(signal: &[f32], sample_rate: f32, window: usize) -> Levels {
 
 /// How strongly a spectrum combs, and at what delay, as (coherence 0..1, delay in ms).
 ///
-/// A comb makes `log|H(f)|` periodic in `f` with period `1/τ`, so the question is how much
-/// of the log spectrum is a sinusoid at that period. This projects it onto one, for each
-/// candidate delay, and reports the best — a cepstrum evaluated where the answer could be
-/// rather than everywhere. Normalised against a unit cosine, so a spectrum that is purely
-/// one comb scores 1 whatever its depth, and coherence and depth stay separate figures.
+/// A comb makes `log|H(f)|` periodic in `f` with period `1/tau`, so the question is how
+/// much of the log spectrum is a sinusoid at that period. This projects it onto one per
+/// candidate delay and reports the best: a cepstrum evaluated where the answer could be
+/// rather than everywhere. Normalised against a unit cosine, so a pure comb scores 1
+/// whatever its depth and coherence stays separate from depth.
 ///
-/// **Two earlier versions of this were wrong, in the same direction.** Both autocorrelated
-/// the spectrum and took the largest peak. Neighbouring bins of any spectrum correlate, so
-/// the autocorrelation falls away monotonically from lag zero and its maximum is whatever
-/// lag the search starts at; detrending it with a moving average moved the figure without
-/// fixing it. Each version read the Flange preset — a 3 ms delay, whose comb is 333 Hz —
-/// as a period of tens of milliseconds, which was the search floor and nothing else. A
-/// sinusoidal projection has no such shoulder: a smooth trend is orthogonal to every
-/// candidate, so it cannot win. `the_instrument_finds_a_comb_it_was_given` is the check
-/// that the answer comes back as the delay that was put in.
+/// A projection is what the autocorrelation it replaced could not be, since a smooth trend
+/// is orthogonal to every candidate and so cannot win (`../../DEAD-ENDS.md`).
 pub fn comb(spectrum: &LogSpectrum) -> (f32, f32) {
     let db = &spectrum.db;
     let energy: f32 = db.iter().map(|v| v * v).sum();
     if energy <= 0.0 {
         return (0.0, f32::NAN);
     }
-    // A unit cosine over this many samples projects to `sqrt(N/2)`, so dividing by it puts
-    // a pure comb at 1.0.
+    // A unit cosine projects to `sqrt(N/2)`, so dividing by it puts a pure comb at 1.0.
     let unit = (0.5 * db.len() as f32 * energy).sqrt();
 
     let (mut best, mut at) = (0.0f32, f32::NAN);
-    // 0.2 to 40 ms, a flange at one end and a slapback at the other, swept finely enough
-    // that the peak is not missed between steps.
+    // 0.2 to 40 ms, a flange to a slapback, swept finely enough not to step over a peak.
     let mut tau_ms = 0.2f32;
     while tau_ms <= 40.0 {
         let tau = tau_ms / 1000.0;
@@ -230,9 +214,8 @@ mod level_tests {
 
     /// A tone reads back at its own level, and is found where it was put.
     ///
-    /// The instrument's calibration, and the only reason to believe a figure it gives for
-    /// a partial nobody put there. Amplitude in, dB out: a half is -6 dB and a tenth
-    /// is -20.
+    /// The calibration, and the only reason to believe a figure for a partial nobody put
+    /// there. Amplitude in, dB out: a half is -6 dB and a tenth is -20.
     #[test]
     fn a_tone_reads_back_at_its_own_level_and_frequency() {
         for (amplitude, want_db) in [(1.0f32, 0.0f32), (0.5, -6.02), (0.1, -20.0)] {
@@ -249,10 +232,8 @@ mod level_tests {
 
     /// The level does not depend on where the partial falls between two bins.
     ///
-    /// The reason [`Levels::partial_at`] gathers a lobe instead of reading a bin: the raw
-    /// bin loses up to 1.4 dB to the window's scalloping, and a table of sideband levels
-    /// wobbling by a decibel with the arithmetic of the carrier would be measuring the
-    /// instrument.
+    /// Why [`Levels::partial_at`] gathers a lobe instead of reading a bin: sideband levels
+    /// wobbling by a decibel with the carrier's arithmetic would measure the instrument.
     #[test]
     fn the_level_of_a_partial_does_not_depend_on_where_it_falls_between_bins() {
         let window = 1 << 14;
@@ -305,7 +286,7 @@ mod comb_tests {
 
     const SR: f32 = 48_000.0;
     /// 341 ms at 48 kHz: one bin is 2.9 Hz, so even a 10 ms delay's 100 Hz comb spacing is
-    /// thirty-odd bins wide and the autocorrelation has something to find.
+    /// thirty-odd bins wide and the projection has something to find.
     const WINDOW: usize = 1 << 14;
     const BAND_HZ: (f32, f32) = (100.0, 10_000.0);
 
@@ -316,8 +297,8 @@ mod comb_tests {
     /// The instrument finds a comb it was given, which is the only reason to believe it
     /// about one it was not.
     ///
-    /// Two earlier versions of [`comb`] would have failed this, both reporting the search
-    /// floor rather than the delay in the signal, which is why it exists.
+    /// The method [`comb`] replaced failed this, reporting the search floor rather than
+    /// the delay in the signal (`../../DEAD-ENDS.md`).
     #[test]
     fn the_instrument_finds_a_comb_it_was_given() {
         for want_ms in [1.0f32, 3.0, 8.0, 20.0] {
@@ -339,9 +320,8 @@ mod comb_tests {
         }
     }
 
-    /// Several delays at once are not a comb, which is the distinction the `flange` bin
-    /// rests on: if this scored as highly as the single comb above, coherence would be
-    /// measuring nothing and every figure in that table would be meaningless.
+    /// Several delays at once are not a comb, which is what the `flange` bin rests on. If
+    /// this scored as highly as the single comb above, coherence would measure nothing.
     #[test]
     fn several_delays_at_once_cohere_far_less_than_one() {
         let mut one = vec![0.0f32; WINDOW];

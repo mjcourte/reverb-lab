@@ -1,37 +1,30 @@
-//! Does the continuum reach a flange, the way R73 showed it reaches a chorus?
+//! Does the continuum reach a flange, the way it reaches a chorus?
 //!
-//! ADR-0053 makes the Modulation front end FDN-backed, on R73's evidence that the network's
-//! chorus beats the stereo delay's. That leaves the Flange preset, which is the stereo delay,
-//! and the record says nobody has measured whether the network reaches a flange before it is
-//! re-cut or dropped. This is that measurement.
+//! ADR-0053 makes the Modulation front end FDN-backed, on the evidence that the network's
+//! chorus beats the stereo delay's. The Flange preset is still the stereo delay, so this is
+//! whether the network reaches a flange at all.
 //!
-//! **A flange is a comb, and a chorus is not.** Both mix delayed copies against the dry, and
-//! that is where the resemblance stops. One delay summed with the dry gives
-//! `H(f) = 1 + g·e^(-j2πfτ)`: notches wherever the delayed copy arrives a half cycle late, at
-//! `(2k+1)/2τ`, evenly spaced by `1/τ`, and deep in proportion to `g`. Several delays at
-//! different lengths give several combs that do not share their notches, and the sum is
-//! ripple rather than structure. So the question "is this a flange" is "is there one coherent
-//! comb", and that is measurable without deciding by ear.
+//! A flange is a comb and a chorus is not. One delay summed with the dry gives notches
+//! wherever the copy arrives a half cycle late, evenly spaced and deep in proportion to the
+//! feedback (`dsp-core/src/effects/README.md`); several delays at different lengths give
+//! several combs that do not share their notches, and the sum is ripple rather than
+//! structure. So "is this a flange" is "is there one coherent comb".
 //!
-//! Three figures, none of them asserted:
+//! Three figures:
 //!
-//! * **Comb coherence.** The log-magnitude spectrum of a comb is periodic in frequency, so
-//!   its autocorrelation peaks at the period. Quoted as that peak, 0 to 1, after the mean is
-//!   removed — 1 is a spectrum that repeats exactly, and broadband ripple sits near 0.
-//! * **Implied delay.** The period the peak sits at, read back as `τ = 1/Δf` in milliseconds.
-//!   A flanger's comb should imply the delay it was set to; if it implies something else, the
-//!   structure being found is not the one that was asked for.
-//! * **Notch depth.** How far the spectrum actually swings, as the 95th percentile over the
-//!   5th in dB. A coherent comb with no depth is inaudible, and depth without coherence is
-//!   just a coloured reverb.
+//! * Comb coherence, 0 to 1: how much of the log spectrum is one sinusoid, which is what a
+//!   comb makes it (`../../README.md`). A spectrum that combs exactly scores 1, and
+//!   broadband ripple sits near 0.
+//! * Implied delay, the period that projection peaks at, read back as `tau = 1/df` in
+//!   milliseconds. A comb implying a delay nobody asked for is not the structure wanted.
+//! * Notch depth, the 95th percentile over the 5th in dB. A coherent comb with no depth is
+//!   inaudible, and depth without coherence is a coloured reverb.
 //!
-//! **The dry is kept.** Everywhere else in this crate the mix is forced wet so the dry does
-//! not set the peak that the metrics floor against — but a flange *is* the interference
-//! between dry and delayed, and forcing the mix would measure the one thing that cannot
+//! The dry is kept, against the rest of this crate, because a flange is the interference
+//! between dry and delayed and forcing the mix wet would measure the one thing that cannot
 //! produce it. Each setting is read at the mix it ships with.
 //!
-//! The reference is the Flange preset: 3 ms, feedback 0.5, mix 0.5, the network silent. It is
-//! what the project already calls a flange, so it is the figure the network has to reach.
+//! The reference is the Flange preset: 3 ms, feedback 0.5, mix 0.5, the network silent.
 
 use dsp_core::{Levels, Settings};
 use dsp_measure::engine_for;
@@ -40,7 +33,7 @@ use dsp_measure::SAMPLE_RATE as SR;
 use dsp_measure::{comb, log_spectrum};
 
 /// 341 ms at 48 kHz: one bin is 2.9 Hz, so even a 10 ms delay's 100 Hz comb spacing is
-/// thirty-odd bins wide and the autocorrelation has something to find.
+/// thirty-odd bins wide and the projection has something to find.
 const WINDOW: usize = 1 << 14;
 /// The band the comb is read over. Below this the window cannot resolve a period; above it
 /// the engine's damping has taken the energy away and the spectrum is noise on noise.
@@ -56,16 +49,14 @@ struct Reading {
 /// The impulse response of the whole output, dry included.
 fn impulse(settings: &Settings) -> Vec<f32> {
     let mut s = *settings;
-    // Modulation off. A sweeping comb smears its own notches across the window and the
-    // autocorrelation reads the smear, not the comb — the depth it reports is the sweep's
-    // and not the structure's. What is asked here is whether the comb exists to be swept.
+    // Modulation off: a sweeping comb smears its own notches across the window, so the
+    // depth read is the sweep's. The question is whether a comb exists to be swept.
     s.mod_depth_ms = 0.0;
     s.late_mod_depth = 0.0;
     let (mut engine, routing) = engine_for(&s);
 
     // The delay glides to its time over 50 ms from wherever the engine was built, so an
-    // impulse fed immediately is read by a pointer still travelling. The chorus bin found
-    // this the hard way and reported a preset as one arrival at 0.0 ms.
+    // impulse fed immediately is read by a pointer still travelling.
     let warm = (SR * 0.3) as usize;
     let n = warm + WINDOW;
     let mut fed = vec![0.0f32; n];
@@ -153,7 +144,7 @@ fn row(name: &str, r: &Reading) {
 }
 
 fn main() {
-    println!("Does the continuum reach a flange? (R73, ADR-0053)\n");
+    println!("Does the continuum reach a flange? (ADR-0053)\n");
     println!(
         "  {:<40} {:>7} {:>10} {:>9} {:>9}",
         "setting", "first", "coherence", "tau ms", "depth dB"
@@ -188,8 +179,7 @@ fn main() {
 
     println!();
     // Below the clamp. `Fdn::set_size` holds size at 0.25 whatever is asked for, so these
-    // two rows have to come out identical to the one above — and that identity is the
-    // whole answer: there is no setting that makes the network shorter.
+    // rows must come out identical to the one above: no setting makes the network shorter.
     for size in [0.10f32, 0.01] {
         let s = network(size, 0.0, 0.15);
         row(

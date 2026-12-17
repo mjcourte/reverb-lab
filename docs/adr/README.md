@@ -51,6 +51,7 @@ A title should say the decision without needing the project's vocabulary first.
 |---|---|
 | [`dsp-core/src/fdn/README.md`](../../crates/dsp-core/src/fdn/README.md) | the network, the mixing matrix, the line count, the decay calibration |
 | [`dsp-core/src/primitives/multitap/README.md`](../../crates/dsp-core/src/primitives/multitap/README.md) | taps, tap sends, tap spacing, tap routing |
+| [`dsp-core/src/primitives/README.md`](../../crates/dsp-core/src/primitives/README.md) | the filter, the follower, the delay line, the LFO, the clock mapping |
 | [`dsp-core/src/primitives/allpass/README.md`](../../crates/dsp-core/src/primitives/allpass/README.md) | the three allpass forms, fractional diffuser delays |
 | [`dsp-core/src/effects/README.md`](../../crates/dsp-core/src/effects/README.md) | micropitch, phaser, ring mod, tremolo, spring |
 | [`dsp-core/src/effects/stereo_delay/README.md`](../../crates/dsp-core/src/effects/stereo_delay/README.md) | the stereo delay, ping-pong, cross-feed, a delay's diffusion |
@@ -63,3 +64,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [`dsp-plugins/src/editor/README.md`](../../crates/dsp-plugins/src/editor/README.md) | the knob, the panel, the window size, the meters |
 | [`dsp-plugins/src/front/README.md`](../../crates/dsp-plugins/src/front/README.md) | which front end exists and why, plus a page for each |
 | [`dsp-plugins/src/front/flutter/README.md`](../../crates/dsp-plugins/src/front/flutter/README.md) | an oscillator inside a compressor's detector |
+| [`dsp-measure/README.md`](../../crates/dsp-measure/README.md) | what each figure is, how it is defined, and the bin that prints it |

@@ -8,7 +8,7 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **The idea.** Reach a well-mixed orthogonal matrix without a matrix exponential.
 
-**Why it is closed.** All three were built and measured. *One shared angle on all pairs:* lexicographic order puts line 0 through `n-1` consecutive rotations before line 1 is touched, so at 8 lines the strongest path carried 57x the weakest. *Fixed pseudo-random angles:* one sweep cannot reach a uniform orthogonal matrix however the angles are chosen, because the last rotations applied dominate — 21x at 4 lines, with one entry at 0.94. *Gram-Schmidt of `(1-s)I + sT`:* singular near `s = 0.5` whenever `T` has an eigenvalue near −1, which a uniformly distributed `T` generally does.
+**Why it is closed.** All three were built and measured. *One shared angle on all pairs:* lexicographic order puts line 0 through `n-1` consecutive rotations before line 1 is touched, so at 8 lines the strongest path carried 57x the weakest. *Fixed pseudo-random angles:* one sweep cannot reach a uniform orthogonal matrix however the angles are chosen, because the last rotations applied dominate, 21x at 4 lines, with one entry at 0.94. *Gram-Schmidt of `(1-s)I + sT`:* singular near `s = 0.5` whenever `T` has an eigenvalue near −1, which a uniformly distributed `T` generally does.
 
 **Re-run it with** nothing; the implementations are gone, so these figures are recorded here or lost.
 
@@ -16,7 +16,7 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **The idea.** The sign seed and the coupling pattern of `K` are free, so raise fan-out and the tail improves.
 
-**Why it is closed.** Fan-out is a within-family measure: it tracks the control correctly within one generator and stops tracking anything audible the moment the family changes. `GENERATOR_SEED` ranks 1174th of 1500 on fan-out, and the better seeds buy nothing in the capture — 0.958 against 0.947 echo density at 16 lines, against a layout spread of 0.15 to 0.21, and slightly worse at four lines. Fewer cross-feeds mixes better by the statistic and worse in the tail: a ring-coupled generator reaches an exact Hadamard at four lines, and at eight reads 0.669 echo density against the shipped 0.805 with no measurable mixing time at all. A circulant gives every line the same spreading pattern, one shift along, so arrivals keep landing on top of each other and the tail stays periodic however wide each row is.
+**Why it is closed.** Fan-out is a within-family measure: it tracks the control correctly within one generator and stops tracking anything audible the moment the family changes. `GENERATOR_SEED` ranks 1174th of 1500 on fan-out, and the better seeds buy nothing in the capture: 0.958 against 0.947 echo density at 16 lines, against a layout spread of 0.15 to 0.21, and slightly worse at four lines. Fewer cross-feeds mixes better by the statistic and worse in the tail: a ring-coupled generator reaches an exact Hadamard at four lines, and at eight reads 0.669 echo density against the shipped 0.805 with no measurable mixing time at all. A circulant gives every line the same spreading pattern, one shift along, so arrivals keep landing on top of each other and the tail stays periodic however wide each row is.
 
 Two by-products. Gaussian magnitudes instead of unit signs are worse, 6.76 against 8.03 mean peak fan-out at 16 lines over 400 seeds. And sparsity buys no CPU, since `exp(sK)` is dense however sparse `K` is.
 
@@ -44,7 +44,7 @@ Two by-products. Gaussian magnitudes instead of unit signs are worse, 6.76 again
 
 **The idea.** Vectorise the network with `wide`, quoted at roughly 231 ns per sample at 16 lines.
 
-**Why it is deferred.** The framing was wrong and the figure predates four diffusers per line. A block transpose vectorises across *time*, and sample `k+1` of a feedback network does not exist until sample `k` has been mixed and written back; the parallelism an FDN has is across lines. It is also not memory-bound — scaling every delay by 8x costs about a tenth more time, because sixteen read and write heads advancing one sample per sample are sixteen linear streams. What remains is dependency-chain latency, and four lanes carrying four independent lines is the right answer to it. The obstacle is cost: the per-line state turned inside out, one array per filter over lines, and the delay buffers interleaved, for about 1.5 % of a core becoming perhaps 1 %.
+**Why it is deferred.** The framing was wrong and the figure predates four diffusers per line. A block transpose vectorises across *time*, and sample `k+1` of a feedback network does not exist until sample `k` has been mixed and written back; the parallelism an FDN has is across lines. It is also not memory-bound: scaling every delay by 8x costs about a tenth more time, because sixteen read and write heads advancing one sample per sample are sixteen linear streams. What remains is dependency-chain latency, and four lanes carrying four independent lines is the right answer to it. The obstacle is cost: the per-line state turned inside out, one array per filter over lines, and the delay buffers interleaved, for about 1.5 % of a core becoming perhaps 1 %.
 
 **Re-open if** the plugin is run at many instances, or line counts above 16 are wanted.
 
@@ -56,7 +56,7 @@ Two by-products. Gaussian magnitudes instead of unit signs are worse, 6.76 again
 
 **The idea.** If sixteen lines sound thin, double them.
 
-**Why it is closed.** Density is made by the per-line allpasses, not by how many lines exchange energy. Sixteen groups of one line — parallel combs with no inter-line mixing at all — measure the same echo density as one fully mixed ring of sixteen, and at sixteen lines density is flat to within noise at every ring count. The tuning cost is real too: every delay length has to stay distinct and mutually prime.
+**Why it is closed.** Density is made by the per-line allpasses, not by how many lines exchange energy. Sixteen groups of one line, parallel combs with no inter-line mixing at all, measure the same echo density as one fully mixed ring of sixteen, and at sixteen lines density is flat to within noise at every ring count. The tuning cost is real too: every delay length has to stay distinct and mutually prime.
 
 **Re-run it with** `--bin topology`, `--bin diffusers`.
 
@@ -64,11 +64,11 @@ Two by-products. Gaussian magnitudes instead of unit signs are worse, 6.76 again
 
 **The idea.** Build the plate as a sibling network: the same blocks, a different structure.
 
-**Why it is closed.** A recirculating line has one period however many places it is read. Dattorro's tank differs from this network in exactly one way — he reads the loop from inside it, seven times a channel, where this reads each line once at its end — and the arrangement *within* a line cannot matter, because the loop is linear and time-invariant, so a cascade commutes and only the pickup points tell two orderings apart. Reading a line at seven positions gives seven teeth on one comb, repeating lap after lap; four independent lines give four incommensurate periods whose superposition is aperiodic, which is what echo density measures. A figure-eight has two loops, so it is subject to exactly this limit.
+**Why it is closed.** A recirculating line has one period however many places it is read. Dattorro's tank differs from this network in exactly one way, reading the loop from inside it seven times a channel where this reads each line once at its end, and the arrangement *within* a line cannot matter, because the loop is linear and time-invariant, so a cascade commutes and only the pickup points tell two orderings apart. Reading a line at seven positions gives seven teeth on one comb, repeating lap after lap; four independent lines give four incommensurate periods whose superposition is aperiodic, which is what echo density measures. A figure-eight has two loops, so it is subject to exactly this limit.
 
 `--bin plate` is the baseline: the figure-eight's shape expressed here reads 0.024 over 30-100 ms against four lines' 0.493, while reaching 0.931 over 300-800 ms against sixteen lines' 0.993. As dense as sixteen lines late, empty early. `set_interior_taps` raises the early window ninefold at two lines, to 0.226, and three further experiments stop there: more taps saturate (three 0.164, six 0.226, ten 0.245), pickups between the diffusers do nothing at all (0.025 against 0.024, because every pickup in that chain has already paid the whole line delay), and input diffusion moves the early window at four lines and not at two, since the input chain smears what arrives and at two lines almost nothing arrives.
 
-**What survives.** The taps improve the mid window, the late window and the mixing time at every line count — at sixteen the mixing time drops a third, 244 ms to 163 ms. Two cautions: the cost is 2.0x the network at two lines and 3.4x at eight, which is cache misses rather than multiplies, and the normalisation treats the taps as incoherent with the line ends, so the whole response rises 0.7 to 2.4 dB. Above four lines the taps cost early density rather than buying it, 0.268 against 0.493.
+**What survives.** The taps improve the mid window, the late window and the mixing time at every line count: at sixteen the mixing time drops a third, 244 ms to 163 ms. Two cautions: the cost is 2.0x the network at two lines and 3.4x at eight, which is cache misses rather than multiplies, and the normalisation treats the taps as incoherent with the line ends, so the whole response rises 0.7 to 2.4 dB. Above four lines the taps cost early density rather than buying it, 0.268 against 0.493.
 
 **Re-run it with** `--bin plate`.
 
@@ -76,7 +76,7 @@ Two by-products. Gaussian magnitudes instead of unit signs are worse, 6.76 again
 
 **The idea.** Classic tri-chorus voices sit 120° apart, so offer a three-line count.
 
-**Why it is closed.** Line `i` of `n` is offset by `i/n` turns, so 120° needs `3 | n` and no power of two is divisible by three. It is not that the powers of two happen to miss it — 4 gives 0/90/180/270, 8 multiples of 45, 16 multiples of 22.5 — no power-of-two count can ever reach it. Proved rather than measured.
+**Why it is closed.** Line `i` of `n` is offset by `i/n` turns, so 120° needs `3 | n` and no power of two is divisible by three. It is not that the powers of two happen to miss it: 4 gives 0/90/180/270, 8 multiples of 45, 16 multiples of 22.5, and no power-of-two count can ever reach it. Proved rather than measured.
 
 Admitting three would also cost: `DensitySpine::lines` snaps to a power of two and `set_max_lines` floors the ceiling to one, so both would give, and `effective_groups(3, 2)` is 1 while `effective_groups(3, 4)` is 3, so three of the four ring settings would silently deliver something else. `a_ring_count_is_never_silently_reduced` stands over that.
 

@@ -1,14 +1,14 @@
-//! R51: why a 2 s request measures long, and what the matrix has to do with it (nothing).
+//! Why a 2 s request measures long, and what the matrix has to do with it (nothing).
 //!
 //!     cargo run --release -p dsp-measure --bin decayspread
 //!
 //! Five readings, in the order that narrows the cause:
 //!
-//! 1. one line, no matrix at all, in-loop diffusion swept — the error is already here;
-//! 2. the scatter x diffusion grid — scatter does nothing until diffusion is deep;
-//! 3. the same band fitted over successive 10 dB windows — the loop has no single rate;
-//! 4. the shipped density spine — what a player actually gets;
-//! 5. the loop's pole radii — the mechanism, and why the mean is already right.
+//! 1. one line, no matrix at all, in-loop diffusion swept, the error is already here;
+//! 2. the scatter x diffusion grid. Scatter does nothing until diffusion is deep;
+//! 3. the same band fitted over successive 10 dB windows, the loop has no single rate;
+//! 4. the shipped density spine. What a player actually gets;
+//! 5. the loop's pole radii, the mechanism, and why the mean is already right.
 
 use dsp_core::{DenormalGuard, DensitySpine, Fdn};
 use dsp_measure::capture_ir;
@@ -100,7 +100,7 @@ fn windows(label: &str, rev: &mut Fdn) {
 }
 
 fn main() {
-    println!("R51: request {T60} s at {SR} Hz. Input diffusion 0; damping off except where said.");
+    println!("Request {T60} s at {SR} Hz. Input diffusion 0; damping off except where said.");
 
     header("1. one line, no matrix at all, in-loop diffusion swept");
     for d in [0.0, 0.2, 0.4, 0.6, 0.65, 0.8] {
@@ -223,9 +223,9 @@ impl C {
 /// ```
 ///
 /// which is degree `l + sum(ms)` with leading coefficient 1, and `P(0) = -gf`. **That
-/// pair is the whole result of R51**: the product of the root magnitudes is `gf` exactly,
+/// pair is the whole result**: the product of the root magnitudes is `gf` exactly,
 /// whatever `g` is and however many allpasses there are, so the geometric mean pole
-/// radius is `gf^(1/loop)` — precisely what `feedback_gain` solves for. The calibration
+/// radius is `gf^(1/loop)`, precisely what `feedback_gain` solves for. The calibration
 /// is exact on the mean and says nothing about the spread, and `g` opens the spread.
 fn characteristic(z: C, l: usize, ms: &[usize], g: f64, gf: f64) -> C {
     let mut delayed = z.powi(l);
@@ -283,7 +283,7 @@ fn t60_of(radius: f64) -> f64 {
 /// Durand-Kerner is O(n^2) an iteration and the roots here sit in a ring a few parts in
 /// 10^5 wide, so this is run on a **scale model**: the shipped line at 48 kHz is some
 /// 1500 samples and would not converge usefully. The model is fair because the spread
-/// turns out to be scale-invariant — the last two rows below are the same shape at twice
+/// turns out to be scale-invariant, the last two rows below are the same shape at twice
 /// and four times the size, and every figure holds to about a per cent. What sets the
 /// spread is the allpass coefficient and the chain's fractions, not the loop's length,
 /// which is why no choice of `size` or delay length escapes it.

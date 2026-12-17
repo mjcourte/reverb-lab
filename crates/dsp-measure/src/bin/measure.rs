@@ -13,9 +13,8 @@ use std::time::Instant;
 /// Below this, a fitted T60 is describing a curve rather than a decay, so the figure is
 /// reported with a warning instead of silently.
 ///
-/// Applies to the broadband row as well as the bands, which is the point: broadband is
-/// where the fit actually bends, and it was the one row the check used to skip. At
-/// 192 kHz it reads 0.9796 against 0.999 or better for most bands.
+/// The broadband row included, which is where the fit bends: at 192 kHz it reads 0.9796
+/// against 0.999 or better for most bands.
 const STRAIGHT_ENOUGH: f32 = 0.98;
 
 struct Args {
@@ -121,10 +120,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         args.tail_secs
     } else {
         // Bass multiply is the one setting that makes a band outlast the request, so the
-        // capture has to follow it. Left out, a Schroeder fit over a truncated tail reads
-        // low: at multiplier 4 the 125 Hz band read 6.02 s on a 4 s capture against 6.43 s
-        // on a long one, and 6.89 against 7.76 with the crossover up, understating the
-        // control by up to a ninth of its effect. R34 was nearly answered on those figures.
+        // capture follows it. Left out, a Schroeder fit over a truncated tail reads low: at
+        // multiplier 4 the 125 Hz band read 6.02 s on a 4 s capture against 6.43 s on a
+        // long one, understating the control by up to a ninth of its effect.
         (args.t60 * 2.0 * args.bass_multiply.max(1.0)).max(2.0)
     };
 
@@ -170,10 +168,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ir.peak()
     );
 
-    // Per octave band, which is the quotable figure. The requested T60 applies at DC, so
-    // with damping engaged the high bands are expected to come in short; that gradient is
-    // the point. Broadband follows the table rather than heading it, because it is not
-    // comparable across sample rates: see `decay` and ADR-0023.
+    // Per octave band, which is the quotable figure. The request applies at DC, so with
+    // damping engaged the high bands come in short and that gradient is the point.
+    // Broadband follows the table rather than heading it, not being comparable across
+    // sample rates (ADR-0023).
     let edc = schroeder_edc(&ir.left);
     println!("\n  band        T60      vs req    r^2");
     for fc in OCTAVE_CENTERS {
@@ -208,10 +206,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ""
                 }
             );
-            // No figure here on purpose: the drift is not a fixed fraction. Measured
-            // 44.1 kHz against 192 kHz it is 20.4 % at a 1 s request, 14.5 % at 2 s and
-            // 10.1 % at 3 s, so any single number printed under every request would be
-            // wrong under most of them.
+            // No figure, because the drift is not a fixed fraction: 44.1 against 192 kHz
+            // it is 20.4 % at a 1 s request, 14.5 % at 2 s and 10.1 % at 3 s.
             println!(
                 "  Not comparable across sample rates: one exponential fitted to bands that\n  \
                  decay at different rates. The same request reads 10-20 % shorter at\n  \
@@ -272,11 +268,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// Walk the density spine and measure what it actually does.
 ///
-/// This is the instrument the spine is tuned against. Echo density is the number that
-/// matters: a macro control is only worth having if every position on it is a usable
-/// sound, and the way that fails is by stalling — a stretch of the knob where nothing
-/// perceptually changes — or by jumping. Both are visible here and neither is reliably
-/// audible by sweeping a knob and listening.
+/// The instrument the spine is tuned against. A macro control is worth having only if
+/// every position on it is a usable sound, and that fails by stalling, a stretch where
+/// nothing perceptually changes, or by jumping. Echo density shows both, and sweeping a
+/// knob by ear shows neither reliably.
 fn density_sweep(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     const STEPS: usize = 11;
     const CAPTURE_SECS: f32 = 2.0;
@@ -366,12 +361,11 @@ struct Signature {
 
 /// Independent mode layouts, as fractional nudges to Size.
 ///
-/// A capture is one draw of a lottery: the exact set of modes a network happens to put
-/// in the band being measured moves several of these metrics by more than the difference
-/// between two neighbouring regions. Nudging Size re-rolls the layout without leaving the
-/// region — the nudges are a few per cent against region extents of 0.6 octaves — which
-/// is the same trick `ringing.rs` uses, the lesson of ADR-0012 and of the null result in
-/// `dsp-core/src/controls/README.md`.
+/// One capture is one draw: the modes a network happens to put in the measured band move
+/// several of these metrics by more than the difference between neighbouring regions.
+/// Nudging Size re-rolls the layout without leaving the region, a few per cent against
+/// region extents of 0.6 octaves. `ringing.rs` uses the same trick (ADR-0012, and
+/// `dsp-core/src/controls/DEAD-ENDS.md`).
 const LAYOUT_SPREAD: [f32; 5] = [-0.06, -0.03, 0.0, 0.03, 0.06];
 
 /// Mean and half-spread of a set of readings.
@@ -390,9 +384,8 @@ fn signature_at(region: &dsp_core::Region, args: &Args, size_scale: f32) -> Sign
     let mut rev = Fdn::new(args.sample_rate);
     // Decay first, then the region: apply_to deliberately leaves it alone.
     rev.set_t60(args.t60);
-    // The loop holds only the part of a region's brightness above its own floor, so
-    // the rest has to be applied to the capture. Leaving it out measured the dark
-    // landmarks as though they were bright.
+    // The loop holds only the part of a region's brightness above its own floor, so the
+    // rest is applied to the capture; without it the dark landmarks read as bright.
     let post_lp_hz = region.apply_to(&mut rev);
     // After apply_to, so it nudges what the region set rather than being overwritten.
     rev.set_size(region.centre.size * size_scale);
@@ -417,12 +410,10 @@ fn signature_at(region: &dsp_core::Region, args: &Args, size_scale: f32) -> Sign
 
 /// Are these two close enough to be one region with two names?
 ///
-/// Brightness counts as a difference. Without it Hall and Cathedral read as one region:
-/// what separated them was in-loop damping, and the brightness axis moved the dark end of it
-/// outside the loop, where neither echo density nor mixing time can see it. The 0.05
-/// there is load-bearing — Hall and Cathedral differ by 0.076, so at 0.08 they would
-/// merge. Mixing time replaces decay: it is the structural measure of how fast a region
-/// becomes diffuse, and unlike T60 it is not a user setting.
+/// Brightness counts as a difference. Without it Hall and Cathedral read as one region,
+/// since what separates them is a post filter neither echo density nor mixing time can
+/// see. The 0.05 is load-bearing: the two differ by 0.076, so at 0.08 they merge. Mixing
+/// time stands in for decay, being structural rather than a user setting.
 fn collides(a: &Signature, b: &Signature) -> bool {
     let d_mix = match (a.mixing, b.mixing) {
         (Some(x), Some(y)) => (x - y).abs(),
@@ -437,16 +428,13 @@ fn collides(a: &Signature, b: &Signature) -> bool {
 
 /// Measure every named region and check that the names are earned.
 ///
-/// A region is only real if it measures differently from its neighbours. If two
-/// landmarks produce the same echo density, mixing time and decay then they are one
-/// region with two names, and naming them separately misleads rather than helps. This is
-/// the check that keeps the landmark table honest, and it is the whole reason the echo
-/// density estimator had to exist before the regions could be drawn.
+/// Two landmarks with the same echo density, mixing time and decay are one region with
+/// two names, so naming them separately misleads. This is the check that keeps the
+/// landmark table honest.
 ///
-/// Every figure here is meaned over `LAYOUT_SPREAD`, and a pair is only reported when it
-/// collides in **most** of those layouts. R64 is why: the shipped settings collided at
-/// 88.2 kHz and were clean at three other rates, so a single capture reported a result
-/// that a re-roll of the same settings did not reproduce.
+/// Every figure is meaned over `LAYOUT_SPREAD`, and a pair is reported only when it
+/// collides in most of those layouts: the shipped settings collided at 88.2 kHz and were
+/// clean at three other rates, a result a re-roll did not reproduce.
 fn regions(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "named regions of the parameter space ({} Hz)\n",

@@ -1,13 +1,11 @@
-//! Does a long allpass cascade disperse? Issue #11 (S1).
+//! Does a long allpass cascade disperse?
 //!
-//! The network's baseline is in `--bin groupdelay`: a flat mean with a large spread,
-//! which is a diffuse field. A spring has to show the **mean sloping with frequency**,
-//! and that is the number everything here is aimed at.
-//!
-//! Two questions, in order. Does the cascade slope the mean at all, and how much of that
-//! is quantity against grading? Then: does a tail built on it chirp, and how fast? The
-//! ridge tool's own floor is 0.00 % against a known 2250 Hz/s chirp, so a slope it
-//! reports is a slope.
+//! `--bin groupdelay` is the baseline: a flat mean with a large spread, which is a
+//! diffuse field. A spring has to slope the mean with frequency instead
+//! (`dsp-core/src/effects/README.md`). Two questions, in order: does the cascade slope
+//! the mean, and how much of that is quantity against grading; then does a tail built on
+//! it chirp, and how fast. The ridge tool's floor is 0.00 % against a known 2250 Hz/s
+//! chirp, so a slope it reports is a slope.
 
 use dsp_core::{Biquad, Dispersion, OnePoleLp, Profile, Spring, SpringTank};
 use dsp_measure::analysis::dispersion::{ridge, ridge_slope, RIDGE_FFT};
@@ -16,10 +14,9 @@ use dsp_measure::SAMPLE_RATE as SR;
 /// Quantity: does the slope grow with the section count?
 /// Where the chirp's energy arrives, band by band: the shape of the drip.
 ///
-/// The headline. A spring's main chirp has its **maximum group delay at the transition
-/// frequency**, so arrival must climb with frequency up to it and fall past it. The first
-/// build climbed nowhere — it fell monotonically, which is the other, quieter chirp — and
-/// this table is what would have caught it.
+/// The headline. Arrival must climb with frequency up to the transition and fall past it;
+/// a cascade that falls monotonically has the second, quieter chirp instead
+/// (`dsp-core/src/effects/README.md`).
 fn the_chirp_climbs_to_the_transition_and_falls_past_it() {
     println!("  Arrival of a band's energy, against frequency. A spring climbs to fC.");
     println!("      sections  coeff      300Hz   1kHz   2kHz   3kHz  4.2kHz   8kHz");
@@ -43,11 +40,10 @@ fn the_chirp_climbs_to_the_transition_and_falls_past_it() {
     println!("  chirp series — the wideband one, at least 30 dB down in a real tank.");
 }
 
-/// How long the drip is, which is what play-testing said was missing.
+/// How long the drip is: the spread between the earliest band and the latest.
 ///
-/// Chirp length is the spread between the earliest band and the latest. Short means the
-/// echo is nearly an impulse and the tank sounds like a plain delay; that is what "not
-/// springy enough" measures as.
+/// Short means the echo is nearly an impulse and the tank sounds like a plain delay,
+/// which is what "not springy enough" measures as.
 fn the_drip_is_as_long_as_the_cascade_is() {
     println!("\n\n  Chirp length: latest band minus earliest, one pass through the cascade.");
     println!("      sections   coeff   chirp length (ms)");
@@ -71,10 +67,8 @@ fn the_drip_is_as_long_as_the_cascade_is() {
     println!("  transition, not a drip.");
 }
 
-/// Arrival time of a narrow band's energy, by envelope centroid.
-///
-/// Centroid rather than phase slope: a hundred sections wrap the phase far more often
-/// than it can be unwrapped.
+/// Arrival time of a narrow band's energy, by envelope centroid: a hundred sections wrap
+/// the phase far more often than it can be unwrapped.
 fn arrival_ms(sections: usize, profile: Profile, hz: f32) -> f32 {
     let mut d = Dispersion::new(sections, profile, SR);
     let n = 1 << 15;
@@ -100,11 +94,9 @@ fn arrival_ms(sections: usize, profile: Profile, hz: f32) -> f32 {
 
 /// Does a tail built on this chirp, and is the chirp the dispersion?
 ///
-/// Measured twice on purpose. A loop with damping in it darkens as it decays, and a
-/// darkening tail gives a falling ridge whether or not anything disperses — so the damped
-/// figure on its own cannot tell the two apart. Running it again with the damping opened
-/// to Nyquist leaves only the dispersion, and the difference between the two is how much
-/// of the first was the filter.
+/// Twice on purpose: a darkening tail gives a falling ridge whether or not anything
+/// disperses, so the damped figure cannot tell the two apart. Opening the damping to
+/// Nyquist leaves only the dispersion, and the difference is how much was the filter.
 fn the_tail_chirps() {
     println!("\n\n  A spring loop: 40 ms, 100 sections, transition at fC.");
     let run = |damping_hz: f32| {
@@ -157,10 +149,9 @@ fn the_tail_chirps() {
 
 /// Arrival of a band's energy within a buffer, by envelope centroid.
 ///
-/// Centroid rather than the phase-derivative group delay the network is measured with.
-/// That method reads the tank as nonsense here — one run reported a spread of a full
-/// second in the 500 Hz–2 kHz band — because a hundred allpass sections wrap the phase
-/// far more often than it can be unwrapped. The envelope does not wrap.
+/// Not the phase-derivative group delay the network is measured with: that reads a spread
+/// of a full second in the 500 Hz to 2 kHz band here, because a hundred allpass sections
+/// wrap the phase far more often than it can be unwrapped. The envelope does not wrap.
 fn arrival_in(h: &[f32], hz: f32) -> f32 {
     let step = std::f32::consts::TAU * hz / SR;
     let mut lp = (0.0f32, 0.0f32);
@@ -182,14 +173,11 @@ fn arrival_in(h: &[f32], hz: f32) -> f32 {
 
 /// The assembled tank keeps the cascade's shape, which is what the plugin plays.
 ///
-/// The cascade measurements above are the operator alone. This is three springs of
-/// different lengths in feedback, through the amplifier — and the question is whether the
-/// climb to the transition survives being built into something.
-///
-/// The window holds the first few traversals rather than one, since the tank has no way
-/// to turn its feedback off from here. Repeats push every band later together, so which
-/// band arrives last still reads correctly even though the absolute figures do not mean
-/// one pass.
+/// Three springs of different lengths in feedback, through the amplifier, against the
+/// bare cascade above. The window holds the first few traversals rather than one, since
+/// the tank cannot turn its feedback off from here; repeats push every band later
+/// together, so the order of arrival reads correctly and the absolute figures do not
+/// mean one pass.
 fn the_tank_inherits_the_cascades_shape() {
     println!("\n\n  The tank as the plugin runs it. Arrival should still climb to fC.");
     println!("      size       300Hz   1kHz   2kHz   3kHz  4.2kHz   8kHz   latest");
@@ -234,11 +222,8 @@ fn the_tank_inherits_the_cascades_shape() {
     println!("\n  A bigger tank arrives later all round, because the springs are longer.");
 }
 
-/// What two tanks cost, since dual mono is twice the springs.
-///
-/// The dispersion cascade is the expensive part — sixty-four first-order sections per
-/// spring, three springs, now two channels: three hundred and eighty-four sections a
-/// sample. Worth a number rather than a shrug.
+/// What two tanks cost, since dual mono is twice the springs: the cascade is the
+/// expensive part, at sixty-four sections a spring, three springs, two channels.
 fn two_tanks_cost_about_twice_one() {
     use std::time::Instant;
 
@@ -283,11 +268,10 @@ fn two_tanks_cost_about_twice_one() {
     assert!(sink.is_finite());
 }
 
-/// How long the drip survives, which is what play-testing is asking about.
+/// How long the drip survives, per pass and cumulatively.
 ///
-/// The chirp's group delay peaks at fC, so fC is where the drip lives. The loop filter
-/// sits at fC too. Every traversal therefore attenuates the band that chirps most, and
-/// this is the table that says by how much — per pass, and cumulatively.
+/// The chirp's group delay peaks at fC and the loop filter sits there too, so every
+/// traversal attenuates the band that chirps most.
 fn the_loop_filter_eats_the_band_that_chirps() {
     println!("\n\n  What one traversal costs each band, in dB, through the loop filter.");
     println!("      filter                300Hz   1kHz   2kHz   3kHz  4.2kHz   6kHz");
@@ -355,16 +339,14 @@ fn the_loop_filter_eats_the_band_that_chirps() {
 
 /// How many echoes still carry a chirp: the drip, counted.
 ///
-/// A spring's drip is a *sequence* of chirps, so what matters is not how long one is but
-/// how many of them arrive before the chirp band has died. Measured as the level left at
-/// 4.2 kHz, where the chirp peaks, at the time each successive echo arrives.
+/// A drip is a sequence of chirps, so what matters is how many arrive before the chirp
+/// band has died, not how long one is. Measured as the level left at 4.2 kHz, where the
+/// chirp peaks, when each successive echo arrives.
 fn the_drip_is_counted_in_echoes() {
     println!("\n\n  Chirp band (4.2 kHz) left at each echo, dB, against the whole tail.");
     println!("      filter sits            echo 2      4      8     12   drips");
 
-    // Both rows are the second-order section the spring now carries: what differs is
-    // where it sits. The order is the other half of the change and the table above has
-    // it, since a one-pole cannot be fitted here any more.
+    // Both rows are the same second-order section; what differs is where it sits.
     for (label, lp_hz) in [("at fC", 4_800.0f32), ("above fC", 4_800.0 * 1.35)] {
         let mut s = Spring::new(60.0, 100, Profile::TANK, SR);
         s.set_delay_ms(37.0, SR);
@@ -393,9 +375,8 @@ fn the_drip_is_counted_in_echoes() {
 
         print!("      {label:<20}");
         let mut drips = 0;
-        // From the second: at the first echo's nominal arrival the 4.2 kHz band has not
-        // got there yet, because the cascade delays it most — which is the chirp doing
-        // its job, and makes echo one meaningless as a level.
+        // From the second: at the first echo's nominal arrival the cascade has not
+        // delivered 4.2 kHz yet, which makes echo one meaningless as a level.
         for echo in [2usize, 4, 8, 12] {
             let at = ((echo as f32 * 37.0) * 1e-3 * SR) as usize;
             let v = env.get(at).copied().unwrap_or(0.0);
@@ -418,9 +399,8 @@ fn the_drip_is_counted_in_echoes() {
 
 /// Does throwing more sections at it buy more drip?
 ///
-/// The question play-testing asked. A drip is a *sequence of separate events*, so the
-/// chirp has to fit in the gap between echoes. Lengthening it past that gap does not make
-/// a longer drip; it makes one chirp run into the next, which is a smear.
+/// The chirp has to fit in the gap between echoes. Lengthening it past that gap runs one
+/// chirp into the next, which is a smear and not a longer drip.
 fn more_sections_stop_buying_drip_once_the_chirp_fills_the_gap() {
     println!("\n\n  Sections against drip, at a 37 ms spring: the gap is 37 ms.");
     println!("      sections   chirp (ms)   drips   chirp/gap");
@@ -481,9 +461,8 @@ fn more_sections_stop_buying_drip_once_the_chirp_fills_the_gap() {
 
 /// Is the tail building a peak at the transition, and how sharp?
 ///
-/// Play-testing heard accumulating high frequencies around 4.8 kHz, in this build and the
-/// one before it, as harshness. 4.8 kHz is the transition — where every spring's group
-/// delay peaks — so the question is whether modal energy is piling up there.
+/// Play-testing heard harshness around 4.8 kHz, which is the transition and where every
+/// spring's group delay peaks, so the question is whether modal energy piles up there.
 fn the_tail_builds_a_peak_at_the_transition() {
     use realfft::RealFftPlanner;
 
@@ -561,11 +540,10 @@ fn the_tail_builds_a_peak_at_the_transition() {
 
 /// Why the transition survives longest: it goes round fewer times.
 ///
-/// A loop's decay is per *traversal*, and dispersion makes the traversal time depend on
-/// frequency. At the transition the group delay is largest, so energy there completes
-/// fewer round trips a second than energy either side of it — and so loses less loop gain
-/// in the same wall-clock second. The peak in the tail is not a resonance: it is the band
-/// that is going round slowest.
+/// A loop's decay is per traversal, and dispersion makes traversal time depend on
+/// frequency. Group delay is largest at the transition, so energy there completes fewer
+/// round trips a second and loses less loop gain in the same wall-clock second. The peak
+/// is the band going round slowest, not a resonance.
 fn the_transition_decays_slowest_because_it_goes_round_least() {
     println!("\n\n  Per-band decay in the tank, and the round trips that explain it.");
     println!("      band     loop(ms)  trips/s   decay(dB/s)   per trip(dB)");
@@ -624,10 +602,8 @@ fn the_transition_decays_slowest_because_it_goes_round_least() {
 
 /// The trade the loop filter's corner makes: drip against the ringing at fC.
 ///
-/// Both complaints are the same knob seen from two sides. Put the corner on the
-/// transition and the chirp band dies before the drip is over; put it far above and the
-/// transition rings on alone after everything around it has gone. This is the table that
-/// picks a place to stand.
+/// One knob from two sides. On the transition, the chirp band dies before the drip is
+/// over; far above it, the transition rings on alone after everything around it has gone.
 fn where_the_corner_goes_trades_drip_against_ring() {
     use realfft::RealFftPlanner;
 
@@ -729,11 +705,10 @@ fn where_the_corner_goes_trades_drip_against_ring() {
 
 /// What does govern the ring: how sharply the group delay peaks.
 ///
-/// Decay per second is decay per trip times trips per second, and the loop filter only
-/// reaches the first. The second is set by the group delay, and how *concentrated* that
-/// is at the transition is the coefficient's job. A broad peak means the bands either
-/// side of the transition go round at similar rates and decay together; a sharp one means
-/// the transition is left ringing by itself.
+/// Decay per second is decay per trip times trips per second, and the loop filter reaches
+/// only the first. The second follows the group delay, whose concentration at the
+/// transition is the coefficient's job: a broad peak sends the bands either side round at
+/// similar rates so they decay together, a sharp one leaves the transition ringing alone.
 fn the_coefficient_governs_the_ring() {
     println!("\n\n  Decay in dB/s by band, against the cascade coefficient.");
     println!("      coeff     2kHz   4kHz  4.8kHz   spread   chirp(ms)");
@@ -789,13 +764,12 @@ fn the_coefficient_governs_the_ring() {
     println!("  either of them and the loop filter.");
 }
 
-/// Buying the drip back with feedback, now that the bands decay together.
+/// Buying the drip back with feedback, which is safe once the bands decay together.
 ///
-/// Flattening the group delay cost drips, because a shorter chirp needs fewer traversals
-/// to fade. Feedback buys traversals back — and it was unsafe to spend before, because
-/// with the bands decaying at different rates more feedback meant a longer *ring* at the
-/// transition rather than a longer drip. With the rates matched it lengthens everything
-/// together, which is what a bigger tank does.
+/// A flatter group delay costs drips, since a shorter chirp needs fewer traversals to
+/// fade, and feedback buys traversals back. With the rates matched it lengthens
+/// everything together, which is what a bigger tank does; with them apart, more feedback
+/// is a longer ring at the transition instead.
 fn feedback_buys_the_drip_back() {
     println!("\n\n  Feedback against drip and against how evenly the bands decay.");
     println!("      feedback   drips   decay spread (dB/s)");
@@ -861,7 +835,7 @@ fn feedback_buys_the_drip_back() {
 }
 
 fn main() {
-    println!("Does a long allpass cascade disperse? (S1, issue #11)");
+    println!("Does a long allpass cascade disperse?");
     the_chirp_climbs_to_the_transition_and_falls_past_it();
     the_drip_is_as_long_as_the_cascade_is();
     the_loop_filter_eats_the_band_that_chirps();

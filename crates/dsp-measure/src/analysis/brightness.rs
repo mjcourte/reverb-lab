@@ -38,7 +38,7 @@ pub fn post_lowpass(signal: &[f32], sr: f32, hz: f32) -> Vec<f32> {
 /// both: measured across the landmarks, Slapback at 8 kHz reads 0.619 against Plex at
 /// 6 kHz reading 0.689, because a bare delay and a diffuse cloud do not fill the
 /// spectrum alike. It compares two tails of similar structure, which is the only job
-/// the regions check gives it — the pairs it has to separate on brightness are already
+/// the regions check gives it, the pairs it has to separate on brightness are already
 /// alike in density and timing, and any pair that is not gets separated by those.
 pub fn hf_share(signal: &[f32], sr: f32) -> f32 {
     let total: f32 = signal.iter().map(|x| x * x).sum();
