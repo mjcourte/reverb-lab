@@ -21,8 +21,11 @@
 //! The order of the loop's four stages is read off what each one stands for: the
 //! diffusers are the geometry of the medium, damping the loss coming off it, the
 //! character blocks the electronics after it, the gain the level going back on.
-//! `README.md` carries the mathematics and the references.
+//!
+//! `delay` is the effect. `README.md` carries the mathematics and the references.
 
 pub mod delay;
+#[cfg(test)]
+mod tests;
 
 pub use delay::{Placement, StereoDelay, DIFFUSERS_PER_LINE, DIFFUSER_MS};

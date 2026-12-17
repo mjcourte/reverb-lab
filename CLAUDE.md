@@ -125,8 +125,8 @@ to justify it.
   (`fdn/README.md`, which also carries the matvec dispatch and the angle table). Orthogonal at
   every setting, so sweeping it cannot change the mean decay rate; all decay comes from the
   explicit per-line gain.
-- `effects/stereo_delay.rs` — a complete stereo delay in front of the FDN, so turning the late level to
-  zero leaves a usable delay.
+- `effects/stereo_delay/` — a complete stereo delay in front of the FDN, so turning the late level to
+  zero leaves a usable delay. `delay.rs` is the effect.
 - The three macros, each one axis driving several settings with **staged** (not parallel) knees:
   `controls/density.rs` (`DensitySpine`), `controls/character/` (`CharacterSpine`, flavour + amount, blocks placed
   *inside* the feedback loop; one file per device, plus `block.rs` for the chain and its order,
