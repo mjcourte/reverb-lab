@@ -1,7 +1,12 @@
 //! The front end's tests, in their own file so the module stays readable.
 
+use nice_plug::prelude::*;
+
+use super::params::*;
 use super::*;
 use crate::presets::Recorder;
+use dsp_core::primitives::multitap::MAX_TAPS;
+use std::sync::atomic::Ordering;
 
 /// One line and a full grid: this front end carries no second time.
 ///

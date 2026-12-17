@@ -2,7 +2,14 @@
 
 use nice_plug::params::{InternalParamMut, Params};
 
+use nice_plug::prelude::*;
+
+use super::panel::*;
+use super::params::*;
+use super::plugin::*;
 use super::*;
+use crate::units::DEFAULT_TEMPO;
+use std::sync::Arc;
 
 /// The host sees the six groups this panel shows and none of the eight it holds.
 ///

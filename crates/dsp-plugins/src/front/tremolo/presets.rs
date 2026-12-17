@@ -12,7 +12,9 @@
 
 use nice_plug::prelude::*;
 
-use super::{CycleSetting, Medium, TremoloParams, HALF_TURN_DEGREES};
+use super::params::Medium;
+use super::{CycleSetting, TremoloParams};
+use crate::units::HALF_TURN_DEGREES;
 use dsp_core::effects::tremolo::DEFAULT_CROSSOVER_HZ;
 
 /// A named starting point for this front end.

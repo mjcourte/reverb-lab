@@ -1,5 +1,9 @@
 use nice_plug::params::InternalParamMut;
 
+use nice_plug::prelude::*;
+
+use super::panel::*;
+use super::params::*;
 use super::*;
 use crate::presets::Recorder;
 

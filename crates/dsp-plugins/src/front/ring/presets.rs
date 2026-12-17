@@ -14,7 +14,8 @@
 
 use nice_plug::prelude::*;
 
-use super::{RingParams, HALF_TURN_DEGREES};
+use super::RingParams;
+use crate::units::HALF_TURN_DEGREES;
 
 /// A named starting point for this front end.
 pub struct Preset {

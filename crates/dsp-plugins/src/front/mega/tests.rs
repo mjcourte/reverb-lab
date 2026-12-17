@@ -1,7 +1,9 @@
 //! What this front end has to keep true.
 
 use super::presets::PRESETS;
-use super::*;
+use nice_plug::prelude::*;
+
+use super::params::*;
 use crate::front::multitap::tap_engine_setting;
 use crate::presets::Recorder;
 

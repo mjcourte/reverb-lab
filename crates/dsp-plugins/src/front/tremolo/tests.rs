@@ -7,10 +7,15 @@
 
 use nice_plug::params::InternalParamMut;
 
+use nice_plug::prelude::*;
+
+use super::params::*;
 use super::*;
 use crate::editor::SCOPE_POINTS;
 use crate::presets::Recorder;
 use dsp_core::controls::character::Flavour;
+use dsp_core::effects::tremolo::DEFAULT_CROSSOVER_HZ;
+use dsp_core::{Character, OnePoleLp, Tremolo};
 
 const SR: f32 = 48_000.0;
 const BLOCK: usize = 64;

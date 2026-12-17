@@ -4,7 +4,8 @@
 //! decide what a depth or a skew means, and the picture would then be a drawing of a
 //! plugin that does not exist. `modulation::sweep` is the same argument on the delay side.
 
-use super::{Medium, TremoloParams};
+use super::params::Medium;
+use super::TremoloParams;
 use crate::units::{host_tempo, swept_rate_hz, HALF_TURN_DEGREES};
 use dsp_core::controls::character::CharacterSpine;
 use dsp_core::Tremolo;

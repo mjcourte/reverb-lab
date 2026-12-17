@@ -1,8 +1,11 @@
 //! What this front end has to keep true.
 
 use super::presets::PRESETS;
-use super::*;
+use nice_plug::prelude::*;
+
+use super::params::*;
 use crate::presets::Recorder;
+use crate::units::TempoDivision;
 
 /// The plugin is one line read once, and the controls say so.
 ///

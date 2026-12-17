@@ -1,7 +1,11 @@
 use nice_plug::params::InternalParamMut;
 
+use nice_plug::prelude::*;
+
+use super::params::*;
 use super::*;
 use crate::presets::Recorder;
+use dsp_core::Micropitch;
 
 /// The front end carries the detuner's parameters and none of the engine's.
 ///

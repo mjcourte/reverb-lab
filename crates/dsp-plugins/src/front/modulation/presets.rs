@@ -5,7 +5,8 @@
 
 use nice_plug::prelude::*;
 
-use super::{ModulationParams, SweepSetting, FULL_TURN_DEGREES};
+use super::params::FULL_TURN_DEGREES;
+use super::{ModulationParams, SweepSetting};
 use crate::units::Medium;
 use dsp_core::primitives::multitap::MAX_TAPS;
 

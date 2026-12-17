@@ -1,8 +1,14 @@
-use dsp_core::SIGN_CHANGE_DEPTH;
+use dsp_core::{RingMod, RingRegion, MAX_CARRIER_HZ, SIGN_CHANGE_DEPTH};
 use nice_plug::params::InternalParamMut;
 
+use nice_plug::prelude::*;
+
+use super::panel::*;
+use super::params::*;
 use super::*;
+use crate::editor::SCOPE_POINTS;
 use crate::presets::Recorder;
+use crate::units::{set_host_tempo, TempoDivision, HALF_TURN_DEGREES};
 
 /// The front end carries one component's controls and none of the engine's.
 #[test]

@@ -5,13 +5,18 @@
 
 use crate::editor::SCOPE_POINTS;
 use crate::presets::Recorder;
-use crate::units::MEDIA;
+use crate::units::{Medium, MEDIA};
 use dsp_core::controls::character::Flavour;
 use dsp_core::primitives::delay::ModMapping;
 use nice_plug::params::InternalParamMut;
 
 use super::sweep::SCOPE_MIN_HALF;
+use nice_plug::prelude::*;
+
+use super::params::*;
 use super::*;
+use dsp_core::primitives::multitap::MAX_TAPS;
+use dsp_core::StereoDelay;
 
 /// A plain one-voice sweep, so each test below changes exactly the one thing it is
 /// about.
@@ -779,7 +784,7 @@ fn a_hard_panned_voice_arrives_at_twice_a_hard_panned_dry() {
     }
 
     let mut sweep = dsp_core::StereoDelay::new(SR, 0.5);
-    super::configure(&mut sweep, &super::sweep_setting(&p), 0.0);
+    super::params::configure(&mut sweep, &super::sweep_setting(&p), 0.0);
 
     let n = (SR * 0.5) as usize;
     let mut sig = vec![0.0f32; n];
@@ -834,7 +839,11 @@ fn no_preset_runs_away_or_finds_a_gain_its_controls_cannot_explain() {
                 let recorder = Recorder::default();
                 preset.apply(&p, &ParamSetter::new(&recorder));
                 let mut d = dsp_core::StereoDelay::new(SR, 0.5);
-                super::configure(&mut d, &super::sweep_setting(&p), p.sweep_feedback.value());
+                super::params::configure(
+                    &mut d,
+                    &super::sweep_setting(&p),
+                    p.sweep_feedback.value(),
+                );
 
                 let n = (SR * 2.0) as usize;
                 let mut seed = 0x9E37_79B9u32;

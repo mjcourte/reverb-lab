@@ -4,7 +4,8 @@
 //! decide what a depth means or which mapping a flavour implies, and the picture would
 //! then be a drawing of a plugin that does not exist.
 
-use super::{ModulationParams, FULL_TURN_DEGREES};
+use super::params::FULL_TURN_DEGREES;
+use super::ModulationParams;
 use dsp_core::controls::character::CharacterSpine;
 use dsp_core::primitives::multitap::MAX_TAPS;
 use dsp_core::{swept_position, Lfo, ModMapping, Tap};

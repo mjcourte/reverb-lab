@@ -6,11 +6,14 @@
 use nice_plug::params::InternalParamMut;
 
 use super::notch::{SCOPE_CYCLES, SCOPE_MIN_OCTAVES};
+use nice_plug::prelude::*;
+
+use super::params::*;
 use super::*;
 use crate::editor::SCOPE_POINTS;
 use crate::presets::Recorder;
 use crate::units::{set_host_tempo, TempoDivision};
-use dsp_core::LfoShape;
+use dsp_core::{LfoShape, Phaser};
 
 /// A plain sweep with the sides together, so each test below changes exactly the one
 /// thing it is about.
