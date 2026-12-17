@@ -17,6 +17,11 @@
 //! metric deliberately excludes, since decay is independent of where you are on the
 //! spine.
 //!
+//! **Each carries its own make-up**, as an output gain in decibels, so that the mixed
+//! output gives back the level arriving and a list can be auditioned without reaching for
+//! the fader between entries. The figures are measured rather than chosen, `--bin presets`
+//! is the column, and `README.md` is why a wet return cannot supply them.
+//!
 //! **What a preset does not say** is anything only a control surface needs: which range a
 //! time was typed into, whether a side was linked, which division a synced time came
 //! from. The plugin keeps those (see its `parameter_space`), because two settings that
@@ -27,6 +32,7 @@
 use crate::controls::character::Flavour;
 use crate::instrument::engine::Levels;
 use crate::instrument::settings::{Channels, DuckSettings};
+use crate::util::db_to_lin;
 use crate::{Settings, Topology};
 
 /// Which kind of effect a preset is, for a list that has to be read rather than scrolled.
@@ -90,6 +96,7 @@ pub enum PresetId {
     Glassworks,
     Driftwood,
     Nebula,
+    EventHorizon,
     Cascade,
     GravityWell,
     Shatter,
@@ -147,7 +154,7 @@ fn dimension(
                 delay_level: 1.0,
                 late_level: 0.0,
                 mix: 0.5,
-                output_gain: 1.0,
+                output_gain: db_to_lin(3.1),
                 ..Levels::default()
             },
             ..Settings::base()
@@ -172,7 +179,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.0,
                     mix: 0.45,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.5),
                     ..Levels::default()
                 },
                 micropitch_mix: 1.0,
@@ -198,7 +205,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.18,
                     mix: 0.35,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.6),
                     ..Levels::default()
                 },
                 ..Settings::base()
@@ -222,7 +229,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.0,
                     mix: 0.4,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.4),
                     ..Levels::default()
                 },
                 ..Settings::base()
@@ -244,7 +251,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.0,
                     mix: 0.34,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.6),
                     ..Levels::default()
                 },
                 lines: 4,
@@ -269,7 +276,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.0,
                     mix: 0.35,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.0),
                     ..Levels::default()
                 },
                 lines: 4,
@@ -294,7 +301,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.45,
                     mix: 0.32,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.1),
                     ..Levels::default()
                 },
                 topology: Topology::Rings { groups: 2 },
@@ -320,7 +327,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.12,
                     mix: 0.34,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.5),
                     ..Levels::default()
                 },
                 mod_depth_ms: 0.59999996,
@@ -346,7 +353,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.25,
                     mix: 0.3,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.3),
                     ..Levels::default()
                 },
                 ..Settings::base()
@@ -384,7 +391,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.0,
                     mix: 0.42,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.6),
                     ..Levels::default()
                 },
                 lines: 4,
@@ -425,7 +432,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.0,
                     mix: 0.45,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(-2.6),
                     ..Levels::default()
                 },
                 lines: 4,
@@ -473,7 +480,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.5,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(4.4),
                     ..Levels::default()
                 },
                 tone: 0.75,
@@ -494,7 +501,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.0,
                     mix: 0.5,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.1),
                     ..Levels::default()
                 },
                 lines: 4,
@@ -533,7 +540,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.5,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(4.4),
                     ..Levels::default()
                 },
                 tone: 0.75,
@@ -598,7 +605,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 1.0,
                     late_level: 0.0,
                     mix: 0.5,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.6),
                     ..Levels::default()
                 },
                 lines: 4,
@@ -622,7 +629,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.22,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.0),
                     ..Levels::default()
                 },
                 predelay_ms: 8.0,
@@ -646,7 +653,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.25,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.2),
                     ..Levels::default()
                 },
                 predelay_ms: 12.0,
@@ -669,7 +676,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.34,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.1),
                     ..Levels::default()
                 },
                 post_hp_hz: 70.0,
@@ -687,6 +694,10 @@ pub fn all() -> Vec<Preset> {
             note: "Very dense, small, bright. The quickest of these to become noise.",
             settings: Settings {
                 decay_secs: 2.2,
+                levels: Levels {
+                    output_gain: db_to_lin(2.4),
+                    ..Settings::base().levels
+                },
                 density: 0.97,
                 post_hp_hz: 80.0,
                 predelay_ms: 4.0,
@@ -702,6 +713,10 @@ pub fn all() -> Vec<Preset> {
             note: "Large and darker. Slower to mix than the plate.",
             settings: Settings {
                 decay_secs: 2.6,
+                levels: Levels {
+                    output_gain: db_to_lin(2.7),
+                    ..Settings::base().levels
+                },
                 density: 0.85,
                 post_hp_hz: 90.0,
                 post_lp_hz: 6000.0,
@@ -726,7 +741,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.35,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.5),
                     ..Levels::default()
                 },
                 post_hp_hz: 100.0,
@@ -752,7 +767,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.5,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.8),
                     ..Levels::default()
                 },
                 post_hp_hz: 110.0,
@@ -786,7 +801,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.45,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.9),
                     ..Levels::default()
                 },
                 post_hp_hz: 120.0,
@@ -818,7 +833,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.38,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(2.5),
                     ..Levels::default()
                 },
                 post_hp_hz: 220.0,
@@ -850,7 +865,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.42,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.2),
                     ..Levels::default()
                 },
                 post_hp_hz: 150.0,
@@ -884,7 +899,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.55,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.1),
                     ..Levels::default()
                 },
                 post_hp_hz: 100.0,
@@ -902,6 +917,47 @@ pub fn all() -> Vec<Preset> {
         // the arrangement only the Lab exposes: what the reverb hears is what the delay
         // already made of the input, so each repeat arrives as its own excitation and the
         // tail is built out of them rather than out of one attack.
+        // The Eventide Blackhole reading, which is a space that could not exist rather
+        // than a large one: the size and the density at their ends, the longest sweep on
+        // the lines the range allows, and a top end that stays up long after a hall's has
+        // gone. Cloud and Nebula are the other two washes at this length and both sum the
+        // input; this one does not, which is the whole reason it is here.
+        Preset {
+            id: PresetId::EventHorizon,
+            name: "Event Horizon",
+            family: Family::Reverb,
+            note: "The input falls in as it arrived, two sides and never summed, so a \
+                   stereo source keeps its own picture all the way down. Bright for \
+                   something this large, and never quite still.",
+            settings: Settings {
+                // The one preset in the list that does not collapse what it is given. A
+                // mono source still spreads, the network making the field as it does for
+                // every other entry; a stereo one arrives as two sides and stays that way.
+                channels: Channels::StereoToStereo,
+                decay_secs: 16.0,
+                density: 1.0,
+                late_mod_depth: 2.2,
+                late_mod_rate: 0.09,
+                matrix_depth: 0.45,
+                matrix_rate: 0.04,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.6,
+                    output_gain: db_to_lin(1.7),
+                    ..Levels::default()
+                },
+                post_hp_hz: 60.0,
+                post_lp_hz: 12000.0,
+                predelay_ms: 100.0,
+                size: 2.0,
+                tone: 0.6,
+                ..Settings::base()
+            },
+        },
         Preset {
             id: PresetId::Cascade,
             name: "Cascade",
@@ -920,7 +976,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.55,
                     late_level: 0.8,
                     mix: 0.45,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(4.0),
                     ..Levels::default()
                 },
                 post_lp_hz: 7000.0,
@@ -951,7 +1007,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.4,
                     late_level: 1.0,
                     mix: 0.55,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(4.8),
                     ..Levels::default()
                 },
                 post_hp_hz: 110.0,
@@ -987,7 +1043,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.35,
                     late_level: 0.9,
                     mix: 0.4,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.2),
                     ..Levels::default()
                 },
                 post_hp_hz: 260.0,
@@ -1022,7 +1078,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.5,
                     late_level: 1.0,
                     mix: 0.6,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(3.9),
                     ..Levels::default()
                 },
                 post_hp_hz: 140.0,
@@ -1058,7 +1114,7 @@ pub fn all() -> Vec<Preset> {
                     delay_level: 0.45,
                     late_level: 1.0,
                     mix: 0.5,
-                    output_gain: 1.0,
+                    output_gain: db_to_lin(4.1),
                     ..Levels::default()
                 },
                 post_hp_hz: 100.0,
@@ -1102,7 +1158,7 @@ mod tests {
     /// every id is *used once*.
     #[test]
     fn every_identity_is_spent_exactly_once() {
-        const EVERY_ID: [PresetId; 34] = [
+        const EVERY_ID: [PresetId; 35] = [
             PresetId::Micropitch,
             PresetId::BucketBrigade,
             PresetId::LoFiDigital,
@@ -1132,6 +1188,7 @@ mod tests {
             PresetId::Glassworks,
             PresetId::Driftwood,
             PresetId::Nebula,
+            PresetId::EventHorizon,
             PresetId::Cascade,
             PresetId::GravityWell,
             PresetId::Shatter,

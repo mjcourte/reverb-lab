@@ -110,8 +110,8 @@ Neither is an absolute. Both compare two captures of similar structure and say w
 | Module | Holds | Knows about |
 | --- | --- | --- |
 | `analysis/` | `decay`, `density`, `spectrum`, `stereo`, `brightness` | buffers and nothing else |
-| `ir` | `Ir`, `capture_ir`, `capture_noise`, `write_wav` | the `Reverb` trait, and `Engine` for noise |
-| `instrument` | `preset`, `engine_for`, `width_of`, `without_a_carrier` | presets, `Settings`, the chain |
+| `ir` | `Ir`, `capture_ir`, `capture_noise`, `noise_burst`, `write_wav` | the `Reverb` trait, and `Engine` for noise |
+| `instrument` | `preset`, `engine_for`, `width_of`, `without_a_carrier`, `balance_db` | presets, `Settings`, the chain |
 
 Everything in `analysis/` would serve a different reverb unchanged: it takes buffers and returns figures, and none of it knows what produced the signal. That is what lets one decay figure be quoted for a bare delay line, for the assembled instrument, or for a WAV somebody else recorded. `instrument` is the part that would not transfer, and a bin measuring a component reaches straight past it.
 

@@ -108,6 +108,18 @@ The test scans for `<number> <unit>` pairs and checks each against the settings 
 
 The scan is deliberately simple and will miss things a reader would not: a note that says "two thirds of a beat" is unchecked, and so is one quoting a figure in a unit the settings do not use. That is the same trade the editor's layout scanner makes, a cheap check that fails loudly beating an exact one nobody maintains.
 
+### A preset gives back the level it was given, and its output gain is the make-up
+
+Every preset is written to a balance of zero: the A-weighted level leaving against the A-weighted level arriving, both halves sounding throughout, which is the figure the panel's own bar shows. A list whose entries jump in loudness cannot be auditioned, and a patch that arrives several decibels down reads as the wrong sound rather than as the wrong level. The reading is taken under steady noise at the preset's own mix, never wet alone: a wash at mix 1.0 reads quiet against the same wash blended under a dry that is still there.
+
+**Zero is out of reach of the wet returns.** Mix is a linear crossfade, `dry * (1 - mix) + wet * mix`, and a return is decorrelated from the dry it is blended with, so the two add in power rather than in amplitude: a wet matching the input level sums to -3 dB at mix 0.5 and reads unity only at mix 0 or mix 1. Closing that gap needs a wet hotter than the dry, and `Reverb -> Out` and `Delay -> Out` stop at 100 %, where every reverb preset already sits. Measured, the uncompensated list ran -2.0 dB to -4.8 dB with one delay 2.6 dB over, the delay-leaning entries placed no better than the washes.
+
+So **the make-up is each preset's own output gain**, and a preset does set that control. The figures are +2.0 to +4.8 dB with Circular Delays trimmed by 2.6, all well inside the control's -36 to +12 dB. What this costs is the one thing an output level was being kept clear of, a preset moving a knob set for the track; what it buys is the only reading a player takes before any other. The alternative considered was to let the crossfade's cost stand and ask only that the wet return match the input, which leaves the catalogue 2 to 3 dB under unity and which no dark long tail reaches anyway at 100 % return.
+
+**A ducker is staged with its detector out of the way.** Breathing Room is a wash that is gone while you play, so steady noise holds it down for the whole capture and it reads 3.8 dB under unity by design. Its make-up is what the same patch needs un-ducked, which leaves the swell arriving no louder than the source that opened the gap for it. The measurement is honest and the patch is working; compensating for the difference would break the second to flatter the first.
+
+`balance_db` in `dsp-measure` is the one definition of the reading and `--bin presets` is the column. The make-up figures are data in the table rather than prose, and `every_preset_gives_back_about_the_level_it_was_given` is what says they are still the right figures: a change to the mix law, to a wet return or to the tank's own gain fails there rather than in somebody's session.
+
 ### The core's preset list is the network's reverb sounds
 
 The list is what the **network** does. A circulating delay is a delay sound, so `Circulating Delay` left this list and ships as the Multitap Delay's `Circulating` preset; `Dual Mono Delay` came the other way, from a plugin that could not carry the tail it asked for, and ships as a Dual Delay preset. More generally, where a preset wanted both halves the tail is now the Reverb plugin placed after the delay in the host rather than a `late_level` inside one preset. **That is what makes a plugin suite a suite.**

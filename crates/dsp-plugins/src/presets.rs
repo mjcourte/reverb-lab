@@ -129,7 +129,7 @@ impl Surface {
             // preset added to the core arrives here as a compile error and not as a guess.
             Micropitch | Chorus | Flange | PingPongDelay | TapeEcho | Symphonic | TriStereo
             | Ambience | Room | Chamber | Plate | Hall | Cathedral | Cloud | Undertow
-            | Glassworks | Driftwood | Nebula => Self::default(),
+            | Glassworks | Driftwood | Nebula | EventHorizon => Self::default(),
             // The Lab's own. Every one has the two feedbacks disagreeing, which is what
             // keeps the two sides from decaying as one voice, so the link has to be off
             // for the panel to show what is there.

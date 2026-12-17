@@ -21,7 +21,7 @@
 
 use dsp_core::primitives::loudness::{AWeighting, Loudness, A_WEIGHT_REFERENCE_HZ};
 use dsp_measure::instrument::{engine_for, preset, BLOCK, SAMPLE_RATE};
-use dsp_measure::Rng;
+use dsp_measure::noise_burst;
 use std::f32::consts::TAU;
 
 /// IEC 61672-1 table 2: the A-weighting at the third-octave centres, in decibels.
@@ -164,30 +164,26 @@ fn balance() {
         let mut arriving = Loudness::new(0.4, SAMPLE_RATE);
         let mut leaving = Loudness::new(0.4, SAMPLE_RATE);
 
-        let total = (SAMPLE_RATE * 4.0) as usize;
-        let (mut fed_l, mut fed_r) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
+        // The burst every steady-state figure in the crate is taken over, so this reading
+        // and the balance column of `--bin presets` are the same signal. Noise rather than
+        // a tone because a tone beats against its own tail and the reading then wanders by
+        // a decibel that belongs to the source and not to the window. Both sides are fed
+        // it, as a mono source arrives.
+        let fed = noise_burst(SAMPLE_RATE, 4.0);
+        let total = fed.len();
         let (mut out_l, mut out_r) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
         let mut marks = [f32::NAN; MARKS_MS.len()];
         let mut at = 0usize;
-        // The same burst `capture_noise` uses, and the same level, so this figure and
-        // every width and decay figure in the crate are taken over one signal. Noise
-        // rather than a tone because a tone beats against its own tail and the reading
-        // then wanders by a decibel that belongs to the source and not to the window.
-        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
 
         print!("{name:>12}");
         while at < total {
             let take = BLOCK.min(total - at);
-            for slot in 0..take {
-                // Both sides fed the same signal, as a mono source arrives.
-                let x = rng.next_f32() * 0.25;
-                fed_l[slot] = x;
-                fed_r[slot] = x;
-            }
+            let fed_l = &fed[at..at + take];
+            let fed_r = fed_l;
             engine.process(
                 &routing,
-                &fed_l[..take],
-                &fed_r[..take],
+                fed_l,
+                fed_r,
                 &mut out_l[..take],
                 &mut out_r[..take],
             );
