@@ -1,54 +1,19 @@
-//! A dispersive delay line, which is the one operator the rest of this design does not
-//! have. Issue #11 (S1).
+//! A dispersive delay line, the one operator the rest of this design does not have.
 //!
-//! # Why this is not a corner of the network
+//! A helical spring's group velocity depends on frequency, so an impulse arrives as a
+//! chirp. Every delay line here has constant group delay, so no coefficient of the
+//! network reaches that: `README.md` is the obstruction and `DEAD-ENDS.md` the two
+//! sections that cannot produce the shape.
 //!
-//! Every delay line here has **constant** group delay: a delay plus a damping filter
-//! delays all frequencies equally, and `--bin groupdelay` measures the network as a flat
-//! mean with a large spread — a diffuse field, where energy arrives at all delays at
-//! every frequency about equally. A helical spring does the opposite. Group velocity
-//! depends strongly on frequency, so an impulse arrives spread out in time by frequency:
-//! a chirp, the familiar boing, rather than an impulse. No coefficient in the network
-//! reaches that, because dispersion is a different operator rather than a setting.
+//! [`StretchedAllpass`] can. Its unit delay is `k` samples long, which folds the
+//! first-order curve into `k` lobes and puts a group-delay maximum at an interior
+//! frequency; [`Profile`] places it. The higher lobes are real, which is why the cascade
+//! is paired with a lowpass.
 //!
-//! # The section is a *stretched* allpass, and getting that wrong cost a build
-//!
-//! [`SchroederAllpass`](crate::SchroederAllpass) sets its phase by a delay length, so its
-//! notches sit evenly at `fs/M`; cascading more of those makes a denser comb, not a graded
-//! delay-against-frequency. So the diffuser is out, and issue #11's suggested route
-//! through `DIFFUSERS_PER_LINE` does not reach a spring however long it is made.
-//!
-//! The first build then reached for [`LatticeAllpass`](crate::LatticeAllpass), the plain
-//! first-order section the phaser uses, and graded a cascade of them across the band. That
-//! disperses, and it is the **wrong chirp**. A plain first-order allpass has group delay
-//! that falls monotonically from one end of the band to the other, so a cascade of them
-//! spreads an impulse one way across the whole spectrum. A real spring has two chirp
-//! series, and that monotonic shape is the *second* one — wideband, and at least 30 dB
-//! below the other. The build sounded smeared rather than springy for exactly that reason,
-//! which play-testing caught before any measurement did.
-//!
-//! The main series — the loud one, the drip — exists only **below** a transition frequency
-//! `fC`, and its group delay has a **maximum at `fC`**. Low frequencies arrive first and
-//! the chirp **ascends**. A monotonic section cannot make that shape at any length or
-//! coefficient, because an interior maximum is not something it has.
-//!
-//! [`StretchedAllpass`] is the section that does: its unit delay is `k` samples long,
-//! which folds the first-order curve into `k` lobes and so puts a group-delay maximum at
-//! an interior frequency. [`Profile`] places it. The higher lobes are real, which is why
-//! a spring pairs the cascade with a lowpass at the same frequency.
-//!
-//! So nothing in [`Fdn`](crate::Fdn) changes to support this, which also keeps a hundred
-//! sections per line out of the structure every other front end shares.
-//!
-//! # What is not modelled
-//!
-//! The second, wideband, descending series is absent. It is at least 30 dB down and the
-//! literature treats dropping it as a reasonable economy; it is named here so its absence
-//! is a decision rather than an oversight.
-//!
-//! The stretch is a whole number of samples, so `fC` lands on a grid — 4.8 kHz or 4.0 kHz
-//! at 48 kHz, not 4.4. A fractional stretch wants an interpolating allpass inside the
-//! section and is the obvious next refinement.
+//! What is not modelled: the second, wideband, descending chirp series, at least 30 dB
+//! down, which the literature treats dropping as a reasonable economy. And the stretch is
+//! a whole number of samples, so `fC` lands on a grid, 4.8 kHz or 4.0 kHz at 48 kHz and
+//! not 4.4. A fractional stretch wants an interpolating allpass inside the section.
 //!
 use crate::primitives::allpass::{peak_for, stretch_for, StretchedAllpass};
 use crate::primitives::delay::DelayLine;
@@ -56,32 +21,23 @@ use crate::primitives::filter::Biquad;
 
 /// Where the loop filter sits, as a multiple of the transition frequency.
 ///
-/// **Above** fC, not at it, and that is the whole of the reason this is a named constant.
-/// The chirp's group delay peaks at fC, so fC is where the drip lives — and the first
-/// build put a one-pole lowpass at exactly that frequency, inside the feedback loop. It
-/// cost 2.4 dB of the chirp band on every traversal against the 1.9 dB the feedback itself
-/// costs, so the drip was gone by the eighth pass while the low end rang on past the
-/// twenty-fourth. The tail kept going and the spring stopped being one.
-///
-/// A second-order section here instead of a one-pole, because the two jobs want opposite
-/// slopes: the lobes the stretched cascade repeats above fC want suppressing hard, and the
-/// band below wants leaving alone. 12 dB an octave starting above fC does both, where
-/// 6 dB an octave starting at fC did neither. `--bin spring` has the table.
+/// Above `fC` and not at it, which is the whole reason this is a named constant: the
+/// chirp's group delay peaks at `fC`, so a filter there is a filter on the drip. Second
+/// order rather than one pole, because the lobes above want suppressing hard and the band
+/// below wants leaving alone. `README.md`; `--bin spring` has the table.
 const BANDWIDTH_ABOVE_FC: f32 = 1.35;
 
 /// Most sections a cascade will hold.
 ///
 /// A reverb line is one delay and up to four diffusers; this is two orders more, which is
-/// the whole of the difference between diffusing a signal and dispersing it. The ceiling
-/// exists so the allocation in [`Dispersion::new`] is bounded, not because the curve stops
-/// improving at it.
+/// the difference between diffusing and dispersing. The ceiling bounds the allocation in
+/// [`Dispersion::new`] rather than marking where the curve stops improving.
 pub const MAX_SECTIONS: usize = 128;
 
 /// Where the cascade's group delay peaks, and how hard.
 ///
-/// Two numbers because the main chirp has exactly two degrees of freedom: where the
-/// transition sits, and how much delay piles up under it. The section count is the third
-/// and it is passed separately, because it is also the cost.
+/// Two numbers because the main chirp has two degrees of freedom. The section count is
+/// the third and is passed separately, because it is also the cost.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Profile {
     /// The transition frequency `fC`. Real tanks rarely sit above 5 kHz.
@@ -178,9 +134,8 @@ impl Dispersion {
 
 /// One spring: a delay loop with the dispersion inside it.
 ///
-/// Inside rather than in front, because a real spring disperses the wave on every
-/// traversal. One pass is a single chirp; the loop is the train of them that a tank
-/// actually sounds like, each one more spread out than the last.
+/// Inside rather than in front, because a real spring disperses on every traversal. One
+/// pass is a single chirp; the loop is the train, each one more spread than the last.
 #[derive(Clone, Debug)]
 pub struct Spring {
     line: DelayLine,
@@ -199,9 +154,8 @@ impl Spring {
         let capacity = (max_delay_ms * 1e-3 * sample_rate) as usize + 8;
         let delay_samples = max_delay_ms * 1e-3 * sample_rate;
         let dispersion = Dispersion::new(sections, profile, sample_rate);
-        // The *achieved* transition, not the one asked for. The stretch is whole samples,
-        // so a profile asking for 4.4 kHz lands at 4.8; placing the filter off the request
-        // put it 540 Hz lower than intended and cost four drips for nothing.
+        // The achieved transition, not the one asked for: the stretch is whole samples,
+        // so a profile asking for 4.4 kHz lands at 4.8 (`README.md`).
         let corner = dispersion.peak_hz() * BANDWIDTH_ABOVE_FC;
         Self {
             line: DelayLine::new(capacity),
@@ -276,8 +230,8 @@ mod tests {
     /// Group delay of the cascade in milliseconds, from the arrival of an impulse's
     /// energy in a narrow band around `hz`.
     ///
-    /// Measured by envelope centroid rather than phase slope, because a hundred sections
-    /// wrap the phase far too many times to unwrap reliably.
+    /// By envelope centroid rather than phase slope: a hundred sections wrap the phase
+    /// far too many times to unwrap reliably.
     fn arrival_ms(sections: usize, profile: Profile, hz: f32) -> f32 {
         let mut d = Dispersion::new(sections, profile, SR);
         let n = 1 << 15;
@@ -305,9 +259,8 @@ mod tests {
 
     /// A cascade is all phase: it moves energy in time and takes none away.
     ///
-    /// The property that makes this the right section. A filter that coloured as it
-    /// dispersed would be shaping the tail as well as spreading it, and the two would not
-    /// be separable afterwards.
+    /// A section that coloured as it dispersed would shape the tail as well as spread it,
+    /// and the two would not be separable afterwards.
     #[test]
     fn the_cascade_passes_every_frequency_at_the_level_it_arrived() {
         for hz in [100.0f32, 440.0, 1_000.0, 3_000.0, 8_000.0] {
@@ -317,13 +270,11 @@ mod tests {
         }
     }
 
-    /// The chirp **ascends**: low frequencies arrive before the transition frequency does.
+    /// The chirp ascends: low frequencies arrive before the transition frequency does.
     ///
-    /// This is the claim the whole structure exists to make, and the first build had it
-    /// backwards — a graded cascade of plain first-order sections, which descends. The
-    /// test compares arrival at a low frequency against arrival just under the peak, so a
-    /// return to any monotonically-falling section fails here rather than sounding wrong
-    /// to somebody months later.
+    /// The claim the whole structure exists to make. Arrival at a low frequency against
+    /// arrival just under the peak, so a return to any monotonically falling section
+    /// fails here rather than sounding wrong to somebody months later (`DEAD-ENDS.md`).
     #[test]
     fn the_main_chirp_ascends_because_the_peak_is_inside_the_band() {
         let p = Profile::TANK;
@@ -341,9 +292,8 @@ mod tests {
 
     /// More sections make a longer chirp without moving the transition.
     ///
-    /// Length and shape are separate on purpose: the section count is the cost knob and
-    /// the profile is the voice, so a cheaper build must be a shorter drip rather than a
-    /// differently-tuned one.
+    /// The section count is the cost and the profile is the voice, so a cheaper build is
+    /// a shorter drip rather than a differently tuned one.
     #[test]
     fn more_sections_lengthen_the_chirp_without_moving_the_peak() {
         let p = Profile::TANK;
@@ -363,13 +313,10 @@ mod tests {
 
     /// The coefficient concentrates the chirp at the transition rather than deepening it.
     ///
-    /// Written the other way round first, asserting that a higher coefficient delays
-    /// everything more, and it failed: at 3 kHz, under a 4.8 kHz transition, raising the
-    /// coefficient from 0.4 to 0.85 *shortened* the delay from 11.7 ms to 4.6 ms. A
-    /// first-order allpass has group delay `(1-a^2)/(1+2a*cos(w)+a^2)`, which at low `w`
-    /// tends to `(1-a)/(1+a)` — smaller as `a` grows — and at the lobe edge to
-    /// `(1+a)/(1-a)`, larger. So the coefficient trades the skirt against the peak. That
-    /// is the control it actually is: how sharp the drip is, not how long.
+    /// A higher coefficient *shortens* the delay away from the transition, which is the
+    /// opposite of the obvious reading: the group delay tends to `(1-a)/(1+a)` at low `w`
+    /// and `(1+a)/(1-a)` at the lobe edge, so it trades the skirt against the peak. How
+    /// sharp the drip is, not how long (`README.md`).
     #[test]
     fn the_coefficient_concentrates_the_chirp_at_the_transition() {
         let peak_hz = Profile::TANK.peak_hz;
@@ -414,17 +361,9 @@ mod tests {
 
     /// The loop filter does not sit on the band that chirps.
     ///
-    /// The drip lives at the transition, because that is where the group delay peaks. The
-    /// first build put a one-pole lowpass at exactly that frequency *inside the feedback
-    /// loop*, so every traversal took 2.4 dB out of the chirp band against the 1.9 dB the
-    /// feedback itself takes. The drip was gone by the eighth pass while the low end rang
-    /// past the twenty-fourth: the tail outlived the spring. Play-testing described it as
-    /// only being right with everything maxed, which is what running out of drip sounds
-    /// like.
-    ///
-    /// A tenth of a decibel a pass is the bar. At feedback 0.8 that is under a twentieth
-    /// of what the loop already costs, so the chirp band decays with the tail rather than
-    /// ahead of it.
+    /// A tenth of a decibel a pass is the bar, under a twentieth of what the loop already
+    /// costs at feedback 0.8, so the chirp band decays with the tail rather than ahead of
+    /// it. What a filter on the transition cost instead is in `README.md`.
     #[test]
     fn the_loop_filter_leaves_the_chirp_band_alone() {
         let mut s = Spring::new(60.0, 100, Profile::TANK, SR);
@@ -451,19 +390,10 @@ mod tests {
 
     /// The bands either side of the transition go round at comparable rates.
     ///
-    /// A loop decays per *traversal*, and dispersion makes the traversal time depend on
-    /// frequency, so decay per second is decay per trip times trips per second. Pile the
-    /// group delay steeply enough on the transition and it goes round half as often as
-    /// its neighbours — and so rings about twice as long after them, which play-testing
-    /// heard as an accumulating harshness around 4.8 kHz rather than as reverb.
-    ///
-    /// The coefficient is what governs it: a sharp peak concentrates the delay, a flatter
-    /// one spreads it. At 0.72 the loop time at the transition was 2.3 times the loop time
-    /// at 2 kHz; the bar here is a ratio the tail can carry.
-    ///
-    /// Loop time, not decay, because this is the cause rather than the symptom: a test on
-    /// the decay would also pass if the loop filter happened to be compensating, and the
-    /// claim is about the group delay.
+    /// A loop decays per traversal, so a group delay piled steeply on the transition
+    /// makes that band ring on after its neighbours (`README.md`). Loop time and not
+    /// decay, because this is the cause rather than the symptom: a test on the decay
+    /// would also pass if the loop filter happened to be compensating.
     #[test]
     fn no_band_goes_round_far_slower_than_its_neighbours() {
         let p = Profile::TANK;

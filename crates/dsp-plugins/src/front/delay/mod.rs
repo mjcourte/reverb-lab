@@ -1027,7 +1027,7 @@ pub fn panel(
                         knob(ui, "Cross L", &p.cross_l, setter);
                         // The sides need not agree: at full left and none right the left
                         // keeps its own train and the right only echoes it, which no single
-                        // cross-feed reaches (`dsp-core/src/effects/README.md`).
+                        // cross-feed reaches (`dsp-core/src/effects/stereo_delay/README.md`).
                         knob_linked(ui, "Cross R", &p.cross_r, &p.cf_link, setter);
                     });
                 });

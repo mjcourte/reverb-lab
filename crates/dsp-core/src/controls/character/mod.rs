@@ -1,27 +1,18 @@
 //! Character: the nonlinear and lo-fi stages that separate analog, tape, digital, valve
 //! and transistor from a clean path. `README.md`.
 //!
-//! # The shape of the control
-//!
-//! A discrete [`Flavour`] and a continuous amount. The amount is the spine; the flavour
-//! decides what the spine drives. At amount 0 every flavour is clean, which is the one
-//! point they all genuinely share. `README.md` argues why a single axis through the media
-//! cannot work and that argument is not repeated here.
-//!
-//! # Placement is the other whole design decision
+//! A discrete [`Flavour`] and a continuous amount. The amount is the spine, the flavour
+//! decides what the spine drives, and at amount 0 every flavour is clean, which is the one
+//! point they all genuinely share. `README.md` is why a single axis through the media
+//! cannot work.
 //!
 //! Every block here could sit after the delay instead of inside its feedback loop, and the
-//! placement matters more than the block. Quantisation is the case that cannot be faked
-//! outside at all: an output quantiser adds a fixed error to a shrinking signal, so its
-//! noise is constant, while in the loop each pass's error is written to the delay, read
-//! back and re-quantised, so grain rises to meet the decaying tail. Measured by
-//! `grain_in_the_loop_cannot_be_faked_outside_it`.
+//! placement matters more than the block: quantisation is the case that cannot be faked
+//! outside at all, which `grain_in_the_loop_cannot_be_faked_outside_it` measures. For the
+//! saturating stages the placement buys a bounded loop instead, which is what lets the
+//! delay's feedback go past unity.
 //!
-//! In-loop saturation does *not* make distortion grow as the echo dies — `README.md` retracts
-//! that. What the placement buys for the saturating stages is a bounded loop, which is what
-//! lets the delay's feedback go past unity at all.
-//!
-//! The converse also holds and cost a release: with nothing circulating, an in-loop block
+//! The converse holds and cost a release: with nothing circulating, an in-loop block
 //! processes nothing, so a chorus at zero feedback heard none of this until the Modulation
 //! front end placed the blocks `Post`.
 //!
@@ -50,12 +41,11 @@ pub use valve::ValveKind;
 ///
 /// Odd-symmetric, so a caller may hand it a negative value and get the mirror back.
 ///
-/// The obvious `tanh(g*x)/g` has unity small-signal gain too, but its ceiling is `1/g` —
-/// so at a drive of 12 nothing in the loop could exceed 0.083, and the measurement showed
-/// a crushed echo rather than a bounded one. Lowering a threshold keeps both ends right:
-/// gain exactly 1 for quiet signals, so the requested decay survives, and a ceiling of
-/// exactly 1, so the loop has headroom to use. At a threshold of zero the whole shaper is
-/// plain `tanh`, which is the natural limit of the family.
+/// The obvious `tanh(g*x)/g` has unity small-signal gain too, and a ceiling of `1/g`: at
+/// a drive of 12 nothing in the loop could exceed 0.083, which measured as a crushed echo
+/// rather than a bounded one. Lowering a threshold keeps both ends right, gain exactly 1
+/// for quiet signals so the requested decay survives, and a ceiling of exactly 1 so the
+/// loop has headroom. At a threshold of zero the shaper is plain `tanh`.
 #[inline]
 pub(crate) fn soft_knee(x: f32, threshold: f32) -> f32 {
     let t = threshold.clamp(0.0, 1.0);
@@ -71,8 +61,7 @@ pub(crate) fn soft_knee(x: f32, threshold: f32) -> f32 {
 ///
 /// Deterministic on purpose: a dither generator and a noise floor both have to be
 /// measurable, and a test that reads a different figure every run cannot assert one. An
-/// xorshift is enough — the spectral demands here are "flat enough to be hiss", not
-/// cryptographic, and it costs three shifts.
+/// xorshift costs three shifts and is flat enough to be hiss.
 #[derive(Clone, Debug)]
 pub(crate) struct Rng {
     state: u32,
@@ -101,30 +90,11 @@ impl Rng {
 
 /// Which medium is being imitated.
 ///
-/// # Why this is a choice and not a position on the axis
-///
-/// The backlog asked whether analog, tape and digital delay could be *points in parameter
-/// space* reachable by one `Character` control, the way `Density` reaches delay and cloud
-/// on one axis. Building the blocks answered it, and the answer is no — not on a line.
-///
-/// Density works as an axis because its endpoints differ in *degree*: a cloud is a delay
-/// with more of the same things. These differ in *kind*. A bucket-brigade delay has
-/// no quantiser, because it is analog; a digital rack has no clock-coupled anti-alias
-/// filter sweeping with the delay time, because its sample rate is fixed; tape has
-/// neither a quantiser nor a BBD clock, and has wow and flutter that neither of the others
-/// has. An axis forced through all three would spend its middle in states no device has
-/// ever occupied — eight-bit bucket brigades — and the midpoint of a line between two
-/// characters is not a third character, it is the absence of both.
-///
-/// So the shape is a flavour and an amount: one discrete choice of *which* blocks apply,
-/// and one continuous axis of *how much*. The amount is the spine; the flavour decides
-/// what the spine drives. At amount 0 every flavour is clean, which is the one point they
-/// genuinely share.
-///
-/// [`Flavour::Tube`] and [`Flavour::SolidState`] join the same axis rather than becoming a
-/// second control, for the reasons in `README.md`: an amplifier is a medium in exactly the
-/// sense the other three are, and a second drive control would be a second signal path to
-/// maintain and a second thing to automate.
+/// A discrete choice of *which* blocks apply, because the media differ in kind rather than
+/// in degree and the midpoint of a line between two characters is the absence of both.
+/// [`Flavour::Tube`] and [`Flavour::SolidState`] join this axis rather than becoming a
+/// second control, an amplifier being a medium in exactly the sense the other three are.
+/// `README.md` has both arguments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flavour {
     /// Bucket brigade. Clock-coupled brightness, a compander, mild compression, no
@@ -252,10 +222,9 @@ impl CharacterSpine {
         }
         match self.flavour {
             // A bucket brigade's signature is the clock coupling, so that is what the
-            // axis mostly drives. The compander comes along because no bucket brigade
-            // was ever sold without one — the register's noise floor made it compulsory,
-            // and the pair mistracking is most of what the devices are described by.
-            // No quantiser: it is analog.
+            // axis mostly drives. The compander comes along because the register's noise
+            // floor made it compulsory, and the pair mistracking is most of what the
+            // devices are described by. No quantiser: it is analog.
             Flavour::Analog => CharacterSettings {
                 drive: 0.45 * t,
                 bbd: t,
@@ -278,11 +247,10 @@ impl CharacterSpine {
             // tail grainy rather than merely the output. 8 bits and a fourfold hold at
             // full amount is an early rack, not a glitch effect.
             //
-            // The three staged knees are the converter's budget being spent, in the
-            // order a designer spent it: rounding goes first because truncating is free,
-            // then the dither generator, then the input filter — and only once the word
-            // length is already down far enough that aliasing is not the first thing
-            // anyone would notice.
+            // The three staged knees are the converter's budget spent in the order a
+            // designer spent it: rounding first because truncating is free, then the
+            // dither generator, then the input filter, once the word length is already
+            // down far enough that aliasing is not the first thing anyone notices.
             Flavour::Digital => CharacterSettings {
                 bits: 24.0 - 16.0 * t,
                 downsample: geometric(1.0, 4.0, t),
@@ -293,11 +261,9 @@ impl CharacterSpine {
                 ..NEUTRAL
             },
             // An amplifier, not a medium that stores anything: no word length, no clock,
-            // no transport, so no wow. What it has instead is a recovery, and in the
-            // loop that recovery accumulates across repeats.
-            //
-            // The damping scale is the output transformer, which is the one part of a
-            // valve stage that is genuinely a filter.
+            // no transport, so no wow. What it has instead is a recovery, which in the
+            // loop accumulates across repeats. The damping scale is the output
+            // transformer, the one part of a valve stage that is genuinely a filter.
             Flavour::Tube => CharacterSettings {
                 valve: t,
                 valve_kind: Some(ValveKind::Tube),
@@ -318,12 +284,12 @@ impl CharacterSpine {
 
     /// Apply to a delay, on top of the damping the user asked for.
     ///
-    /// The damping is passed in rather than read back because character *scales* it: it
-    /// darkens what is set, so applying it to its own output would walk the value down
-    /// every block. The same reason the matrix modulation keeps a base value.
+    /// The damping is passed in rather than read back because character *scales* it, so
+    /// applying it to its own output would walk the value down every block. The same
+    /// reason the matrix modulation keeps a base value.
     ///
-    /// Modulation is deliberately not set here. It needs a shape and a stereo phase that
-    /// are the caller's business, not the spine's, so the extra depth is reported by
+    /// Modulation is deliberately not set here: it needs a shape and a stereo phase that
+    /// are the caller's business, so the extra depth is reported by
     /// [`CharacterSettings::mod_depth_ms`] for the caller to add to its own figure.
     pub fn apply_to(
         &self,
@@ -338,18 +304,15 @@ impl CharacterSpine {
     /// Apply to a bare block, and report what was left over.
     ///
     /// For a chain with no delay line in it. Three of a medium's facts are not stages of
-    /// the block and have nowhere to go here: `bbd` is the clock coupling, which is a
-    /// filter on a register's output; `mod_depth_ms` is a transport slipping; and
-    /// `damping_scale` is a loss the signal takes on its way through. The first two need a
-    /// line to be on and are simply absent from such a chain â a bucket brigade with no
-    /// bucket brigade in it is the drive and the compander and nothing else, which is
-    /// `--bin character` territory and the reason a front end here should check its
-    /// flavours still measure apart. The third needs only a filter, and the caller is
-    /// expected to own one, so it is returned rather than dropped.
+    /// the block: `bbd` is a filter on a register's output, `mod_depth_ms` is a transport
+    /// slipping, and `damping_scale` is a loss on the way through. The first two need a
+    /// line to be on and are absent from such a chain, so a bucket brigade with no bucket
+    /// brigade in it is the drive and the compander and nothing else, which is why a front
+    /// end here should check its flavours still measure apart (`--bin character`). The
+    /// third needs only a filter, and the caller is expected to own one, so it is returned.
     ///
-    /// Returning the whole settings rather than that one figure keeps the caller from
-    /// asking [`Self::settings`] a second time and getting a second answer, which is
-    /// cheap but is also two places deciding what a flavour is.
+    /// The whole settings rather than that one figure, so the caller does not ask
+    /// [`Self::settings`] a second time and get a second answer.
     pub fn apply_to_block(&self, c: &mut Character) -> CharacterSettings {
         let s = self.settings();
         c.set_drive(s.drive);
@@ -373,9 +336,8 @@ fn geometric(a: f32, b: f32, t: f32) -> f32 {
 
 /// A staged knee: zero until `start`, one from `end`, linear between.
 ///
-/// The density spine's shape, stated once. Staging is the reason a macro sounds like one
-/// thing moving rather than six: a knee that starts where the last one finished reads as
-/// a continuation, and six legs all moving at once read as a mix control.
+/// The density spine's shape, stated once. A knee that starts where the last one finished
+/// reads as a continuation, where six legs moving at once read as a mix control.
 fn knee(t: f32, start: f32, end: f32) -> f32 {
     ((t - start) / (end - start)).clamp(0.0, 1.0)
 }
@@ -548,10 +510,9 @@ mod tests {
 
     /// A burst through a delay carrying one flavour at full amount, for the test below.
     ///
-    /// Through the delay and not through the block alone, because a flavour is not only
-    /// its blocks: the clock coupling and the damping scale are the delay's, the wow is
-    /// the oscillator's, and a pair that differed only in those would still be two
-    /// different things to listen to.
+    /// Through the delay and not the block alone, because a flavour is not only its
+    /// blocks: the clock coupling and the damping scale are the delay's and the wow is the
+    /// oscillator's, and a pair differing only in those is still two things to hear.
     fn rendered(flavour: Flavour) -> Vec<f32> {
         use crate::effects::stereo_delay::{Placement, StereoDelay};
         let sr = 48_000.0f32;
@@ -594,11 +555,10 @@ mod tests {
 
     #[test]
     fn no_two_flavours_sound_the_same_at_full_amount() {
-        // The claim the discrete dimension rests on, read off the signal rather than off
-        // the settings. `each_flavour_only_uses_the_blocks_its_medium_has` checks that
-        // the curves differ; this checks that the difference reaches the output, which
-        // is a separate thing and the one that matters. `--bin character` carries the
-        // per-flavour figures; this only has to catch two of them collapsing together.
+        // Read off the signal rather than the settings.
+        // `each_flavour_only_uses_the_blocks_its_medium_has` checks that the curves
+        // differ; this checks the difference reaches the output. `--bin character` has
+        // the per-flavour figures, so this only has to catch two collapsing together.
         let rms = |v: &[f32]| (v.iter().map(|x| x * x).sum::<f32>() / v.len() as f32).sqrt();
         let rendered: Vec<(Flavour, Vec<f32>)> =
             Flavour::ALL.iter().map(|&f| (f, rendered(f))).collect();
@@ -748,11 +708,10 @@ mod tests {
 
     /// Which flavours survive having no delay line to live on.
     ///
-    /// Not every one does, and the honest place to say so is here rather than in a front
-    /// end's comment. A flavour whose block is still a wire at full amount has nothing
-    /// left once the line is taken away, and offering it would be a button that does
-    /// nothing. Every flavour currently passes; the test exists so that adding one whose
-    /// signature is entirely the line's cannot go unnoticed.
+    /// A flavour whose block is still a wire at full amount has nothing left once the
+    /// line is taken away, and offering it would be a button that does nothing. Every
+    /// flavour passes; the test exists so adding one whose signature is entirely the
+    /// line's cannot go unnoticed.
     #[test]
     fn every_flavour_still_has_a_block_of_its_own_without_a_line() {
         for flavour in Flavour::ALL {

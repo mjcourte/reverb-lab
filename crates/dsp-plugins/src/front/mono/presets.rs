@@ -2,7 +2,7 @@
 //!
 //! Figures rather than a `dsp_core::Settings`, for the reason the other chain front ends
 //! give: a chain over components has no engine for one to resolve against, which is issue
-//! #74. Every field is a control on the panel, deliberately â a preset that set something
+//! Every field is a control on the panel, deliberately: a preset that set something
 //! the panel does not show would be a patch nobody could get back to by hand.
 //!
 //! These are the delays anybody reaches for first. They were the Multitap's until this
@@ -255,7 +255,7 @@ pub const PRESETS: &[Preset] = &[
         // one line, one tap, no grid and no cross-feed, so the smear is the only thing
         // happening. Feedback is high enough for the laps to accumulate — the smearing is
         // in the loop, so it compounds — and still well short of where a diffused delay
-        // stops being a delay (`dsp-core/src/effects/README.md`).
+        // stops being a delay (`dsp-core/src/effects/stereo_delay/README.md`).
         sync: true,
         div: TempoDivision::Quarter,
         feedback: 0.7,

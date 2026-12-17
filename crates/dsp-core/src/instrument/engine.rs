@@ -1,11 +1,10 @@
 //! The whole chain in one place, so that what a preset does can be measured.
 //!
 //! Every other module here is a component that knows nothing about the signal chain.
-//! This one is the chain, and it is the exception on purpose: while the assembly lived in
-//! the plugin crate, nothing could measure what a preset sounds like, only what its
-//! pieces do one at a time, and two notes once quoted mixing times that reproduced under
-//! no method available (R53, R52). An engine over plain slices is what lets
-//! `dsp-measure` drive the instrument rather than its parts.
+//! This one is the chain, and it is the exception on purpose: with the assembly in the
+//! plugin crate nothing could measure what a preset sounds like, only what its pieces do
+//! one at a time. An engine over plain slices is what lets `dsp-measure` drive the
+//! instrument rather than its parts (`README.md`).
 //!
 //! ```text
 //!              ┌──────────┐
@@ -26,36 +25,23 @@
 //!
 //! The `FDN` box has two stages of its own that the art has no room for: a driver on the
 //! way in and a recovery stage on the way out, so the reverb path is `predelay ─► driver
-//! ─► FDN ─► recovery ─► × Late Level`. They are one block in two positions and that is
-//! the whole of the difference between them; `README.md` says why it makes two effects.
+//! ─► FDN ─► recovery ─► × Late Level` (`tank/README.md`).
 //!
-//! **Three inserts in a fixed order, and the feeds between them are a triangle.** Each may
-//! be fed from the input and from any insert before it, never after, and each has an
-//! output level of its own: nine controls, and [`Levels`] draws the matrix. Forward-only is
-//! what makes the three safe to chain — a feed backwards would close a loop between two
-//! modules that each hold delay, and nothing here could guarantee its stability.
-//!
-//! Series and parallel are positions on those feeds rather than a routing mode (ADR-0029):
-//! In→Reverb at zero with the send up puts delay and reverb in series; both feeds up with
-//! the send at zero is parallel; the same holds a row higher for the tremolo. Late Level at
-//! zero is a pure stereo delay; Delay Level and Send at zero is a plain reverb with the
-//! delay running but inaudible. `the_feeds_place_the_halves_in_series_or_parallel` holds
-//! that table, and `a_feed_reaches_its_destination_and_no_other` holds the triangle.
+//! Three inserts in a fixed order, with the feeds between them a triangle that [`Levels`]
+//! draws: series and parallel are positions on those feeds rather than a routing mode
+//! (ADR-0029). `the_feeds_place_the_halves_in_series_or_parallel` holds the table, and
+//! `a_feed_reaches_its_destination_and_no_other` holds the triangle.
 //!
 //! The dry path is the one thing outside the matrix: `Mix` blends the *raw* input against
 //! the sum, so what it adds has been through none of the three. Routing the input through
-//! an insert and turning Mix up is not the same as turning Mix down — a point worth knowing
-//! before reaching for Mix to tame a tremolo.
+//! an insert and turning Mix up is not the same as turning Mix down, which is worth
+//! knowing before reaching for Mix to tame a tremolo.
 //!
-//! **Settings are made on the components, not on this.** `delay_mut` and the rest hand
-//! out the pieces, because a config struct over every parameter of every component would
-//! be a second copy of all of them, kept in step by hand. What this owns is the routing:
-//! the order, the feeds, the levels, and which stage the gate acts at.
-//!
-//! **Levels are ramps the caller renders.** A host smooths a parameter its own way, and a
-//! block-linear approximation of that is audibly not the same on a moving fader, so the
-//! caller writes a value per sample into [`Engine::levels_mut`] and this reads them.
-//! Measurement fills them with a constant through [`Engine::set_levels`].
+//! Settings are made on the components rather than on this, which owns the routing: the
+//! order, the feeds, the levels, and which stage the gate acts at. Levels are ramps the
+//! caller renders into [`Engine::levels_mut`], because a host smooths a parameter its own
+//! way and a block-linear approximation of that is audibly not the same on a moving
+//! fader. Measurement fills them with a constant through [`Engine::set_levels`].
 
 use crate::dynamics::follower::Dynamics;
 use crate::dynamics::limiter::Limiter;
@@ -73,10 +59,9 @@ pub const BUTTERWORTH_Q: f32 = core::f32::consts::FRAC_1_SQRT_2;
 
 /// Where in the chain the gate acts.
 ///
-/// Two positions and not one, because they are different effects. Ahead of the effects it
-/// is a dynamic feed: quiet playing never reaches the delay or the network, and the dry
-/// path the listener hears underneath is untouched. On the wet output, keyed on the dry,
-/// it chops the tail when the source stops, which is the gated-reverb sound.
+/// Two positions because they are different effects. Ahead of the effects it is a dynamic
+/// feed, quiet playing never reaching the delay or the network. On the wet output, keyed
+/// on the dry, it chops the tail when the source stops: the gated-reverb sound.
 /// `../dynamics/README.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum GateAt {
@@ -120,14 +105,13 @@ impl Default for Routing {
 /// The five controls that place the halves, plus mix and output gain, as one value each.
 ///
 /// For callers that do not smooth: [`Engine::set_levels`] fills every ramp with these.
+///
 /// # The feeds are a triangular matrix
 ///
-/// The three inserts sit in a fixed order — tremolo, delay, reverb — and each may be fed
-/// from the input and from any insert *before* it, never after. That is the whole of the
-/// routing, and the restriction is what makes it safe rather than merely simple: a feed
-/// backwards would close a loop between two modules that each hold delay, and the
-/// stability of that is nobody's to guarantee. Forward-only means the three form a DAG in
-/// a fixed order, so no setting of these can feed back.
+/// The three inserts sit in a fixed order and each may be fed from the input and from any
+/// insert *before* it, never after. Forward-only is what makes them safe to chain rather
+/// than merely simple: a feed backwards would close a loop between two modules that each
+/// hold delay, and the stability of that is nobody's to guarantee.
 ///
 /// ```text
 ///            from in   from trem   from delay        out
@@ -137,9 +121,10 @@ impl Default for Routing {
 /// ```
 ///
 /// Series and parallel are positions on these rather than a routing mode (ADR-0029):
-/// in→Reverb at zero with Send up puts delay and reverb in series, both input feeds up
-/// with Send at zero is parallel, and the same holds a row higher for the tremolo. There
-/// is no switch, and every point between is reachable.
+/// in→Reverb at zero with Send up is series, both input feeds up with Send at zero is
+/// parallel, and the same holds a row higher for the tremolo. Late Level at zero is a
+/// pure stereo delay; Delay Level and Send at zero is a plain reverb with the delay
+/// running but inaudible. Every point between is reachable and there is no switch.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Levels {
     pub input_to_trem: f32,
@@ -154,12 +139,9 @@ pub struct Levels {
     pub late_level: f32,
     /// The dry's own level, the matrix's fourth output: In→Out.
     ///
-    /// It scales the dry before `mix` blends it, so the two stack rather than replace each
-    /// other, and at unity this is the behaviour that existed before the control did. Two
-    /// controls over one path is a question for play-testing rather than for the chain:
-    /// what the chain can say is that at `mix` 1.0 the dry is gone whatever this is set to,
-    /// because the blend multiplies it by zero. The dry is also the one path the inserts do
-    /// not touch, so what it adds has been through none of them.
+    /// It scales the dry before `mix` blends it, so the two stack rather than replace
+    /// each other. At `mix` 1.0 the dry is gone whatever this is set to, the blend
+    /// multiplying it by zero. The dry is also the one path the inserts do not touch.
     pub input_to_out: f32,
     pub mix: f32,
     pub output_gain: f32,
@@ -210,7 +192,7 @@ pub struct LevelRamps<'a> {
 ///
 /// The left level is held constant across the focus sweep, so turning focus up does not
 /// change how loud the first repeat is. A free function so the routing positions can be
-/// stated as a table in a test rather than inferred from the process loop (R21).
+/// stated as a table in a test rather than inferred from the process loop.
 pub fn delay_input(fed_l: f32, fed_r: f32, focus: f32, feed: f32) -> (f32, f32) {
     let mono = 0.5 * (fed_l + fed_r);
     (
@@ -220,7 +202,7 @@ pub fn delay_input(fed_l: f32, fed_r: f32, focus: f32, feed: f32) -> (f32, f32) 
 }
 
 /// What the reverb is given, before its pre-delay: `feed` is In→Reverb and `send` is
-/// Delay→Reverb. R21.
+/// Delay→Reverb.
 pub fn reverb_input(fed: f32, delayed: f32, feed: f32, send: f32) -> f32 {
     fed * feed + delayed * send
 }
@@ -585,7 +567,7 @@ impl Engine {
         // The tremolo, the first insert, fed from `fed` so a gate set Into Effects decides
         // what it is given. It is a module like the other two: its own feed in, its own
         // level out, and sends to everything downstream of it. The enum that used to say
-        // where it sat is gone — the feeds say it, and say more (R90).
+        // where it sat is gone: the feeds say it, and say more.
         for k in 0..n {
             self.trm[0][k] = self.fed[0][k] * self.ramps[7][k];
             self.trm[1][k] = self.fed[1][k] * self.ramps[7][k];
@@ -626,11 +608,9 @@ impl Engine {
             &mut del_r[0][..n],
         );
 
-        // Two pre-delay lines rather than one. In the mono cases both sides carry the
-        // same signal and the network sums them, so this is arithmetically identical to
-        // the single line it replaces — the pre-delay is linear and both sides use the
-        // same delay, so summing after it equals summing before. In the stereo cases it
-        // is what lets left and right reach the network as themselves.
+        // Two pre-delay lines rather than one. The pre-delay is linear and both sides use
+        // the same delay, so in the mono cases summing after it equals summing before. In
+        // the stereo cases it is what lets left and right reach the network as themselves.
         for k in 0..n {
             let feed = self.ramps[1][k];
             let send = self.ramps[2][k];
@@ -880,16 +860,15 @@ mod tests {
     /// A host changing sample rate re-rates the tank's two stages with everything else.
     ///
     /// Their envelopes and coupling capacitors are in seconds, so a pair left at the old
-    /// rate blocks for the wrong length of time, audible only as a slightly different
-    /// amplifier, which is exactly the kind of fault that survives a listen. Compared
-    /// against a freshly built pair rather than against the whole chain, so what fails is
-    /// this propagation and not some other component's.
+    /// rate blocks for the wrong length of time: audible only as a slightly different
+    /// amplifier, which is the kind of fault that survives a listen. Compared against a
+    /// freshly built pair rather than against the whole chain, so what fails is this
+    /// propagation and not some other component's.
     ///
-    /// Close rather than bit-identical, and the second assertion is what makes that safe.
-    /// Two inlined copies of one nonlinear stage are not obliged to be the same
-    /// instructions, and on aarch64 they are not: the coefficients agree to the bit and
-    /// the outputs still part after both stages. The fault this is for parts four orders
-    /// of magnitude further, so the tolerance sits in a gap nothing contests.
+    /// Close rather than bit-identical. Two inlined copies of one nonlinear stage are not
+    /// obliged to be the same instructions, and on aarch64 they are not: the coefficients
+    /// agree to the bit and the outputs still part. The fault this is for parts four
+    /// orders of magnitude further, so the tolerance sits in a gap nothing contests.
     #[test]
     fn preparing_the_engine_at_a_new_rate_re_rates_the_tank() {
         let input: Vec<f32> = (0..3000)
@@ -954,12 +933,10 @@ mod tests {
 
     /// Each stage is wired to its own end of the network.
     ///
-    /// Three claims in one, and the middle one is why this test exists: the driver was
-    /// once added to this chain by an edit that silently matched nothing, and every
-    /// measurement of it read exactly like a bypassed pair for an hour. Driver-only equal
-    /// to bypassed is that failure; driver-only equal to recovery-only is the other one,
-    /// where both placements end up calling the same stage. Neither can be seen by reading
-    /// the code, because both leave it looking right.
+    /// Three claims in one. Driver-only equal to bypassed is a stage that was never
+    /// wired in; driver-only equal to recovery-only is both placements calling the same
+    /// stage. Neither can be seen by reading the code, because both leave it looking
+    /// right (`tank/DEAD-ENDS.md`).
     #[test]
     fn each_tank_stage_is_wired_to_its_own_end_of_the_network() {
         let bypassed = through_the_tank(ValveKind::Tube, 0.0, 0.0);
@@ -992,10 +969,9 @@ mod tests {
     ///
     /// Mono out does not make one line: `MonoToMono` sums the input and collapses the
     /// output at the very end, so two sides running differently are still two delays when
-    /// they are added up (R56). What makes one line is the sides being the same signal,
-    /// which is a property of the settings rather than of the mode — so this test is the
-    /// recipe, and it fails if any part of the chain starts decorrelating the sides on
-    /// its own.
+    /// added up. What makes one line is the sides being the same signal, a property of the
+    /// settings rather than of the mode, so this test is the recipe and it fails if any
+    /// part of the chain starts decorrelating the sides on its own.
     #[test]
     fn a_single_line_slapback_is_what_these_settings_reach() {
         let single = crate::Settings {
@@ -1237,15 +1213,13 @@ mod tests {
 
     /// Where the pulse goes deep and where it nulls is a fact about the delay time.
     ///
-    /// A tremolo feeding a delay with feedback sends a pulsing signal into it, and every
-    /// repeat comes back still pulsing. The repeats interfere with each other and with any
-    /// direct path, so depth is a function of the delay time against the tremolo period,
-    /// with nulls at the odd half-periods. It holds whether or not the tremolo's own output
-    /// is in the mix, which is why this is about the delay time and not about the routing:
-    /// at half a period the repeats oppose each other, and no feed setting rescues it.
+    /// A tremolo feeding a delay with feedback sends a pulsing signal into it and every
+    /// repeat comes back still pulsing, so depth is a function of the delay time against
+    /// the tremolo period, with nulls at the odd half-periods. It holds whether or not the
+    /// tremolo's own output is in the mix, which is why this is about the delay time and
+    /// not the routing: no feed setting rescues half a period.
     ///
-    /// Measured twice, because the first two things asserted here were both wrong — see
-    /// `README.md` and `--bin trem`.
+    /// The first two things asserted here were both wrong (`DEAD-ENDS.md`, `--bin trem`).
     #[test]
     fn the_pulse_nulls_where_the_delay_is_half_a_tremolo_period() {
         let len = (SR * 1.0) as usize;
@@ -1283,7 +1257,7 @@ mod tests {
         v[a..b].iter().map(|x| x * x).sum()
     }
 
-    /// The table from the module header, which is the whole of R21: series and parallel
+    /// The table from the module header: series and parallel
     /// are positions on the feeds, not a routing mode.
     #[test]
     fn the_feeds_place_the_halves_in_series_or_parallel() {
@@ -1418,10 +1392,10 @@ mod tests {
     }
     /// Every buffer grows together, and the whole of a full-length block is written.
     ///
-    /// The bug this guards against has happened: in the plugin, three per-block buffers
-    /// were sized once at construction and never resized while the guard measured only
-    /// one of them, so a host negotiating a longer block indexed off the end of a
-    /// shorter one. One owner for all of them is the fix; this is the check.
+    /// The bug this guards against has happened: three per-block buffers sized once at
+    /// construction and never resized, while the guard measured only one of them, so a
+    /// host negotiating a longer block indexed off the end of a shorter one
+    /// (`../dynamics/DEAD-ENDS.md`). One owner for all of them is the fix.
     #[test]
     fn every_buffer_grows_with_the_block() {
         let mut e = engine();

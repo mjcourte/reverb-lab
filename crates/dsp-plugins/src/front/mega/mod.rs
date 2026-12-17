@@ -447,7 +447,7 @@ impl Plugin for BitShopMega {
         // than added on top, and it joins the other engine's feedback write rather than
         // its input. The pair is then one two-line matrix whose column sums are still
         // Feedback, which is why no setting of these eight knobs can run away on its own
-        // (`dsp-core/src/primitives/README.md`).
+        // (`dsp-core/src/primitives/multitap/README.md`).
         //
         // The buses are a block old. A sample-accurate exchange would need the two engines
         // to be one object, and that object is the network this project already has — which

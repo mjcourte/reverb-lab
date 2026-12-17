@@ -7,7 +7,7 @@
 //! input exactly the same question, so they share the detector, the threshold and the
 //! release, and this module is named for the question rather than for either answer.
 //!
-//! R26 calls the second one bloom, and the control is called Swell, because `regions`
+//! The second is called Swell rather than bloom, because `regions`
 //! already has a landmark named Bloom — "sparse early, dense late: the wash arrives
 //! after the first echoes". That is a fixed shape in the density space and this is an
 //! envelope following the input, so a window showing both would be offering one word

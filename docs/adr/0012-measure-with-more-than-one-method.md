@@ -1,6 +1,6 @@
 # ADR-0012: Treat a single measurement method as a hypothesis, not a result
 
-**Status** Accepted · **Date** unknown, recorded 2026-12-12
+**Status** Accepted · **Date** unknown, recorded 2026-12-12 · **Amended** 2026-12-16 (four further shapes, from the module records)
 
 ## Context
 
@@ -40,6 +40,18 @@ impulse response found the symptom immediately: +0.498 right-heavy under input f
 **Testing a state the code cannot reach.** An earlier ring-pan fix addressed a bug found
 by calling `ring_pan` with a raw group count that `effective_groups` never produces. It
 fixed nothing observable. A test that bypasses the real path proves nothing about it.
+
+## Four further shapes
+
+Collected from the module records, where each one closed an idea or retracted a figure.
+
+**One window is a hypothesis too.** Several metrics here scatter by more than the effect being chased, so a single capture decides nothing even when the method is sound. Peakiness moves about four points for no change in setting; asynchronous per-line modulation rates looked like a six-point win at the first operating point tried and read as zero once averaged over seven independent mode layouts (`dsp-core/src/controls/DEAD-ENDS.md`). Average over layouts, and print the scatter beside the figure.
+
+**A capture shorter than the band it measures reads low.** A default capture of `t60 * 2` truncates whenever bass multiply raises the low band above the broadband figure: the 125 Hz band read 6.02 s against 6.43 s on a long capture. The capture length is part of the instrument and has to follow the band being read.
+
+**A measurement can only falsify the hypothesis it encodes.** The first spring build chose a *slope* as its figure, and both chirp series have a slope. "Does it disperse" was the wrong question and "which way, and where does the group delay peak" was the right one, so the measurement agreed with the design and both were wrong together (`dsp-core/src/effects/DEAD-ENDS.md`). That is the failure a measurement culture is least able to see from inside, and the guard against it is to ask what reading would *refute* the design before taking one.
+
+**A measurement taken with the feature switched off says nothing about the feature.** A multi-tap layout was captured at zero feedback, deliberately, because with the loop running the repeats land on top of the taps. The times were exactly right and the thing the preset is named for did not work at all (`dsp-core/src/primitives/multitap/DEAD-ENDS.md`).
 
 ## Consequences
 

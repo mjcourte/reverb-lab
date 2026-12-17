@@ -202,7 +202,7 @@ fn near_and_far_keeps_its_distance_through_one_medium() {
 /// The property the whole structure rests on, and the reason this is a pair of knobs
 /// rather than a second gain: raising Send B takes from Send A, so the pair of engines is
 /// a two-line matrix whose column sums are still Feedback and no setting of the eight
-/// knobs can run away (`dsp-core/src/primitives/README.md`). `--bin taproute` is the
+/// knobs can run away (`dsp-core/src/primitives/multitap/README.md`). `--bin taproute` is the
 /// sweep; this is the arithmetic
 /// the sweep rests on.
 #[test]

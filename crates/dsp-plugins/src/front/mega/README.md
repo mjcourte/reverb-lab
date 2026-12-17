@@ -83,7 +83,7 @@ They are one budget, not two gains. The pair is weighed in the same normalising 
 base read, so raising the far one takes from the near one, and the two engines are a
 two-line matrix whose column sums are still Feedback. Nothing the eight knobs can be set to
 runs away; `--bin taproute` sweeps feedback to 1.5 and finds no setting that does
-(`dsp-core/src/primitives/README.md`). That is worth knowing because the obvious version
+(`dsp-core/src/primitives/multitap/README.md`). That is worth knowing because the obvious version
 of this control — each
 engine's output into the other's input — diverges above about 0.4, which `--bin megacross`
 measured before this shape replaced it.

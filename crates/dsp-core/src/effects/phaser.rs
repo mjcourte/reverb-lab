@@ -11,29 +11,21 @@
 //!        └──────────────────────────────────► + ──► out
 //! ```
 //!
-//! **The notches are cancellations, not filters.** Nothing here removes a band. Each
-//! [`LatticeAllpass`] turns the phase without touching the magnitude, and where the cascade
-//! comes out half a turn behind, the dry sum destroys it. Two sections make one notch, so
-//! the stage count is even and `n` stages give `n/2` notches. A phaser that passes only the
-//! cascade is inaudible, which is why [`Phaser::set_depth`] sums against a dry path held at
-//! unity rather than crossfading away from it.
+//! The notches are cancellations and not filters: each [`LatticeAllpass`] turns the phase
+//! without touching the magnitude, and the dry sum destroys what comes back half a turn
+//! behind. So a phaser passing only the cascade is inaudible, which is why
+//! [`Phaser::set_depth`] sums against a dry path held at unity rather than crossfading
+//! away from it, and why the stage count is even. Feedback is bounded by the cascade
+//! being allpass, at a resonant peak of `1 / (1 - g)`, so the top of the range is a gain
+//! stage as well as a colour. `README.md` has both arguments.
 //!
-//! **Feedback is bounded by the cascade being allpass.** With `|H| = 1` at every frequency,
-//! `W = X / (1 - g*H)` has `|1 - g*H| >= 1 - g`, so any `g < 1` is stable whatever the
-//! stage count or sweep position — the same shape of argument as
-//! [`crate::effects::stereo_delay`]'s cross-feed. What it costs is level: the resonant peak
-//! reaches `1 / (1 - g)` where the cascade comes back in phase, so the top of the range is a
-//! gain stage as well as a colour.
-//!
-//! **The coefficient glides, and in segments the host cannot resize.** The LFO is read at
-//! the ends of each [`SWEEP_SEGMENT`] and the coefficient interpolated between, rather than
-//! held for the block or recomputed per sample: held, it would step the notch position at
-//! every boundary, which is the fault R19 is about; per sample it would spend a
-//! transcendental on a control moving at a few hertz. Segmenting is what makes the output
-//! independent of the block size the host happens to use. Interpolating across one block
-//! instead reads the LFO twice however long the block is, so a block covering much of a
-//! cycle flattens the sweep to the chord across it, and the two sides of an opposed stereo
-//! pair collapse onto each other whenever a block lands a whole number of cycles long.
+//! The coefficient glides, in segments the host cannot resize: the LFO is read at the ends
+//! of each [`SWEEP_SEGMENT`] and interpolated between. Held for the block it would step
+//! the notch at every boundary; per sample it would spend a transcendental on a control
+//! moving at a few hertz. Interpolating across the host's block instead reads the LFO
+//! twice however long the block is, so a block covering much of a cycle flattens the sweep
+//! to the chord across it, and an opposed stereo pair collapses whenever a block lands a
+//! whole number of cycles long.
 
 use crate::primitives::allpass::LatticeAllpass;
 use crate::primitives::lfo::{Lfo, LfoShape};
@@ -50,22 +42,21 @@ pub const SWEEP_SEGMENT: usize = 64;
 
 /// Hard floor and ceiling on the swept break frequency, in hertz.
 ///
-/// The sweep is placed as a centre and a span in octaves, so these bound what any
-/// combination of the two can reach rather than being controls of their own.
+/// The sweep is a centre and a span in octaves, so these bound what any combination of
+/// the two reaches rather than being controls of their own.
 pub const MIN_BREAK_HZ: f32 = 20.0;
 pub const MAX_BREAK_HZ: f32 = 12_000.0;
 
 /// Where the sweep has put the break, in hertz, for one bipolar LFO reading.
 ///
-/// A free function for the reason [`swept_position`](crate::swept_position) is one: the
-/// mapping is the whole of what the sweep *is*, and a panel drawing the cascade has to ask
-/// it rather than write it out a second time. A picture built from its own idea of the
-/// sweep is the convincing one the first time the two disagree.
+/// A free function for the reason [`swept_position`](crate::swept_position) is one: a
+/// panel drawing the cascade has to ask for the mapping rather than write it out a second
+/// time, and a picture built from its own idea of the sweep is the convincing one the
+/// first time the two disagree.
 ///
-/// Geometric, because hearing is: the span is in octaves and a reading of one walks half
-/// of it, so the sweep covers `span_octaves` end to end about `centre_hz`. The clamp is
-/// the component's, not the control's — a wide span around a low centre reaches the floor
-/// and flattens against it, which is what a sweep running out of room does.
+/// Geometric, because hearing is: a reading of one walks half the span, so the sweep
+/// covers `span_octaves` end to end about `centre_hz`. The clamp is the component's and
+/// not the control's, so a wide span around a low centre flattens against the floor.
 #[inline(always)]
 pub fn swept_break_hz(centre_hz: f32, span_octaves: f32, lfo: f32) -> f32 {
     let octaves = lfo * span_octaves * 0.5;
@@ -140,8 +131,8 @@ impl Phaser {
 
     /// Where the sweep sits and how far it travels, as a centre and a span in octaves.
     ///
-    /// Octaves rather than a second frequency because the sweep is geometric: a span that
-    /// is right at 200 Hz is inaudible at 2 kHz when written in hertz.
+    /// Octaves rather than a second frequency: a span that is right at 200 Hz is
+    /// inaudible at 2 kHz written in hertz.
     pub fn set_sweep(&mut self, centre_hz: f32, span_octaves: f32) {
         self.centre_hz = centre_hz.clamp(MIN_BREAK_HZ, MAX_BREAK_HZ);
         self.span_octaves = span_octaves.clamp(0.0, 8.0);
@@ -192,9 +183,9 @@ impl Phaser {
 
     /// How much of the cascade is summed against the dry path, `0.0..=1.0`.
     ///
-    /// Not a dry/wet crossfade. The dry stays at unity and this is the other term, so zero
-    /// is the input untouched and one is the deepest the notches go. There is nothing
-    /// beyond one to reach for: a cascade on its own has no notches at all.
+    /// Not a crossfade. The dry stays at unity and this is the other term, so zero is the
+    /// input untouched and one the deepest the notches go. There is nothing beyond one to
+    /// reach for: a cascade on its own has no notches at all.
     pub fn set_depth(&mut self, depth: f32) {
         self.depth = depth.clamp(0.0, 1.0);
     }
@@ -207,10 +198,9 @@ impl Phaser {
     /// The oscillator as it stands, for a panel that draws the sweep without running
     /// audio through it.
     ///
-    /// [`Lfo`] is `Copy`, so what a caller gets is a snapshot it may re-rate and advance as
-    /// it likes. Exposed for the reason `Tremolo::lfo` is: the alternative is a second
-    /// oscillator built to resemble this one. [`swept_break_hz`] is the other half of the
-    /// same argument.
+    /// [`Lfo`] is `Copy`, so a caller gets a snapshot it may re-rate and advance as it
+    /// likes. Exposed for the reason `Tremolo::lfo` is: the alternative is a second
+    /// oscillator built to resemble this one.
     pub fn lfo(&self) -> &Lfo {
         &self.lfo
     }
@@ -271,8 +261,8 @@ mod tests {
 
     /// A phaser parked on `centre_hz`: no sweep, so the break sits exactly there.
     ///
-    /// Both LFO shapes start at zero and rise, which is what makes a parked phaser a
-    /// definite thing to measure rather than wherever the oscillator happened to be.
+    /// Both LFO shapes start at zero and rise, which makes a parked phaser a definite
+    /// thing to measure rather than wherever the oscillator happened to be.
     fn parked(centre_hz: f32, stages: usize) -> Phaser {
         let mut p = Phaser::new(SR);
         p.set_rate(0.0);
@@ -284,9 +274,9 @@ mod tests {
 
     /// RMS ratio at `freq`, both sides driven with the same tone in blocks of `block`.
     ///
-    /// Whole cycles taken from the index modulo one cycle, for the reason
-    /// [`crate::primitives::allpass::lattice`]'s own probe gives, and the first half of the
-    /// run discarded because the cascade starts at rest.
+    /// Whole cycles from the index modulo one cycle, for the reason
+    /// [`crate::primitives::allpass::lattice`]'s own probe gives, and the first half
+    /// discarded because the cascade starts at rest.
     fn magnitude_at(p: &mut Phaser, freq: f32, block: usize) -> f32 {
         let per_cycle = (SR / freq) as usize;
         assert_eq!(
@@ -337,11 +327,8 @@ mod tests {
 
     /// The claim the whole module rests on, and the reason the stage count is even.
     ///
-    /// Two stages and not four, and the difference is not cosmetic. Each stage is a quarter
-    /// turn at the break, so `n` stages are `n/4` whole turns there: the break is a notch
-    /// only when `n` leaves two, and at four or twelve it is a *peak* with the notches
-    /// either side of it. A version of this generalised to more stages measures the
-    /// opposite of what it says.
+    /// Two stages and not four: the break is a notch only where the count leaves two, and
+    /// at four or twelve it is a peak with the notches either side (`README.md`).
     #[test]
     fn two_stages_null_the_tone_the_sweep_is_parked_on() {
         const BREAK: f32 = 1_000.0;
@@ -367,8 +354,7 @@ mod tests {
     }
 
     /// `|H| = 1` makes any feedback below unity stable, so what is left to check is the
-    /// level the top of the range costs: the resonant peak is `1 / (1 - g)` where the
-    /// cascade comes back in phase, and nothing should exceed it.
+    /// level it costs: nothing exceeds the resonant peak of `1 / (1 - g)`.
     #[test]
     fn the_resonance_stays_bounded_at_the_top_of_the_feedback_range() {
         /// Whole divisors of the sample rate, spanning where twelve stages put their peaks.
@@ -421,9 +407,8 @@ mod tests {
     /// Segmenting means the host's block size is not part of the sound.
     ///
     /// Bit-exact and not merely close: a long call is cut into the same segments a run of
-    /// short calls would be, reads the LFO at the same places, and arrives at the same
-    /// coefficients. Interpolating across the host's block instead reads the LFO twice
-    /// however long the block is, and this is the test that catches it.
+    /// short calls would be, reads the LFO at the same places and arrives at the same
+    /// coefficients.
     #[test]
     fn the_block_size_the_host_chooses_cannot_be_heard() {
         let voice = |block: usize| {
@@ -484,9 +469,9 @@ mod tests {
 
     /// The span is in octaves end to end, half of it either side of the centre.
     ///
-    /// Written as a doubling rather than as a figure, so the test says what the mapping
-    /// means rather than restating its arithmetic: four octaves of span is two up and two
-    /// down, which is sixteen times the frequency across the sweep.
+    /// Written as a doubling rather than a figure, so it says what the mapping means
+    /// rather than restating its arithmetic: four octaves is sixteen times the frequency
+    /// across the sweep.
     #[test]
     fn a_span_in_octaves_is_half_of_it_either_side_of_the_centre() {
         const CENTRE: f32 = 500.0;
@@ -514,10 +499,9 @@ mod tests {
 
     /// A sweep with more room than the component has flattens against the bound.
     ///
-    /// The clamp belongs to the cascade and not to the controls, so the panel is free to
-    /// offer a span the centre cannot carry; what that costs is sweep that stops moving at
-    /// the end, which is audible as a pause and is the honest outcome rather than a
-    /// silently narrowed span.
+    /// The clamp belongs to the cascade and not the controls, so the panel may offer a
+    /// span the centre cannot carry. What that costs is a sweep that pauses at the end,
+    /// which is the honest outcome rather than a silently narrowed span.
     #[test]
     fn a_sweep_wider_than_the_cascade_allows_stops_at_the_bound() {
         let low = swept_break_hz(MIN_BREAK_HZ * 1.5, 8.0, -1.0);

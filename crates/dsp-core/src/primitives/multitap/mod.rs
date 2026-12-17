@@ -1,61 +1,29 @@
 //! Extra output pickups on a delay line, and the pattern that places them.
 //!
-//! A tap here is a read position that is **heard and never recirculated**. The delay
-//! already had one of these: `set_offsets_ms` moves the output tap away from the
-//! feedback tap, which is why offsetting a channel shifts the whole repeat train later
-//! without changing its spacing. Multi-tap is that mechanism repeated rather than a new
-//! one, and the distinction is what keeps it cheap: the feedback tap stays where it was,
-//! the loop length is unchanged, and nothing about stability is in question. A tap
-//! matrix where every tap also fed back would be a different network with a different
-//! stability criterion — see R75, which is deliberately not this.
+//! A tap is a read position that is **heard and never recirculated**. The delay already
+//! had one: `set_offsets_ms` moves the output tap away from the feedback tap, which is
+//! why offsetting a channel shifts the whole repeat train later without changing its
+//! spacing. Multi-tap is that mechanism repeated, so the feedback tap stays where it was,
+//! the loop length is unchanged, and nothing about stability is in question.
 //!
-//! **A tap may be given a share of the feedback bus** (`Tap::send`), which is the one
-//! exception and the reason the sentence above says heard rather than only heard. The
-//! shares are normalised against the base read, so a round trip still sums to the
-//! Feedback value however many taps send and whatever they are set to: the stability
-//! criterion is the one the delay always had. That is what separates this from R75 —
-//! not the number of taps in the bus, but that nobody can ask the bus for more than it
-//! has. The reasoning is `README.md`, the sound it exists for is R72, and the price is
-//! that the base read gives up part of its share, so a sending pattern has a quieter
-//! first repeat.
+//! The one exception is [`Tap::send`], a share of the feedback bus. The shares are
+//! normalised against the base read, so a round trip still sums to the Feedback value
+//! however many taps send and whatever they are set to. Nobody can ask the bus for more
+//! than it has, which is what separates this from a general tap matrix, and the price is
+//! that the base read gives up part of its share.
 //!
-//! Positions are multiples of the base delay time, not milliseconds. A tap at 2.0 sits
-//! one delay behind the first repeat whatever the base time is, so the pattern survives
-//! a Range change and follows tempo sync without knowing either exists.
+//! Positions are multiples of the base delay time, not milliseconds, so a pattern
+//! survives a Range change and follows tempo sync without knowing either exists.
+//! Spacing is signed: forwards the taps fill the time after the first repeat, backwards
+//! the base read is the end of the pattern and the lap is the figure.
 //!
-//! **Spacing is signed, and the negative half is where the loop is the whole pattern**
-//! (`README.md`). Forwards, the taps fill the time after the first repeat and the loop is
-//! the step between repeats. Backwards, they fill the time before it: the base read is
-//! the end of the pattern rather than its start, so the lap is the pattern and repeating
-//! the lap repeats the figure instead of averaging it into a wash. That is the PCM70's
-//! Circular Delays, and it is one axis rather than a second layout, because the only
-//! difference between a train and a circle is which side of the base read the pickups
-//! sit on. R72 has the measurement.
+//! A tap may sweep on its own. `depth_scale` and `phase_turns` give each pickup its own
+//! excursion and its own place in the cycle, which stops modelling pickups on one machine
+//! and starts modelling several machines fed from one input. The sweep is an output-side
+//! property: a tap's send reads at the base sweep however that tap is set, because what
+//! circulates must not depend on how deep a voice is swinging.
 //!
-//! **A tap may sweep on its own, and that changes what a tap is.** `depth_scale` and
-//! `phase_turns` give each pickup its own excursion and its own place in the oscillator's
-//! cycle, which is what a tri-chorus is described by: three voices at 120 degrees, each
-//! with its own depth trimmer, and no device has ever had a mix control for them.
-//!
-//! One bucket-brigade line cannot do that. Its taps are positions along one chain driven
-//! by one clock, so modulating the clock scales every tap's delay by the same factor and
-//! they can no more disagree about depth than two marks on a ruler can disagree about
-//! length. A Dytronics-style tri-chorus has *three* BBDs, each with its own clock. So
-//! giving the taps their own sweeps stops modelling pickups on one machine and starts
-//! modelling several machines fed from one input — which is exactly what those units are,
-//! and is why reading them off one delay line costs nothing in fidelity: parallel devices
-//! given the same input have the same history to read from, and a buffer is that history.
-//!
-//! The sweep is an output-side property. A tap's **send** reads at the base sweep however
-//! this tap is set, because the feedback bus carries what circulates, and what circulates
-//! must not depend on how deep a voice happens to be swinging. That boundary is what lets
-//! a voice be added without reopening the bus's stability argument.
-//!
-//! Taps are not level-normalised, and the FDN's lines are. The difference is what the
-//! sum means: the network's lines overlap into one wash, so adding a line and keeping
-//! the loudness the same is right, while taps are discrete echoes, and adding an echo
-//! should add an echo rather than quieten the first one. `Decay` is what keeps the train
-//! in proportion.
+//! `README.md` is the folder's reasoning, `DEAD-ENDS.md` what it is not.
 
 use crate::util::db_to_lin;
 
@@ -205,9 +173,9 @@ impl TapSpine {
     /// Pans alternate because that is the multi-tap sound worth having by default: a
     /// train that bounces. They are a plain `-1`/`+1` rather than a rotation through the
     /// field, so a pattern that wants a centre tap sets `Tap::pan` itself; the spine is
-    /// the common case, not the only reachable one. The PCM70 layout R72 is after wants
-    /// exactly that — two hard taps and a centre one — which is why `Tap` is public and
-    /// `set_taps` takes a slice rather than a spine.
+    /// the common case, not the only reachable one. The PCM70 layout wants exactly that,
+    /// two hard taps and a centre one, which is why `Tap` is public and `set_taps` takes
+    /// a slice rather than a spine.
     pub fn taps(&self) -> [Tap; MAX_TAPS] {
         let mut out = [Tap::default(); MAX_TAPS];
         for (k, tap) in out.iter_mut().enumerate() {
@@ -216,9 +184,8 @@ impl TapSpine {
                 gain: db_to_lin(-self.decay_db * k as f32),
                 pan: self.pan_of(k),
                 // The spine sends nothing. A sending tap changes what circulates, and
-                // the patterns worth reaching that way are layouts rather than trains —
-                // the PCM70's two-into-the-bus among them — so they are set tap by tap.
-                // R72 has the measurement; this keeps the spine's trains as they were.
+                // the patterns worth reaching that way are layouts rather than trains,
+                // the PCM70's two-into-the-bus among them, so they are set tap by tap.
                 send: 0.0,
                 // And it sweeps every tap alike, for the same reason: this spine lays out
                 // a repeat train, where one medium carries every echo and they cannot

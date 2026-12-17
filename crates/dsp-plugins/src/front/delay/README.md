@@ -64,7 +64,7 @@ times sound like one delay heard from two places.
 
 Both at once is the figure every delay has: the sides stay apart, or they swap. Set
 separately, one side can keep its own train while the other only echoes it a lap behind.
-`One Way Cross` is that layout, and `dsp-core/src/effects/README.md` is why the core had
+`One Way Cross` is that layout, and `dsp-core/src/effects/stereo_delay/README.md` is why the core had
 to change for it.
 
 ## The medium
@@ -86,7 +86,7 @@ each lap is worked on again — `dsp-core/src/controls/character/README.md`.
 chain of four allpasses in the feedback path, so each lap is smeared again and a clean echo
 becomes a soft one and then a wash. It is beside Character rather than inside it because a
 diffuser is the geometry of the medium and the Character axis is a choice of device — a tape
-machine in a stairwell is two facts (`dsp-core/src/effects/README.md`).
+machine in a stairwell is two facts (`dsp-core/src/effects/stereo_delay/README.md`).
 
 Two things about it are worth knowing before reaching for it. **The repeats do not move.**
 Four allpasses lengthen the loop by their summed lengths, which would walk a dotted eighth

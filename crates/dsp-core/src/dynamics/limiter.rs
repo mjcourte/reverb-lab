@@ -19,7 +19,7 @@
 //! instant attack distorts a sustained overload rather than ducking it smoothly, because
 //! the gain is following the waveform instead of its envelope. A lookahead buffer would
 //! buy transparency and cost reported latency on a plugin that today has none; that is a
-//! separate decision and R59 records it as one.
+//! separate decision and `README.md` records it as one.
 
 use crate::primitives::envelope::coefficient;
 use crate::util::db_to_lin;

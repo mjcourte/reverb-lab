@@ -18,7 +18,7 @@
 //!   network as signal and decay with everything else, so their level relative to the
 //!   fundamental is flat all the way down the tail.
 //! - The **recovery** stage distorts the tail itself. A compressive shaper makes
-//!   distortion in proportion to level (`../controls/character/README.md`'s retraction), so
+//!   distortion in proportion to level (`../../controls/character/README.md`'s retraction), so
 //!   as the tail falls the
 //!   stage linearises and the ratio falls with it.
 //!
@@ -35,7 +35,7 @@
 //!
 //! **One drive for both**, because one gain control in the amplifier raises the whole
 //! reverb circuit's working level; the two stages do not come into circuit one after the
-//! other, so the staged knees the other macros use (`../controls/README.md`) would describe
+//! other, so the staged knees the other macros use (`../../controls/README.md`) would describe
 //! nothing. The
 //! per-stage setters exist for the bench, which has to drive one alone to show the claim
 //! above.
@@ -45,7 +45,7 @@ use crate::controls::character::valve::{Valve, ValveKind};
 /// The driver and the recovery stage, with the tank between them.
 ///
 /// Zero drive is exactly a wire on both sides, as every point on the character axis is at
-/// zero (`../controls/character/README.md`), so a session that never touches this is
+/// zero (`../../controls/character/README.md`), so a session that never touches this is
 /// bit-identical to one from
 /// before it existed.
 #[derive(Clone, Debug)]

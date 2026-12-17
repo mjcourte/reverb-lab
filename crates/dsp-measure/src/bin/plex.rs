@@ -3,7 +3,7 @@
 //! The delay's own answer is in `taps`: with the loop running, the stereo balance of
 //! successive arrivals reads +1.00, -0.48, -0.15, -0.15, -0.15 and never moves again,
 //! because this engine recirculates the base tap alone
-//! (`dsp-core/src/primitives/README.md`) so the circulating
+//! (`dsp-core/src/primitives/multitap/README.md`) so the circulating
 //! signal is a fixed mixture that only decays. R72's last question is whether the FDN,
 //! which re-mixes everything it circulates, does better at the plex end of the density
 //! axis — and whether R27's interior taps change it.

@@ -98,7 +98,7 @@ path, so each lap is smeared again and the cluster softens into a wash as it cir
 diffusion the thing that layout is actually known for, and it shipped without any. The
 arrivals keep their places with it running, because they are taps read from the line while
 the diffusers are in the loop, and the loop-length correction in
-`dsp-core/src/effects/README.md` is what keeps those two
+`dsp-core/src/effects/stereo_delay/README.md` is what keeps those two
 independent.
 
 

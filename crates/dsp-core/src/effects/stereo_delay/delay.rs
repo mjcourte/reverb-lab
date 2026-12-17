@@ -1,31 +1,4 @@
-//! Stereo feedback delay.
-//!
-//! This is a full delay effect in its own right, not just a pre-delay. It sits in front
-//! of the reverb so the chain degrades gracefully: turn the late level to zero and what
-//! is left is a usable stereo delay with feedback, cross-feed and damping.
-//!
-//! Stability: the feedback matrix is `[[1-c, c], [c, 1-c]]`, whose largest eigenvalue is
-//! 1 for any cross-feed `c` in `0..=1`, so the loop is stable whenever `feedback < 1`
-//! regardless of how the cross-feed is set.
-//!
-//! # Structure
-//!
-//! ```text
-//!   in -> [ line_i ] -> taps -> pan -> L / R
-//!            ^  |
-//!            |  +-> diffusers xD -> damp -> character -> gain_i -> cross-feed -+
-//!            +----------------------------------------------------------------+
-//! ```
-//!
-//! D is [`DIFFUSERS_PER_LINE`]. The taps are read from the line and never from the loop,
-//! which is a tap's rule in `../primitives/README.md`, and also what lets the diffusers
-//! be corrected for without moving
-//! them: see [`StereoDelay::feedback_lead`].
-//!
-//! The order of the loop's four stages is read off what each one stands for rather than
-//! chosen. The diffusers are the geometry of the medium, so they come first; damping is
-//! the loss coming off it; the character blocks are the electronics after it; the gain is
-//! the level going back on. `README.md`.
+//! The delay itself: lines, taps, cross-feed and the in-loop chain.
 
 use crate::controls::character::{bbd_cutoff_hz, Character};
 use crate::primitives::allpass::{SchroederAllpass, MIN_INTERPOLATED_DELAY};
@@ -39,46 +12,27 @@ pub const DIFFUSERS_PER_LINE: usize = 4;
 
 /// Diffuser lengths in milliseconds, at full amount.
 ///
-/// Milliseconds and not fractions of the delay time, which is where this parts company
-/// with [`Fdn`](crate::Fdn)'s per-line chain. The network's lines are tens of
-/// milliseconds long, so a third of one is still a smear; a third of a 600 ms delay is a
-/// second echo. What a diffuser does is set by its length against the ear's fusion
-/// window, not by its length against the loop it sits in, so the length is the figure
-/// and the fraction is not.
+/// Milliseconds rather than fractions of the delay time, where [`Fdn`](crate::Fdn)'s
+/// per-line chain uses fractions: a third of a 23 ms line is a smear, a third of a 600 ms
+/// delay is a second echo. `README.md`.
 ///
-/// Mutually coprime-ish, so the four do not reinforce into a single longer echo, and the
-/// same reasoning picked `INPUT_DIFFUSER_MS`. The second line reads them in the reverse
-/// order, so the two sides smear differently without a second table.
+/// Mutually coprime-ish, so the four do not reinforce into one longer echo. The second
+/// line reads them in reverse order, so the two sides smear differently without a second
+/// table.
 pub const DIFFUSER_MS: [f32; DIFFUSERS_PER_LINE] = [10.93, 7.31, 19.27, 4.79];
 
 /// Largest allpass coefficient the diffusion control reaches.
 ///
-/// A third of [`Fdn`](crate::Fdn)'s ceiling, and the gap is the whole of why a delay's
-/// diffusion is not the network's turned down. A Schroeder section's impulse response
-/// begins with `-g` at zero delay, so a chain of four passes `g^4` of its input straight
-/// through undelayed. The loop-length correction then puts that straight-through copy a
-/// chain-length *ahead* of the repeat, where it is a pre-echo. The network buries it
-/// under sixteen lines and a mixing matrix; one delay line has nothing to bury it behind,
-/// so the delay's ceiling is set by that precursor and not by the ringing that sets the
-/// network's.
-///
-/// Measured on a 400 ms repeat: the precursor rises about 6 dB per tenth of the control,
-/// reaching the repeat's own level at a coefficient of 0.64 and passing it above that,
-/// which is no longer a smear but the repeat landing early. Echo density, meanwhile, is
-/// flat from a coefficient of about 0.16 upward — so the entire top half of the network's
-/// range buys a delay nothing and costs it the one thing a delay is for. This lands the
-/// precursor near -23 dB with the density within noise of the best figure anywhere in the
-/// sweep. `README.md`; `--bin diffusers` prints the trade.
+/// A third of [`Fdn`](crate::Fdn)'s ceiling, because one delay line has nothing to bury
+/// the chain's undelayed precursor behind. Lands it near -23 dB, where echo density is
+/// already within noise of the best figure in the sweep. `README.md`; `--bin diffusers`.
 const MAX_DIFFUSION: f32 = 0.25;
 
 /// The most of the delay time the diffuser chain may occupy, summed.
 ///
-/// A smear that approaches the repeat spacing is not a smear, it is the next repeat
-/// arriving early; and the correction in [`StereoDelay::feedback_lead`] has to come out
-/// of the feedback read, so a chain longer than the delay cannot be corrected for at all.
-/// One cap answers both: at the long times the nominal lengths are far below it and it
-/// never binds, and at slapback times it scales the whole chain down together, which
-/// keeps the smear proportionate to the repeat rather than special-casing short delays.
+/// A smear approaching the repeat spacing is the next repeat arriving early, and a chain
+/// longer than the delay cannot be corrected for at all. One cap answers both, scaling
+/// the whole chain down together rather than special-casing the short end.
 const MAX_DIFFUSER_SHARE: f32 = 0.25;
 
 /// Glide applied to delay-time changes, in seconds. Without this, moving a delay-time
@@ -91,11 +45,9 @@ const SAFE_FEEDBACK: f32 = 0.995;
 
 /// The most it may have when an in-loop saturator *is* bounding it.
 ///
-/// A nonlinearity inside the feedback path cuts the loop gain it is inside as level
-/// rises, so the loop finds a level and stays there instead of diverging. That is what a
-/// tape delay does when its repeats are pushed past unity, and the reason the ceiling can
-/// be lifted at all. It applies only in the loop: a saturator *after* the delay bounds
-/// what you hear and does nothing whatever to the loop, so the lower ceiling still holds.
+/// A nonlinearity inside the feedback path cuts the loop gain as level rises, so the loop
+/// finds a level instead of diverging. In the loop only: a saturator *after* the delay
+/// bounds what is heard and does nothing to the loop, so the lower ceiling holds.
 const MAX_FEEDBACK: f32 = 1.5;
 
 /// Where the character blocks run.
@@ -119,13 +71,10 @@ pub struct StereoDelay {
     current: [f32; 2],
     /// Whether the time may still jump: true until a block of audio has run.
     ///
-    /// A host calls `activate` and `reset` before the plugin has seen one parameter, so
-    /// when the delay is cleared its time is still the constructor's one sample, and the
-    /// patch's arrives on the first `process`. Gliding there sweeps every read — and
-    /// every tap with it, since a tap reads at `base + spacing * time` — from one sample
-    /// up to the patch, which is heard as a zip into the first sound. There is no audio
-    /// behind the delay yet for a jump to break, so until one block has run the time
-    /// arrives rather than travels.
+    /// A host calls `activate` and `reset` before the plugin has seen a parameter, so the
+    /// time is still the constructor's one sample when the delay is cleared. Gliding from
+    /// there is heard as a zip into the first sound, and no audio is behind the delay yet
+    /// for a jump to break.
     snap_pending: bool,
     /// Where it is heading.
     target: [f32; 2],
@@ -134,11 +83,8 @@ pub struct StereoDelay {
     feedback: [f32; 2],
     /// Per side: how much of the *other* line's feedback is written into this one.
     ///
-    /// Two rather than one because the sides need not agree. One line circulating into the
-    /// other while the other stays independent is a figure a single scalar cannot state, and
-    /// nothing about the loop needed it to be symmetric: each side's own written gain is
-    /// still `(1 - cf) + cf == 1` times its feedback, so the stability criterion is per side
-    /// and unchanged (`README.md`).
+    /// Each side's own written gain is still `(1 - cf) + cf == 1` times its feedback, so
+    /// the criterion is per side and unchanged (`README.md`).
     crossfeed: [f32; 2],
     max_delay_samples: f32,
     /// Shared LFO; the right channel reads it at `stereo_phase_turns` offset so
@@ -283,14 +229,9 @@ impl StereoDelay {
 
     /// Feedback per line.
     ///
-    /// Separate values let two sides with different delay times decay over the same
-    /// span. Amplitude after `k` repeats is `g^k` at time `k * tau`, so equal T60 needs
-    /// `tau_l / ln(g_l) = tau_r / ln(g_r)`, that is `g_r = g_l^(tau_r / tau_l)`: the
-    /// shorter line repeats more often per second and so needs the higher feedback. For
-    /// a quarter note against a dotted eighth the exponent is 0.75 exactly.
-    ///
-    /// Cross-feed mixes the two loops, so the matching only holds exactly while the
-    /// sides are independent — which is the case this exists for.
+    /// Separate values let two sides with different delay times decay over the same span,
+    /// which needs `g_r = g_l^(tau_r / tau_l)` and holds exactly only while the sides are
+    /// independent. `README.md`.
     pub fn set_feedback_lr(&mut self, left: f32, right: f32) {
         self.feedback = [
             left.clamp(0.0, MAX_FEEDBACK),
@@ -312,9 +253,8 @@ impl StereoDelay {
 
     /// How much of the other line reaches each one, stated per side.
     ///
-    /// `left` is what the **left** line is written from the right one, so a left of one and
-    /// a right of zero sends the left side's repeats away into the right and never gets them
-    /// back: a train that crosses once instead of bouncing.
+    /// `left` is what the left line is written from the right, so `(1, 0)` sends the left
+    /// side's repeats into the right and never gets them back.
     pub fn set_crossfeed_lr(&mut self, left: f32, right: f32) {
         self.crossfeed = [left.clamp(0.0, 1.0), right.clamp(0.0, 1.0)];
     }
@@ -382,21 +322,10 @@ impl StereoDelay {
 
     /// How far ahead of the base time the feedback tap reads, per line, in samples.
     ///
-    /// Zero without diffusion. This is the delay's form of the network's loop-length
-    /// correction, and it goes somewhere the network's does not: an allpass of order `M`
-    /// has mean group delay `M`, so four of them in the feedback path lengthen the loop
-    /// by their summed lengths and the repeats stop landing where the time knob says. The
-    /// network only had to correct the *decay* for that, since nobody reads a line
-    /// length off an FDN; a delay states its time in dotted eighths and has to correct
-    /// the *timing*.
-    ///
-    /// It comes off the **feedback** read and not off the base time, which is the whole
-    /// of why the repeats survive it. Shorten the base time and every output tap moves
-    /// early with it, so the spacing is right and the train leads the beat by the chain's
-    /// length. Shorten only the feedback read and the loop closes at `(T - G) + G`, which
-    /// is `T`: the first arrival is at `T` because it is read from the line and not from
-    /// the loop, the second at `2T`, and the taps never knew. See
-    /// `diffusion_leaves_the_repeats_where_the_time_knob_put_them`.
+    /// Zero without diffusion. It comes off the **feedback** read and never off the base
+    /// time, which is the whole of why the repeats survive it. `README.md` has the
+    /// arithmetic; `diffusion_leaves_the_repeats_where_the_time_knob_put_them` is the
+    /// test.
     pub fn feedback_lead(&self) -> [f32; 2] {
         self.diffuser_lead
     }
@@ -420,7 +349,7 @@ impl StereoDelay {
             1.0
         };
         // The amount scales the lengths from the interpolation floor rather than from
-        // zero, for the reason in `../primitives/allpass/README.md`: below two samples
+        // zero, for the reason in `../../primitives/allpass/README.md`: below two samples
         // the stage rounds its read and
         // the bottom of the sweep quantises however well the rest of it interpolates.
         ms.map(|m| {
@@ -434,16 +363,9 @@ impl StereoDelay {
         for line in 0..2 {
             let lengths = self.diffuser_samples(line);
             // Skipped entirely at zero, and the lead goes with it, so the loop is `T`
-            // either way and the two paths agree on the timing exactly.
-            //
-            // `../primitives/allpass/README.md` forbids bypassing a chain whose stages
-            // are at their full length,
-            // because the chain then appears and disappears as the amount leaves zero.
-            // That is the same arithmetic reaching the opposite answer here: the lengths
-            // above scale from the interpolation floor, so by the time the amount is zero
-            // the chain has already shrunk to four two-sample stages. What the bypass
-            // skips is a tenth of a millisecond of smear, not the thirty the input chain
-            // would have lost.
+            // either way. `../../primitives/allpass/README.md` forbids this where the stages
+            // sit at full length; here the lengths scale from the interpolation floor, so
+            // the bypass skips a tenth of a millisecond.
             self.diffuser_lead[line] = if self.diffusion > 0.0 {
                 lengths.iter().sum()
             } else {
@@ -459,10 +381,9 @@ impl StereoDelay {
     /// Delay modulation: depth in milliseconds, rate in Hz, shape, and the
     /// right-channel phase offset in turns (0.25 = quadrature, 0.5 = opposed).
     ///
-    /// Depth is in milliseconds rather than as a fraction of the delay time,
-    /// because a percentage that is right for a 1 ms flanger sweep is absurd on a
-    /// 1 s delay. The caller is expected to scale the available depth to the
-    /// delay range in use.
+    /// Depth is in milliseconds rather than a fraction of the delay time, a percentage
+    /// right for a 1 ms flanger sweep being absurd on a 1 s delay. The caller scales it
+    /// to the delay range in use.
     pub fn set_modulation(
         &mut self,
         depth_ms: f32,
@@ -477,12 +398,9 @@ impl StereoDelay {
         self.stereo_phase_turns = stereo_phase_turns;
     }
 
-    /// Whether the sweep is added to the delay time or applied to the clock it is
-    /// counted in. [`ModMapping::Linear`] is what this delay always did.
-    ///
-    /// The depth stays in milliseconds either way, and means the same thing at the centre
-    /// of the sweep. What changes is the excursion: in clock space the same depth reaches
-    /// further out than it reaches in, because the reciprocal says so.
+    /// Whether the sweep is added to the delay time or applied to the clock it is counted
+    /// in. The depth is in milliseconds either way and means the same at the centre of the
+    /// sweep; what changes is the excursion, clock space reaching further out than in.
     pub fn set_mod_mapping(&mut self, mapping: ModMapping) {
         self.mod_mapping = mapping;
     }
@@ -494,18 +412,16 @@ impl StereoDelay {
     /// How asymmetric the sweep is, `-1.0` to `1.0`, zero being the plain shape.
     ///
     /// Separate from [`Self::set_modulation`] because it is the one modulation setting a
-    /// preset may leave alone: the shapes that existed before it are what zero gives, so
-    /// nothing has to be said about skew for a patch to sound as it did. R78.
+    /// preset may leave alone: zero is the plain shape, so a patch that says nothing about
+    /// skew sounds as it reads.
     pub fn set_mod_skew(&mut self, skew: f32) {
         self.lfo.set_skew(skew);
     }
 
     /// Where the sweep sits on the shape axis: `-1` triangle, `0` sine, `+1` square.
     ///
-    /// Beside [`Self::set_modulation`] rather than inside it for the reason skew is: the
-    /// landmark that call takes is what a preset says when it only wants a named shape,
-    /// and a caller with a knob sets the axis after it. The two agree at the landmarks, so
-    /// either route reaches the same oscillator.
+    /// Set after [`Self::set_modulation`], which takes a landmark and writes the shape.
+    /// The two agree at the landmarks.
     pub fn set_mod_shape_axis(&mut self, position: f32) {
         self.lfo.set_shape_axis(position);
     }
@@ -529,19 +445,12 @@ impl StereoDelay {
 
     /// Per-channel output-tap offset in milliseconds, default 0.
     ///
-    /// The offset shifts where the OUTPUT is read from, while the feedback tap
-    /// stays at the base delay time. That distinction is what makes it useful:
-    /// because the loop length is unchanged, the repeat train keeps its original
-    /// spacing and the whole train simply arrives later on that channel.
+    /// Shifts where the output is read from while the feedback tap stays at the base
+    /// time, so the loop length is unchanged and the train keeps its spacing. At half the
+    /// delay time on one channel it is a ping-pong with no cross-feed: `README.md`.
     ///
-    /// With equal times and one channel offset by half the delay time, the two
-    /// channels interleave perfectly and stay interleaved forever — L at T, 2T,
-    /// 3T and R at 1.5T, 2.5T, 3.5T. That is a ping-pong pattern with no
-    /// cross-feed at all, hence "fake": each channel keeps its own echoes, so it
-    /// survives summing to mono differently than true cross-fed ping-pong does.
-    ///
-    /// Offsets must be non-negative; a negative output tap would be acausal.
-    /// Offset the other channel instead.
+    /// Must be non-negative, a negative output tap being acausal. Offset the other
+    /// channel instead.
     pub fn set_offsets_ms(&mut self, left_ms: f32, right_ms: f32) {
         let to_samples = |ms: f32| ms.max(0.0) * 1e-3 * self.sample_rate;
         self.offset_samples = [to_samples(left_ms), to_samples(right_ms)];
@@ -552,23 +461,11 @@ impl StereoDelay {
     /// Taps beyond `count` are kept but not read, so a pattern can be set once and the
     /// count swept without rebuilding it.
     ///
-    /// **A tap with a non-zero `send` also goes back into the loop**, which is what makes
-    /// the repeats keep moving instead of settling into one mixture that decays: the bus
-    /// carries a blend of arrivals, and the taps re-pan that blend on its way out, every
-    /// pass. The PCM70's Circular Delays is the preset this exists for (R72).
-    ///
-    /// The sends are **shares, not gains**. The base read is pinned at one and the sends
-    /// are weighed against it, so a round trip sums to the Feedback value however many
-    /// taps send and however hard — the stability criterion is the one the delay always
-    /// had, and nothing here can be asked to exceed it
-    /// (`../primitives/README.md`). Two consequences
-    /// follow and neither is a bug: a sending pattern has a quieter first repeat, because
-    /// the base read gave up part of its share; and a train with two loop lengths in it no
-    /// longer decays as one exponential, so Decay sets the sum of the rates rather than
-    /// any single one, which is the same thing `../fdn/README.md` says about the network.
-    ///
-    /// A send reads the tap's own position measured from the **feedback** tap, never from
-    /// the output offset. The loop length is the one thing a tap may not change.
+    /// A tap with a non-zero `send` also goes back into the loop, as a **share** and not a
+    /// gain: the base read is pinned at one and the sends are weighed against it, so a
+    /// round trip sums to the Feedback value whatever they are
+    /// (`../../primitives/multitap/README.md`). A send reads from the **feedback** tap and never from
+    /// the output offset, the loop length being the one thing a tap may not change.
     pub fn set_taps(&mut self, taps: &[Tap]) {
         self.tap_count = taps.len().clamp(1, MAX_TAPS);
         for (slot, tap) in self.taps.iter_mut().zip(taps.iter()) {
@@ -578,11 +475,9 @@ impl StereoDelay {
 
     /// How much of the stereo image is made by the taps rather than by the two channels.
     ///
-    /// At zero each channel's taps stay on that channel's side, which is the delay as it
-    /// has always been. At one each tap sits where its own `pan` says, the same place
-    /// for both channels — so a mono source gets a panned train, which it cannot get
-    /// from a law that mirrors the two sides, because the mirror sums back to the
-    /// centre. That is the whole reason this is a crossfade and not a pan control.
+    /// At zero each channel's taps stay on its own side; at one each tap sits where its
+    /// own `pan` says, the same place for both channels, so a mono source gets a panned
+    /// train. `../../primitives/multitap/README.md` is why this is a crossfade and not a pan.
     pub fn set_tap_spread(&mut self, spread: f32) {
         self.tap_spread = spread.clamp(0.0, 1.0);
     }
@@ -601,13 +496,11 @@ impl StereoDelay {
         self.mod_depth_samples
     }
 
-    /// Read positions actually used on the last processed sample.
     /// Where each output tap last read, per channel, in samples.
     ///
     /// Only the first [`Self::tap_count`] entries mean anything. Beside
-    /// [`Self::last_delays`] because the two answer different questions: that one is the
-    /// base read, which sets the loop length, and this one is what each voice is doing,
-    /// which the loop never sees.
+    /// [`Self::last_delays`], which is the base read and sets the loop length, where this
+    /// is what each voice is doing and the loop never sees it.
     pub fn last_tap_delays(&self) -> [[f32; MAX_TAPS]; 2] {
         self.last_tap_delays
     }
@@ -646,13 +539,12 @@ impl StereoDelay {
     /// Process a block, exchanging a feedback share with another delay.
     ///
     /// `cross_in` joins this delay's feedback write; `cross_out` receives what this
-    /// delay's taps routed away through [`Tap::cross`]. Two delays each handed the
-    /// other's buffer are one two-line network, and the shares are normalised so that
-    /// network's column sums are still Feedback — see [`Tap::cross`] and
-    /// `../primitives/README.md`.
+    /// delay's taps routed away through [`Tap::cross`]. Two delays each handed the other's
+    /// buffer are one two-line network, and the shares are normalised so that network's
+    /// column sums are still Feedback (`../../primitives/multitap/README.md`).
     ///
-    /// The caller owns the buffers because this crate's `process` must not allocate and
-    /// nothing here knows a maximum block size. They must be as long as the input.
+    /// The caller owns the buffers, because `process` must not allocate and nothing here
+    /// knows a maximum block size. They must be as long as the input.
     pub fn process_crossed(
         &mut self,
         in_l: &[f32],
@@ -667,16 +559,11 @@ impl StereoDelay {
         let cf = self.crossfeed;
         let direct = [1.0 - cf[0], 1.0 - cf[1]];
 
-        // The LFO is evaluated at the block edges and linearly ramped across the block.
-        // Holding it constant per block instead would step the read pointer once per
-        // block; at flanger depths that step is a fraction of a sample every block,
-        // which is an audible stair in the sweep. Ramping costs two sine calls per block
-        // and makes the sweep piecewise-linear instead.
-        // Per tap as well as per channel, because a tap may sweep on its own: a voice
-        // with its own depth and its own place in the cycle is what a tri-chorus is, and
-        // `multitap`'s header has why that is several machines rather than one. Sixteen
-        // evaluations a block at the maximum tap count, against the two this used to do —
-        // a cost per block and not per sample, which is why it is affordable at all.
+        // Evaluated at the block edges and ramped across the block: held constant, the
+        // read pointer steps once a block, which at flanger depths is an audible stair.
+        // Per tap as well as per channel, because a tap may sweep on its own
+        // (`multitap`). Sixteen evaluations a block at most, per block and not per
+        // sample.
         let channel_phase = [0.0, self.stereo_phase_turns];
         let mut tap_start = [[0.0f32; MAX_TAPS]; 2];
         let mut tap_end = [[0.0f32; MAX_TAPS]; 2];
@@ -728,22 +615,18 @@ impl StereoDelay {
         };
         let fb = [self.feedback[0].min(ceiling), self.feedback[1].min(ceiling)];
 
-        // Shares of the feedback bus. The base read is pinned at one and the sending
-        // taps are weighed against it, so the shares sum to one and the round trip is
-        // the Feedback value whatever the sends are. The criterion is the delay's
-        // original one: a loop whose single gain is below unity.
-        // `../primitives/README.md`.
+        // Shares of the feedback bus: the base read is pinned at one and the sending taps
+        // are weighed against it, so the round trip is the Feedback value whatever the
+        // sends are (`../../primitives/multitap/README.md`).
         //
-        // The base read keeps its place at the modulated base position whatever tap
-        // zero's spacing says. Moving it would move the loop length, which is the one
-        // thing a tap is not allowed to do.
+        // The base read keeps the modulated base position whatever tap zero's spacing
+        // says, moving it being the one thing a tap may not do.
         let mut shares = [0.0f32; MAX_TAPS];
         let mut total = 1.0f32;
         // A tap's cross share is weighed in the *same* sum as its send, so routing a tap
-        // out of this delay takes from what stays rather than adding to it. That is what
-        // lets two delays read each other's cross bus without the pair being able to run
-        // away: the column sums of the two-line matrix are still one, so the round trip is
-        // still Feedback (`../primitives/README.md`).
+        // out takes from what stays rather than adding to it. The two-line matrix's column
+        // sums are therefore still one and the pair cannot run away
+        // (`../../primitives/multitap/README.md`).
         let mut crosses = [0.0f32; MAX_TAPS];
         for ((share, cross), tap) in shares
             .iter_mut()
@@ -783,11 +666,10 @@ impl StereoDelay {
                 (read_r - lead[1]).clamp(2.0, limit[1]),
             ];
 
-            // Feedback taps at the base (modulated) position: these set the loop length
-            // and therefore the repeat spacing.
-            // What leaves this delay for whoever is reading the cross bus. Read from the
-            // feedback position like a send, not from the output tap, because it is a
-            // share of the feedback bus and the output offset belongs to the output.
+            // Feedback taps at the base (modulated) position, which set the loop length
+            // and so the repeat spacing. What leaves for the cross bus is read from here
+            // like a send and never from the output tap: it is a share of the feedback
+            // bus, and the output offset belongs to the output.
             if crossing {
                 let mut out = [0.0f32; 2];
                 for (share, tap) in crosses
@@ -813,11 +695,8 @@ impl StereoDelay {
             }
 
             let (f0, f1) = if sending {
-                // A sending tap reads its own position on the same line and adds its
-                // share to the bus, so what circulates is a mixture of arrivals rather
-                // than one of them. That mixture is re-panned on the way out by whatever
-                // the taps do with it, which is the property R72 is named for and the
-                // one the network gets for free by being a network.
+                // A sending tap adds its share to the bus, so what circulates is a
+                // mixture of arrivals rather than one of them, re-panned on the way out.
                 let mut bus = [
                     self.lines[0].tap_cubic(reads[0]) * base_share,
                     self.lines[1].tap_cubic(reads[1]) * base_share,
@@ -845,12 +724,9 @@ impl StereoDelay {
                 )
             };
 
-            // Output taps. Every tap is heard here, outside the loop; a sending tap's
-            // share of the bus is the separate read above, so the two are independent
-            // and a tap can be loud at the output and silent into the loop or either way
-            // round. Tap zero sits at the output offset and
-            // is the tap this delay always had; the rest are further reads on the same
-            // line, spaced in multiples of the base time. They hit cache lines the
+            // Output taps, all heard here and outside the loop. A sending tap's share of
+            // the bus is the separate read above, so a tap can be loud at the output and
+            // silent into the loop or the other way round. They hit cache lines the
             // feedback tap just touched, so they cost arithmetic and not memory.
             let (mut sum_l, mut sum_r) = (0.0f32, 0.0f32);
             for ch in 0..2 {
@@ -866,11 +742,9 @@ impl StereoDelay {
                     let pos = pos.clamp(2.0, limit[ch]);
                     self.last_tap_delays[ch][ti] = pos;
                     let v = self.lines[ch].tap_cubic(pos) * tap.gain;
-                    // At full Spread both channels put tap k in the same place, which is
-                    // what lets a mono source hear a panned train: a law that mirrored
-                    // the two sides would sum back to the centre. The left channel is
-                    // therefore the one whose train stays put, and the right channel's
-                    // crosses over it.
+                    // At full spread both channels put tap k in the same place, so the
+                    // left channel's train stays put and the right channel's crosses over
+                    // it (`../../primitives/multitap/README.md`).
                     let (gl, gr) = pan_gains(own + (tap.pan - own) * self.tap_spread);
                     sum_l += v * gl;
                     sum_r += v * gr;
@@ -884,10 +758,9 @@ impl StereoDelay {
             out_r[k] = sum_r;
 
             // Diffusion is the geometry of the medium, so it runs before the loss coming
-            // off it: the chain goes between the read and the damping, which is where the
-            // network puts its own. The character blocks are the electronics after the
-            // medium and stay after both. One ordering, read off what each stage is
-            // standing for rather than chosen (`README.md`).
+            // off it, which puts the chain between the read and the damping. The character
+            // blocks are the electronics after the medium and stay after both
+            // (`README.md`).
             let (mut f0, mut f1) = (f0, f1);
             if diffusing {
                 for ch in 0..2 {
@@ -909,12 +782,10 @@ impl StereoDelay {
             }
             let f0 = f0 * fb[0];
             let f1 = f1 * fb[1];
-            // Whatever another delay routed here joins the *feedback*, not the input: it
-            // is already a share of that delay's feedback bus and arrives having been
-            // through its gain, so putting it in the input would let it round the loop at
-            // full Feedback a second time and the pair could grow without bound. Into the
-            // write it goes once, which is what makes the two delays one matrix whose
-            // column sums are still Feedback (`../primitives/README.md`).
+            // Whatever another delay routed here joins the *feedback*, not the input. It
+            // is already a share of that delay's bus and arrives having been through its
+            // gain, so in the input it would round the loop at full Feedback a second time
+            // and the pair could grow without bound (`../../primitives/multitap/README.md`).
             let (xl, xr) = match cross_in {
                 Some((l, r)) => (l[k], r[k]),
                 None => (0.0, 0.0),
@@ -933,21 +804,8 @@ impl StereoDelay {
 mod tests {
 
     /// A symmetric cross-feed cannot be heard through a spread tap, and the reason is
-    /// arithmetic rather than a bug.
-    ///
-    /// The write is `line0 <- (1-c)*f0 + c*f1` against `line1 <- c*f0 + (1-c)*f1`, so the
-    /// **sum** `f0 + f1` comes through untouched at every `c`: a symmetric cross-feed
-    /// rotates the pair and preserves its sum. A tap at full [`StereoDelay::set_tap_spread`]
-    /// places itself by panning what it reads, and what it reads is that sum. Two controls,
-    /// one of which is a rotation the other integrates away.
-    ///
-    /// So Cross-feed is live only where a tap is not reading the sum â Spread at zero â or
-    /// where the two sides disagree, which is what `set_crossfeed_lr` is for and why the
-    /// Dual Delay's cross-feed is per side. An asymmetric pair changes the sum to
-    /// `(1-c0+c1)*f0 + (1-c1+c0)*f1` and survives any amount of spread.
-    ///
-    /// Measured at 400 ms, 0.6 feedback and two taps hard apart, cross-feed 0 against 1: a
-    /// symmetric pair moves the output by 0.000000 and an asymmetric one by 0.415282.
+    /// arithmetic rather than a bug: it preserves the sum of the two lines, and a spread
+    /// tap places itself by panning that sum. `README.md`.
     #[test]
     fn a_symmetric_crossfeed_is_invisible_through_a_spread_tap() {
         let fs = 48_000.0;
@@ -1181,13 +1039,9 @@ mod tests {
         assert!(peak.is_finite() && peak < 8.0, "peak {peak}");
     }
 
-    /// The cross-feed matrix is `[[1-c, c], [c, 1-c]]`: symmetric, with eigenvalue 1 for
-    /// the mid direction `[1, 1]` and `1 - 2c` for the side direction `[1, -1]`. It is
-    /// therefore orthogonal only at `c = 0` and `c = 1`. At `c = 0.5` the side eigenvalue
-    /// is zero, so the difference component of the feedback is annihilated outright.
-    ///
-    /// Because the matrix is applied on *every* pass and not just the first, this is not
-    /// a one-off level change: mid and side get genuinely different decay times.
+    /// Mid is untouched by a symmetric cross-feed and side is scaled by `1 - 2c`, applied
+    /// on *every* pass, so the two get genuinely different decay times rather than a
+    /// one-off level change. At `c = 0.5` the side component is annihilated outright.
     #[test]
     fn crossfeed_gives_mid_and_side_different_decays() {
         let fs = 48_000.0;
@@ -1277,15 +1131,9 @@ mod tests {
         );
     }
 
-    /// One side may keep its own train while the other only echoes it.
-    ///
-    /// What the pair buys that a scalar cannot reach. Each row of the matrix sums to one, so
-    /// no setting makes a signal leave and vanish — that is the stability property, not a
-    /// limitation to work around. What the sides *can* do is disagree about where their
-    /// feedback comes from: at `(0, 1)` the left is written from its own repeats and the
-    /// right from the left's, so the left circulates and the right is a copy one lap behind
-    /// it with no train of its own. Symmetric cross-feed has no such setting: it either
-    /// keeps the sides apart or swaps them.
+    /// One side may keep its own train while the other only echoes it, which is what the
+    /// pair buys that a scalar cannot reach. At `(0, 1)` the left circulates and the right
+    /// is a copy one lap behind with no train of its own. `README.md`.
     #[test]
     fn crossfeed_may_be_asymmetric_so_one_side_only_echoes_the_other() {
         let fs = 48_000.0;
@@ -1566,18 +1414,9 @@ mod tests {
 
     #[test]
     fn grain_in_the_loop_cannot_be_faked_outside_it() {
-        // `../controls/character/README.md` claims quantisation inside the loop is what
-        // gives an early digital rack
-        // its grainy decaying tail, and that an output quantiser cannot imitate it. This
-        // is that claim as a measurement.
-        //
         // The distinguishing quantity is the *absolute* noise energy per repeat, not the
-        // noise-to-signal ratio: both placements see their ratio rise as the tail decays,
-        // which proves nothing. A post quantiser's error is bounded by half a step
-        // whatever the signal does, so its noise energy is flat from the first repeat. An
-        // in-loop quantiser writes each pass's error into the delay, where it is read
-        // back, re-quantised and added to the next one, so the noise accumulates towards
-        // a plateau of 1/(1 - g^2) above a single pass's worth.
+        // noise-to-signal ratio, whose rise as the tail decays proves nothing about
+        // either placement. `README.md`.
         let sr = 48_000.0;
         let bits = 8.0;
         let feedback = 0.8f32;
@@ -1627,11 +1466,8 @@ mod tests {
                 .sum::<f32>()
         };
 
-        // The in-loop quantiser sits in the feedback path, so repeat 1 — the input read
-        // straight back out — never passes through it and is bit-for-bit clean. That is
-        // a real characteristic of the placement and audible as such, but it makes a
-        // ramp measured from repeat 1 infinite and the comparison vacuous. Repeat 2 is
-        // the first one both placements have touched.
+        // Repeat 2 is the first both placements have touched: repeat 1 bypasses an
+        // in-loop quantiser entirely, which makes a ramp measured from it infinite.
         println!("  repeat   in-loop noise   post noise   difference");
         let mut loop_first = 0.0f32;
         let mut loop_last = 0.0f32;
@@ -1805,12 +1641,10 @@ mod tests {
             "no saturator, but 1.5 gave {clean_high} and 0.995 gave {clean_safe}"
         );
     }
-    /// Taps are outside the loop, and this is the test that says so.
-    ///
-    /// Four taps stacked at the same position must be exactly four times one tap, sample
-    /// for sample, right through a long feedback tail. If any of them fed back, the two
-    /// would diverge on the second repeat and keep diverging; four times the energy
-    /// going round a loop at 0.7 is a different decay, not a louder one.
+    /// Four taps stacked at one position must be exactly four times one tap, sample for
+    /// sample, through a long feedback tail. If any fed back, the two would diverge on the
+    /// second repeat and keep diverging: four times the energy round a loop at 0.7 is a
+    /// different decay, not a louder one.
     #[test]
     fn stacked_taps_are_louder_and_change_nothing_in_the_loop() {
         let sr = 48_000.0;
@@ -1906,10 +1740,9 @@ mod tests {
 
     /// Spread crossfades the image from the channels to the taps.
     ///
-    /// With a left-only input and no cross-feed, a spread of zero must leave the right
-    /// output silent — that is the delay as it always was. Turning spread up has to put
-    /// the odd taps on the right, because their pan says so, and that is the only way a
-    /// mono source can be given a moving train.
+    /// With a left-only input and no cross-feed, a spread of zero leaves the right output
+    /// silent. Turning spread up puts the odd taps on the right because their pan says so,
+    /// which is the only way a mono source can be given a moving train.
     #[test]
     fn spread_moves_the_odd_taps_across_and_zero_leaves_the_channels_alone() {
         let sr = 48_000.0;
@@ -1946,7 +1779,7 @@ mod tests {
     }
     /// Balance of the arrivals at multiples of `base_ms`, +1 right and -1 left, by the
     /// signed area over a window around each — the reasoning is in `taps` and
-    /// `../primitives/README.md`.
+    /// `../../primitives/multitap/README.md`.
     fn arrival_balances(d: &mut StereoDelay, base_ms: f32, sr: f32, count: usize) -> Vec<f32> {
         let step = (base_ms * 1e-3 * sr) as usize;
         let (l, r) = run(d, step * (count + 2));
@@ -2004,7 +1837,7 @@ mod tests {
 
     /// Sends are shares of the feedback gain, not additions to it, so no pattern of them
     /// can make the loop grow. This is the whole stability argument
-    /// (`../primitives/README.md`).
+    /// (`../../primitives/multitap/README.md`).
     #[test]
     fn the_sends_share_the_feedback_gain_rather_than_adding_to_it() {
         let sr = 48_000.0;
@@ -2055,10 +1888,9 @@ mod tests {
             d.set_taps(&taps);
             d
         };
-        // The output offset shifts the whole train and changes nothing else, so the
-        // shifted response is the plain one delayed by exactly the offset. A send that
-        // read from the output tap instead would lengthen the loop by the offset, and
-        // the train would not merely move — its spacing would change with it.
+        // The shifted response is the plain one delayed by exactly the offset. A send
+        // reading from the output tap would lengthen the loop by it, changing the
+        // spacing and not only the position.
         let (plain, _) = run(&mut make(0.0), (sr * 0.5) as usize);
         let (shifted, _) = run(&mut make(7.0), (sr * 0.5) as usize);
         let shift = (7e-3 * sr) as usize;
@@ -2077,10 +1909,9 @@ mod tests {
         );
     }
 
-    /// R72's preset, and it needs no sends at all: put the base read at the end of the
-    /// pattern and the earlier arrivals at negative spacings — shorter reads on the same
-    /// line, which is causal — and what recirculates is the whole pattern, so the pattern
-    /// repeats. Right, left, centre, right, left, centre, for as long as it decays.
+    /// A circular pattern needs no sends at all: base read at the end of the pattern,
+    /// earlier arrivals at negative spacings, so what recirculates is the whole pattern
+    /// (`../../primitives/multitap/README.md`).
     #[test]
     fn a_cluster_that_is_the_loop_repeats_its_pattern_instead_of_averaging_it() {
         let sr = 48_000.0;
@@ -2125,12 +1956,8 @@ mod tests {
     }
 
     /// A voice with no depth stays where it is put while the rest of the sweep carries
-    /// on, which is the whole of what a per-tap depth has to deliver.
-    ///
-    /// Checked as an identity rather than a tolerance: a tap at zero depth computes
-    /// `centre + 0 * m`, and an unmodulated delay computes `centre + 0 * m`, so the two
-    /// are the same arithmetic and the outputs may be compared bit for bit. A tolerance
-    /// here would pass for a tap that merely moved a little.
+    /// on. An identity rather than a tolerance, which would pass for a tap that merely
+    /// moved a little: both paths compute `centre + 0 * m`.
     #[test]
     fn a_voice_with_no_depth_does_not_move_while_the_others_sweep() {
         let still = {
@@ -2274,11 +2101,9 @@ mod tests {
         }
     }
 
-    /// `set_modulation` takes a landmark and therefore writes the shape, so a caller with
-    /// a shape *knob* has to set the axis after it. Pinned because the two calls look
-    /// independent and are not: swapped, the knob is silently replaced by whichever
-    /// landmark the preset path happened to pass, and nothing about the sound says which
-    /// of the two is being heard.
+    /// Pinned because the two calls look independent and are not: swapped, the knob is
+    /// silently replaced by whichever landmark the preset path passed, and nothing about
+    /// the sound says which is heard.
     #[test]
     fn the_shape_axis_has_to_be_set_after_the_call_that_takes_a_landmark() {
         let mut delay = StereoDelay::new(48_000.0, 0.5);
@@ -2301,14 +2126,10 @@ mod tests {
             "the landmark overwrote the axis, which is why the order is fixed"
         );
     }
-    /// With nothing circulating, an in-loop character block is inaudible.
-    ///
-    /// The output taps are summed and written before the feedback path is filtered and
-    /// coloured, so at `Placement::InLoop` the blocks only ever touch what goes back on
-    /// the line. Set the feedback to zero and nothing goes back, so the blocks touch
-    /// nothing at all. A chorus is exactly that case, which is why a front end whose
-    /// Flavour control is wired to the in-loop blocks has a Flavour control that does
-    /// nothing until the feedback comes up.
+    /// With nothing circulating, an in-loop character block is inaudible: the blocks
+    /// touch only what goes back on the line, and at zero feedback nothing goes back. A
+    /// chorus is exactly that case, so a front end wiring Flavour to the in-loop blocks
+    /// has a Flavour control that does nothing until the feedback comes up.
     #[test]
     fn in_loop_character_is_silent_when_nothing_circulates() {
         let sr = 48_000.0;
@@ -2362,20 +2183,13 @@ mod tests {
         );
     }
 
-    /// The claim [`StereoDelay::feedback_lead`] exists to make, and the one that decides
-    /// whether a delay may diffuse at all: a dotted eighth stays a dotted eighth at every
-    /// diffusion amount.
+    /// The claim [`StereoDelay::feedback_lead`] exists to make: a dotted eighth stays a
+    /// dotted eighth at every diffusion amount.
     ///
-    /// Four allpasses in the feedback path lengthen the loop by their summed lengths, so
-    /// without the correction the repeats walk later and later as the amount comes up.
-    /// Measured by energy centroid rather than by peak, because a diffused repeat is a
-    /// smear tens of milliseconds wide and its brightest sample wanders inside it — the
-    /// centroid is what the correction holds and what the ear times.
-    ///
-    /// The first repeat is checked separately and held to a tighter bound, because it is
-    /// read from the line and not from the loop: if it moves, the correction has been
-    /// taken off the base time instead of off the feedback read, which would put the
-    /// whole train early while leaving its spacing right.
+    /// By energy centroid rather than peak, a diffused repeat being a smear tens of
+    /// milliseconds wide whose brightest sample wanders inside it. The first repeat is
+    /// held tighter, being read from the line and not the loop: if it moves, the
+    /// correction has been taken off the base time instead.
     #[test]
     fn diffusion_leaves_the_repeats_where_the_time_knob_put_them() {
         let fs = 48_000.0;
@@ -2429,15 +2243,8 @@ mod tests {
     }
 
     /// Zero amount takes the chain out, and the bypass has to agree with the path it
-    /// stands in for or it is itself the artefact.
-    ///
-    /// `../primitives/allpass/README.md` forbids bypassing a diffuser chain whose stages
-    /// are at full length. The
-    /// same arithmetic permits it here: the lengths scale from the interpolation floor, so
-    /// at zero the chain has already shrunk to four two-sample stages, and what the bypass
-    /// skips is a tenth of a millisecond rather than the thirty the input chain would
-    /// lose. The loop length is the part that must match exactly, since that is what the
-    /// correction is holding, and it does: both paths put the repeat at the same place.
+    /// stands in for or it is itself the artefact. The loop length is the part that must
+    /// match exactly, that being what the correction holds.
     #[test]
     fn taking_the_chain_out_at_zero_does_not_move_the_loop() {
         let fs = 48_000.0;
@@ -2489,15 +2296,8 @@ mod tests {
         );
     }
 
-    /// A chain longer than the delay it is in cannot be corrected for, so it is not
-    /// allowed to happen.
-    ///
-    /// The lengths are stated in milliseconds, which is right for the delay times a delay
-    /// is used at and impossible at slapback ones: 42 ms of diffuser does not fit in a
-    /// 20 ms repeat, and a correction bigger than the delay would read the feedback tap
-    /// through the write pointer. `MAX_DIFFUSER_SHARE` caps the chain against the time
-    /// instead of special-casing the short end, so the smear stays proportionate to the
-    /// repeat all the way down.
+    /// A chain longer than the delay it sits in cannot be corrected for: a correction
+    /// bigger than the delay would read the feedback tap through the write pointer.
     #[test]
     fn the_diffuser_chain_never_outgrows_the_delay_it_sits_in() {
         let fs = 48_000.0;
@@ -2531,10 +2331,9 @@ mod tests {
             }
         }
 
-        // Different times per line, which is the only way the cap's own choice is visible:
-        // it is taken against the SHORTER of the two, so both sides get one chain. Against
-        // each line's own time they would differ, and a diffuser that is a different
-        // length on each side of a short delay is heard as a width rather than a smear.
+        // Different times per line, the only way the cap's own choice shows: taken
+        // against the shorter of the two, so both sides get one chain. Per line, a short
+        // delay's diffuser would be heard as a width rather than a smear.
         let mut d = StereoDelay::new(fs, 3.0);
         d.set_times_ms(20.0, 900.0);
         d.set_diffusion(1.0);
@@ -2553,17 +2352,12 @@ mod tests {
 mod first_block_tests {
     use super::*;
 
-    /// A delay that has never processed audio arrives at its time rather than gliding to it.
+    /// A delay that has never processed audio arrives at its time rather than gliding.
     ///
-    /// A fresh `StereoDelay` rests at one sample, and the glide is a one-pole with a
-    /// `TIME_GLIDE_SECS` constant. That is right for a hand on the Time knob and wrong for
-    /// the first block of a patch, where it sweeps every read from one sample up to the
-    /// patch's time — and with taps, every tap position with it, since a tap reads at
-    /// `base + spacing * time`. What is heard is a zip into the patch on the first sound.
-    ///
-    /// Host order is what exposes it: `activate` and `reset` both run before the plugin has
-    /// seen a single parameter, so the time is still the constructor's when the delay is
-    /// cleared, and the real one arrives on the first `process`.
+    /// The glide is right for a hand on the Time knob and wrong for the first block of a
+    /// patch, where it sweeps every read up from one sample and is heard as a zip. Host
+    /// order exposes it: `activate` and `reset` both run before the plugin has seen a
+    /// parameter.
     #[test]
     fn a_delay_that_has_not_run_yet_arrives_at_its_time_instead_of_sweeping_up_to_it() {
         let mut d = StereoDelay::new(48_000.0, 2.0);

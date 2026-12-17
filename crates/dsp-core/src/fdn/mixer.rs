@@ -2,15 +2,13 @@
 //!
 //! The only part of the network where unconstrained control costs the losslessness
 //! guarantee, so it is generated from two parameters rather than exposed element-wise.
-//! `README.md` carries the reasoning, the three constructions that were rejected, and
-//! what scatter measures.
+//! `README.md` carries the mathematics and the references; `DEAD-ENDS.md` the
+//! constructions that did not work.
 //!
 //! Two properties are load-bearing and easy to break by tidying. `exp(sK)` keeps
 //! determinant +1 for every `s`, which is why a ping-pong is a separate topology rather
-//! than a point on the scatter axis: an even cycle sits in the other component of `O(n)`,
-//! and no continuous energy-preserving path reaches it. And `scatter = 1` is the best
-//! mixing a given line count can do only because `BEST_ANGLE` is tabled per count; one
-//! shared angle made full scatter mix *worse* than two thirds of it.
+//! than a point on the scatter axis. And `scatter = 1` is the best mixing a line count
+//! can do only because `BEST_ANGLE` is tabled per count.
 
 use std::f32::consts::FRAC_PI_4;
 
@@ -19,29 +17,22 @@ pub const MAX_LINES: usize = 16;
 
 /// Mean rotation angle applied at `scatter = 1.0`, indexed by line count.
 ///
-/// The angle that mixes best is not the same for every line count, so one constant
-/// cannot serve. A rotation of pi/2 in a plane is a signed permutation — it moves energy
-/// from one line to another instead of spreading it — so one shared angle makes full
-/// scatter mix *worse* than two thirds of it, badly at small counts. `README.md`.
+/// Measured, not derived: each entry maximises mean effective fan-out, `1/sum(a^4)` per
+/// row, and the optimum moves with the line count in a way the `sqrt(n-1)` normalisation
+/// does not capture. Owned by `mixing_rises_to_a_maximum_at_full_scatter`, which
+/// re-derives the property rather than the figures. Index 0 is unused.
 ///
-/// Measured, not derived: each entry is the angle maximising mean effective fan-out,
-/// `1/sum(a^4)` per row, which is 1 for a permutation and `n` for all-to-all. Owned by
-/// `mixing_rises_to_a_maximum_at_full_scatter`, which re-derives the property rather than
-/// the figures. Index 0 is unused; one line cannot mix, so its angle is irrelevant.
-///
-/// These depend on [`GENERATOR_SEED`]: a different generator has a different optimum.
+/// Depends on [`GENERATOR_SEED`]: a different generator has a different optimum.
+/// `README.md`.
 const BEST_ANGLE: [f32; MAX_LINES + 1] = [
     0.0, 0.0, FRAC_PI_4, 0.8553, 0.8938, 1.0218, 1.0344, 1.0344, 1.0595, 1.1027, 1.1223, 1.1530,
     1.1757, 1.1773, 1.1922, 1.2032, 1.2150,
 ];
 
 /// Seed for the generator entries. Changing it changes the character of the scatter
-/// matrix, so it is fixed deliberately rather than derived from anything.
+/// matrix and invalidates [`BEST_ANGLE`], so it is fixed deliberately.
 ///
-/// Better-mixing seeds exist and are not worth having. Ranked over fifteen hundred of
-/// them this one is unremarkable, and those near the top reach the same echo density once
-/// the capture is averaged over mode layouts — the gain is in the objective rather than
-/// in the tail. R33.
+/// Better-mixing seeds exist and are not worth having: `DEAD-ENDS.md`.
 const GENERATOR_SEED: u32 = 0x5EED_1234;
 
 /// Taylor order used for the matrix exponential; ample once the argument is scaled
@@ -58,21 +49,21 @@ pub enum Topology {
     /// does". Decay shortens as scatter rises.
     #[default]
     Scatter,
-    /// Cyclic permutation: energy walks line 0 -> 1 -> ... -> n-1 -> 0. With per-line
-    /// pan that is energy travelling across the stereo field. Orthogonal, but not
-    /// reachable continuously from the identity, hence its own topology.
+    /// Cyclic permutation: energy walks line 0 -> 1 -> ... -> n-1 -> 0, which with
+    /// per-line pan is energy travelling across the stereo field. Orthogonal, but not
+    /// continuously reachable from the identity, hence its own topology.
     PingPong,
-    /// `groups` independent rings. Energy walks each ring and **never crosses between
-    /// them**, so the network becomes that many separate reverbs sharing one input.
+    /// `groups` independent rings. Energy walks each ring and never crosses between
+    /// them, so the network becomes that many separate reverbs sharing one input.
     ///
     /// `Rings { groups: 1 }` is exactly [`Topology::PingPong`]. The group count must
     /// divide the line count for the rings to be equal, so a request that does not is
     /// taken down to the nearest achievable one rather than refused.
     ///
     /// A shift-by-`k` permutation has `gcd(k, n)` disjoint cycles and determinant
-    /// `(-1)^(n - gcd(k, n))`, so unlike the single ring, **half of these are reachable
-    /// continuously from the identity**: on 16 lines, 2, 4 and 8 groups all have
-    /// determinant +1. See `dsp-measure --bin topology`.
+    /// `(-1)^(n - gcd(k, n))`, so unlike the single ring about half of these are
+    /// continuously reachable: on 16 lines, 2, 4 and 8 groups all have determinant +1.
+    /// `dsp-measure --bin topology`.
     Rings { groups: usize },
 }
 
@@ -93,28 +84,17 @@ impl Default for Mixer {
     }
 }
 
-/// Largest divisor of `n` that is at most `requested`.
-///
-/// Rings have to be equal in length, so the group count must divide the line count.
-/// Rather than refuse an impossible combination, this takes the nearest achievable count
-/// downward, so sweeping the control never lands on nothing: 3 groups over 16 lines
-/// becomes 2, and 8 over 6 becomes 3.
 /// A fractional power of the ring permutation, as an `m` x `m` matrix.
 ///
-/// This is what makes a ring a *position* rather than a mode. The plain cycle over an
-/// even line count has determinant -1, so it lies outside SO(m) and **no continuous path
-/// to it from the identity exists** — the obstruction is topological, not a matter of
-/// finding a cleverer interpolation. Negating one entry fixes it: the negacyclic shift,
-/// which sends the last line back to the first with inverted polarity, has determinant
-/// +1 for even `m`, and its eigenvalues are the `m`-th roots of -1. None of those is -1
-/// itself when `m` is even, so every eigenvalue sits in a conjugate pair and a real
-/// fractional power exists. For odd `m` the plain cycle already has determinant +1 and
-/// its own eigenvalues avoid -1, so that one is used unchanged.
+/// This is what makes a ring a *position* rather than a mode. The negacyclic shift sends
+/// the last line back to the first with inverted polarity, which gives determinant +1 for
+/// even `m` and eigenvalues the `m`-th roots of -1, none of them -1 itself. Every
+/// eigenvalue therefore sits in a conjugate pair and a real fractional power exists. For
+/// odd `m` the plain cycle already has determinant +1, so it is used unchanged.
+/// `README.md` is why the plain even cycle is unreachable.
 ///
-/// So full ring amount inverts polarity once per lap at even ring lengths. Unavoidable
-/// while keeping continuity — the plain even cycle or a continuous control, not both —
-/// and audible at two lines, where it breaks the period-two symmetry that makes short
-/// rings ring.
+/// Full ring amount therefore inverts polarity once per lap at even ring lengths: the
+/// plain even cycle or a continuous control, not both.
 ///
 /// Derivation. With eigenvalues `exp(i*theta_k)` and eigenvectors `lambda_k^-p`, the
 /// projectors give `S^t[q][p] = (1/m) * sum_k cos(theta_k * (t + p - q))`, the imaginary
@@ -140,11 +120,11 @@ fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
                     // Roots of unity: the plain ring already works for odd lengths.
                     2.0 * std::f64::consts::PI * k as f64 / m as f64
                 };
-                // The principal argument, and not a detail to be skipped. An angle and
-                // that angle plus 2*pi are the same eigenvalue, so they agree at t = 1
-                // and disagree at every t in between; taking them raw puts the path
-                // outside the orthogonal group. At two lines it produced an all-zero
-                // matrix half way along, which the orthogonality test caught.
+                // The principal argument, and not a detail to skip. An angle and that
+                // angle plus 2*pi are the same eigenvalue, so they agree at t = 1 and
+                // disagree at every t between; raw, they put the path outside the
+                // orthogonal group, and at two lines gave an all-zero matrix half way
+                // along.
                 let theta = if raw > std::f64::consts::PI {
                     raw - 2.0 * std::f64::consts::PI
                 } else {
@@ -158,6 +138,12 @@ fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
     out
 }
 
+/// Largest divisor of `n` that is at most `requested`.
+///
+/// Rings have to be equal in length, so the group count must divide the line count.
+/// Rather than refuse an impossible combination this takes the nearest achievable count
+/// downward, so sweeping the control never lands on nothing: 3 groups over 16 lines
+/// becomes 2, and 8 over 6 becomes 3.
 fn effective_groups(n: usize, requested: usize) -> usize {
     let requested = requested.clamp(1, n.max(1));
     (1..=requested).rev().find(|g| n % g == 0).unwrap_or(1)
@@ -333,30 +319,12 @@ impl Mixer {
         }
     }
 
-    /// `groups` equal disjoint cycles over the active lines.
-    ///
-    /// Each ring is a cyclic permutation of its own lines and touches no others, so the
-    /// matrix is a permutation matrix and therefore orthogonal: the decay calibration
-    /// holds whatever the group count.
-    /// `groups` equal disjoint cycles over the active lines, interleaved.
-    ///
-    /// This is exactly the shift-by-`groups` permutation, which has `gcd(groups, n)`
-    /// cycles — and since the count is chosen to divide `n`, that is `groups` cycles of
-    /// `n / groups` lines each. One line of code, and it gives the right membership for
-    /// free: ring `j` holds lines `j`, `j + groups`, `j + 2*groups`, and so on.
-    ///
-    /// Interleaving matters rather than being merely tidy. Contiguous blocks would put
-    /// every short delay in one ring and every long delay in another, which makes the
-    /// rings *different* reverbs — measured, one side came out 1.7x the other's level.
-    /// Striding gives each ring the same spread of delay lengths, so the rings are
-    /// matched, which is what a dual-mono tail needs.
     /// How far round the ring the mixing has travelled: 0 is the identity, 1 the full
     /// ring permutation.
     ///
-    /// Continuous and orthogonal at every setting, so decay never moves — the same
-    /// guarantee Scatter gives, on a different axis. See `cycle_power` for why the
-    /// full position inverts polarity once per lap when the ring length is even, and why
-    /// that cannot be avoided.
+    /// Continuous and orthogonal at every setting, so decay never moves: the guarantee
+    /// Scatter gives, on a different axis. `cycle_power` is why the full position inverts
+    /// polarity once per lap at even ring lengths.
     pub fn set_ring_amount(&mut self, amount: f32) {
         self.ring_amount = amount.clamp(0.0, 1.0);
         self.rebuild();
@@ -366,6 +334,17 @@ impl Mixer {
         self.ring_amount
     }
 
+    /// `groups` equal disjoint cycles over the active lines, interleaved.
+    ///
+    /// The shift-by-`groups` permutation has `gcd(groups, n)` cycles, and the count is
+    /// chosen to divide `n`, so that is `groups` cycles of `n / groups` lines, with ring
+    /// `j` holding lines `j`, `j + groups`, `j + 2*groups` and so on. A permutation
+    /// matrix is orthogonal, so the decay calibration holds whatever the group count.
+    ///
+    /// Interleaving is not tidiness. Contiguous blocks would put every short delay in one
+    /// ring and every long delay in another, making the rings *different* reverbs: one
+    /// side measured 1.7x the other's level. Striding gives each ring the same spread of
+    /// delay lengths, which is what a dual-mono tail needs.
     fn build_rings(&mut self, groups: usize) {
         let n = self.n;
         let g = effective_groups(n, groups);
@@ -421,8 +400,8 @@ impl Mixer {
                 }
                 // A skew matrix with unit entries has mean eigenvalue magnitude
                 // sqrt(n-1), so dividing by it makes `scatter` mean the same rotation
-                // angle whatever the line count. Normalising by sqrt(n) instead
-                // over-rotates, and the mixing then stops rising with the control.
+                // angle whatever the line count. By sqrt(n) it over-rotates, and the
+                // mixing stops rising with the control.
                 let spread = ((n - 1) as f32).sqrt().max(1.0);
                 let amount = self.scatter * BEST_ANGLE[n] / spread;
                 let mut k = [[0.0; MAX_LINES]; MAX_LINES];
@@ -443,11 +422,10 @@ impl Mixer {
     /// `y = A x` over the active lines. `y[n..]` is left untouched.
     ///
     /// Dispatched rather than one loop over `self.n`: a runtime inner bound stops LLVM
-    /// vectorising the inner product, and that bound was the cost, not the arithmetic.
-    /// Do not fold it back. `glam` cannot replace this either — it stops at `Mat4`.
-    /// `matvec` measures both.
+    /// vectorising the inner product, and that bound is the cost, not the arithmetic. Do
+    /// not fold it back. `--bin matvec` keeps every variant, `DEAD-ENDS.md` the losers.
     ///
-    /// Five arms cover every count because R11 made line counts powers of two; the
+    /// Five arms cover every count, line counts being powers of two (ADR-0015); the
     /// fallback is unreachable, and slow rather than wrong.
     #[inline]
     pub fn apply(&self, x: &[f32; MAX_LINES], y: &mut [f32; MAX_LINES]) {
@@ -539,9 +517,9 @@ mod tests {
     }
 
     /// A Haar-uniform orthogonal matrix has entries spread around `1/sqrt(n)`, so some
-    /// single-pass paths are near zero by chance and that is not a defect — demanding
-    /// equal magnitudes would be demanding a Hadamard, not a good mix. What matters is
-    /// that no line is isolated: most of each line's input should arrive from elsewhere.
+    /// single-pass paths are near zero by chance. Demanding equal magnitudes would be
+    /// demanding a Hadamard rather than a good mix; what matters is that no line is
+    /// isolated.
     #[test]
     fn no_line_is_isolated_at_full_scatter() {
         for n in [2, 4, 8, 16] {
@@ -571,9 +549,9 @@ mod tests {
     /// Energy injected into one line must reach every line quickly, which is what makes
     /// the tail develop evenly.
     ///
-    /// The metric integrates over several passes rather than sampling one, because for
+    /// The metric integrates over several passes rather than sampling one, because at
     /// two lines maximal mixing *is* a quarter-turn rotation: it alternates between the
-    /// lines instead of spreading within a single pass, and that is correct.
+    /// lines instead of spreading within one pass, which is correct.
     #[test]
     fn energy_reaches_every_line_quickly() {
         for n in [2, 4, 8, 16] {
@@ -602,9 +580,8 @@ mod tests {
     }
 
     /// Mixing must increase with the control. Strict monotonicity at every step is not
-    /// claimed: the generator's eigen-angles are spread around the mean, so individual
-    /// planes can pass a quarter turn and come back slightly. The ordering across the
-    /// range is what a user turning the knob actually experiences.
+    /// claimed: the generator's eigen-angles are spread around the mean, so an individual
+    /// plane can pass a quarter turn and come back slightly.
     #[test]
     fn scatter_opens_the_mix() {
         let off_diagonal_energy = |scatter: f32| -> f32 {
@@ -635,9 +612,8 @@ mod tests {
         let mut x = [0.0f32; MAX_LINES];
         x[0] = 1.0;
         let mut y = [0.0f32; MAX_LINES];
-        // Four lines is an even ring, so closing the lap inverts polarity. That sign is
-        // not incidental: it is what puts the ring in SO(4) and so makes the continuous
-        // ring amount possible at all. See `cycle_power`.
+        // Four lines is an even ring, so closing the lap inverts polarity. The sign is
+        // what puts the ring in SO(4) and makes a continuous ring amount possible at all.
         for (expected, sign) in [(1usize, 1.0f32), (2, 1.0), (3, 1.0), (0, -1.0)] {
             m.apply(&x, &mut y);
             assert!(
@@ -867,12 +843,10 @@ mod tests {
 
     #[test]
     fn the_ring_is_always_a_rotation_never_a_reflection() {
-        // The claim the continuous ring rests on, and the backlog stated it for "every
-        // n" having only ever tested even ones. The truth is a pair of cases: an n-cycle
-        // has determinant (-1)^(n-1), so it is already +1 for odd n and -1 for even n,
-        // and negating the wrap entry multiplies by -1. So the plain cycle serves odd
-        // lengths and the signed cycle even ones, and exactly one of the two is a
-        // rotation at any n. A reflection has no continuous path from the identity.
+        // Two cases, not one: an n-cycle has determinant (-1)^(n-1), so +1 for odd n and
+        // -1 for even n, and negating the wrap entry multiplies by -1. The plain cycle
+        // serves odd lengths and the signed cycle even ones, so exactly one of the two is
+        // a rotation at any n. A reflection has no continuous path from the identity.
         fn determinant(m: &Mixer, n: usize) -> f32 {
             let mut a: Vec<Vec<f32>> = (0..n)
                 .map(|i| (0..n).map(|j| m.matrix()[i][j]).collect())
@@ -924,7 +898,8 @@ mod tests {
     ///
     /// `1/sum(a^4)` on a unit-norm row, averaged. 1 means the row feeds a single line, so
     /// the identity and any permutation both read 1; `n` means it feeds all of them
-    /// equally. The objective `BEST_ANGLE` was measured against.
+    /// equally. The objective `BEST_ANGLE` is measured against, and a within-family one:
+    /// `DEAD-ENDS.md`.
     fn fan_out(m: &Mixer, n: usize) -> f32 {
         let a = m.matrix();
         let mut total = 0.0;
@@ -942,13 +917,13 @@ mod tests {
 
     /// Scatter mixes more the further you turn it, and most at the top.
     ///
-    /// What `Topology::Scatter` claims — identity at 0, full mixing at 1 — and what a
+    /// What `Topology::Scatter` claims, identity at 0 and full mixing at 1, and what a
     /// single shared angle cannot deliver: at pi/2 the rotation is a signed permutation,
     /// so the matrix comes back towards unmixed as the control approaches 1. At four
     /// lines that puts the peak at 0.57, and full scatter reads 1.21 against 2.73.
     ///
-    /// This owns `BEST_ANGLE` by testing the property, not the figures: no entry can be
-    /// raised without breaking the maximum, or lowered without breaking it too.
+    /// Owns `BEST_ANGLE` by testing the property, not the figures: no entry can be raised
+    /// without breaking the maximum, or lowered without breaking it either.
     #[test]
     fn mixing_rises_to_a_maximum_at_full_scatter() {
         // From two: one line has nothing to mix with, so it reads 1.0 at every scatter
@@ -975,8 +950,8 @@ mod tests {
                 }
             }
             // Nothing beats full, rather than the maximum landing exactly at 1.00: near
-            // the top the curve is flat enough that which sample wins is noise, and the
-            // claim being made is that turning it up never costs you mixing.
+            // the top the curve is flat enough that which sample wins is noise. The claim
+            // is that turning it up never costs mixing.
             let mut full = Mixer::new(n);
             full.set_scatter(1.0);
             let at_full = fan_out(&full, n);
@@ -993,8 +968,8 @@ mod tests {
     ///
     /// One plane, so the matrix is a plain rotation and the best it can do is 45 degrees:
     /// both entries 1/sqrt(2), fan-out exactly 2. An analytic answer to check the measured
-    /// objective against, and `BEST_ANGLE[2]` is pi/4 because of it. At pi/2 this read
-    /// 1.000 — the rotation had become a swap.
+    /// objective against, which is why `BEST_ANGLE[2]` is pi/4. At pi/2 it reads 1.000,
+    /// the rotation having become a swap.
     #[test]
     fn two_lines_mix_as_well_as_two_lines_can() {
         let mut m = Mixer::new(2);

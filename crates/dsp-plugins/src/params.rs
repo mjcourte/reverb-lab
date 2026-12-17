@@ -1035,7 +1035,7 @@ impl Default for TapsGroup {
 
             // Signed, and the sign is the whole point: forwards the pattern fills the
             // time after the first repeat, backwards it fills the time before it and the
-            // lap becomes the figure (`dsp-core/src/primitives/README.md`). Far enough
+            // lap becomes the figure (`dsp-core/src/primitives/multitap/README.md`). Far enough
             // backwards a tap would read
             // ahead of the input, which the line clamps rather than refuses — the usable
             // depth is a count of taps at a time.

@@ -251,7 +251,7 @@ pub struct TapMedium {
 /// A tap's Send is a share of its own line's feedback bus; this is a share of the *other*
 /// engine's, weighed in the same sum. So the pair of knobs under a tap is a feed vector
 /// over the two lines, and raising one takes from what the other carries rather than
-/// adding energy the loop has to absorb (`dsp-core/src/primitives/README.md`).
+/// adding energy the loop has to absorb (`dsp-core/src/primitives/multitap/README.md`).
 ///
 /// Its own group, and the Multitap does not nest it: that plugin has one engine, so a
 /// control for routing a tap elsewhere would have nowhere to point. The general case — tap
@@ -321,7 +321,7 @@ pub(crate) const UNIT_MS: u32 = 1;
 /// Derived rather than stored. **Level is the on switch**, so the count is wherever the
 /// last live tap is — and a tap counts as live if it is heard *or* if it feeds the loop,
 /// because `send` is independent of `gain` and a tap that is silent at the output while
-/// circulating is a configuration the engine allows (`dsp-core/src/primitives/README.md`).
+/// circulating is a configuration the engine allows (`dsp-core/src/primitives/multitap/README.md`).
 ///
 /// It returns the index of the last live tap plus one rather than the number of live
 /// taps, so a gap keeps its place: T1 and T3 on with T2 off is three taps with the middle
@@ -441,7 +441,7 @@ fn tap_params(
         .with_value_to_string(formatters::v2s_f32_rounded(2)),
         // A share of the feedback bus rather than a gain: the base read is pinned at one and
         // the sends are weighed against it, so a round trip sums to the Feedback value
-        // however many taps send (`dsp-core/src/primitives/README.md`).
+        // however many taps send (`dsp-core/src/primitives/multitap/README.md`).
         FloatParam::new(
             format!("Tap {n} Send"),
             0.0,
@@ -893,7 +893,7 @@ pub(crate) fn tap_engine_setting(
         // is dead in every mode this plugin is actually used in: with any mono input the
         // two lines hold identical samples for ever, and at full Spread a tap reads their
         // sum, which a symmetric cross-feed preserves exactly: the null result is in
-        // `dsp-core/src/effects/README.md`. What is
+        // `dsp-core/src/effects/stereo_delay/README.md`. What is
         // left is Stereo -> Stereo below full Spread, where it is a width control that
         // `Input` states better. Cross-feed is the Dual Delay's, where there are two times
         // for it to rotate between. See `the_resolve_asks_for_no_crossfeed`.
@@ -1337,7 +1337,7 @@ pub(crate) fn engine_taps(
             // With a second engine to send to, the one Send becomes a pair and each is
             // named for where it lands. They are shares of one budget, not two gains:
             // raising the far one takes from the near one rather than adding. See
-            // `dsp-core/src/primitives/README.md`.
+            // `dsp-core/src/primitives/multitap/README.md`.
             match cross {
                 Some((near, far, c)) => {
                     row(ui, Some(&format!("Send {near}")), |t| t.3);

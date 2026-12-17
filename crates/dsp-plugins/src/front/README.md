@@ -101,7 +101,7 @@ their values and the rest arrive at their defaults.
 
 **What is still missing is diffusion.** The forum account the PCM70 preset is usually quoted
 from calls it "the real magic" — the repeats getting fuzzier each lap, smearing transients.
-That is now built, and `dsp-core/src/effects/README.md` is where the ceiling and the
+That is now built, and `dsp-core/src/effects/stereo_delay/README.md` is where the ceiling and the
 loop-length correction are argued.
 
 ### Two lines and a tap grid are two plugins, not two halves of one
@@ -138,7 +138,7 @@ only the single-tap one unlinked the times, and both multi-tap layouts kept them
 Nobody had written that rule down.
 
 What each can now do that the shared panel could not: the Dual Delay can state an **asymmetric
-cross-feed**, which needed the core change in `dsp-core/src/effects/README.md`, and can link
+cross-feed**, which needed the core change in `dsp-core/src/effects/stereo_delay/README.md`, and can link
 the right feedback to the left by the ratio of the times, so two lines at different times decay
 at one rate. The Multitap can give each tap its **own sweep depth and phase** — four taps a
 third of a turn apart at four depths is a tri-chorus, which one delay line otherwise cannot be.

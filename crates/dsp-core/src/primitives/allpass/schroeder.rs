@@ -22,7 +22,7 @@ pub struct SchroederAllpass {
     /// Fractional, because the diffusion macro sweeps it. Truncating to whole samples
     /// made every stage re-land as the control moved, which measured at 27 % of output
     /// RMS per block boundary and could not be smoothed away: a quantised step is the
-    /// same height however slowly the control approaches it (R19).
+    /// same height however slowly the control approaches it (`README.md`).
     delay: f32,
     g: f32,
 }
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn a_fractional_delay_lands_between_the_whole_ones() {
         // The density macro sweeps these delays, and truncating them to whole samples
-        // made every stage re-land as it moved (R19). Checked by where an impulse comes
+        // made every stage re-land as it moved. Checked by where an impulse comes
         // back out: at a whole delay the echo is one sample, at a half delay it straddles
         // two. A test on `delay()` alone would pass with the read still rounding.
         let echo = |d: f32| {

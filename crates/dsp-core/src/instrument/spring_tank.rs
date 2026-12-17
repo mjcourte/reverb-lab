@@ -2,7 +2,7 @@
 //!
 //! In `instrument` rather than `effects` for the reason [`engine`](super::engine) is: this
 //! is a chain rather than a component, and it lives in the core so that `dsp-measure` can
-//! play the assembled thing and not only its parts (R53, `README.md`).
+//! play the assembled thing and not only its parts (`README.md`).
 //!
 //! # Two tanks, not one tank and a pan
 //!

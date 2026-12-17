@@ -1,8 +1,6 @@
 //! Feedback delay network with a variable line count, per-line allpass diffusion and
 //! per-line pan.
 //!
-//! # Structure
-//!
 //! ```text
 //!   in -> input diffusers -> b -> [ delay_i -> allpass xD -> damp -> gain_i ] -> A -+
 //!                                      ^                        |                  |
@@ -11,45 +9,17 @@
 //!                                   per-line pan -> L / R
 //! ```
 //!
-//! D is [`DIFFUSERS_PER_LINE`]; A is the mixing matrix.
+//! D is [`DIFFUSERS_PER_LINE`]; A is the mixing matrix. The per-line pan sums the
+//! line's own output and [`INTERIOR_TAPS_PER_LINE`] taps read part way along the same
+//! delay, which are heard and never returned to the loop.
+//! `../primitives/multitap/README.md` is the rule a tap follows.
 //!
-//! The per-line pan sums two things: the line's own output, and
-//! [`INTERIOR_TAPS_PER_LINE`] taps read part way along the same delay, which are heard
-//! and never returned to the loop. They put energy in the early window that a network
-//! with few lines leaves empty — though not density, for the reason
-//! [`Fdn::set_interior_taps`] gives, and that distinction is most of what R27 came to.
-//! `../primitives/README.md` is the rule a tap follows.
-//!
-//! Sources: Stautner and Puckette, "Designing Multi-Channel Reverberators", Computer
-//! Music Journal, 1982, for the feedback-matrix formulation; Jot and Chaigne, "Digital
-//! Delay Networks for Designing Artificial Reverberators", AES, 1991, for per-line
-//! damping and the energy-decay argument; Dattorro, "Effect Design Part 1: Reverberator
-//! and Other Filters", JAES, 1997, for in-loop allpass diffusion.
-//!
-//! # Why the diffusers are inside the loop
-//!
-//! An allpass smears a transient in time without changing its magnitude spectrum, so
-//! each pass through the loop smears again and echo density grows *multiplicatively*
-//! per pass rather than additively. That is the difference between a grainy tail and a
-//! silky one, and it is why a Dattorro plate sounds lush with four lines. Per-line
-//! diffusion buys more density per CPU cycle than extra lines do.
-//!
-//! # The loop-length correction
-//!
-//! A stable allpass of order `M` has mean group delay `M`, so putting two of them in a
-//! line's feedback path lengthens the loop by the sum of their delays. The decay gain
-//! must therefore be computed from `time + sum(diffuser delays)`, not from `time`.
-//! Without the correction, diffused lines decay noticeably faster than requested — and
-//! `dsp-measure` reports exactly that as a measured-vs-requested T60 error.
-//!
-//! **The word "mean" there is load-bearing, and it is the whole of R51.** With the
-//! correction a diffused line's poles have exactly the calibrated geometric mean radius,
-//! at every coefficient — but they no longer share it. The allpasses open a spread of
-//! decay rates around the mean, widening with the coefficient and not with the loop's
-//! length, and a Schroeder fit follows the slow end of that spread rather than its
-//! middle. So a correctly calibrated line still measures long, the error is not a bug in
-//! this arithmetic, and compensating here would trade a right mean for a right fit.
-//! `README.md`; `decayspread` is the measurement.
+//! The diffusers sit inside the loop, so each pass smears again and echo density grows
+//! multiplicatively per pass rather than additively. Their delays count into the loop
+//! length the decay gain is solved from, and that solution is exact on the geometric
+//! mean of the loop's poles alone: the allpasses open a spread of decay rates around
+//! the mean, so a correctly calibrated line still measures long. `README.md` carries
+//! the derivation, the references and the figures.
 
 use crate::fdn::mixer::{Mixer, Topology, MAX_LINES};
 use crate::primitives::allpass::SchroederAllpass;
@@ -62,8 +32,8 @@ use crate::Reverb;
 /// SchroederAllpass diffusers per delay line.
 pub const DIFFUSERS_PER_LINE: usize = 4;
 
-/// Input diffuser count, shared by all lines. Public so the `diffusers` measurement can
-/// report which build it is measuring; R66 is the open question of whether 8 is better.
+/// Input diffuser count, shared by all lines. Public so the `diffusers` measurement
+/// can report which build it is measuring.
 pub const INPUT_DIFFUSERS: usize = 4;
 
 /// Shortest and longest line delay in milliseconds at `size == 1.0`. The lengths are
@@ -80,10 +50,10 @@ const MAX_DIFFUSION: f32 = 0.8;
 
 /// Shortest a diffuser delay is allowed to get as its amount falls to zero.
 ///
-/// Taken from [`SchroederAllpass`]'s own bound rather than chosen here: it is the shortest delay
-/// the stage reads fractionally, and a floor below it leaves the bottom of the sweep
-/// quantised however well the rest of it interpolates. Both diffuser chains use it, so
-/// `zero diffusion` means the same length in each. `../primitives/allpass/README.md`.
+/// [`SchroederAllpass`]'s own bound: the shortest delay the stage reads fractionally. A
+/// floor below it leaves the bottom of the sweep quantised however well the rest of it
+/// interpolates. Both chains use it, so zero diffusion is the same length in each.
+/// `../primitives/allpass/README.md`.
 const DIFFUSER_FLOOR: f32 = crate::primitives::allpass::MIN_INTERPOLATED_DELAY;
 
 /// Default crossover between the damped band and the bass-multiply band.
@@ -91,10 +61,10 @@ const DEFAULT_LF_CROSSOVER_HZ: f32 = 400.0;
 
 /// Bounds on the shelf gain bass multiply may ask for, about +/-24 dB.
 ///
-/// In normal use the required gain is tiny — at a 2 s decay the per-pass gain is
-/// already 0.836, so quadrupling the low-frequency decay needs only 1.16. The clamp
-/// exists for very short decays, where the per-pass gain is near zero and the
-/// exponent would otherwise demand an enormous shelf.
+/// In normal use the gain required is tiny: at a 2 s decay the per-pass gain is already
+/// 0.836, so quadrupling the low-frequency decay needs only 1.16. The clamp is for very
+/// short decays, where the per-pass gain is near zero and the exponent would otherwise
+/// demand an enormous shelf.
 const MIN_LF_SHELF: f32 = 0.0625;
 const MAX_LF_SHELF: f32 = 16.0;
 
@@ -104,12 +74,11 @@ const DIFFUSER_FRACTION: [f32; DIFFUSERS_PER_LINE] = [1.0 / 3.0, 1.0 / 7.0, 1.0 
 
 /// Input diffusion at which the input chain reaches its full length.
 ///
-/// The ramp exists only to cross the bypass boundary: `SchroederAllpass::process` returns its
-/// input untouched at `g = 0`, so without one the input path steps from 0 ms to 30 ms as
-/// the control leaves zero. It stops well below [`MAX_DIFFUSION`] because the chain's job
-/// is to smear, and stretching the ramp across the whole range leaves it short wherever
-/// the amount is moderate: at `MAX_DIFFUSION` the landmark regions stopped being
-/// measurably distinct, Ambience reading the same early density as Hall.
+/// The ramp crosses the bypass boundary: without it the input path steps from 0 ms to
+/// 30 ms as the control leaves zero. It stops well below [`MAX_DIFFUSION`] because
+/// stretching the ramp across the whole range leaves the chain short wherever the amount
+/// is moderate, and at [`MAX_DIFFUSION`] the landmark regions stop measuring distinctly,
+/// Ambience reading the same early density as Hall.
 const INPUT_DIFFUSER_FULL_AT: f32 = 0.25;
 
 /// Input diffuser delays in milliseconds.
@@ -117,37 +86,34 @@ pub const INPUT_DIFFUSER_MS: [f32; INPUT_DIFFUSERS] = [4.77, 3.59, 12.73, 9.31];
 
 /// Interior pickup taps per delay line.
 ///
-/// Three, because the gap they fill is one window wide: two cross-coupled lines read only
-/// at their ends leave the first 100 ms almost empty, and `plate` says four lines fill it.
-/// Three extra arrivals a line is what turns two lines into four lines worth of early
-/// arrivals without a second loop to keep stable. R27.
+/// The gap they fill is one window wide: two cross-coupled lines read only at their ends
+/// leave the first 100 ms almost empty, and `--bin plate` says four lines fill it. Extra
+/// arrivals on one line stand in for lines, without a second loop to keep stable.
+/// `DEAD-ENDS.md` has what they do and do not buy.
 pub const INTERIOR_TAPS_PER_LINE: usize = 6;
 
 /// Where the interior taps sit, as fractions of their own line's delay.
 ///
 /// Fractions rather than milliseconds, so a tap keeps its place in the loop when `size`
-/// moves — the same reasoning `../primitives/README.md` gives for stating the delay's
-/// taps in multiples of
-/// the base time. Mutually coprime-ish and none of them a ratio of a `DIFFUSER_FRACTION`,
-/// so a tap does not land where a diffuser has just put a copy of the same transient.
+/// moves, which is the reasoning `../primitives/multitap/README.md` gives for stating the delay's
+/// taps in multiples of the base time. Mutually coprime-ish, and none of them a ratio of
+/// a `DIFFUSER_FRACTION`, so a tap does not land where a diffuser has just put a copy of
+/// the same transient.
 const INTERIOR_TAP_FRACTION: [f32; INTERIOR_TAPS_PER_LINE] =
     [0.113, 0.191, 0.271, 0.431, 0.547, 0.677];
 
 /// Where line `i` reads the shared oscillator, in turns, given `voices` of them.
 ///
-/// Decoupling the spread from the line count is what lets three sweeps sit on four lines:
-/// `i/3` reaches 120 degrees, which no power-of-two line count can, because `i/n = 1/3`
-/// needs `3 | n`. `README.md` settles that as a null result against changing the
-/// *line* count; this changes the other number, and leaves `DensitySpine`, the ring
-/// arithmetic and R11 where they were.
+/// Decoupling the spread from the line count is what lets three sweeps sit on four
+/// lines: `i/3` reaches 120 degrees, which no power-of-two line count can, since
+/// `i/n = 1/3` needs `3 | n` (`DEAD-ENDS.md`).
 ///
-/// Lines past the voice count wrap onto a voice that already exists — four lines and three
-/// voices put line 3 exactly where line 0 is — because the alternative is a line with no
-/// sweep at all, which is a silent voice pretending to be a still one. Taking it out of
-/// the mix is [`Fdn::set_line_level`]'s job and not this function's.
+/// Lines past the voice count wrap onto a voice that already exists, so four lines and
+/// three voices put line 3 where line 0 is. The alternative is a line with no sweep at
+/// all, which is a silent voice pretending to be a still one; taking it out of the mix
+/// is [`Fdn::set_line_level`]'s job.
 ///
-/// A free function because the relationship is the whole of what a tri-chorus asks for,
-/// and a claim that size should be checkable without a buffer.
+/// A free function, so the relationship is checkable without a buffer.
 pub fn mod_phase_turns(line: usize, voices: usize) -> f32 {
     if voices == 0 {
         return 0.0;
@@ -172,10 +138,10 @@ struct Line {
     pan: f32,
     /// What this line contributes to the output, independent of its loop gain.
     ///
-    /// Separate from `gain` because that one is the decay: scaling a line's feedback to
-    /// quieten it at the output would shorten its tail instead, and silencing it that way
-    /// would remove it from the network rather than from the mix. Folded into the pan
-    /// gains so the inner loop never sees it.
+    /// Separate from `gain`, which is the decay: scaling a line's feedback to quieten it
+    /// shortens its tail instead, and silencing it that way removes it from the network
+    /// rather than from the mix. Folded into the pan gains, so the inner loop never sees
+    /// it.
     out_level: f32,
     pan_gain_l: f32,
     pan_gain_r: f32,
@@ -247,13 +213,9 @@ pub struct Fdn {
     input_diffuser_full: [usize; INPUT_DIFFUSERS],
     /// Same coefficients as `input_diffusers`, for the side path.
     ///
-    /// The side component used to be injected undiffused, on the reasoning that side
-    /// energy is small next to mid and the network diffuses anyway. That is fine for
-    /// *placing* a diffuse tail and wrong for *isolating* one: the mid is smeared in
-    /// time and the side is not, so `mid - side` cannot cancel, and a left input bled
-    /// into the right ring at -4.4 dB. An identical second chain fixes it exactly,
-    /// because a hard-panned input has mid and side equal, so after identical filters
-    /// they still are.
+    /// The side must be smeared identically to the mid or `mid - side` cannot cancel: an
+    /// undiffused side bled a left input into the right ring at -4.4 dB. A hard-panned
+    /// input has mid and side equal, so after identical filters they still are.
     input_diffusers_side: [SchroederAllpass; INPUT_DIFFUSERS],
     dc: [DcBlocker; 2],
     lfo: Lfo,
@@ -279,15 +241,14 @@ pub struct Fdn {
     /// How far toward focused injection the distribution sweep reaches, and how fast.
     ///
     /// Unipolar, unlike the matrix sweep: focus rests at `input_focus_base` and this
-    /// reaches *toward* one line per ring and back. A bipolar sweep about a resting
-    /// focus of zero would spend half its cycle clamped at zero, which is a sweep that
-    /// stops for half of every cycle rather than a shallower one.
+    /// reaches toward one line per ring and back. A bipolar sweep about a resting focus
+    /// of zero spends half its cycle clamped there, which stops rather than shallows.
     dist_mod_depth: f32,
     dist_mod_rate: f32,
     dist_lfo: Lfo,
     /// Where focus rests, which the sweep moves away from and returns to. Same role as
-    /// `scatter_base`: without it, sweeping would walk the setting rather than oscillate
-    /// about it, because the sweep writes through `set_input_focus`.
+    /// `scatter_base`: the sweep writes through `set_input_focus`, so without a base it
+    /// would walk the setting rather than oscillate about it.
     input_focus_base: f32,
     /// Per-line input gains, derived from `input_focus`. Recomputed on every change to
     /// the focus or the line count, never in `process`.
@@ -304,30 +265,12 @@ pub struct Fdn {
     mixed: [f32; MAX_LINES],
 }
 
-/// Alternating pan positions with magnitude ramping outward, so adjacent lines — which
-/// have adjacent delay lengths — never share a position.
-/// Pan position for line `i` of `n`, in [-1, 1], before `pan_spread` scales it.
-///
-/// Magnitudes come in pairs, each used once on either side, descending from the outside
-/// in, so the positions sum to zero and the image is centred. An earlier pattern ramped
-/// magnitude with the index while the odd indices carried the minus sign, which made every
-/// line count left-biased; `ringpan` measures the balance.
-///
-/// Descending matters for rings: lines are ordered by delay length, so the shortest and
-/// loudest get the widest positions and consecutive lines sit on opposite sides, which is
-/// what makes a circulating tap walk the field rather than hover near the middle.
-/// Pan positions that trace a ring, so energy walking it sweeps the field and returns.
-///
-/// `cos(2*pi*k/m)` over the `m` members of a ring. At m = 2 it gives exactly +-1, which is
-/// ping-pong; at 4, right, centre, left, centre; at 8, a smooth circuit. The sum is zero
-/// at every count, so the image stays balanced, and it closes on itself, which the
-/// alternating pattern never did.
 /// How many lines ring `group` holds, when `n` lines are dealt round `groups` rings.
 ///
-/// Strided dealing means ring g takes lines g, g+groups, g+2*groups, ..., so the rings
-/// differ in size whenever groups does not divide n. Extracted so that the pan maths and
-/// the test that checks it cannot drift apart — the first version of that test repeated
-/// the formula instead of calling it, and went on passing the bug straight through.
+/// Strided dealing means ring g takes lines g, g+groups, g+2*groups, and so on, so the
+/// rings differ in size whenever groups does not divide n. Extracted so the pan maths
+/// and the test over it cannot drift apart: a test repeating the formula instead of
+/// calling it passed the bug straight through.
 fn ring_members(n: usize, group: usize, groups: usize) -> usize {
     if groups == 0 || group >= n {
         return 1;
@@ -335,23 +278,13 @@ fn ring_members(n: usize, group: usize, groups: usize) -> usize {
     (n - group).div_ceil(groups).max(1)
 }
 
-/// Pan of the `k`th member of a ring of `m`: every position on the circle, visited in
-/// an order that alternates sides.
+/// Pan of the `k`th member of a ring of `m`: every position on the circle, walked as a
+/// star polygon so consecutive stops land on opposite sides.
 ///
-/// Two earlier versions of this were balanced on paper and lopsided in the air, which is
-/// the whole lesson. The mean of a ring's pans is zero for any sensible pattern, so a
-/// mean proves nothing; what matters is the running sum as the walk proceeds, because
-/// the walk decays and whatever it visits first is loudest.
-///
-/// Cosine sweeps `+1` to `-1` and back, so the first half-circuit is entirely on one
-/// side and the rendered image came out 0.4-0.5 right-heavy. Sine starts centred, which
-/// fixed where the input lands and left the sweep — still 0.23 right-heavy.
-///
-/// So the circle is walked as a star polygon: step by `h` positions each time, with `h`
-/// near `m/2` and coprime to `m` so every position is still visited exactly once. On
-/// eight members that gives `+1, -0.71, 0, +0.71, -1, +0.71, 0, -0.71` — consecutive
-/// stops on opposite sides, the running sum never exceeding 1 against 2.4 for a sweep.
-/// Which is ping-pong with extra stops in the middle, the thing a ring was wanted for.
+/// Stepping by `h` near `m/2` and coprime to `m` visits every position exactly once. On
+/// eight members that is `+1, -0.71, 0, +0.71, -1, +0.71, 0, -0.71`, whose running sum
+/// never exceeds 1 against 2.4 for a plain sweep. The running sum is the figure that
+/// matters, not the mean, which is zero for any sensible pattern. `README.md`.
 fn ring_pan(k: usize, m: usize, ring: usize, groups: usize) -> f32 {
     if m <= 1 {
         return 0.0;
@@ -390,6 +323,11 @@ fn star_step(m: usize) -> usize {
         .unwrap_or(1)
 }
 
+/// Pan position for line `i` of `n`, in [-1, 1], before `pan_spread` scales it.
+///
+/// Magnitudes come in pairs, each used once a side, descending from the outside in, so
+/// the positions sum to zero. Descending matters for rings: lines are ordered by delay
+/// length, so the shortest and loudest get the widest positions. `--bin ringpan`.
 fn pan_pattern(i: usize, n: usize) -> f32 {
     if n <= 1 {
         return 0.0;
@@ -480,11 +418,10 @@ impl Fdn {
             // rebuilt whenever that changes.
             self.recompute_input_gains();
             // Pans are assigned per line across the active count, so growing the count
-            // leaves the new lines holding whatever pan they were last given — and
+            // leaves the new lines holding whatever pan they were last given, and
             // `set_pan_spread`, `set_group_separation` and `set_topology` all reassign
-            // while a smaller count is active. Without this, a caller that sets the
-            // stereo field before the count resolves gets a field built for the count it
-            // no longer has (R87).
+            // while a smaller count is active. Without this, setting the stereo field
+            // before the count resolves gives a field built for a count that is gone.
             self.reassign_pans();
         }
     }
@@ -493,8 +430,8 @@ impl Fdn {
         self.n
     }
 
-    /// 0.0 leaves the lines independent — a multi-tap delay. 1.0 is full mixing — a
-    /// reverb. Lossless at every setting, so this does not affect decay time.
+    /// 0.0 leaves the lines independent, which is a multi-tap delay; 1.0 is full mixing,
+    /// which is a reverb. Lossless at every setting, so it does not affect decay time.
     pub fn set_scatter(&mut self, scatter: f32) {
         self.scatter_base = scatter.clamp(0.0, 1.0);
         self.mixer.set_scatter(scatter);
@@ -507,7 +444,7 @@ impl Fdn {
     pub fn set_topology(&mut self, topology: Topology) {
         self.mixer.set_topology(topology);
         // The group count just changed, and both pan assignment and the input vector
-        // depend on it — the vector because focus feeds one line per ring (R22).
+        // depend on it, the vector because focus feeds one line per ring.
         self.reassign_pans();
         self.recompute_input_gains();
     }
@@ -549,10 +486,10 @@ impl Fdn {
 
     /// Multiplier on the low-frequency decay time, relative to the calibrated T60.
     ///
-    /// 1.0 is off and is bit-exact: the shelf becomes a pass-through, so the default
-    /// path is unchanged. Above 1.0 the low end rings *longer* than the target, which
-    /// is what real halls do and what a damping low-pass can never produce — damping
-    /// can only make a band decay faster. Below 1.0 tightens the low end instead.
+    /// 1.0 is off and bit-exact: the shelf becomes a pass-through. Above 1.0 the low end
+    /// rings *longer* than the target, which is what real halls do and what a damping
+    /// low-pass can never produce, since damping can only make a band decay faster.
+    /// Below 1.0 tightens the low end instead.
     ///
     /// # Why this is a gain of `g^(1/m - 1)`
     ///
@@ -619,34 +556,24 @@ impl Fdn {
 
     /// Set both input chains' gain, and scale their delays by it.
     ///
-    /// Not for latency: `SchroederAllpass::process` already returns the input untouched at `g = 0`,
-    /// so a bypassed chain costs nothing. This is for the step either side of that
-    /// bypass. The four delays sum to about 30 ms, and they used to be at full length for
-    /// any amount above zero, so the input path went from 0 ms to 30 ms the instant the
-    /// control left zero: measured at the first non-zero output, the onset jumped from
-    /// 22.98 ms to 37.73 ms between `g = 0` and `g = 0.001`. Scaling the delays makes it
-    /// 23.06 ms there and continuous from then on.
+    /// The delays scale so the chain's 30 ms of onset arrives continuously instead of
+    /// stepping in as the control leaves zero: 22.98 ms to 37.73 ms between `g = 0` and
+    /// `g = 0.001` unscaled, 23.06 ms scaled. The density macro sweeps this, which is
+    /// what makes the step worth removing. `../primitives/allpass/README.md`.
     ///
-    /// The density macro sweeps this, which is what makes a 15 ms step in the onset worth
-    /// removing rather than a curiosity. It is the same argument `update_timing` makes for
-    /// the per-line chain, where the step would also land on the decay calibration.
-    ///
-    /// Normalised by [`MAX_DIFFUSION`] rather than by the largest amount the spine asks
-    /// for, so it matches `update_timing` exactly. The spine's top therefore reaches most
-    /// of the nominal delay rather than all of it, as it does for the per-line chain.
-    ///
-    /// Unlike the per-line chain this cannot change the decay: the input diffusers are
-    /// outside the feedback loop, so no gain calibration depends on their length.
+    /// Normalised by [`MAX_DIFFUSION`] so it matches `update_timing` exactly, which
+    /// leaves the spine's top reaching most of the nominal delay rather than all of it.
+    /// Unlike the per-line chain this cannot change the decay, the input diffusers being
+    /// outside the feedback loop.
     fn update_input_diffusers(&mut self) {
         let g = self.input_diffusion;
         let smear = (g / INPUT_DIFFUSER_FULL_AT).clamp(0.0, 1.0);
         for i in 0..INPUT_DIFFUSERS {
             let full = (self.input_diffuser_full[i] as f32).max(DIFFUSER_FLOOR);
             // Down to the floor, not to zero: an allpass still needs a delay to be one,
-            // and the floor is where the fractional read starts working rather than one
-            // sample (`../primitives/allpass/README.md`). Kept fractional: rounding here
-            // re-landed every stage as the macro swept and was most of the input chain's
-            // share of the zipper (R19).
+            // and the floor is where the fractional read starts working
+            // (`../primitives/allpass/README.md`). Fractional, because rounding here
+            // re-lands every stage as the macro sweeps.
             let scaled = DIFFUSER_FLOOR + (full - DIFFUSER_FLOOR) * smear;
             self.input_diffusers[i].set_delay(scaled);
             self.input_diffusers[i].set_gain(g);
@@ -655,30 +582,22 @@ impl Fdn {
         }
     }
 
-    /// Stereo spread of the generated pan positions, 0 (all centred, mono tail) to 1.
+    /// Where the input enters the network: 0 spreads it over every line, 1 injects it
+    /// into one line per ring.
     ///
-    /// This regenerates every line's pan, overwriting anything set by
-    /// [`set_line_pan`](Self::set_line_pan).
-    /// Where the input enters the network: 0 spreads it over every line, 1 injects it into
-    /// one line per ring.
+    /// This is what turns the ring topology into a circulating delay. Under uniform
+    /// injection every line is struck at once and the circulating pattern is buried among
+    /// them; focused, the arrivals land at the *cumulative* sums of the delays, each at
+    /// its own pan position, and the pattern repeats once per lap.
     ///
-    /// This is the control that turns the ring topology into a circulating delay. With
-    /// uniform injection every line is struck at once, so all `n` line delays sound
-    /// together and the circulating pattern is buried among them; with the input focused
-    /// the taps land at the *cumulative* sums of the delays instead, each at its own pan
-    /// position, and the whole pattern repeats once per lap.
+    /// One entry per ring rather than one in total, because rings never cross and a
+    /// single entry leaves every other ring silent. Scatter reports one group, so there
+    /// it is one entry.
     ///
-    /// One entry *per ring* rather than one in total, because rings never cross: a single
-    /// entry left every other ring silent, which is where the reported pan skew came from
-    /// (R22). Under Scatter, which reports one group, this is one entry as before.
-    ///
-    /// *Stable* by construction, and for the same reason per-line pan is: the input
-    /// vector is applied once per sample on the way in, not once per pass around the
-    /// loop, so it appears nowhere in the feedback path. It cannot move the decay time
-    /// or threaten stability however it is set — unlike the feedback matrix, which is
-    /// applied as `A^k` and has to stay orthogonal. Stable is not the same as harmless:
-    /// it shares the pan values with the output vector and its shape with the topology,
-    /// so a setting that cancels or starves is reachable. `README.md`.
+    /// Stable at any setting, because the input vector is applied once per sample rather
+    /// than once per pass and so appears nowhere in the feedback path. Stable is not
+    /// harmless: it shares the pan values with the output vector and its shape with the
+    /// topology, so a setting that cancels or starves is reachable. `README.md`.
     pub fn set_input_focus(&mut self, focus: f32) {
         self.input_focus_base = focus.clamp(0.0, 1.0);
         self.input_focus = self.input_focus_base;
@@ -688,17 +607,11 @@ impl Fdn {
     /// How much of the input's stereo position is carried into the network: 0 sums to
     /// mono, 1 places the signal across the lines by their pan.
     ///
-    /// Implemented as a mid/side split rather than two separate input chains. The mid
-    /// goes through the input diffusers as before; the side is scaled by each line's own
-    /// pan and added, so a hard-left source excites the left-panned lines and leaves the
-    /// right-panned ones alone. That costs one multiply-add per line instead of a second
-    /// set of allpasses, and it needs no extra state.
-    ///
-    /// The side component is not diffused. For most material side energy is small next to
-    /// mid, and it is being injected into a diffusing network regardless, so the
-    /// simplicity is worth more than the symmetry here.
-    ///
-    /// At 0 this is bit-exact the old mono-summing behaviour.
+    /// A mid/side split rather than two sets of per-line input filters: the side is
+    /// scaled by each line's own pan and added, so a hard-left source excites the
+    /// left-panned lines alone, at one multiply-add a line and no extra state. Both
+    /// components go through identical diffuser chains, for the reason
+    /// `input_diffusers_side` gives. At 0 this sums to mono, bit-exact.
     pub fn set_input_stereo(&mut self, amount: f32) {
         self.input_stereo = amount.clamp(0.0, 1.0);
     }
@@ -710,38 +623,21 @@ impl Fdn {
     /// Level of the interior pickup taps: 0 is the network exactly as it was, 1 is
     /// [`INTERIOR_TAPS_PER_LINE`] extra arrivals a line at full weight.
     ///
-    /// A line is normally read in one place, the end, so two cross-coupled lines arrive
-    /// with the late density of sixteen and almost nothing in the first 100 ms. These are
-    /// extra read positions part way along the same delay, summed to the output and never
+    /// Extra read positions part way along each delay, summed to the output and never
     /// returned to the loop, so the loop length, the decay calibration and the
-    /// losslessness argument are all untouched — a tap's rule in
-    /// `../primitives/README.md`, applied to the network
-    /// instead of the delay. At 0 the output is bit-exact what it was, and nothing is
-    /// switched, so this is a position and not a mode.
+    /// losslessness argument are untouched: a tap's rule in `../primitives/multitap/README.md`,
+    /// applied to the network. At 0 the output is bit-exact and nothing is switched, so
+    /// this is a position and not a mode.
     ///
-    /// **What it does is add early energy, which is not the same as early density, and
-    /// the difference is the whole of what R27 turned out to be about.** Extra reads of
-    /// one line are extra teeth on one comb: a recirculating line has a single period
-    /// whatever you read it at, so the arrivals they add fall in the same pattern lap
-    /// after lap, and each extra tap adds less than the one before. Echo density needs
-    /// *incommensurate* periods, and only more lines give those.
+    /// It adds early energy, which is not early density, and the early window is the one
+    /// place it can go backwards: at two lines it fills a window that held nothing, at
+    /// four it costs, at eight it is a wash, at sixteen a slight gain. Mid, late and
+    /// mixing time improve at every count. `DEAD-ENDS.md` is why, and `--bin plate` has
+    /// the numbers. The density macro does not drive it; if this reaches the panel it
+    /// belongs on the character tier.
     ///
-    /// So the early window is the one place this can go backwards, and where it does
-    /// depends on the line count. At two lines it fills a window that held nothing. At
-    /// four it **costs** early density, an aperiodic early field already existing there
-    /// and loud correlated copies making it bursty. At eight it is a wash and at sixteen
-    /// a slight gain. The mid and late windows and the mixing time improve at every count.
-    /// `plate` has the numbers and `README.md` has the three experiments.
-    ///
-    /// **The density macro does not drive this.** At the cloud end it measures as a wash
-    /// for twice the engine, and in the middle of the axis the same density costs less as
-    /// another pair of lines — teeth against periods at equal cost, and periods win. The
-    /// log entry has the figures. If this ever reaches the panel it belongs on the
-    /// character tier, not the density one.
-    ///
-    /// **Unlike the delay's taps, these are level-normalised.** There the taps are
-    /// discrete echoes and adding one should add an echo; here they are extra arrivals in
-    /// one wash, and turning them up should change its texture rather than its level.
+    /// Level-normalised, unlike the delay's taps, where an added tap should add an echo.
+    /// Here they are extra arrivals in one wash, so the control changes its texture.
     pub fn set_interior_taps(&mut self, level: f32) {
         self.interior_taps = level.clamp(0.0, 1.0);
     }
@@ -761,16 +657,13 @@ impl Fdn {
 
     fn recompute_input_gains(&mut self) {
         let (focus, n) = (self.input_focus, self.n);
-        // One entry per ring, not one entry in total. Rings never cross, so feeding only
-        // line 0 left every other ring with nothing at all: at full focus on eight lines
-        // the gains read [2.83, 0, 0, 0, 0, 0, 0, 0], and with two rings separated the one
-        // ring that sounded was the hard-right one while the whole left side stayed
-        // silent. That was the reported pan skew, and it was in the input vector rather
-        // than in the pans, which is why no pan pattern fixed it (R22).
+        // One entry per ring, not one in total. Rings never cross, so feeding only line 0
+        // leaves every other ring with nothing: at full focus on eight lines the gains
+        // read [2.83, 0, 0, 0, 0, 0, 0, 0] and only the hard-right ring sounds. A skew
+        // built that way is in the input vector, which is why no pan pattern fixes it.
         //
-        // Rings are strided, so line j is the first member of ring j and the entries are
-        // lines 0..groups. They are also the shortest delays, so a focused pattern still
-        // starts promptly. Scatter reports one group, so it is unchanged.
+        // Rings are strided, so line j starts ring j and the entries are lines 0..groups.
+        // Those are also the shortest delays, so a focused pattern starts promptly.
         let groups = self.mixer.groups().clamp(1, n.max(1));
         let mut energy = 0.0;
         for i in 0..n {
@@ -779,10 +672,9 @@ impl Fdn {
             self.input_gain[i] = g;
             energy += g * g;
         }
-        // Hold the injected energy at the figure uniform injection would give, so the
-        // control changes where the signal enters and not how loud the result is. At
-        // focus 0 the sum is exactly `n`, so the scale is exactly 1.0 and every gain stays
-        // bit-exact 1.0: "off" has to mean off.
+        // Hold the injected energy at what uniform injection gives, so the control
+        // changes where the signal enters and not how loud it comes out. At focus 0 the
+        // sum is exactly `n`, so the scale is exactly 1.0 and off means off, bit-exact.
         let scale = if energy > 1e-12 {
             (n as f32 / energy).sqrt()
         } else {
@@ -796,6 +688,10 @@ impl Fdn {
         }
     }
 
+    /// Stereo spread of the generated pan positions, 0 (all centred, mono tail) to 1.
+    ///
+    /// Regenerates every line's pan, overwriting anything set by
+    /// [`set_line_pan`](Self::set_line_pan).
     pub fn set_pan_spread(&mut self, spread: f32) {
         self.pan_spread = spread.clamp(0.0, 1.0);
         self.reassign_pans();
@@ -803,19 +699,14 @@ impl Fdn {
 
     /// How far each ring collapses onto its own place in the stereo field.
     ///
-    /// At 0 pan alternates by line index, so every ring spans the whole field — the
-    /// behaviour this had before, bit for bit. At 1 every line in a ring shares one pan
-    /// position, and the rings are spread evenly from left to right. With two rings that
-    /// is ring 0 hard left and ring 1 hard right.
+    /// At 0 pan alternates by line index, so every ring spans the whole field. At 1 every
+    /// line in a ring shares one pan position and the rings are spread evenly left to
+    /// right, so two rings put ring 0 hard left and ring 1 hard right.
     ///
-    /// This is what makes a dual-mono tail possible, and the input side needs no new
-    /// control to match it: `set_input_stereo` already places the input across the lines
-    /// by their pan, so once a ring's lines all sit at -1 the left channel reaches that
-    /// ring and only that ring. Independent rings plus pans that follow the rings plus
-    /// stereo input placement is two separate reverbs, from parts that already existed.
-    ///
-    /// Has no effect under [`Topology::Scatter`], which has one group by definition and
-    /// mixes everything anyway.
+    /// This is what makes a dual-mono tail possible, and the input side needs no control
+    /// to match it: `set_input_stereo` places the input across the lines by their pan, so
+    /// once a ring's lines all sit at -1 the left channel reaches that ring alone. No
+    /// effect under [`Topology::Scatter`], which has one group and mixes everything.
     pub fn set_group_separation(&mut self, separation: f32) {
         self.group_separation = separation.clamp(0.0, 1.0);
         self.reassign_pans();
@@ -827,23 +718,16 @@ impl Fdn {
 
     /// Infinite hold: the loop's losses are bypassed and the input stops entering.
     ///
-    /// Bypassed rather than set to unity, which matters. The decay gain comes from
-    /// `feedback_gain`, which is an exponential in the line's own loop length, so no T60
-    /// makes every line exactly 1.0 at once; and the damping one-pole and the bass shelf
-    /// would still take their cut even at a gain of 1. Bypassing all three is exact.
+    /// Bypassed rather than set to unity. The decay gain is an exponential in the line's
+    /// own loop length, so no T60 makes every line exactly 1.0 at once, and the damping
+    /// pole and the bass shelf take their cut even at a gain of 1. Bypassing all three is
+    /// exact, and with an orthogonal mix and lossless allpasses the state's energy is
+    /// preserved in exact arithmetic, so it cannot run away.
     ///
-    /// The mixing matrix is orthogonal at every setting, which is what makes this nearly
-    /// free: with unity gains, lossless allpasses and an orthogonal mix, the state's
-    /// energy is preserved in exact arithmetic. It will not run away.
-    ///
-    /// Two things besides the gains had to be dealt with, and both were found by
-    /// measuring rather than reasoning. A fractional read position is a linear
-    /// interpolation, which low-passes a little, and a feedback loop applies that on
-    /// every pass: at a fractional `size` the hold lost **5.82 dB over a minute** while
-    /// an integer one drifted **+0.06 dB**. So while frozen the modulation is stopped and
-    /// the read positions are rounded to whole samples. That moves each line by at most
-    /// half a sample out of some thousands — under a cent, once, as freeze engages — and
-    /// the fractional case then holds to **-0.01 dB over a minute**.
+    /// Modulation stops and the read positions round to whole samples while frozen. A
+    /// fractional read is an interpolation, which low-passes on every pass: 5.82 dB lost
+    /// over a minute against +0.06 dB at an integer size, and -0.01 dB once rounded.
+    /// Rounding moves each line by at most half a sample out of some thousands.
     pub fn set_freeze(&mut self, freeze: bool) {
         self.freeze = freeze;
     }
@@ -854,23 +738,18 @@ impl Fdn {
 
     /// Modulate the mixing matrix instead of the delay lengths.
     ///
-    /// The mixer is orthogonal at **every** setting of its axis — that is the property
-    /// the scatter and ring controls were built to have — so moving that axis rotates the
-    /// state vector without changing its length. Energy is preserved exactly however fast
-    /// or far the setting moves, and the composition of orthogonal matrices is orthogonal,
-    /// so there is nothing to go unstable.
+    /// The mixer is orthogonal at every setting of its axis, so moving that axis rotates
+    /// the state vector without changing its length, and a composition of orthogonal
+    /// matrices is orthogonal. Energy is preserved exactly however fast or far the
+    /// setting moves, so there is nothing to go unstable.
     ///
-    /// The point is what it does *not* do. Delay modulation works by moving a read
-    /// position, which resamples, which is why it shifts pitch — and measurement said the
-    /// pitch shift was all it was contributing. Rotating the matrix resamples nothing: the
-    /// same samples are recombined in changing proportions, so stationary modes break up
-    /// with no frequency modulation at all.
+    /// Rotating the matrix resamples nothing: the same samples are recombined in changing
+    /// proportions, so stationary modes break up with no frequency modulation at all,
+    /// where delay modulation moves a read position and shifts pitch. `README.md`.
     ///
-    /// Which axis moves follows the topology: scatter under [`Topology::Scatter`], the
-    /// ring amount under a ring. The base value is the control's own setting and this
-    /// oscillates about it, staying inside 0..=1.
-    ///
-    /// `depth` is in units of that axis, so 0.2 means a fifth of its travel.
+    /// Which axis moves follows the topology, scatter under [`Topology::Scatter`] and the
+    /// ring amount under a ring, oscillating about the control's own setting inside
+    /// 0..=1. `depth` is in units of that axis, so 0.2 is a fifth of its travel.
     pub fn set_matrix_modulation(&mut self, depth: f32, rate_hz: f32) {
         self.matrix_mod_depth = depth.clamp(0.0, 1.0);
         self.matrix_mod_rate = rate_hz.max(0.0);
@@ -910,10 +789,9 @@ impl Fdn {
 
     /// Walk the injection pattern from its resting focus toward one line per ring.
     ///
-    /// Block rate, like the matrix sweep, and cheaper than it: this recomputes `n` input
-    /// gains while that rebuilds the whole mixing matrix. Frozen networks are left alone
-    /// for the same reason the line sweep is — a hold should lose as little as it can,
-    /// and nothing is entering a held network for the pattern to place.
+    /// Block rate, like the matrix sweep, and cheaper: this recomputes `n` input gains
+    /// where that rebuilds the whole matrix. Frozen networks are left alone, since
+    /// nothing is entering a held network for the pattern to place.
     fn apply_distribution_modulation(&mut self, count: usize) {
         if self.dist_mod_depth <= 0.0 || self.freeze {
             // Back to where it rests, or the pattern stays wherever the sweep was when
@@ -944,19 +822,17 @@ impl Fdn {
         let (spread, n, sep) = (self.pan_spread, self.n, self.group_separation);
         let groups = self.mixer.groups().clamp(1, n.max(1));
         // Under a ring, energy visits one line at a time in a fixed order, so the pans
-        // should trace that circuit — otherwise the walk is audible as alternation and
-        // not as movement, which is what "the repeats are all at the same pan" meant.
-        // `pan_pattern` is built for balance and alternates +/- with shrinking
+        // trace that circuit: otherwise the walk is heard as alternation rather than as
+        // movement. `pan_pattern` is built for balance and alternates +/- with shrinking
         // magnitude, so on a ring it spirals inward instead of going round.
         let ring = !matches!(self.mixer.topology(), Topology::Scatter);
         for i in 0..n {
             // Rings are strided, so line i belongs to ring i % groups.
             let group = i % groups;
             let walk = if ring {
-                // Each ring gets its **own** member count: strided dealing makes rings
-                // unequal whenever groups does not divide n, and `n / groups` then runs the
-                // position index past the end of the circle, where `cos` wraps back to +1.
-                // That was the reported pan skew; `ringpan` measures it.
+                // Each ring gets its own member count: strided dealing makes rings
+                // unequal whenever groups does not divide n, and `n / groups` then runs
+                // the position index past the end of the circle, where it wraps back.
                 ring_pan(i / groups, ring_members(n, group, groups), group, groups)
             } else {
                 pan_pattern(i, n)
@@ -977,14 +853,11 @@ impl Fdn {
 
     /// Override one line's pan, `-1.0` hard left to `1.0` hard right.
     ///
-    /// Safe at any value: pan lives in the output vector, which is applied once rather
-    /// than every pass, so it cannot affect decay or stability.
-    ///
-    /// **It does not survive the next pan assignment.** Width, group separation, the line
-    /// count and the topology all reassign every line at once, so an override set before
-    /// one of those is gone afterwards without a word. Nothing in the chain calls this —
-    /// the instrument's pans come from Width and separation — and it is here for
-    /// measurement, where a deliberately lopsided field is the experiment.
+    /// Safe at any value: pan lives in the output vector, applied once rather than every
+    /// pass, so it cannot affect decay or stability. It does not survive the next pan
+    /// assignment, and width, group separation, the line count and the topology each
+    /// reassign every line at once. Nothing in the chain calls it; it is for measurement,
+    /// where a deliberately lopsided field is the experiment.
     pub fn set_line_pan(&mut self, line: usize, pan: f32) {
         if let Some(line) = self.lines.get_mut(line) {
             line.set_pan(pan);
@@ -998,12 +871,10 @@ impl Fdn {
     /// Delay modulation depth in **milliseconds** and rate in Hz.
     ///
     /// Milliseconds, not samples. A depth in samples is a different amount of time at
-    /// every sample rate, so a reverb specified that way modulates half as deep at
-    /// 96 kHz as at 48 kHz — the tail would be measurably less smooth on a session
-    /// opened at a higher rate, for no reason the user could see. The delay side has
-    /// always used milliseconds, and this matches it.
+    /// every sample rate, so a reverb specified that way modulates half as deep at 96 kHz
+    /// as at 48 kHz, and the tail measures less smooth for no reason the user can see.
     ///
-    /// About 0.04 ms (two samples at 48 kHz) is enough to stop modes ringing without
+    /// About 0.04 ms, two samples at 48 kHz, is enough to stop modes ringing without
     /// audible pitch movement.
     pub fn set_modulation(&mut self, depth_ms: f32, rate_hz: f32) {
         self.mod_depth_ms = depth_ms.max(0.0);
@@ -1014,11 +885,8 @@ impl Fdn {
 
     /// Shape the line sweep: waveform, skew, bias and jitter, as [`Lfo`] takes them.
     ///
-    /// Safe at any setting, and the reason is the mixer's rather than this method's: the
-    /// matrix is orthogonal at every scatter value (`README.md`), so no path through
-    /// scatter space can cost losslessness whatever waveform walks it. The same holds
-    /// here for a different reason — a line sweep moves a read position and never touches
-    /// the matrix at all.
+    /// Safe at any setting: a line sweep moves a read position and never touches the
+    /// matrix, so no waveform can cost losslessness.
     pub fn set_modulation_shape(&mut self, axis: f32, skew: f32, bias: f32, jitter: f32) {
         self.lfo.set_shape_axis(axis);
         self.lfo.set_skew(skew);
@@ -1029,10 +897,10 @@ impl Fdn {
     /// Sweep where the input enters, from its resting focus toward one line per ring.
     ///
     /// Standing still, focus under Scatter is close to a level trade: full focus on
-    /// sixteen lines measures 4.6 dB down and only a little wider, and the quarter and
-    /// half settings measure as very nearly nothing. Swept, the same control is movement
-    /// — envelope spread goes from 20.8 % to 27.5 % at full depth and 0.3 Hz, which the
-    /// static control never reaches at any setting. `--bin distribution` is the table.
+    /// sixteen lines measures 4.6 dB down and a little wider, the quarter and half
+    /// settings nearly nothing. Swept it is movement, envelope spread going 20.8 % to
+    /// 27.5 % at full depth and 0.3 Hz, which no static setting reaches.
+    /// `--bin distribution`.
     pub fn set_distribution_modulation(&mut self, depth: f32, rate_hz: f32) {
         self.dist_mod_depth = depth.clamp(0.0, 1.0);
         self.dist_mod_rate = rate_hz.max(0.0);
@@ -1046,21 +914,16 @@ impl Fdn {
 
     /// How many sweeps the lines share between them, or `0` for one per line.
     ///
-    /// The network spreads its lines evenly around one oscillator's cycle, and until this
-    /// existed that spread was the line count: `n` lines sat at `i/n` turns. For a reverb
-    /// that is the right answer and there is nothing to decide — what is wanted is lines
-    /// whose sweeps never align, and every even spread does that.
+    /// The lines are spread evenly around one oscillator's cycle. For a reverb the line
+    /// count is the right spread, since what is wanted is sweeps that never align. A
+    /// chorus is where the number is a fact about the device instead: three sweeps at 120
+    /// degrees needs `3 | n`, which no power-of-two line count satisfies
+    /// (`DEAD-ENDS.md`), so the voice count is the number that moves. Four lines and
+    /// three voices leave the fourth doubling the first until
+    /// [`Self::set_line_level`] takes it out of the mix.
     ///
-    /// A chorus is the case where the number is a fact about the device rather than about
-    /// the structure. A tri-stereo chorus is three sweeps at 120 degrees, and
-    /// `i/n = 1/3` needs `3 | n`, which no power-of-two line count satisfies — so under
-    /// the power-of-two rule the relationship is unreachable at every setting, which
-    /// `README.md` settles as a null result against *changing the line count*. This
-    /// changes the other number instead. Four lines, three voices, and the fourth line
-    /// doubles the first until [`Self::set_line_level`] takes it out of the mix.
-    ///
-    /// A count above the line count costs nothing and reaches nothing: the lines take the
-    /// first `n` positions of the spread and the rest go unused.
+    /// A count above the line count reaches nothing: the lines take the first `n`
+    /// positions and the rest go unused.
     pub fn set_mod_voices(&mut self, voices: usize) {
         self.mod_voices = voices.min(MAX_LINES);
     }
@@ -1072,9 +935,8 @@ impl Fdn {
     /// What one line contributes to the output, as a linear gain. Default 1.
     ///
     /// Not the loop gain: a line turned down here keeps its decay and loses its share of
-    /// what is heard, so zero removes a voice from the mix while leaving the network it is
-    /// part of alone. That is the distinction a voice mix needs and a decay control cannot
-    /// make.
+    /// what is heard, so zero takes a voice out of the mix while leaving the network it
+    /// is part of alone.
     pub fn set_line_level(&mut self, line: usize, level: f32) {
         if let Some(l) = self.lines.get_mut(line) {
             l.set_out_level(level);
@@ -1127,11 +989,10 @@ impl Fdn {
             self.lines[i].base_time = prime as f32;
 
             // Diffuser delays are primes too, distinct from the line's own length and
-            // from each other. The fractions are far apart, so a clash needs a very
-            // short line: it happens below about 22 kHz, where a thirteenth and a
-            // nineteenth of the length are a sample or two apart, and never at a rate
-            // this project supports. Kept because `prepare` is off the audio thread and
-            // two allpasses of equal length in series are one filter squared, not two.
+            // from each other. Two allpasses of equal length in series are one filter
+            // squared rather than two. A clash needs a very short line, below about
+            // 22 kHz, which no supported rate reaches; the check stays because `prepare`
+            // is off the audio thread.
             let mut used = [0usize; DIFFUSERS_PER_LINE + 1];
             used[0] = prime;
             for (d, &fraction) in DIFFUSER_FRACTION.iter().enumerate() {
@@ -1149,10 +1010,9 @@ impl Fdn {
     /// decay gains for the resulting loop lengths.
     fn update_timing(&mut self) {
         let (size, g, n) = (self.size, self.diffusion, self.n);
-        // Diffuser delay grows with the diffusion amount, so turning diffusion down
-        // shortens the loop continuously rather than leaving a fixed delay behind. An
-        // allpass with g = 0 is a pure delay, so without this the low-density end of the
-        // spine paid ~110 ms of diffuser delay while smearing nothing.
+        // Diffuser delay grows with the amount, so turning diffusion down shortens the
+        // loop continuously. An allpass at g = 0 is a pure delay, so without this the
+        // clean end of the spine pays ~110 ms of diffuser delay while smearing nothing.
         let smear = (g / MAX_DIFFUSION).clamp(0.0, 1.0);
         for i in 0..n {
             let line = &mut self.lines[i];
@@ -1165,10 +1025,9 @@ impl Fdn {
                 line.diffusers[d].set_delay(scaled);
                 line.diffusers[d].set_gain(g);
                 // Counted at every amount, zero included: a stage at g = 0 is a pure
-                // delay of `scaled` and the signal travels it either way
-                // (`../primitives/allpass/README.md`).
-                // The true fractional length, so the decay calibration is reading the
-                // loop the signal actually travels rather than a rounded one.
+                // delay of `scaled` and the signal travels it either way. Fractional, so
+                // the calibration reads the loop the signal travels rather than a rounded
+                // one (`../primitives/allpass/README.md`).
                 diffuser_total += line.diffusers[d].delay();
             }
             // See the module docs: the allpasses lengthen the loop, so the decay gain
@@ -1229,11 +1088,10 @@ impl Reverb for Fdn {
     fn prepare(&mut self, sample_rate: f32, _max_block: usize) {
         self.sample_rate = sample_rate;
         self.lines = (0..MAX_LINES).map(|_| Line::new(sample_rate)).collect();
-        // Folded rather than mapped independently, so each length can see the ones
-        // already chosen. Four separate `nearest_prime` calls can agree: the closest
-        // pair of nominal lengths is 3.59 and 4.77 ms, and below about 2.4 kHz those
-        // round to the same prime. No supported rate is anywhere near that, so this is a
-        // latent fault rather than a live one, fixed because it costs nothing here.
+        // Folded rather than mapped independently, so each length sees the ones already
+        // chosen: four separate `nearest_prime` calls can agree, the closest nominal pair
+        // being 3.59 and 4.77 ms, which share a prime below about 2.4 kHz. Latent rather
+        // than live at any supported rate, and avoiding it costs nothing here.
         let mut chosen = [0usize; INPUT_DIFFUSERS];
         for i in 0..INPUT_DIFFUSERS {
             let samples = (INPUT_DIFFUSER_MS[i] * 1e-3 * sample_rate).round() as usize;
@@ -1301,8 +1159,7 @@ impl Reverb for Fdn {
         };
         let mut mod_offset = [0.0f32; MAX_LINES];
         for (i, offset) in mod_offset.iter_mut().enumerate().take(n) {
-            // Held still while frozen: a moving fractional read is an extra low-pass on
-            // every pass, and a hold should lose as little as it can.
+            // Held still while frozen: see set_freeze.
             *offset = if frozen {
                 0.0
             } else {
@@ -1312,9 +1169,9 @@ impl Reverb for Fdn {
         self.lfo.advance(count);
 
         // Output normalisation: n incoherent lines sum to sqrt(n) times one line's
-        // amplitude, so this keeps the level steady as the line count changes. The
-        // interior taps are incoherent with the line ends and with each other, so each one
-        // adds its own squared weight to the same sum rather than its amplitude.
+        // amplitude, so the level holds as the count changes. The interior taps are
+        // incoherent with the line ends and with each other, so each adds its own squared
+        // weight to the same sum rather than its amplitude.
         let tap_level = self.interior_taps;
         let reads = 1.0 + INTERIOR_TAPS_PER_LINE as f32 * tap_level * tap_level;
         let norm = 1.0 / (n as f32 * reads).sqrt();
@@ -1335,20 +1192,15 @@ impl Reverb for Fdn {
             let (mut sum_l, mut sum_r) = (0.0f32, 0.0f32);
             // Indexed rather than iterated: the body needs `self.lines[i]` mutably,
             // `self.feed[i]` mutably and `mod_offset[i]` by value, and the triple zip
-            // that would reach all three is harder to read than the index in the
-            // project's hottest loop — P1 measures it at about 16 ns a line.
+            // reaching all three reads worse in the project's hottest loop, which is
+            // about 16 ns a line.
             #[allow(clippy::needless_range_loop)]
             for i in 0..n {
                 let line = &mut self.lines[i];
                 let max_read = line.delay.max_delay() as f32 - 2.0;
                 let mut read = (line.time + mod_offset[i]).clamp(2.0, max_read);
                 if frozen {
-                    // Round to an integer sample while frozen. A fractional read is a
-                    // linear interpolation, which low-passes a little on every pass, and
-                    // over a minute that cost -5.82 dB at a fractional size against
-                    // +0.06 dB at an integer one. Rounding moves each line by at most
-                    // half a sample out of some thousands, under a cent, once, when
-                    // freeze engages — and makes the hold actually lossless.
+                    // Rounded while frozen, so the hold is lossless: see set_freeze.
                     read = read.round();
                 }
                 let mut v = line.delay.tap_lerp(read);
@@ -1363,14 +1215,12 @@ impl Reverb for Fdn {
                 sum_r += v * line.pan_gain_r;
 
                 // Interior pickups, before diffusion and before the loop's losses: a
-                // shorter read is a point further back along the same delay, so it is an
-                // arrival that has travelled less and lands earlier. Cubic because `size`
-                // sweeps these positions, which is the rule in `../primitives/allpass/README.md`.
+                // shorter read is a point further back along the same delay, so it has
+                // travelled less and lands earlier. Cubic because `size` sweeps these
+                // positions (`../primitives/allpass/README.md`).
                 //
-                // All at one sign. Alternating them, so that successive pickups could not
-                // sum coherently with the line end on a transient, was measured and
-                // changed nothing: every window moved by less than the spread across mode
-                // layouts. Do not add it back without a measurement that says otherwise.
+                // All at one sign. Alternating them moves every window by less than the
+                // spread across mode layouts, so do not add it without a measurement.
                 if tap_level > 0.0 {
                     for frac in &INTERIOR_TAP_FRACTION {
                         let at = (read * frac).clamp(2.0, max_read);
@@ -1433,17 +1283,14 @@ mod tests {
         }
         out
     }
-    /// Pans are assigned across the *active* lines, so a caller that sets the stereo field
-    /// while a smaller count is active and then grows the count was left with a field built
-    /// for the count it no longer had.
+    /// Pans are assigned across the *active* lines, so growing the count after setting
+    /// the field leaves a field built for a count that is gone.
     ///
-    /// [`crate::Settings::apply_to`] does exactly that for every topology except
-    /// `Scatter`: it resolves the density spine, sets the field, and only then overrides
-    /// the count with the ceiling. A later [`Reverb::prepare`] rebuilds every line and
-    /// hides it, which is why this survived — the plugin prepares once at `initialize` and
-    /// resolves settings every block afterwards, so it carried the stale field, and the
-    /// one measurement that would have shown it reads the engine without preparing it
-    /// (R87).
+    /// [`crate::Settings::apply_to`] runs in that order for every topology except
+    /// `Scatter`: it resolves the density spine, sets the field, then overrides the count
+    /// with the ceiling. A later [`Reverb::prepare`] rebuilds every line and hides it,
+    /// which is why only a host sees it: the plugin prepares once at `initialize` and
+    /// resolves settings every block after.
     #[test]
     fn a_stereo_field_set_before_the_line_count_survives_the_count_changing() {
         fn field(rev: &mut Fdn) {
@@ -1490,11 +1337,9 @@ mod tests {
 
     /// Interior taps put energy where two cross-coupled lines leave a hole.
     ///
-    /// Energy, deliberately, and not density: extra reads of one line are extra teeth on
-    /// one comb, and echo density needs incommensurate periods instead (R27). The share
-    /// of the response arriving in the first 100 ms is what the taps really move, from
-    /// about a third to about two thirds, and it is also the part this crate can see —
-    /// echo density belongs to `dsp-measure --bin plate`.
+    /// Energy, not density. What they move is the share of the response arriving in the
+    /// first 100 ms, from about a third to about two thirds, which is also the part this
+    /// crate can see; echo density belongs to `dsp-measure --bin plate`.
     #[test]
     fn interior_taps_put_energy_in_the_early_window() {
         let share = |level: f32| -> f32 {
@@ -1524,7 +1369,7 @@ mod tests {
 
     /// Zero is off, exactly, and the control carries no state.
     ///
-    /// What makes this a position rather than a mode: a network that has had taps turned
+    /// What makes it a position rather than a mode: a network whose taps have been turned
     /// up and back down is bit-identical to one that never had them, so automating
     /// through zero cannot click.
     #[test]
@@ -1545,21 +1390,12 @@ mod tests {
     }
     /// Turning the taps up changes the texture, not the level.
     ///
-    /// Owns the `reads` term in the output normalisation. The taps are incoherent with
-    /// the line ends, so six at full weight carry sqrt(7) times the amplitude of the ends
-    /// alone, about 8 dB, and without the term the control would read as a volume knob
-    /// with a texture side effect. This is the deliberate difference from a tap's rule
-    /// in `../primitives/README.md`, where a delay's taps are not normalised because
-    /// there an added tap should add an echo.
-    ///
-    /// The reads are not fully incoherent, so the term under-compensates: measured across
-    /// line counts, diffusion and decay, the whole response rises by 0.7 to 2.4 dB rather
-    /// than staying put, worst at the middle diffusion settings. Bounded here, not
-    /// asserted at zero, and `taplevel` is where the sweep lives.
-    ///
-    /// The 300-800 ms window does drop, by a little over 2 dB, and that is the control
-    /// working rather than a level error: the whole response is held, and the taps move
-    /// some of its energy earlier. Bounded here rather than asserted at zero.
+    /// Owns the `reads` term in the output normalisation (ADR-0018). The taps are
+    /// incoherent with the line ends, so six at full weight carry sqrt(7) times the
+    /// amplitude of the ends alone, about 8 dB. They are not *fully* incoherent, so the
+    /// term under-compensates and the whole response rises 0.7 to 2.4 dB, worst at middle
+    /// diffusion: bounded here rather than asserted at zero. The 300-800 ms window drops
+    /// a little over 2 dB, which is the control working. `--bin taplevel`.
     #[test]
     fn turning_the_taps_up_does_not_turn_the_network_up() {
         let levels = |level: f32| -> (f32, f32) {
@@ -1589,10 +1425,9 @@ mod tests {
 
     /// A tap is heard and never recirculated, so the loop is untouched.
     ///
-    /// a tap's rule in `../primitives/README.md`, which is the reason no stability
-    /// question arises here and the
-    /// reason this is not R75. The loop length is what the decay gain is calibrated
-    /// from, so if a tap ever lengthened a loop the calibration would silently drift.
+    /// A tap's rule is in `../primitives/multitap/README.md`, and is why no stability question
+    /// arises. The loop length is what the decay gain is solved from, so a tap that ever
+    /// lengthened a loop would make the calibration drift silently.
     #[test]
     fn interior_taps_do_not_change_the_loop() {
         for n in [2usize, 4, 16] {
@@ -1614,10 +1449,10 @@ mod tests {
 
     /// The tap positions stay inside their own line, at every size, for every count.
     ///
-    /// This test owns `INTERIOR_TAP_FRACTION` (ADR-0018). A fraction at or above 1 would
-    /// read past the feedback tap — energy that has not been written yet at the shortest
-    /// line — and one small enough to reach the first two samples would be clamped, which
-    /// would silently collapse several taps onto one position.
+    /// This test owns `INTERIOR_TAP_FRACTION` (ADR-0018). A fraction at or above 1 reads
+    /// past the feedback tap, which at the shortest line is energy not yet written, and
+    /// one small enough to reach the first two samples is clamped, silently collapsing
+    /// several taps onto one position.
     #[test]
     fn every_interior_tap_reads_inside_its_own_line() {
         let mut previous = 0.0;
@@ -1688,13 +1523,9 @@ mod tests {
 
     /// Every generated delay length, at any sample rate, must be a distinct prime.
     ///
-    /// Distinct primes are coprime, which is the property the network actually needs: two
-    /// lengths sharing a factor pile their modes on common multiples and the tail rings.
-    /// So the guard only has to deliver distinctness, and this asserts primality beside it
-    /// because the one without the other is worthless.
-    ///
-    /// The input chain is the reason this exists. It rounded four fixed millisecond
-    /// figures to primes independently, with no check that the four came out different.
+    /// Coprimality is the property the network needs: two lengths sharing a factor pile
+    /// their modes on common multiples and the tail rings. Distinct primes are coprime,
+    /// and either half alone is worthless, so both are asserted.
     #[test]
     fn every_delay_is_a_distinct_prime_at_every_sample_rate() {
         // The standard rates, then arbitrary ones well outside them on both sides. A
@@ -1726,9 +1557,9 @@ mod tests {
 
     /// Within one line, the delay and its four diffusers must also be distinct primes.
     ///
-    /// Separate from the sweep above because these only have to be distinct from each
-    /// other and from their own line, not across the whole network: two lines may share a
-    /// diffuser length without their modes lining up, since the loop lengths differ.
+    /// Separate from the sweep above: these need only be distinct from each other and
+    /// from their own line. Two lines may share a diffuser length without their modes
+    /// lining up, the loop lengths differing.
     #[test]
     fn a_line_never_reuses_its_own_length_for_a_diffuser() {
         for sr in [8_000.0f32, 44_100.0, 48_000.0, 192_000.0, 7_919.0] {
@@ -1760,13 +1591,10 @@ mod tests {
         let mut rev = Fdn::new(48_000.0);
         rev.set_lines(8);
 
-        // An allpass with g = 0 is a pure delay, and it is run as one
-        // instead of bypassed, so a diffuser at zero costs the loop its floor rather than
-        // nothing — exactly `DIFFUSERS_PER_LINE * DIFFUSER_FLOOR` and not a sample more.
-        // This asserted "nothing" until the floor arrived, and that is what let the whole
-        // chain appear and disappear as the amount left zero. The figure that matters is
-        // that it is a constant: the clean end of the spine arrives a fixed eight samples
-        // late, not the ~110 ms it would if the delays did not scale with the amount.
+        // A diffuser at zero costs the loop its floor, exactly
+        // `DIFFUSERS_PER_LINE * DIFFUSER_FLOOR`, because an allpass at g = 0 is run as
+        // the pure delay it is. What matters is that it is a constant: eight samples, not
+        // the ~110 ms it would be if the delays did not scale with the amount.
         rev.set_diffusion(0.0);
         let floor = DIFFUSERS_PER_LINE as f32 * DIFFUSER_FLOOR;
         let delays = rev.delays();
@@ -1812,12 +1640,10 @@ mod tests {
         }
     }
 
-    /// The guard the dead zone never had. A diffuser delay below the interpolating bound
-    /// is read with a rounded tap, and that happens *silently* — with the floor at one
-    /// sample the whole suite passed while the bottom of the sweep stepped by a whole
-    /// sample per stage. Nothing short of asserting the bound catches it, so this asserts
-    /// the bound, in both chains, across the whole amount.
-    /// `../primitives/allpass/README.md`.
+    /// A diffuser delay below the interpolating bound is read with a rounded tap, and
+    /// silently: with the floor at one sample the suite passes while the bottom of the
+    /// sweep steps a whole sample per stage. Asserted in both chains across the whole
+    /// amount, because nothing else catches it. `../primitives/allpass/README.md`.
     #[test]
     fn no_diffuser_delay_ever_drops_below_the_interpolating_bound() {
         use crate::primitives::allpass::MIN_INTERPOLATED_DELAY;
@@ -1940,10 +1766,10 @@ mod tests {
 
     #[test]
     fn every_setting_survives_a_second_prepare() {
-        // prepare() reconstructs the delay lines and diffusers. Anything it does not
-        // explicitly restore is silently reset, and the symptom is remote from the
-        // cause: input diffusion was being forced back to its construction value,
-        // which made the clean end of the density spine measure as diffuse.
+        // prepare() reconstructs the delay lines and diffusers, so anything it does not
+        // explicitly restore is silently reset and the symptom lands far from the cause:
+        // input diffusion forced back to its construction value makes the clean end of
+        // the density spine measure as diffuse.
         let mut rev = Fdn::new(48_000.0);
         rev.set_lines(6);
         rev.set_t60(3.3);
@@ -2113,14 +1939,12 @@ mod tests {
         assert!(total(16) > crate::util::min_total_delay_secs(4.0));
     }
 
-    /// Why the ceiling is sixteen and the spine is allowed to reach it.
+    /// Why the spine is allowed to reach the ceiling.
     ///
-    /// Eight lines carry about half the total delay sixteen do, so they stop satisfying
-    /// Jot's mode-density bound partway up a decay range that runs to twenty seconds. That
-    /// is the answer R88 got when it asked whether the top line-count crossing could simply
-    /// be removed by capping the spine: echo density cannot see the difference between the
-    /// two counts — it is an arrival count and does not move with T60 at all — but the
-    /// bound this crate already states does, and capping would put long decays under it.
+    /// Eight lines carry about half the total delay sixteen do, so they leave Jot's
+    /// mode-density bound partway up a decay range running to twenty seconds. Capping the
+    /// spine to remove the top crossing would put long decays under it. Echo density
+    /// cannot see the difference, being an arrival count that does not move with T60.
     #[test]
     fn eight_lines_stop_satisfying_the_mode_density_bound_inside_the_decay_range() {
         let total = |n: usize| {
@@ -2182,10 +2006,8 @@ mod tests {
 
     #[test]
     fn input_focus_does_not_change_the_decay() {
-        // The claim that makes this control safe to expose: the input vector is applied
-        // once on the way in, never inside the loop, so it cannot touch the decay rate.
         // Measured as the ratio between two successive late windows, which for an
-        // exponential tail depends only on that rate.
+        // exponential tail depends only on the decay rate.
         let decay_ratio = |focus: f32| -> f32 {
             let mut rev = Fdn::new(48_000.0);
             rev.set_lines(8);
@@ -2212,10 +2034,8 @@ mod tests {
 
     #[test]
     fn focused_injection_into_a_ring_gives_cumulative_taps() {
-        // The point of the control. With uniform injection every line is struck at once,
-        // so each line's own delay appears as a tap. With the input focused, a line can
-        // only be reached through the ring, so the taps land at cumulative sums instead
-        // and the pattern circulates.
+        // Uniform injection strikes every line at once, so each line's own delay appears
+        // as an arrival; focused, a line is reachable only through the ring.
         let sr = 48_000.0;
         let mut rev = Fdn::new(sr);
         rev.set_lines(4);
@@ -2234,13 +2054,8 @@ mod tests {
 
         let delays: Vec<f32> = rev.delays().to_vec();
         // A hop round the ring costs the line's delay *and* its diffuser chain, so the
-        // cumulative taps land at cumulative loop lengths and not at cumulative delays.
-        // The two were the same number while a chain at zero diffusion was bypassed, and
-        // the difference is now eight samples a hop, which compounds: by the fourth lap
-        // the bare-delay prediction misses by more than the window below is wide. The
-        // test read the right positions for the wrong reason, which is the sort of thing
-        // that only shows up when the reason changes.
-        // `../primitives/allpass/README.md`.
+        // arrivals land at cumulative loop lengths. The difference is eight samples a hop
+        // and compounds past the window width by the fourth lap.
         let hops: Vec<f32> = rev.loop_lengths().to_vec();
         let ir = impulse_response(&mut rev, sr as usize);
         let peak = ir.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
@@ -2434,10 +2249,8 @@ mod tests {
 
     #[test]
     fn focus_feeds_one_line_per_ring_and_keeps_the_energy() {
-        // Rings never cross, so one entry in total left every ring but line 0's with
-        // nothing at all — measured as a +0.30 right-lean that no pan pattern could fix,
-        // because it was in the input vector (R22). The entries are lines 0..groups,
-        // since rings are strided and line j starts ring j.
+        // Entries are lines 0..groups, since rings are strided and line j starts ring j.
+        // One entry in total leaves every other ring silent: see recompute_input_gains.
         let mut rev = Fdn::new(48_000.0);
         rev.set_lines(8);
         // Focus set once, before any of the topologies: changing the topology changes the
@@ -2482,12 +2295,9 @@ mod tests {
 
     #[test]
     fn a_dual_mono_tail_passes_one_side_through_its_own_ring() {
-        // Two rings, each collapsed onto one side, with the input placed by pan: the
-        // documented way to get two separate reverbs out of parts that already exist.
-        // Using it exactly as documented used to produce *silence*, not a skew. At full
-        // focus the only fed line was line 0, which separation puts at pan +1, and for a
-        // left-only input `placed = mid - side * pan` is `0.5L - 0.5L = 0`. The one line
-        // receiving input received no signal (R22).
+        // The failure mode guarded here is silence, not a skew: feeding one line in
+        // total feeds line 0, which separation puts at pan +1, and for a left-only input
+        // `placed = mid - side * pan` is `0.5L - 0.5L = 0`.
         let mut rev = Fdn::new(48_000.0);
         rev.set_lines(8);
         rev.set_topology(Topology::Rings { groups: 2 });
@@ -2559,12 +2369,8 @@ mod tests {
 
     #[test]
     fn two_rings_with_separation_are_two_independent_reverbs() {
-        // The end-to-end claim, and the one Dual Mono rests on: a signal on the left
-        // should produce a tail on the left and essentially nothing on the right.
-        //
-        // No new input control was needed for this. set_input_stereo already places the
-        // input across the lines by their pan, so once a ring's lines all sit at -1 the
-        // left channel reaches that ring alone.
+        // Needs no input control of its own: set_input_stereo places the input across
+        // the lines by their pan, so a ring collapsed to -1 takes the left channel.
         let sides = |left: f32, right: f32| -> (f32, f32) {
             let mut rev = Fdn::new(48_000.0);
             rev.set_lines(16);
@@ -2604,10 +2410,8 @@ mod tests {
 
     #[test]
     fn freeze_holds_its_level_for_a_minute() {
-        // The claim freeze rests on: an orthogonal mix with unity gains and lossless
-        // allpasses preserves the state's energy, so a hold neither runs away nor dies.
-        // Checked at size 1.0, where the delays are exact primes so every read is at an
-        // integer position and the interpolator never runs.
+        // Size 1.0, where the delays are exact primes, so every read is at an integer
+        // position and the interpolator never runs.
         let sr = 48_000.0;
         let hold = |size: f32, label: &str| -> (f32, f32) {
             let mut rev = Fdn::new(sr);
@@ -2676,11 +2480,8 @@ mod tests {
             "freeze lost {drift_db:.2} dB over a minute, which is not a hold"
         );
 
-        // A fractional size makes every read an interpolation, which is a mild low-pass
-        // applied once per pass. Measured so the cost is on record rather than guessed.
-        // A fractional size used to cost -5.82 dB a minute, because every read was an
-        // interpolation. Rounding the reads while frozen removed it, so this now holds
-        // to the same standard as the integer case.
+        // The fractional case held to the same standard as the integer one, which is
+        // what rounding the reads while frozen buys.
         let (c, d) = hold(0.73, "size 0.73 (fractional)");
         let frac_db = 20.0 * (d / c).max(1e-20).log10();
         println!("  integer reads drift {drift_db:+.2} dB, fractional {frac_db:+.2} dB over 60 s");
@@ -2693,12 +2494,9 @@ mod tests {
 
     #[test]
     fn matrix_modulation_is_lossless_and_never_panics() {
-        // Energy preservation is the claim, and it is what makes this safe at any depth
-        // or rate: the mixer is orthogonal at every setting of its axis.
-        //
-        // The panic in the name is not hypothetical. Centring a swing of `depth` inside a
-        // 0..=1 axis needs `clamp(depth, 1 - depth)`, whose bounds invert above 0.5 and
-        // panic — on the audio thread, at full depth. Hence the sweep to the ends here.
+        // The panic in the name is not hypothetical: centring a swing of `depth` inside
+        // a 0..=1 axis needs `clamp(depth, 1 - depth)`, whose bounds invert above 0.5 and
+        // panicked the audio thread at full depth. Hence the sweep to the ends.
         let sr = 48_000.0;
         let energy = |depth: f32, rate: f32, topology: Topology| -> f32 {
             let mut rev = Fdn::new(sr);
@@ -2737,15 +2535,10 @@ mod tests {
 
     #[test]
     fn the_per_pass_gain_never_holds_still_as_diffusion_sweeps() {
-        // The loop length used to be rounded to whole samples before the decay gain was
-        // computed from it, so the gain sat still and then jumped each time the loop
-        // crossed a sample. That was the per-line half of the density zipper, and the
-        // half no smoother could have fixed: a quantised step is the same height however
-        // slowly the control approaches it (R19).
-        //
         // Sampled finely enough that a rounded loop length would hold still for several
-        // steps in a row, which is what makes this detect the rounding rather than the
-        // ramp. Holding still is the symptom, not a large jump: the jumps are small.
+        // steps in a row, which is what detects rounding rather than the ramp. Holding
+        // still is the symptom; the jumps themselves are small.
+        // `../primitives/allpass/README.md`.
         let mut rev = Fdn::new(48_000.0);
         rev.prepare(48_000.0, 512);
         let steps = 2_000;
@@ -2771,22 +2564,11 @@ mod tests {
 
     #[test]
     fn the_decay_gain_carries_no_diffusion_compensation() {
-        // R51 is the standing temptation this guards against. A line with deep in-loop
-        // diffusion measures a longer T60 than it was asked for, and the obvious repair
-        // is a factor here that pulls the gain down until the fit reads right. It is the
-        // wrong repair, and this test exists to make taking it noisy.
+        // The standing temptation is a factor here that pulls the gain down until a
+        // diffused line's fit reads right. It would move a mean that is already exact to
+        // flatter a fit that never measured the mean. `README.md`.
         //
-        // The loop-length correction already puts the *geometric mean* of the loop's pole
-        // radii exactly on `gf^(1/loop)`, at every coefficient and for any number of
-        // allpasses, because the characteristic polynomial is monic with constant term
-        // `-gf` however deep the diffusion. What the coefficient changes is the spread
-        // about that mean, and a Schroeder fit reads the slow end of it. Compensating
-        // here would move a mean that is right in order to flatter a fit that was never
-        // measuring the mean, and it would make the early decay too fast to make the late
-        // decay correct. `README.md`; `decayspread` has the pole radii and the bands.
-        //
-        // So: the gain is `feedback_gain` of the loop length and nothing else. Bit-exact,
-        // because any compensation factor worth adding would be larger than an ulp.
+        // Bit-exact, because any compensation worth adding would be larger than an ulp.
         let sr = 48_000.0;
         let mut rev = Fdn::new(sr);
         rev.prepare(sr, 512);
@@ -2801,14 +2583,14 @@ mod tests {
                         feedback_gain(line.loop_length, t60, sr),
                         "line {i} at t60 {t60} s, diffusion {g}: the per-pass gain is no \
                          longer the plain feedback gain of the loop length, so something \
-                         is compensating for R51 where it must not"
+                         is compensating where it must not"
                     );
                 }
             }
         }
     }
 
-    /// Helper: total delay through one input chain, in samples. Fractional since R19.
+    /// Helper: total delay through one input chain, in samples. Fractional.
     fn input_chain_samples(rev: &Fdn) -> f32 {
         rev.input_diffusers.iter().map(|ap| ap.delay()).sum()
     }
@@ -2819,17 +2601,9 @@ mod tests {
         rev.prepare(48_000.0, 512);
         let nominal: f32 = rev.input_diffuser_full.iter().map(|&d| d as f32).sum();
 
-        // The step this is about is at the bottom, not the top. The chain used to jump to
-        // its full ~30 ms for any amount above zero: measured at the first non-zero output,
-        // the onset went 22.98 ms to 37.73 ms between g = 0 and g = 0.001. The density
-        // macro sweeps this control, so that is a 15 ms step in the onset of everything
-        // behind it.
-        //
-        // At zero the chain is its floor, one `DIFFUSER_FLOOR` per stage, and it is
-        // travelled rather than bypassed (`../primitives/allpass/README.md`). An earlier
-        // version of this comment said a bypassed chain costs nothing, which was true of
-        // `SchroederAllpass::process` then and is the assumption the zipper measurement
-        // eventually contradicted.
+        // The step is at the bottom of the control, not the top: see
+        // set_input_diffusion. At zero the chain is its floor, one `DIFFUSER_FLOOR` per
+        // stage, travelled rather than bypassed (`../primitives/allpass/README.md`).
         let floor = INPUT_DIFFUSERS as f32 * DIFFUSER_FLOOR;
         rev.set_input_diffusion(0.0);
         assert!(
@@ -2861,11 +2635,9 @@ mod tests {
 
     #[test]
     fn both_input_chains_stay_the_same_length() {
-        // Mid and side go through identical chains so that a hard-panned input still
-        // cancels exactly on the opposite side, and that needs equal delays, not just
-        // equal gains. Checked across the range: at the top both are at full length
-        // whether or not the side chain is scaled at all, so a side chain that is never
-        // scaled looks correct at that one point and differs everywhere else.
+        // Equal delays, not just equal gains, or a hard-panned input cannot cancel on
+        // the opposite side. Checked across the range because at the top both chains are
+        // at full length whether the side one is scaled or not.
         let mut rev = Fdn::new(48_000.0);
         rev.prepare(48_000.0, 512);
         for k in 0..=8 {
@@ -2994,13 +2766,10 @@ mod ring_pan_balance {
     // one side. A ring's pans should sum to zero at every ring count, because a circuit
     // that spends more time on one side is not a circuit.
 
-    /// The reported symptom, driven the way the plugin drives it rather than by
-    /// re-deriving the pan formula.
+    /// Driven the way the plugin drives it, rather than by re-deriving the pan formula.
     ///
-    /// The previous version of this test called `ring_pan` directly with a raw group
-    /// count, which `effective_groups` never produces — it constructed 8 lines in 3
-    /// rings, a state the mixer reduces to 2 before anything sees it. A test that
-    /// bypasses the clamp is testing arithmetic nobody runs.
+    /// `ring_pan` called directly takes a raw group count, which `effective_groups` never
+    /// produces: 8 lines in 3 rings is reduced to 2 before anything sees it.
     #[test]
     fn a_ring_is_balanced_through_the_real_path() {
         let mut worst = (0usize, 0usize, 0.0f32);
@@ -3103,11 +2872,8 @@ mod distribution_mod_tests {
         );
     }
 
-    /// Sweeping the injection point cannot change how long the tail lasts.
-    ///
-    /// The input vector is not in the feedback loop — it decides what enters and the gain
-    /// decides what survives — so this is a claim about which of the two the control
-    /// touches, and the kind of claim worth a test rather than a comment.
+    /// Sweeping the injection point cannot change how long the tail lasts: the input
+    /// vector decides what enters, where the gain decides what survives.
     #[test]
     fn the_distribution_sweep_leaves_the_decay_where_it_was() {
         let mut energies = Vec::new();

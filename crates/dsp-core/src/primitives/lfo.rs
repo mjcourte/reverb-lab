@@ -28,7 +28,7 @@
 //! copying are "asymmetric sine-ish" — a sine that rises and falls at different rates,
 //! because the circuit charging the sweep is not the circuit discharging it — and that is
 //! not an entry in a table of waveforms. One control over the shapes that exist reaches
-//! them continuously, with the centre being exactly the shape there was. R78.
+//! them continuously, with the centre being exactly the shape there was.
 
 use core::f32::consts::TAU;
 

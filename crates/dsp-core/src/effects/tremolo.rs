@@ -1,43 +1,28 @@
 //! Amplitude modulation of the signal entering the effects.
 //!
-//! The one place in the chain nothing modulated: every other modulator here moves a delay
-//! time, which changes pitch, and this one moves a gain, which does not. A single delay
-//! line at full mix becomes a tremolo'd slap; a long tail fed through it pumps at the
-//! input rather than in the tail, which is a different sound from modulating the tail and
-//! is the reason this is worth having as its own block (S5).
+//! Every other modulator in the crate moves a delay time, which changes pitch; this one
+//! moves a gain, which does not. A long tail fed through it pumps at the input rather
+//! than in the tail, which is a different sound from modulating the tail.
 //!
-//! The gain never exceeds unity. Tremolo that swings above 1 is a gain stage with a wobble
-//! on it, and it clips the stage after it at settings that look like they only changed the
-//! depth; peak-normalised is the convention on every desk this follows.
+//! The gain never exceeds unity. A tremolo swinging above 1 is a gain stage with a
+//! wobble on it, clipping the stage after it at settings that look like they only
+//! changed the depth.
 //!
-//! **The gain is ramped across the block, not held for it.** The rest of this crate holds
-//! modulation offsets for a block on purpose — at a sample or two of delay depth and
-//! sub-hertz rates the per-block step is below the interpolator's noise floor
-//! ([`crate::fdn::network`] says so where it does it). That argument does not transfer to an
-//! amplitude control: at full depth and a few hertz the LFO moves a few per cent of full
-//! scale across one block, and a few per cent of gain applied as a step at the block edge
-//! is an audible click. R19 is the ticket about exactly that class of fault.
+//! **The gain is ramped across the block, not held for it.** The rest of the crate holds
+//! modulation offsets for a block on purpose, the per-block step being below the
+//! interpolator's noise floor at delay depths. That does not transfer to an amplitude
+//! control: at full depth and a few hertz the LFO moves a few per cent of full scale
+//! across one block, and a few per cent of gain stepped at the block edge is a click.
 
 //! **A harmonic tremolo is this one with a second offset, not a second effect.** The
-//! Brownface circuit splits the signal in two, modulates each half against the other and
-//! puts them back together: what moves is the balance between the bands rather than the
-//! level, so it is heard as a sweep in tone where this is heard as a pulse in loudness.
-//! That is one structure away from plain tremolo and not two â the split is a
-//! *complementary* pair, `hp = x - lp`, so the halves sum back to the signal exactly and
-//! a band offset of zero is the plain tremolo it was, bit for bit, at any crossover.
+//! split is a complementary pair, `hp = x - lp`, so the halves sum back to the signal
+//! exactly and a band offset of zero is the plain tremolo, bit for bit, at any crossover.
 //! [`Tremolo::set_band_phase`] is the axis and the two named effects are its ends, which
-//! is ADR-0029's shape and the reason there is no mode switch here.
-//!
-//! The real circuit's two filters are *not* exactly complementary, and the phase error
-//! between them is part of what it sounds like. Exact reconstruction is chosen over that,
-//! because it is what makes the zero end provable rather than merely quiet.
+//! is ADR-0029's shape. `README.md` has what the exact reconstruction gives up.
 //!
 //! **The oscillator is the whole oscillator.** Shape, skew, bias and jitter all reach it,
-//! because [`Lfo`] is one component and a tremolo that offered three waveforms where the
-//! delay sweeps offer an axis would be the same control with less of it. What the four
-//! mean here is amplitude rather than delay, which changes what they sound like and not
-//! what they are: ADR-0029's argument for an axis is about the control, not about the
-//! quantity on the end of it.
+//! [`Lfo`] being one component. What the four mean here is amplitude rather than delay,
+//! which changes what they sound like and not what they are.
 
 use crate::primitives::filter::OnePoleLp;
 use crate::primitives::lfo::{Lfo, LfoShape};
@@ -143,11 +128,9 @@ impl Tremolo {
 
     /// Move the baseline without widening the excursion, `-1` to `1`.
     ///
-    /// On a delay this shifts which end of the sweep the read pointer loiters at; here it
-    /// shifts which end of the *gain* it loiters at, so a positive bias is a signal that
-    /// is mostly open and dips and a negative one is mostly shut and pulses. The gain
-    /// still reaches both ends, because the bound [`Lfo::set_bias`] holds is exactly what
-    /// keeps [`Self::gain_for`] inside `1 - depth ..= 1`.
+    /// Shifts which end of the gain the cycle loiters at, so a positive bias is mostly
+    /// open and dips where a negative one is mostly shut and pulses. The bound
+    /// [`Lfo::set_bias`] holds is what keeps [`Self::gain_for`] inside `1 - depth ..= 1`.
     pub fn set_bias(&mut self, bias: f32) {
         self.lfo.set_bias(bias);
     }
@@ -164,10 +147,10 @@ impl Tremolo {
     /// The oscillator itself, for a caller that has to walk the cycle without running
     /// audio through it.
     ///
-    /// [`Lfo`] is `Copy`, so what a caller gets is a snapshot it may re-rate and advance
-    /// as it likes. It is exposed because the alternative is a second oscillator built to
-    /// resemble this one, and the copy is the convincing one the first time the two
-    /// disagree. [`Self::gain_for`] is the other half of the same argument.
+    /// [`Lfo`] is `Copy`, so the caller gets a snapshot it may re-rate and advance. Public
+    /// because the alternative is a second oscillator built to resemble this one, and the
+    /// copy is the convincing one the first time they disagree. [`Self::gain_for`] is the
+    /// other half.
     pub fn lfo(&self) -> &Lfo {
         &self.lfo
     }
@@ -185,13 +168,10 @@ impl Tremolo {
     /// Phase offset of the high band against the low, in turns.
     ///
     /// Zero is one band: the filter is stepped over outright and the block is the plain
-    /// tremolo it was, down to the last bit, whatever the crossover says. Half a turn is
-    /// the two bands in opposition, which is a harmonic tremolo â the balance between
-    /// them moves while the sum of them barely does, so it is heard as tone rather than
-    /// as level. Everything between is on the axis, which is the whole reason this is a
-    /// control and not a second block (see the module header).
-    ///
-    /// Past a half the two bands simply swap, as the stereo offset's sides do.
+    /// tremolo, down to the last bit, whatever the crossover says. Half a turn is the two
+    /// bands in opposition, so the balance between them moves while their sum barely does
+    /// and it is heard as tone rather than level. Past a half the two bands swap, as the
+    /// stereo offset's sides do.
     pub fn set_band_phase(&mut self, turns: f32) {
         self.band_phase_turns = turns.rem_euclid(1.0);
     }
@@ -217,9 +197,8 @@ impl Tremolo {
 
     /// Gain for a bipolar LFO reading, in `1 - depth ..= 1`.
     ///
-    /// Public because a panel drawing the cycle has to ask the gain law rather than write
-    /// it out a second time, and a picture built from its own idea of the law is the
-    /// convincing one the first time the two disagree.
+    /// Public so a panel drawing the cycle asks the gain law rather than writing it out a
+    /// second time.
     #[inline(always)]
     pub fn gain_for(&self, lfo: f32) -> f32 {
         1.0 - self.depth * 0.5 * (1.0 - lfo)
@@ -227,11 +206,8 @@ impl Tremolo {
 
     /// Apply the tremolo to one block, in place.
     ///
-    /// At zero depth this returns without touching the buffers, so the chain pays nothing
-    /// for a block the control is off for — and, more to the point, cannot change the
-    /// signal in the bit-exact sense while it is off.
-    /// The four gains one block needs, read at the offsets the two sides and two bands
-    /// sit at. Low left, low right, high left, high right.
+    /// At zero depth it returns without touching the buffers, so the chain pays nothing
+    /// for a block the control is off for and cannot change the signal while it is off.
     #[inline]
     fn gains(&self) -> [f32; 4] {
         let (s, b) = (self.stereo_phase_turns, self.band_phase_turns);
@@ -349,7 +325,7 @@ mod tests {
     }
 
     /// The gain moves *within* the block. Holding one value for a block is what the delay
-    /// modulators do, and at amplitude it is a step at every block edge — the fault R19
+    /// modulators do, and at amplitude it is a step at every block edge, the fault
     /// spent three commits on.
     #[test]
     fn the_gain_moves_inside_the_block_rather_than_stepping_at_its_edge() {
@@ -424,11 +400,10 @@ mod tests {
     }
     /// Every one of the four deep controls, against the one bound the block promises.
     ///
-    /// The gain law is affine in the LFO, so this holds exactly as long as the oscillator
-    /// stays inside `-1..=1` â which is [`Lfo`]'s own claim, made here against the thing
-    /// that depends on it. Bias is the control that would break it if the normalisation
-    /// in `set_bias` were ever dropped, and jitter is the one that would break it if the
-    /// noise were summed rather than blended.
+    /// The gain law is affine in the LFO, so this holds exactly while the oscillator stays
+    /// inside `-1..=1`, which is [`Lfo`]'s own claim made against the thing depending on
+    /// it. Bias breaks it if the normalisation in `set_bias` is dropped, and jitter if the
+    /// noise is summed rather than blended.
     #[test]
     fn no_shape_skew_bias_or_jitter_takes_the_gain_outside_its_bound() {
         for shape in [-1.0f32, -0.4, 0.0, 0.6, 1.0] {
@@ -460,14 +435,12 @@ mod tests {
 
     /// Bias moves the average gain, and pulls in the end it leans away from.
     ///
-    /// The second half is a correction to what this test first asserted. [`Lfo::set_bias`]
-    /// promises the excursion is never *widened*, and the normalisation that keeps that
-    /// promise divides the whole cycle by its own peak â so the far end comes in by
-    /// whatever the near end was overshooting by. A positive bias therefore still reaches
-    /// unity but no longer reaches silence, and a negative one still reaches silence but
-    /// no longer reaches unity. Neither is a fault; both are what "does not widen" costs,
-    /// and a tremolo biased open that still went fully silent would be the one with the
-    /// bug in it. `--bin trem` carries the figures.
+    /// [`Lfo::set_bias`] promises the excursion is never *widened*, and the normalisation
+    /// keeping that promise divides the whole cycle by its own peak, so the far end comes
+    /// in by whatever the near end was overshooting. A positive bias still reaches unity
+    /// and no longer reaches silence; a negative one the reverse. That is what "does not
+    /// widen" costs, and a tremolo biased open that still went fully silent would be the
+    /// one with the bug. `--bin trem`.
     #[test]
     fn bias_moves_the_average_gain_and_pulls_in_the_end_it_leans_away_from() {
         let walk = |bias: f32| {
@@ -537,10 +510,9 @@ mod tests {
 
     /// A copy of the oscillator, read through the gain law, is what the audio gets.
     ///
-    /// This is what makes a panel allowed to draw the cycle: [`Tremolo::lfo`] and
-    /// [`Tremolo::gain_for`] are not a description of the block, they are the block's own
-    /// two halves, and a picture built from them cannot drift away from what is heard.
-    /// Checked at the block's first sample, which is where `process_in_place` reads the
+    /// What makes a panel allowed to draw the cycle: [`Tremolo::lfo`] and
+    /// [`Tremolo::gain_for`] are the block's own two halves rather than a description of
+    /// it. Checked at the block's first sample, where `process_in_place` reads the
     /// oscillator before advancing it.
     #[test]
     fn a_copy_of_the_oscillator_through_the_gain_law_is_what_the_audio_gets() {
@@ -606,13 +578,11 @@ mod tests {
         }
     }
 
-    /// A band offset of zero is the plain tremolo it was, bit for bit, at any crossover.
+    /// A band offset of zero is the plain tremolo, bit for bit, at any crossover.
     ///
-    /// The whole justification for this being a knob rather than a second block. If the
-    /// split were an ordinary filter pair left running, the zero end would be *nearly*
-    /// the tremolo â and "nearly" is what a mode switch exists to avoid. The pair is
-    /// complementary and the path is stepped over outright, so the claim is exact and
-    /// checkable rather than a tolerance.
+    /// The whole justification for a knob rather than a second block. An ordinary filter
+    /// pair left running would make the zero end *nearly* the tremolo, and "nearly" is
+    /// what a mode switch exists to avoid.
     #[test]
     fn a_band_offset_of_zero_is_exactly_the_tremolo_it_was() {
         let input = two_tones((SR * 0.4) as usize);
@@ -644,11 +614,9 @@ mod tests {
     /// The two bands put the signal back together.
     ///
     /// Checked just off zero, where the filter is running and the two gains are all but
-    /// equal: if the pair did not reconstruct, the output here would differ from the
-    /// plain tremolo by whatever the crossover costs, which at 800 Hz on a signal with
-    /// energy either side of it would be a great deal more than this bound. This is the
-    /// claim the test above gets for free by stepping the path over, made against the
-    /// path that actually runs.
+    /// equal: a pair that did not reconstruct would differ from the plain tremolo by
+    /// whatever the crossover costs. The test above gets this for free by stepping the
+    /// path over; this is it against the path that runs.
     #[test]
     fn the_two_bands_put_the_signal_back_together() {
         let input = two_tones((SR * 0.4) as usize);
@@ -673,19 +641,16 @@ mod tests {
 
     /// A harmonic tremolo moves the tone and barely moves the level.
     ///
-    /// The signature of the thing, and the reason it earns a place on the axis rather
-    /// than being a curiosity at one end of it. With the bands in opposition they trade
-    /// energy rather than losing it together, so the broadband level steadies while the
-    /// balance between the bands swings right across. At a band offset of zero the
-    /// balance cannot move at all â both bands take the same gain â which is the control
-    /// group this needs.
+    /// With the bands in opposition they trade energy rather than losing it together, so
+    /// the broadband level steadies while the balance swings right across. At zero offset
+    /// the balance cannot move at all, both bands taking the same gain, which is the
+    /// control group.
     #[test]
     fn bands_in_opposition_move_the_balance_and_leave_the_level_alone() {
         let input = two_tones((SR * 2.0) as usize);
         // A whole number of cycles of both tones: 640 samples is two of the 150 Hz and
-        // forty of the 3 kHz at this rate. A window that is not makes the low band's RMS
-        // ripple by a few per cent as the phase walks through it, and that ripple showed
-        // up as a balance moving where no balance could move.
+        // forty of the 3 kHz at this rate. Otherwise the low band's RMS ripples as the
+        // phase walks through the window, which reads as a balance moving where none can.
         let window = 640;
 
         let measure = |band: f32| {
@@ -703,10 +668,9 @@ mod tests {
             let high: Vec<f32> = out.iter().zip(&low).map(|(x, l)| x - l).collect();
 
             let (el, eh) = (envelope(&low, window), envelope(&high, window));
-            // Only where there is something to be balanced. At full depth a plain
-            // tremolo passes through silence, and the share of nothing that is low is
-            // not a reading â it was 0.14 of noise the first time this was written,
-            // which is the same order as the effect being looked for.
+            // Only where there is something to be balanced. At full depth a plain tremolo
+            // passes through silence, and the share of nothing that is low is not a
+            // reading: 0.14 of noise, the same order as the effect being looked for.
             let loudest = el.iter().zip(&eh).fold(0.0f32, |m, (l, h)| m.max(l + h));
             let balance: Vec<f32> = el
                 .iter()

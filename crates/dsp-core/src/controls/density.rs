@@ -92,7 +92,7 @@ const MAX_INPUT_DIFFUSION: f32 = 0.7;
 /// Higher is not monotonically better: 1.5 ms measures worse on both figures, so this
 /// value sits at the best of those probed rather than at the top of a range that kept
 /// improving. Its cost is its own row in the table, well inside the budget that
-/// table's own reasoning allows, and a listening check agreed. `README.md`; R65 for the
+/// table's own reasoning allows, and a listening check agreed. `README.md`; the
 /// ramp-start question the same measurement left open.
 const MAX_MOD_DEPTH_MS: f32 = 0.7;
 
@@ -158,7 +158,7 @@ impl DensitySpine {
     /// lower ceiling truncates the top of this journey rather than stretching the sparse
     /// end across the whole knob. Only that makes the ceiling a CPU budget rather than a
     /// voicing control, which is what `README.md` claims for it. The span was the ceiling
-    /// until R19 measured what that did to the delay end.
+    /// until it was measured at the delay end.
     pub fn lines(&self) -> usize {
         let span = MAX_LINES as f32 - 1.0;
         let target = 1.0 + span * self.density.powf(0.6);
@@ -214,7 +214,7 @@ impl DensitySpine {
     /// `scatter_leads_diffusion_all_the_way_along` asserts, and mixing narrows the spread,
     /// so the one combination that measures badly — deep diffusion with an unmixed matrix
     /// — is not reachable from this control. Measured along the spine every band lands
-    /// within a few per cent of the request at every density. R51, `../fdn/README.md`, and
+    /// within a few per cent of the request at every density. `../fdn/README.md`, and
     /// `decayspread` has the tables.
     pub fn apply_to(&self, fdn: &mut Fdn) {
         fdn.set_lines(self.lines());
@@ -318,7 +318,7 @@ mod tests {
     /// would have asked for — never move the density at which a count arrives. When the
     /// span was the ceiling instead of [`MAX_LINES`], dropping it to 4 pushed the arrival
     /// of the fourth line more than an order of magnitude up the axis, which re-voiced the
-    /// delay end of the instrument for what is meant to be a performance setting (R19).
+    /// delay end of the instrument for what is meant to be a performance setting.
     #[test]
     fn lowering_the_line_ceiling_truncates_the_count_and_never_moves_a_crossing() {
         for ceiling in [1usize, 2, 4, 8, 16] {

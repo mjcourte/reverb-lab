@@ -1,37 +1,10 @@
-//! Micropitch: a few cents of detune, opposite on each side. `README.md`.
+//! Micropitch: a few cents of detune, opposite on each side.
 //!
-//! # Why this is cheap when pitch shifting is not
-//!
-//! Reading a delay line at a rate different from the write makes the read pointer drift,
-//! so it has to be spliced back periodically, and the splice is a discontinuity. How
-//! often it comes round is
-//!
-//! ```text
-//!   interval = window / |1 - ratio|
-//! ```
-//!
-//! which is the whole difference between micropitch and pitch shifting. Nine cents is a
-//! ratio of 1.0052, so its splice is about **190 times rarer** than an octave's — a figure
-//! that depends only on the detune, not on `WINDOW_MS`. It also lands on a crossfade
-//! between two taps half a window apart, so when one tap splices the other is at unity in
-//! the middle of its own life. The artefact that dominates a pitch shifter is here a rare
-//! event hidden under a tap at full gain.
-//!
-//! # The crossfade is amplitude-complementary on purpose
-//!
-//! The taps carry the *same* signal at delays half a window apart, so they are strongly
-//! correlated and their amplitudes add rather than their powers: `sin² + cos² = 1` is
-//! flat, while an equal-power `sin`/`cos` pair would bulge 3 dB mid-crossfade. At
-//! multi-second intervals that reads as a slow swell, which is more obvious than a wobble,
-//! not less.
-//!
-//! # Opposite on each side
-//!
-//! Up on one side and down on the other is what makes this a widener rather than a tuning
-//! error. The two sides run **independent phases**, because the downward rate is the
-//! *reciprocal* of the upward one and not its mirror: `1/r` and `2-r` agree to first order
-//! and then diverge, and sharing one phase would trade accuracy below for a tidiness
-//! nobody can hear.
+//! Two taps a window apart, crossfaded by amplitude and not by power, with the splice
+//! that dominates a pitch shifter arriving here hundreds of times more rarely. The
+//! downward side runs the *reciprocal* rate rather than the mirror, so the two sides keep
+//! independent phases. `README.md` has the arithmetic behind each of those, and
+//! `DEAD-ENDS.md` why a wider range is not this block turned up.
 
 use crate::primitives::delay::DelayLine;
 use crate::primitives::lfo::Lfo;
@@ -40,33 +13,29 @@ use crate::primitives::multitap::pan_gains;
 /// Window length. Long enough that a few cents splices every several seconds, short
 /// enough that the delay it imposes is not heard as an echo.
 ///
-/// Public because a panel drawing the reads has to place them, and the window is where
-/// they live: a lowering side reads `phase * WINDOW_MS` behind its offset and a raising
-/// one `(1 - phase) * WINDOW_MS`. A picture carrying its own idea of the window would be
-/// a drawing of a detuner that does not exist.
+/// Public because a panel drawing the reads has to place them: a lowering side reads
+/// `phase * WINDOW_MS` behind its offset and a raising one `(1 - phase) * WINDOW_MS`.
 pub const WINDOW_MS: f32 = 50.0;
 pub const MAX_CENTS: f32 = 50.0;
 
 /// How far behind a side may be placed before its detune starts, in milliseconds.
 ///
-/// The doubling this reaches is not a widener: a few hundred milliseconds either side is
-/// a second guitar rather than a thicker one, and the detune is what keeps the two from
-/// phasing. Half a second covers the setting that made the sound and leaves room above
-/// it; past that the line costs more than the effect is worth.
+/// A few hundred milliseconds either side is a second guitar rather than a thicker one,
+/// and the detune is what keeps the two from phasing. Past half a second the line costs
+/// more than the effect is worth.
 pub const MAX_DELAY_MS: f32 = 500.0;
 
 /// The widest the detune is allowed to wander either side of its setting, in cents.
 ///
-/// Half the detune range, so a wobble can reach zero from anywhere without the pair
-/// crossing over: a side that swung through zero would change which way it leans and
-/// the crossfade would hear it as a jump rather than as a bend.
+/// Half the detune range, so a wobble reaches zero from anywhere without the pair
+/// crossing over: a side that swung through zero would change which way it leans and the
+/// crossfade would hear a jump rather than a bend.
 pub const MAX_DETUNE_MOD_CENTS: f32 = MAX_CENTS / 2.0;
 
 /// How many samples pass between two updates of the wobble.
 ///
-/// The detune is two `powf` to recompute and the wobble is a fraction of a hertz, so
-/// doing it per sample pays audio rate for a control-rate quantity. At 48 kHz this is
-/// 750 updates a second against a sweep measured in seconds.
+/// The detune is two `powf` to recompute and the wobble is a fraction of a hertz, so per
+/// sample would pay audio rate for a control-rate quantity.
 const MOD_STRIDE: usize = 64;
 
 /// How long between splices at a given detune, in seconds.
@@ -76,9 +45,8 @@ const MOD_STRIDE: usize = 64;
 /// ```
 ///
 /// The sample rate cancels: the window is a duration and the drift is a fraction of that
-/// window per unit time, so the rate it is counted at falls out of both. Free of any
-/// instance because a panel wants the figure without building a detuner to hold it, and
-/// because stating it twice is how the panel and the audio come to disagree.
+/// window per unit time. Free of any instance because a panel wants the figure without
+/// building a detuner to hold it.
 pub fn splice_interval_for_cents(cents: f32) -> f32 {
     let drift = (2.0f32.powf(cents / 1200.0) - 1.0).abs();
     if drift <= 0.0 {
@@ -104,16 +72,15 @@ pub struct Micropitch {
     delay: [f32; 2],
     /// How much of each side's own wet signal survives, 0..1.
     ///
-    /// Separate from `mix`, which is the blend the pair share. Turning one side down is
-    /// how a widener becomes a single detuned voice against the dry, which is a setting
-    /// in its own right rather than a half-broken version of this one.
+    /// Separate from `mix`, the blend the pair share. One side down is a single detuned
+    /// voice against the dry, a setting in its own right.
     level: [f32; 2],
     /// Where each voice sits in the field, -1..1.
     ///
-    /// A voice is a mono read placed in the stereo field rather than a channel that
-    /// happens to be left or right. That is what lets both sit in the middle, which is
-    /// the only way a detune survives a mono fold: two voices hard apart cancel to
-    /// nothing useful when the sides are summed.
+    /// A voice is a mono read placed in the field, not a channel that happens to be left
+    /// or right, which is what lets both sit in the middle. That placement is the only
+    /// one a detune survives a mono fold from: two voices hard apart sum to two pitches
+    /// on top of each other.
     pan: [f32; 2],
     mix: f32,
     /// The wobble on top of `cents`, in cents, one per side. Signed in each side's own
@@ -145,9 +112,8 @@ impl Micropitch {
             raising: [false, true],
             delay: [0.0; 2],
             level: [1.0; 2],
-            // Hard apart, which is the widener this used to be and nothing else: at the
-            // ends of an equal-power law a voice reaches one side at unity and the other
-            // not at all, so the default is exactly the fixed pairing it replaces.
+            // Hard apart: at the ends of an equal-power law a voice reaches one side at
+            // unity and the other not at all, which is the plain widener.
             pan: [-1.0, 1.0],
             mix: 0.0,
             wobble: [0.0; 2],
@@ -174,12 +140,10 @@ impl Micropitch {
         self.phase = [0.0; 2];
     }
 
-    /// Detune in cents, opposite on each side: the left goes down by this and the right
-    /// up. The symmetric case, which is the one a single knob can state.
+    /// Detune in cents, opposite on each side: the left down by this and the right up.
     ///
-    /// Exactly [`Self::set_side_cents`] at `-cents` and `+cents`, kept because it is what
-    /// a widener asks for and because every caller that predates per-side detune means
-    /// this by it.
+    /// Exactly [`Self::set_side_cents`] at `-cents` and `+cents`: the symmetric case, and
+    /// the one a single knob can state.
     pub fn set_detune_cents(&mut self, cents: f32) {
         let cents = cents.clamp(0.0, MAX_CENTS);
         self.set_side_cents(0, -cents);
@@ -189,8 +153,8 @@ impl Micropitch {
     /// Detune one side, signed: positive raises, negative lowers.
     ///
     /// Per side because the sides are not always a mirror. A doubler puts the two at
-    /// different delays and the detune is what stops them phasing, and which way each one
-    /// leans is part of the setting rather than a consequence of which side it is.
+    /// different delays, and which way each leans is part of the setting rather than a
+    /// consequence of which side it is.
     pub fn set_side_cents(&mut self, side: usize, cents: f32) {
         let cents = cents.clamp(-MAX_CENTS, MAX_CENTS);
         self.cents[side] = cents;
@@ -200,9 +164,9 @@ impl Micropitch {
 
     /// How far behind this side starts, before any detune.
     ///
-    /// In front of the window rather than inside it: the drift is a read walking back
-    /// through the window, and the offset is where that walk begins. Clamped to what the
-    /// line holds, which is [`MAX_DELAY_MS`] plus the window.
+    /// In front of the window rather than inside it: the drift walks back through the
+    /// window and the offset says where that walk begins. Clamped to [`MAX_DELAY_MS`]
+    /// plus the window, which is what the line holds.
     pub fn set_delay_ms(&mut self, side: usize, ms: f32) {
         let ms = ms.clamp(0.0, MAX_DELAY_MS);
         self.delay[side] = ms * 1e-3 * self.sample_rate;
@@ -251,8 +215,8 @@ impl Micropitch {
 
     /// Nothing to do: no wet signal, or a wet signal identical to the dry one.
     ///
-    /// A side with neither detune nor offset reads where it writes, so the pair is the
-    /// input. An offset alone is not a pass-through, which is why it counts here.
+    /// A side with neither detune nor offset reads where it writes. An offset alone is
+    /// not a pass-through, which is why it counts here.
     pub fn is_bypassed(&self) -> bool {
         self.mix <= 0.0 || (self.cents == [0.0; 2] && self.delay == [0.0; 2])
     }
@@ -270,13 +234,10 @@ impl Micropitch {
     }
 
     fn recompute(&mut self) {
-        // A lowering side is the **reciprocal** of a raising one, not its mirror. Running
-        // one phase backwards for both gives a ratio of `2 - r` instead of `1 / r`, which
-        // agrees to first order and then does not: at 40 cents it measured -40.90 against
-        // the -40.00 asked for, while the upward side was out by 0.045. A phase per side
-        // costs one float and makes the pair exact — and now that each side carries its
-        // own signed cents, the reciprocal falls out of the exponent rather than being
-        // arranged for.
+        // A lowering side is the reciprocal of a raising one, not its mirror: one phase
+        // run backwards for both gives `2 - r` instead of `1 / r`, which agrees to first
+        // order and then does not. A phase per side costs one float and makes the pair
+        // exact. `DEAD-ENDS.md` has the figures.
         for s in 0..2 {
             let ratio = 2.0f32.powf((self.cents[s] + self.wobble[s]) / 1200.0);
             self.step[s] = ((ratio - 1.0) / self.window).abs();
@@ -299,9 +260,8 @@ impl Micropitch {
             // loud; in opposition they stay two, which is the whole point of a doubler.
             let m = self.mod_lfo.value_offset(0.5 * s as f32);
             // In each side's own direction, so the pair widens and narrows rather than
-            // sliding. A side set to no detune has no direction to lean, and stays put.
-            // Zero has no sign, and a side whose whole setting is "not detuned" must not
-            // acquire one from a depth knob.
+            // sliding. Zero has no sign, and a side whose whole setting is "not detuned"
+            // must not acquire one from a depth knob.
             let lean = if self.cents[s] == 0.0 {
                 0.0
             } else if self.cents[s] < 0.0 {
@@ -318,12 +278,9 @@ impl Micropitch {
     /// How far the detune wanders either side of where it was set, and how fast.
     ///
     /// A fixed detune against a dry signal is a fixed comb, and the ear finds a fixed
-    /// comb and holds on to it. A wander of a cent or so over several seconds keeps the
-    /// nulls moving without ever reading as vibrato, which is the difference between a
-    /// doubler that sounds like a second player and one that sounds like a filter.
-    ///
-    /// Each side travels in its own direction, so a pair at +8 and -8 with a depth of 1
-    /// runs +7..+9 and -7..-9 rather than both sliding the same way.
+    /// comb and holds on to it (`README.md`). Each side travels in its own direction, so
+    /// a pair at +8 and -8 with a depth of 1 runs +7..+9 and -7..-9 rather than both
+    /// sliding the same way.
     pub fn set_detune_mod(&mut self, depth_cents: f32, rate_hz: f32) {
         self.mod_depth = depth_cents.clamp(0.0, MAX_DETUNE_MOD_CENTS);
         self.mod_rate_hz = rate_hz.max(0.0);
@@ -390,14 +347,12 @@ impl Micropitch {
             let (gla, glb) = (gain(pl), 1.0 - gain(pl));
             let (gra, grb) = (gain(pr), 1.0 - gain(pr));
 
-            // A **growing** delay reads further and further behind, which stretches the
-            // waveform and lowers the pitch; a shrinking one raises it. Easy to get
-            // backwards — the first version of this had the sides swapped and measured
-            // -3 cents on the channel asked for +3 — so the direction is named rather
-            // than left to be re-derived.
+            // A growing delay reads further behind, which stretches the waveform and
+            // lowers the pitch; a shrinking one raises it. Named rather than left to be
+            // re-derived, because it is easy to get backwards.
             //
             // The offset is added after the window position, not folded into it: the
-            // walk is through the window and the offset only says where the window sits.
+            // walk is through the window and the offset says where the window sits.
             let walk = |phase: f32, raising: bool| if raising { 1.0 - phase } else { phase };
             let at = |side: usize, phase: f32| {
                 let d = self.delay[side] + walk(phase, self.raising[side]) * window;
@@ -412,10 +367,9 @@ impl Micropitch {
             ];
 
             // Each voice reads its own channel and is then placed, rather than being a
-            // channel. With a mono source the two lines hold the same signal, so panning
-            // both to the centre is a detune that folds down without cancelling; with a
-            // stereo source the channels are still kept apart on the way in, which
-            // summing to mono first would have thrown away.
+            // channel. A mono source puts the same signal on both lines, so centring both
+            // voices folds down without cancelling; a stereo source keeps its channels
+            // apart on the way in, which summing to mono first would throw away.
             let (mut wet_l, mut wet_r) = (0.0, 0.0);
             for ((&signal, &level), &pan) in wet.iter().zip(self.level.iter()).zip(self.pan.iter())
             {
@@ -464,11 +418,9 @@ mod tests {
         1200.0 * (measured / carrier).log2()
     }
 
-    /// A side turned down leaves the other one working.
-    ///
-    /// This is what makes a single detuned voice a setting rather than a compromise: one
-    /// side at zero is the dry signal on that channel, and the other still carries its
-    /// own detune at its own distance.
+    /// A side turned down leaves the other one working: one side at zero is the dry
+    /// signal on that channel, and the other still carries its own detune at its own
+    /// distance.
     #[test]
     fn a_side_turned_down_leaves_the_other_one_alone() {
         let sr = 48_000.0;
@@ -500,10 +452,9 @@ mod tests {
 
     /// Both voices in the centre is a detune that survives a mono fold.
     ///
-    /// Hard apart, the two carry opposite detunes on opposite sides, and summing them
-    /// puts two different pitches on top of each other. Panned together they are two
-    /// pitches in one place, which is what a mono instrument wants and what the fixed
-    /// left-right pairing could not do at all.
+    /// Hard apart, the two carry opposite detunes on opposite sides and a sum puts two
+    /// pitches on top of each other. Panned together they are two pitches in one place,
+    /// which is what a mono instrument wants.
     #[test]
     fn two_voices_in_the_centre_fold_down_to_a_detune_rather_than_to_nothing() {
         let sr = 48_000.0;
@@ -610,9 +561,8 @@ mod tests {
 
     /// An offset moves a side back in time and leaves its pitch alone.
     ///
-    /// The two controls have to be independent or the doubling setting is not reachable:
-    /// a few hundred milliseconds is what makes it a second take rather than a thicker
-    /// one, and it must not drag the tuning with it.
+    /// The two have to be independent or the doubling setting is unreachable: a few
+    /// hundred milliseconds makes a second take, and must not drag the tuning with it.
     #[test]
     fn an_offset_delays_a_side_without_detuning_it() {
         let (left, right) = run_sides([9.0, -9.0], [275.0, 475.0], 440.0);
@@ -629,8 +579,8 @@ mod tests {
 
     /// The line holds the longest offset the control offers, plus the window on top.
     ///
-    /// A clamp that bit here would be a delay silently shorter than the one asked for,
-    /// and the only symptom would be a doubling that sits too close.
+    /// A clamp biting here would be a delay silently shorter than the one asked for, and
+    /// the only symptom a doubling that sits too close.
     #[test]
     fn the_longest_offset_asked_for_is_the_one_that_arrives() {
         let sr = 48_000.0;
@@ -783,11 +733,10 @@ mod detune_mod_tests {
 
     /// The wobble reaches the step, in each side's own direction, and comes back.
     ///
-    /// Measured on `step`, which is what the read pointer walks by and therefore what the
-    /// pitch is: a depth that moved `cents` and not `step` would be a knob that changed a
-    /// readout. A pair at +8 and -8 with a depth of 1 has to travel 7..9 on both sides —
-    /// both *wider* and both *narrower*, never one of each — which is the claim the sign
-    /// handling makes and the easiest part of it to get backwards.
+    /// Measured on `step`, what the read pointer walks by and therefore what the pitch
+    /// is: a depth moving `cents` and not `step` would be a knob that changed a readout.
+    /// A pair at +8 and -8 with a depth of 1 travels 7..9 on both sides, both wider and
+    /// both narrower, never one of each.
     #[test]
     fn the_wobble_widens_and_narrows_the_pair_rather_than_sliding_it() {
         let sr = 48_000.0;
@@ -844,9 +793,8 @@ mod detune_mod_tests {
 
     /// Depth zero is the unmodulated component exactly, not nearly.
     ///
-    /// The wobble is folded into `step` rather than applied beside it, so "off" has to put
-    /// `step` back where a plain `set_side_cents` left it. A stale wobble would detune a
-    /// patch that asked for none.
+    /// The wobble is folded into `step` rather than applied beside it, so "off" has to
+    /// put `step` back where `set_side_cents` left it.
     #[test]
     fn a_depth_of_zero_leaves_the_detune_where_it_was_set() {
         let sr = 48_000.0;
@@ -872,8 +820,8 @@ mod detune_mod_tests {
 
     /// A side with no detune has no direction to lean, so the wobble leaves it alone.
     ///
-    /// `lean` is the sign of a side's own cents, and zero has no sign. Leaning it one way
-    /// by convention would detune a voice whose whole setting is "not detuned".
+    /// Leaning it one way by convention would detune a voice whose whole setting is
+    /// "not detuned".
     #[test]
     fn a_side_set_to_no_detune_does_not_acquire_one() {
         let sr = 48_000.0;
@@ -896,10 +844,9 @@ mod detune_jitter_tests {
 
     /// Jitter makes the drift unsteady rather than merely different.
     ///
-    /// The claim is about *repeats*, not about the waveform: a shape or a skew changes the
-    /// curve and the curve still comes round the same every cycle, which the ear learns.
-    /// So this compares one cycle against the next. Without jitter they match; with it they
-    /// do not, and that is the whole difference between a second player and an oscillator.
+    /// The claim is about repeats and not the waveform: a shape or a skew changes the
+    /// curve, and the curve still comes round the same every cycle. So this compares one
+    /// cycle against the next.
     #[test]
     fn jitter_stops_the_drift_arriving_at_the_same_place_each_cycle() {
         const SR: f32 = 48_000.0;
@@ -946,9 +893,8 @@ mod detune_jitter_tests {
 
     /// And it is still a drift, not a new detune: jitter alone moves nothing.
     ///
-    /// `Lfo::set_jitter` perturbs the wobble's timing, and the wobble is scaled by the
-    /// depth. At no depth there is nothing to perturb, and a jitter that detuned a voice
-    /// on its own would be a second depth control wearing another name.
+    /// Jitter perturbs the wobble's timing and the wobble is scaled by the depth, so at
+    /// no depth there is nothing to perturb.
     #[test]
     fn jitter_at_no_depth_leaves_the_detune_alone() {
         const SR: f32 = 48_000.0;

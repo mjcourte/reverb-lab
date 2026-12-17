@@ -57,7 +57,7 @@ already takes the one as an argument to the other: they are two halves of one qu
 **Diffusion** is beside them and is the one control in the box that does not dull anything:
 four allpasses in the feedback path smear each lap again, so a clean echo goes soft and then
 washes out. The repeats stay where Time put them whatever it is set to —
-`dsp-core/src/effects/README.md` is the
+`dsp-core/src/effects/stereo_delay/README.md` is the
 correction that makes that true, and the reason the ceiling here is a third of the reverb's.
 
 

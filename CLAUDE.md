@@ -185,9 +185,13 @@ the two forms tell apart at a glance.
   lives: what forced the choice, what was rejected, and the measurement that ruled it out. One
   `###` section per decision, rewritten in place when a later decision supersedes it, and a
   closing **Retracted** section for figures that turned out to be artefacts and mechanisms that
-  turned out to be wrong. The retractions are the valuable entries; a null result goes here so
-  nobody reaches for the same obvious improvement again. A folder with no decisions of its own
-  gets no README.
+  turned out to be wrong. A folder with no decisions of its own gets no README. Where a folder's
+  record outgrows a shared page, the component gets its own folder: its `mod.rs`, its
+  `README.md`, its closed ideas.
+- **`DEAD-ENDS.md`**, beside that README — the ideas tried or argued to a conclusion, so nobody
+  reaches for the same obvious improvement again. One `###` per entry: *the idea*, *why it is
+  closed* with the measurement, the general lesson where there is one, and `**Re-run it with**`
+  naming the bins. Retractions go here too. A folder with nothing closed has no such file.
 - `docs/adr/` — **only** a decision governing more than one crate, or governing practice. A dozen
   records; format and index are in `docs/adr/README.md`, and new records go in that index. Written
   once and amended only by a later record that supersedes it. Titles must state the decision

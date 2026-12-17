@@ -6,7 +6,8 @@
 //!
 //! [`tank`] is the exception to "a component knows nothing about the chain": the pair of
 //! amplifier stages that bookend the network is an arrangement rather than a part, and it
-//! names a guitar amplifier, so it belongs in the tier that is allowed to (`README.md`).
+//! names a guitar amplifier, so it belongs in the tier that is allowed to
+//! (`tank/README.md`).
 
 pub mod engine;
 pub mod presets;

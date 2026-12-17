@@ -113,7 +113,7 @@ pub struct GainTrace {
     /// The level the cycle costs, which is the one reading Shape, Skew and Bias all move
     /// and none of them announces. Drawn as the scope's reference line. With the bands
     /// apart it is the average *across* them, so it is the level of a signal with as much
-    /// energy either side of the crossover â and that it barely moves while the curves do
+    /// energy either side of the crossover, and that it barely moves while the curves do
     /// is the whole of what a harmonic tremolo is.
     pub mean: f32,
     pub cycle_ms: f32,

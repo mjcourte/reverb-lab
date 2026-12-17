@@ -54,7 +54,7 @@ fn geometric(a: f32, b: f32, t: f32) -> f32 {
 /// The tone amount whose loop damping is `hz`, clamped to the macro's reach.
 ///
 /// The inverse of `geometric` on the damping leg, for going from a region's centre back
-/// to a control value (R44). Below [`DAMPING_WARM_HZ`] every tone gives the same answer,
+/// to a control value. Below [`DAMPING_WARM_HZ`] every tone gives the same answer,
 /// 0, because the loop stops there — a caller wanting a darker result than that has to
 /// use the post filter, which is what `README.md`'s brightness axis is about.
 pub fn tone_for_damping_hz(hz: f32) -> f32 {

@@ -2,7 +2,9 @@
 
 One file per decision, numbered, written once and then amended only by a later record that supersedes it. The point is that **a decision's reasoning outlives the code that embodies it**: when a module is rewritten, the rejected alternatives and the measurements that ruled them out are exactly what the next person needs and exactly what a diff destroys.
 
-**This archive holds only the decisions that govern more than one crate, or that govern practice.** A decision about one module is a section in that module's own `README.md`, beside its `mod.rs`, so a reader meeting a citation in the code stays in the folder they are already in. Those pages carry the same thing an ADR carries, context, decision, alternatives and the evidence, and they end with a **Retracted** section for the figures that turned out to be artefacts.
+**This archive holds only the decisions that govern more than one crate, or that govern practice.** A decision about one module is a section in that module's own `README.md`, beside its `mod.rs`, so a reader meeting a citation in the code stays in the folder they are already in. Those pages carry what an ADR carries: context, decision, alternatives and the evidence.
+
+A module's closed ideas live beside it in **`DEAD-ENDS.md`**, one entry each as *the idea*, *why it is closed*, the general lesson where there is one, and the bin to re-run it with, closing with a **Retracted** section for figures that turned out to be artefacts. The README says what is there and how it works; the dead-ends file is the signpost that stops an exhausted idea being tried again. A folder with nothing closed has no such file.
 
 The trade is stated once, because it is real. An ADR is written once and amended only by a successor, so a reversal leaves both records standing and a reader can see the turn. A module README is rewritten in place, so a reversal overwrites the reasoning it reverses. `Retracted` and `git log` are what stand in for that.
 
@@ -48,13 +50,15 @@ A title should say the decision without needing the project's vocabulary first.
 | Page | Subject |
 |---|---|
 | [`dsp-core/src/fdn/README.md`](../../crates/dsp-core/src/fdn/README.md) | the network, the mixing matrix, the line count, the decay calibration |
-| [`dsp-core/src/primitives/README.md`](../../crates/dsp-core/src/primitives/README.md) | taps, tap sends, tap spacing |
-| [`dsp-core/src/primitives/allpass/README.md`](../../crates/dsp-core/src/primitives/allpass/README.md) | the three allpass forms and their delays |
-| [`dsp-core/src/effects/README.md`](../../crates/dsp-core/src/effects/README.md) | the stereo delay, ping-pong, cross-feed, micropitch, phaser, ring mod, tremolo |
+| [`dsp-core/src/primitives/multitap/README.md`](../../crates/dsp-core/src/primitives/multitap/README.md) | taps, tap sends, tap spacing, tap routing |
+| [`dsp-core/src/primitives/allpass/README.md`](../../crates/dsp-core/src/primitives/allpass/README.md) | the three allpass forms, fractional diffuser delays |
+| [`dsp-core/src/effects/README.md`](../../crates/dsp-core/src/effects/README.md) | micropitch, phaser, ring mod, tremolo, spring |
+| [`dsp-core/src/effects/stereo_delay/README.md`](../../crates/dsp-core/src/effects/stereo_delay/README.md) | the stereo delay, ping-pong, cross-feed, a delay's diffusion |
 | [`dsp-core/src/dynamics/README.md`](../../crates/dsp-core/src/dynamics/README.md) | the limiter, the ducker, the swell, the gate |
 | [`dsp-core/src/controls/README.md`](../../crates/dsp-core/src/controls/README.md) | the density and tone macros, the brightness axis |
 | [`dsp-core/src/controls/character/README.md`](../../crates/dsp-core/src/controls/character/README.md) | flavour and amount, and each device on the axis |
-| [`dsp-core/src/instrument/README.md`](../../crates/dsp-core/src/instrument/README.md) | the chain, presets, regions, freeze, the tanks |
+| [`dsp-core/src/instrument/README.md`](../../crates/dsp-core/src/instrument/README.md) | the chain, presets, regions, freeze |
+| [`dsp-core/src/instrument/tank/README.md`](../../crates/dsp-core/src/instrument/tank/README.md) | the pair of amplifier stages a tank sits between |
 | [`dsp-plugins/README.md`](../../crates/dsp-plugins/README.md) | the control surface's tiers, the density limiter, user presets |
 | [`dsp-plugins/src/editor/README.md`](../../crates/dsp-plugins/src/editor/README.md) | the knob, the panel, the window size, the meters |
 | [`dsp-plugins/src/front/README.md`](../../crates/dsp-plugins/src/front/README.md) | which front end exists and why, plus a page for each |

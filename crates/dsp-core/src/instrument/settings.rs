@@ -6,7 +6,7 @@
 //! the figures below, and **everything downstream reads only the resolved form** — the
 //! plugin's `process` builds one of these per block and applies it, and `dsp-measure`
 //! builds one and applies it, so a measured preset goes through the path the plugin plays
-//! (`README.md`, R53).
+//! (`README.md`).
 //!
 //! What is deliberately *not* here: anything that only the control surface needs. Which
 //! range a time was typed into, whether a side was linked, which division a synced time
@@ -153,7 +153,7 @@ pub struct Settings {
     pub taps: usize,
     /// Where the pickups sit, as a fraction of the base time, signed: forwards they fill
     /// the time after the first repeat, backwards the time before it
-    /// (`../primitives/README.md`).
+    /// (`../primitives/multitap/README.md`).
     pub tap_spacing: f32,
     /// How far each pickup falls below the one before it.
     pub tap_decay_db: f32,
@@ -172,7 +172,7 @@ pub struct Settings {
     /// square and left the axis alone was heard as a sine.
     pub mod_shape_axis: f32,
     /// How asymmetric the sweep is: the vintage chorus shapes are a sine that rises and
-    /// falls at different rates (R78).
+    /// falls at different rates.
     pub mod_skew: f32,
     pub mod_stereo_phase_turns: f32,
 
@@ -347,7 +347,7 @@ impl Settings {
             } else {
                 // The instrument keeps one cross-feed: an asymmetric pair is a control the
                 // Dual Delay offers and `Settings` has never had an axis for
-                // (`../effects/README.md`).
+                // (`../effects/stereo_delay/README.md`).
                 (self.crossfeed, self.crossfeed)
             },
             damping_hz: self.delay_damping_hz,

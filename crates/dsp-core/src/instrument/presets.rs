@@ -7,7 +7,7 @@
 //! They live here rather than in the plugin because a preset is a description of the
 //! instrument, not of a control surface, and because a description that cannot be
 //! measured is how two notes came to quote mixing times that reproduce under no method
-//! available (R52, R53). `dsp-measure --bin presets` plays every one of these through
+//! available (`README.md`). `dsp-measure --bin presets` plays every one of these through
 //! the engine the plugin plays.
 //!
 //! Each literal is [`Settings::base`] plus what it overrides, so the source stays short
@@ -394,11 +394,11 @@ pub fn all() -> Vec<Preset> {
         // The PCM70's Circular Delays. The figure is the lap rather than the first step:
         // the base read is the *end* of the pattern and the taps fill the time before it,
         // so each repeat plays the figure again instead of smearing it
-        // (`../primitives/README.md`). Three
+        // (`../primitives/multitap/README.md`). Three
         // arrivals 292 ms apart on an 876 ms loop, hard right, hard left, centre.
         //
         // The even cluster rather than the machine, which puts its third arrival at
-        // 888 ms — 3.041 base times, not 3. R74 measured that and the uneven version
+        // 888 ms, 3.041 base times and not 3. Measured, and the uneven version
         // needs per-tap times the spine does not have; the even one is the sound and it
         // follows tempo without knowing tempo exists. At 146 BPM the lap is three beats.
         Preset {
@@ -435,7 +435,7 @@ pub fn all() -> Vec<Preset> {
         // A chorus made of the network rather than of the delay, which is the project's
         // claim pointed at the modulation family: the lines are the voices, their
         // modulation is spread evenly in phase, and at this size they land where a
-        // chorus lands. R73 measured it against the Chorus preset — the network reaches
+        // chorus lands. Measured against the Chorus preset: the network reaches
         // the same detune spread with several voices instead of one a side.
         //
         // Decay as short as the control goes, because a chorus has no tail. What is left
@@ -510,7 +510,7 @@ pub fn all() -> Vec<Preset> {
         // they land at the edges rather than across.
         //
         // Eight lines rather than four, because a ring per line leaves each group with a
-        // single voice and the field collapses back to the edges. R73.
+        // single voice and the field collapses back to the edges.
         Preset {
             id: PresetId::TriStereo,
             name: "Tri-Stereo",
@@ -1232,7 +1232,7 @@ mod tests {
         }
     }
 
-    /// The sound R72 went after, held at the level a user meets it: not a tap layout on a
+    /// The circular sound, held at the level a user meets it: not a tap layout on a
     /// bare delay but the preset, through the whole chain.
     ///
     /// What makes it a circle rather than a train is that the figure ends in the centre
@@ -1338,7 +1338,7 @@ mod tests {
         }
 
         // Balance by energy over a window: a centred voice is two equal-power halves and
-        // reads quieter than a hard-panned one sample for sample (R82 found that).
+        // reads quieter than a hard-panned one sample for sample.
         //
         // 14 ms, not the 12 it was: the lap's fourth voice landed at 11.96 ms, two samples
         // inside the window, and the eight samples the diffuser floor added to every loop
@@ -1385,7 +1385,7 @@ mod tests {
         );
     }
 
-    /// The claim the dual-digital preset makes: two delays that do not mix (R77).
+    /// The claim the dual-digital preset makes: two delays that do not mix.
     ///
     /// Cross-feed at zero is what makes it two machines rather than one that bounces, and
     /// nothing else in the chain carries a repeat across — so the only place the sides
@@ -1495,7 +1495,7 @@ mod tests {
 
     #[test]
     fn a_preset_can_be_played_without_touching_a_parameter() {
-        // The whole point of R53: a preset is a config, so applying one and running audio
+        // A preset is a config, so applying one and running audio
         // through it needs nothing from the plugin crate.
         let mut engine = crate::Engine::new(48_000.0, 64, 2.0, 0.5);
         for p in all() {

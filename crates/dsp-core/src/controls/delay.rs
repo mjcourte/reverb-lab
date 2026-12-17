@@ -20,7 +20,7 @@
 //! [`TapSpine`] axes and fills the array on its way here. The reason is a sound the spine
 //! cannot describe: the PCM70's Circular Delays wants two hard-panned taps and a centre one
 //! with the first trimmed 3 dB, and a spine that lays out even trains has no way to say
-//! that (issue #25, recipe in #51). [`Tap`] was made public and `set_taps` made to take a
+//! that. [`Tap`] was made public and `set_taps` made to take a
 //! slice for exactly this, and then no control surface ever exposed it. A front end that
 //! wants the layout writes the grid; one that wants a train still asks the spine for it.
 //!
@@ -56,14 +56,14 @@ pub struct DelaySetting {
     ///
     /// A pair rather than a scalar because the sides need not agree: at `(0, 1)` the left
     /// keeps its own train and the right carries that same train a lap behind it, with none
-    /// of its own. No symmetric setting reaches that (`../effects/README.md`).
+    /// of its own. No symmetric setting reaches that (`../effects/stereo_delay/README.md`).
     pub crossfeed: (f32, f32),
     pub damping_hz: f32,
     /// Allpass diffusion in the feedback path, 0 to 1.
     ///
     /// Beside damping and not inside `character`, because a diffuser is the geometry of
     /// the medium and the character axis is a choice of device (`character/README.md`,
-    /// `../effects/README.md`). A
+    /// `../effects/stereo_delay/README.md`). A
     /// tape machine in a stairwell is two facts.
     pub diffusion: f32,
     pub flavour: Flavour,
@@ -337,7 +337,7 @@ mod tests {
 
     /// The layout the spine cannot describe, which is why the grid is here.
     ///
-    /// Circular Delays, from #51's recipe: the loop is the whole cluster, the earlier
+    /// Circular Delays: the loop is the whole cluster, the earlier
     /// arrivals are negative spacings on the same line, and the three are panned right,
     /// left and centre with the first trimmed 3 dB. Checked as a layout rather than as a
     /// sound — `--bin taps` owns the measured train — but a spine cannot even be asked for

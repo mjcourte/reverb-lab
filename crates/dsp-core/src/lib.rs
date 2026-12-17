@@ -7,7 +7,7 @@
 //! * A component knows nothing about the signal chain, with one exception:
 //!   [`instrument::engine`] is the chain. It is here rather than in the plugin so that
 //!   what a preset does can be measured through the path it describes rather than
-//!   inferred from its parts (`instrument/README.md`, R53). Nothing outside [`instrument`]
+//!   inferred from its parts (`instrument/README.md`). Nothing outside [`instrument`]
 //!   may refer
 //!   to the order of the stages.
 //! * The layout is that distinction made visible. [`primitives`] knows nothing above it,
