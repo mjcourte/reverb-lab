@@ -7,7 +7,7 @@
 use nice_plug::prelude::*;
 use nice_plug_egui::resizable_window::ResizableWindow;
 
-use super::knob::{KNOB_CELL_HEIGHT, KNOB_WIDTH};
+use super::knob::KNOB_CELL_HEIGHT;
 use super::metrics::*;
 
 /// A caption over a run of knobs that share a target, so the target is named once.
@@ -20,7 +20,7 @@ use super::metrics::*;
 /// `horizontal_wrapped` has to know how much room the group needs before its contents are
 /// drawn, which is also why `knob` allocates an exact cell.
 pub(crate) fn group(ui: &mut egui::Ui, title: &str, wide: usize, body: impl FnOnce(&mut egui::Ui)) {
-    let width = wide as f32 * KNOB_WIDTH + (wide as f32 - 1.0) * ROW_SPACING;
+    let width = cell_width(wide);
     let cell = egui::vec2(width, KNOB_CELL_HEIGHT + GROUP_CAPTION_HEIGHT);
     ui.allocate_ui_with_layout(cell, egui::Layout::top_down(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -298,6 +298,24 @@ pub(crate) fn section(
     width: Option<f32>,
     body: impl FnOnce(&mut egui::Ui),
 ) {
+    section_sized(ui, title, width, None, body);
+}
+
+/// A section held to a height as well as a width, and reporting the height it came to.
+///
+/// The height is the inner height, inside the panel's own frame, which is what makes the
+/// figure a fixed point: `layout::section_row` feeds a measured height back in, and feeding
+/// back the outer height instead would grow the panel by its frame on every pass.
+///
+/// Only [`section`] and the row call this, which is why it takes four arguments rather than
+/// becoming the whole crate's spelling of a box.
+pub(super) fn section_sized(
+    ui: &mut egui::Ui,
+    title: &str,
+    width: Option<f32>,
+    height: Option<f32>,
+    body: impl FnOnce(&mut egui::Ui),
+) -> f32 {
     let drawn = panel().show(ui, |ui| {
         // Top-down explicitly: a frame's contents inherit the layout around it, so without
         // this a section placed in a `horizontal_top` row puts its heading to the left of
@@ -309,36 +327,62 @@ pub(crate) fn section(
                 ui.set_min_width(width);
                 ui.set_max_width(width);
             }
+            // The minimum only: a section given a row's height still grows past it if its
+            // own contents need more, and that growth is what the next pass is told about.
+            if let Some(height) = height {
+                ui.set_min_height(height);
+            }
 
             ui.label(egui::RichText::new(title).strong());
             ui.add_space(2.0);
             body(ui);
-        });
+            ui.min_rect().height()
+        })
+        .inner
     });
-    record_panel(title, width, drawn.response.rect.width());
+    record_panel(title, width, drawn.response.rect.width(), drawn.inner);
     ui.add_space(PANEL_GAP);
+    drawn.inner
 }
 
 /// Remember how wide a section's panel came out, for the test that checks they match.
 /// Compiled out entirely when not testing.
 #[cfg(test)]
-fn record_panel(title: &str, asked: Option<f32>, got: f32) {
-    PANEL_WIDTHS.with(|w| w.borrow_mut().push((title.to_string(), asked, got)));
+fn record_panel(title: &str, asked: Option<f32>, got: f32, tall: f32) {
+    PANELS.with(|w| {
+        w.borrow_mut().push(Panel {
+            title: title.to_string(),
+            asked,
+            width: got,
+            height: tall,
+        })
+    });
 }
 
 #[cfg(not(test))]
-fn record_panel(_title: &str, _asked: Option<f32>, _got: f32) {}
+fn record_panel(_title: &str, _asked: Option<f32>, _got: f32, _tall: f32) {}
+
+/// One section's panel, as it was laid out.
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub(crate) struct Panel {
+    pub title: String,
+    /// The width it was held to, or `None` where it shrink-wrapped its contents.
+    pub asked: Option<f32>,
+    pub width: f32,
+    /// The inner height, inside the frame, which is what a row holds its sections to.
+    pub height: f32,
+}
 
 #[cfg(test)]
 thread_local! {
-    static PANEL_WIDTHS: std::cell::RefCell<Vec<(String, Option<f32>, f32)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    static PANELS: std::cell::RefCell<Vec<Panel>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Forget what the last layout recorded, so a test measures its own.
 #[cfg(test)]
 pub(crate) fn clear_panel_widths() {
-    PANEL_WIDTHS.with(|w| w.borrow_mut().clear());
+    PANELS.with(|w| w.borrow_mut().clear());
 }
 
 /// How wide each section's panel came out, in the order they were laid out.
@@ -347,8 +391,8 @@ pub(crate) fn clear_panel_widths() {
 /// the rendered picture breaks the first time the finish changes. Measured rather than
 /// modelled, which is the rule `the_layout_fits_the_window` follows.
 #[cfg(test)]
-pub(crate) fn panel_widths() -> Vec<(String, Option<f32>, f32)> {
-    PANEL_WIDTHS.with(|w| w.borrow().clone())
+pub(crate) fn panel_widths() -> Vec<Panel> {
+    PANELS.with(|w| w.borrow().clone())
 }
 
 /// The frame every section sits in.

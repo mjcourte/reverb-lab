@@ -24,6 +24,6 @@ mod tests;
 mod text;
 
 pub use front::FrontEnd;
-pub use lab::{frame, render_png};
+pub use lab::{frame, frame_with, render_png};
 pub use swatch::render_swatch_png;
 pub use text::drawable_text;

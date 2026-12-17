@@ -35,6 +35,8 @@ Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.
 
 The arithmetic a panel decision rests on usually belongs to the component. Two of these do: why two line times and a tap grid cannot share a panel, and when two delay lines hold identical samples, are both in `dsp-core/src/effects/stereo_delay/README.md` and are cited rather than restated here. What is this folder's own is the one rule below.
 
+**A panel states sizes in knob cells and rows its sections.** `editor::cells` is how wide and tall a picture is said to be, and `editor::section_row` is what makes a row of boxes end level; neither asks a panel to count its own rows, and a panel that reaches for a raw point size is usually about to disagree with the knobs beside it. `../editor/README.md` has the case.
+
 **One function decides the grid's length.** It is the index of the last tap whose Level or Send is above zero, and `live_taps` is asked by both the panel and the resolve, so the two cannot disagree. A hole in the middle does not shorten the grid: a quiet T2 between two loud ones leaves T3 and T4 reachable.
 
 ## Decisions

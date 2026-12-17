@@ -7,7 +7,7 @@
 //! The row counts are hand-written, and checked against `lab.rs` by the tests below
 //! because nothing reads the columns at run time.
 
-use super::knob::KNOB_CELL_HEIGHT;
+use super::knob::{KNOB_CELL_HEIGHT, KNOB_WIDTH};
 
 /// How wide and tall the tail-modulation picture is drawn.
 pub(crate) const SCOPE_WIDTH: f32 = 300.0;
@@ -38,6 +38,34 @@ pub(super) const SECONDARY_SIZE: f32 = 11.5;
 pub(super) const WINDOW_MARGIN: i8 = 10;
 pub(super) const ROW_HEIGHT: f32 = 20.0;
 pub(crate) const ROW_SPACING: f32 = 6.0;
+
+/// How wide `n` knob cells come to, the gaps between them included.
+///
+/// One function because the arithmetic had four spellings, and they disagreed: the Delay's
+/// scope wrote `7.0 * KNOB_WIDTH` and so drew six gaps short of the knob rows it sits over.
+pub(crate) const fn cell_width(n: usize) -> f32 {
+    n as f32 * KNOB_WIDTH + (n as f32 - 1.0) * ROW_SPACING
+}
+
+/// A size in knob cells: `w` across, `h` rows down.
+///
+/// What a picture beside a run of knobs is stated in, so the two end level by construction
+/// rather than by a constant picked to look as though they do.
+pub(crate) const fn cells(w: usize, h: usize) -> egui::Vec2 {
+    egui::Vec2::new(cell_width(w), h as f32 * KNOB_CELL_HEIGHT)
+}
+
+/// How wide a preset menu is drawn, so the longest name does not set the header's width.
+///
+/// Four dials wide rather than four cells: it stands where a row of knobs would stand, and
+/// whether it should carry their gaps too is a question for a render, not for arithmetic.
+pub(crate) const PRESET_MENU_WIDTH: f32 = 4.0 * KNOB_WIDTH;
+
+/// The four knobs that shape a sweep: Shape, Skew, Bias, Jitter.
+///
+/// A count rather than a width, because what the panels do with it is centre a run of that
+/// many under a picture.
+pub(crate) const SHAPE_KNOBS: usize = 4;
 
 /// The section panels: how far the rows sit inside one, how round its corners are, how
 /// much of the ground shows through it, and the gap to the next panel down.
@@ -411,10 +439,10 @@ mod tests {
 
         let odd: Vec<_> = panels
             .iter()
-            .filter(|(_, asked, got)| match asked {
+            .filter(|p| match p.asked {
                 // A shrink-wrapped panel has no width to check against.
                 None => false,
-                Some(asked) => (got - asked - PANEL_CHROME_X).abs() > 0.5,
+                Some(asked) => (p.width - asked - PANEL_CHROME_X).abs() > 0.5,
             })
             .collect();
         assert!(

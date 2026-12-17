@@ -45,6 +45,16 @@ A panel repaints at whatever rate the host and the display agree on, so a meter 
 
 ## Decisions
 
+### A row of sections ends level by measurement, not by counting its rows
+
+A panel's width here is set by the text inside it. A selector is a wrapped grid of `selectable_label` that breaks on the width of each variant's name, so thirteen note divisions come to five rows and six topologies to four, and no constant in this crate knows that; `headless::FrontEnd::measured_size` already gave up on the same arithmetic for the same reason. Counting rows is therefore available to the Lab, whose selectors became drop-downs, and to nothing else.
+
+So `layout::section_row` lays its sections out, takes the tallest, stores it and asks egui for another pass, which is how `Grid` resolves its column widths; `max_passes` is 2, so the one discard is honoured. The height it stores and feeds back is the **inner** height, inside the panel's frame. Feeding back the outer height instead grows the panel by its frame on every pass, which is a box that creeps rather than settles.
+
+The stored height only ever grows. A row that discarded on a shrink too could sit between two heights asking for a pass forever, and in a live editor that is a panel that never stops laying itself out. The cost is that a section which genuinely gets shorter keeps the taller box until the editor is reopened, which is space in a box rather than a row that flickers.
+
+**Level is not the same as balanced, and the Delay is what showed it.** Holding the Modulation box to the Delay Lines beside it replaced a 120-point ragged step with a 120-point void. What closed the gap was stating the picture in knob cells and making it three cells tall rather than two, so the section's own contents come to what the row comes to. The row flushes the remainder; it cannot fill a section that is under-filled, and a large void in one is the panel telling you so.
+
 ### The knob is written here, and the wheel turns it without a click
 
 A knob as a sixth primitive was asked for, pointing at `egui_knob` rather than writing one. What settles it is what a crate could have supplied: the bar is `ParamSlider`'s gestures, begin and set and end around every change, reset, fine adjustment, and typing a value. **None of that is drawing.** A generic knob widget hands back an `f32`; the gesture plumbing, the `ParamSetter` calls and the entry buffer would have been written here anyway, and the arc is about twenty lines.

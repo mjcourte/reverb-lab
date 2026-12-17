@@ -8,7 +8,7 @@
 
 use nice_plug::prelude::*;
 
-use super::metrics::ROW_SPACING;
+use super::metrics::{cell_width, ROW_SPACING};
 use super::widgets::{explain, secondary, tertiary};
 
 /// Close to `KNOB_WIDTH` on purpose. The end labels sit at the two ends of the arc, so a
@@ -55,8 +55,7 @@ pub(crate) const KNOBS_PER_ROW: usize = 4;
 /// The gap `knobs` leaves under each wrapped row.
 const KNOB_ROW_GAP: f32 = 4.0;
 
-const KNOBS_ROW_WIDTH: f32 =
-    KNOBS_PER_ROW as f32 * KNOB_WIDTH + (KNOBS_PER_ROW as f32 - 1.0) * ROW_SPACING;
+const KNOBS_ROW_WIDTH: f32 = cell_width(KNOBS_PER_ROW);
 
 /// The fraction of a turn left open at the bottom of the dial.
 const KNOB_GAP_TURNS: f32 = 0.28;

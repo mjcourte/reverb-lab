@@ -8,8 +8,9 @@ use super::params::{publish_times, resolved_times, sweep_ceiling_ms, DelayParams
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    choice, chrome, knob, knob_enabled, knob_linked, knob_switched, knobs, picker, scope, section,
-    sweep_picture, title, user_bank_row, SweepVoice, Trace, UserBank, KNOB_CELL_HEIGHT, KNOB_WIDTH,
+    cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_linked, knob_switched,
+    knobs, picker, scope, section_row, sweep_picture, title, user_bank_row, SweepVoice, Trace,
+    UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
@@ -30,20 +31,13 @@ pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Delay.measured_size()
 }
 
-/// How wide the sweep picture is drawn, and how tall.
-/// Wide enough that the bottom row of the panel reaches the same width as the three sections
-/// above it, and exactly two knob cells tall.
+/// How wide the sweep picture is drawn, and how tall, in knob cells.
 ///
-/// The height is not a look: the picture sits over one row of knobs and beside a column of
-/// three, so at two cells the two columns end level and the section needs no packing to
-/// square itself off.
-const SCOPE_SIZE: egui::Vec2 = egui::Vec2::new(7.0 * KNOB_WIDTH, 2.0 * KNOB_CELL_HEIGHT);
-
-/// The gap between the picture and the knobs under it, so they are not hard against it.
-const SCOPE_KNOB_GAP: f32 = 6.0;
-
-/// How wide the preset menu is drawn, so the longest name does not set the header's width.
-const PRESET_MENU_WIDTH: f32 = 4.0 * KNOB_WIDTH;
+/// Three cells tall is what makes this section's two columns fill the row rather than being
+/// padded out to it: the picture and the shape knobs under it come to four cells and a gap,
+/// which is what the Delay Lines beside them come to. Nine wide is what carries the lower
+/// row of the panel out to the width of the three sections above it.
+const SCOPE_SIZE: egui::Vec2 = cells(9, 3);
 
 pub fn default_state() -> Arc<EguiEditorState> {
     // Measuring computes the window size, so it cannot be asked for here. Any size will
@@ -122,8 +116,8 @@ pub fn panel(
             // Three short sections over two tall ones. The tall pair are the two halves of
             // what this plugin is, the lines, and what sweeps them, and giving them the
             // full height is what lets the picture be big enough to read.
-            ui.horizontal_top(|ui| {
-                section(ui, "Ducking", None, |ui| {
+            section_row(ui, "delay-top", |row| {
+                row.section("Ducking", |ui| {
                     knobs(ui, |ui| {
                         knob(ui, "Duck", &p.duck_amount, setter);
                         // Zero is off, which is why there is no separate switch, and why
@@ -139,7 +133,7 @@ pub fn panel(
                 // coming off the medium and Character is the electronics after it, and the
                 // spine already takes the one as an argument to the other, so a panel that
                 // put them in different boxes was describing two things where there is one.
-                section(ui, "Medium", None, |ui| {
+                row.section("Medium", |ui| {
                     ui.horizontal_top(|ui| {
                         choice(ui, "Device", &p.device, setter);
                         ui.vertical(|ui| {
@@ -152,7 +146,7 @@ pub fn panel(
                     });
                 });
 
-                section(ui, "Output", None, |ui| {
+                row.section("Output", |ui| {
                     knobs(ui, |ui| {
                         knob(ui, "Wet HP", &p.post_highpass, setter);
                         knob(ui, "Wet LP", &p.post_lowpass, setter);
@@ -162,8 +156,8 @@ pub fn panel(
                 });
             });
 
-            ui.horizontal_top(|ui| {
-                section(ui, "Delay Lines", None, |ui| {
+            section_row(ui, "delay-lines", |row| {
+                row.section("Delay Lines", |ui| {
                     knobs(ui, |ui| {
                         // Sync sits in each cell because it speaks about that knob: on, the
                         // division drives the side and the ms knob is not in the path at
@@ -200,7 +194,7 @@ pub fn panel(
                 // subject: the knobs say what the sweep's shape is and the picture says what
                 // that looks like, and a frame between them made the picture read as a
                 // readout belonging to nothing in particular.
-                section(ui, "Modulation", None, |ui| {
+                row.section("Modulation", |ui| {
                     // The three that say how far and how fast stand beside the picture they
                     // describe; the four that shape the curve run underneath it, as
                     // Modulation lays the same four out. Grouping by what a control does
@@ -214,7 +208,7 @@ pub fn panel(
                         ui.vertical(|ui| {
                             sweep_view(ui, p);
                             ui.add_space(SCOPE_KNOB_GAP);
-                            centred_knobs(ui, 4, |ui| {
+                            centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
                                 knob(ui, "Shape", &p.mod_shape, setter);
                                 knob(ui, "Skew", &p.mod_skew, setter);
                                 knob(ui, "Bias", &p.mod_bias, setter);
@@ -226,18 +220,6 @@ pub fn panel(
             });
         });
     })
-}
-
-/// Centre a row of `n` knobs under the picture above it.
-///
-/// The row is narrower than the trace, and left-aligned it reads as a row that ran out
-/// rather than as a row belonging to the picture.
-fn centred_knobs(ui: &mut egui::Ui, n: usize, body: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        let slack = SCOPE_SIZE.x - n as f32 * KNOB_WIDTH;
-        ui.add_space((slack * 0.5).max(0.0));
-        body(ui);
-    });
 }
 
 /// The picture: what the sweep does to each line, in milliseconds about where it rests.

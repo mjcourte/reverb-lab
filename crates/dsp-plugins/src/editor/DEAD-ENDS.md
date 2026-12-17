@@ -2,6 +2,22 @@
 
 Ideas tried or argued through to a conclusion, with the measurement that closed them. `README.md` is what is here and how it works.
 
+### A layout crate instead of the two containers written here
+
+**The idea.** Flex or grid layout is a solved problem; take `egui_flex`, `egui_taffy` or similar off the shelf rather than writing the arrangement by hand.
+
+**Why it is closed.** Nothing here is a layout engine. What the panels needed, measured across the twelve of them, was a row of boxes that ends level and a run of knobs centred under a picture: `layout.rs` is sixty lines over `horizontal_top`, `horizontal` and `add_space`, all of which egui already has. A flex engine would arrive with a second sizing model beside the knob cell, and the trap the `egui_knob` entry below records applies here too, a crate named for a widget being a different crate at a different egui version.
+
+**The general lesson.** Count what the duplication actually is before reaching for a dependency to remove it. Nine declarations of one gap and four spellings of one arithmetic are a missing constant, not a missing layout engine.
+
+### Stating each section's size in knob cells instead of measuring it
+
+**The idea.** Extend what the Lab does: give every section a declared footprint in cells, `COLUMN_ROWS` and its three companions generalised, and size a row from the declared numbers with no second pass.
+
+**Why it is closed.** The Lab can count only because it turned its multi-row selectors into drop-downs. The twelve front ends keep theirs as wrapped grids of `selectable_label`, which break on the width of each variant's text; thirteen note divisions come to five rows and six topologies to four, and a declared count would be a second number to keep in step with the first. `headless::FrontEnd::measured_size` had already closed this question for the window size, in the same words: measured rather than added up.
+
+**The general lesson.** A model of a layout is only cheaper than the layout where the layout cannot surprise you. Text decides these widths, so it can.
+
 ### `egui_knob` instead of a knob written here
 
 **The idea.** A knob is a solved widget; take one off the shelf.

@@ -603,9 +603,9 @@ fn the_scope_is_as_wide_as_the_row_of_sections_above_it() {
     let width = |name: &str| {
         panels
             .iter()
-            .find(|(title, _, _)| title == name)
+            .find(|p| p.title == name)
             .unwrap_or_else(|| panic!("no {name} panel was laid out, in {panels:?}"))
-            .2
+            .width
     };
 
     let row = ["Tremolo", "Bands", "Medium", "Output"];
