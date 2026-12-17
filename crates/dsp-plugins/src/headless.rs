@@ -29,6 +29,8 @@ use nice_plug::prelude::Params;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+include!(concat!(env!("OUT_DIR"), "/panel_sources.rs"));
+
 /// A `GuiContext` with no host behind it.
 ///
 /// Parameter gestures are counted rather than applied. Counting is not decoration: a
@@ -511,8 +513,6 @@ impl FrontEnd {
         match self {
             FrontEnd::Delay => {
                 out.extend(param_text(&crate::front::delay::DelayParams::default()));
-                out.extend(literals(include_str!("front/delay/mod.rs")));
-                out.extend(literals(include_str!("front/delay/presets.rs")));
                 for preset in crate::front::delay::PRESETS {
                     out.push(preset.name.to_string());
                     out.push(preset.note.to_string());
@@ -521,7 +521,6 @@ impl FrontEnd {
             FrontEnd::Reverb => {
                 let params = crate::front::reverb::ReverbParams::default();
                 out.extend(param_text(&params));
-                out.extend(literals(include_str!("front/reverb/mod.rs")));
                 for preset in presets::all() {
                     if preset.family == dsp_core::Family::Reverb {
                         out.push(preset.name.to_string());
@@ -531,9 +530,6 @@ impl FrontEnd {
             }
             FrontEnd::Tremolo => {
                 out.extend(param_text(&crate::front::tremolo::TremoloParams::default()));
-                out.extend(literals(include_str!("front/tremolo/mod.rs")));
-                out.extend(literals(include_str!("front/tremolo/cycle.rs")));
-                out.extend(literals(include_str!("front/tremolo/presets.rs")));
                 for preset in crate::front::tremolo::PRESETS {
                     out.push(preset.name.to_string());
                     out.push(preset.note.to_string());
@@ -543,14 +539,9 @@ impl FrontEnd {
                 out.extend(param_text(
                     &crate::front::micropitch::MicropitchParams::default(),
                 ));
-                out.extend(literals(include_str!("front/micropitch/mod.rs")));
-                out.extend(literals(include_str!("front/micropitch/presets.rs")));
-                out.extend(literals(include_str!("front/micropitch/voices.rs")));
             }
             FrontEnd::Mega => {
                 out.extend(param_text(&crate::front::mega::MegaParams::default()));
-                out.extend(literals(include_str!("front/mega/mod.rs")));
-                out.extend(literals(include_str!("front/mega/presets.rs")));
                 for preset in crate::front::mega::PRESETS {
                     out.push(preset.name.to_string());
                     out.push(preset.note.to_string());
@@ -558,8 +549,6 @@ impl FrontEnd {
             }
             FrontEnd::Mono => {
                 out.extend(param_text(&crate::front::mono::MonoParams::default()));
-                out.extend(literals(include_str!("front/mono/mod.rs")));
-                out.extend(literals(include_str!("front/mono/presets.rs")));
                 for preset in crate::front::mono::PRESETS {
                     out.push(preset.name.to_string());
                     out.push(preset.note.to_string());
@@ -569,8 +558,6 @@ impl FrontEnd {
                 out.extend(param_text(
                     &crate::front::multitap::MultitapParams::default(),
                 ));
-                out.extend(literals(include_str!("front/multitap/mod.rs")));
-                out.extend(literals(include_str!("front/multitap/presets.rs")));
                 for preset in crate::front::multitap::PRESETS {
                     out.push(preset.name.to_string());
                     out.push(preset.note.to_string());
@@ -580,37 +567,25 @@ impl FrontEnd {
                 out.extend(param_text(
                     &crate::front::modulation::ModulationParams::default(),
                 ));
-                out.extend(literals(include_str!("front/modulation/mod.rs")));
-                out.extend(literals(include_str!("front/modulation/sweep.rs")));
-                out.extend(literals(include_str!("front/modulation/presets.rs")));
             }
             FrontEnd::Phaser => {
                 out.extend(param_text(&crate::front::phaser::PhaserParams::default()));
-                out.extend(literals(include_str!("front/phaser/mod.rs")));
-                out.extend(literals(include_str!("front/phaser/notch.rs")));
-                out.extend(literals(include_str!("front/phaser/presets.rs")));
             }
             FrontEnd::Spring => {
                 out.extend(param_text(&crate::front::spring::SpringParams::default()));
-                out.extend(literals(include_str!("front/spring/mod.rs")));
-                out.extend(literals(include_str!("front/spring/presets.rs")));
             }
             FrontEnd::Flutter => {
                 out.extend(param_text(&crate::front::flutter::FlutterParams::default()));
-                out.extend(literals(include_str!("front/flutter/mod.rs")));
-                out.extend(literals(include_str!("front/flutter/presets.rs")));
             }
             FrontEnd::Ring => {
                 out.extend(param_text(&crate::front::ring::RingParams::default()));
-                out.extend(literals(include_str!("front/ring/mod.rs")));
-                out.extend(literals(include_str!("front/ring/presets.rs")));
             }
         }
-        // Every panel is built from the same helpers, so their labels can reach any of
-        // them regardless of whose source the control is written in.
-        out.extend(literals(include_str!("editor/mod.rs")));
-        out.extend(literals(include_str!("editor/knob.rs")));
-        out.extend(literals(include_str!("editor/scope.rs")));
+        // This panel's own source, then the shared helpers: every panel is built from the
+        // same ones, so their labels can reach any of it regardless of whose source the
+        // control is written in.
+        out.extend(literals_under(&format!("front/{}/", self.label())));
+        out.extend(literals_under("editor/"));
         out
     }
 }
@@ -634,12 +609,32 @@ fn param_text(params: &impl Params) -> Vec<String> {
     out
 }
 
-/// Every `"..."` literal in a source file.
+/// Every `"..."` literal in the panel sources under `served`.
 ///
-/// Assembled rather than listed, because a hand-written list of labels is a list that
-/// rots: it would be correct on the day it was written and silently incomplete after the
-/// next control was added. Nothing enumerates the labels at run time, so the source is the
-/// only honest enumeration.
+/// `build.rs` gathers the sources, so adding a file to a panel adds it here. Naming them
+/// was the alternative and it is the one that rots: a sibling left off the list is silently
+/// unscanned, and the test that reads this goes on passing while proving less.
+///
+/// Asserts that the prefix matched something, because an empty harvest is exactly the
+/// failure being guarded against and it reads as a pass everywhere else.
+fn literals_under(served: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut matched = 0usize;
+    for (path, source) in SOURCES {
+        if path.starts_with(served) {
+            matched += 1;
+            out.extend(literals(source));
+        }
+    }
+    assert!(
+        matched > 0,
+        "no panel source is served under {served:?}, so nothing was harvested: a folder \
+         was renamed and `build.rs` no longer reaches it"
+    );
+    out
+}
+
+/// Every `"..."` literal in a source file.
 fn literals(source: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut chars = source.char_indices().peekable();
@@ -669,9 +664,9 @@ fn literals(source: &str) -> Vec<String> {
 ///
 /// Assembled rather than listed, because a hand-written list of labels is a list that
 /// rots: it would be correct on the day it was written and silently incomplete after the
-/// next control was added. The literals come out of `editor.rs` itself, which is the same
-/// trick the column-count test uses: nothing enumerates the labels at run time, so the
-/// source is the only honest enumeration.
+/// next control was added. The literals come out of the editor's own source, which is the
+/// same trick the column-count test uses: nothing enumerates the labels at run time, so
+/// the source is the only honest enumeration.
 pub fn drawable_text(params: &LabParams) -> Vec<String> {
     let mut out = vec![
         // Not reachable from the parameters or the source scan: the window title is
@@ -689,9 +684,7 @@ pub fn drawable_text(params: &LabParams) -> Vec<String> {
 
     // Section headings, row labels and the notes paragraph, taken from the layout's own
     // source. Any `"..."` literal in it is something that can reach a label.
-    out.extend(literals(include_str!("editor/mod.rs")));
-    out.extend(literals(include_str!("editor/knob.rs")));
-    out.extend(literals(include_str!("editor/scope.rs")));
+    out.extend(literals_under("editor/"));
 
     out
 }
