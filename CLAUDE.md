@@ -9,6 +9,7 @@ This page adds only what is true for an agent and would be noise for a human.
 ## Writing as an agent
 
 - Use fewer words when fewer words will do. The instinct to be thorough reads as padding.
+- **Never count the contents of a folder in prose.** No "this crate holds 13 plugins", no "thirty seven tools live here". A tally is stale the next time someone adds a file, so it churns a doc for nothing and a human would never have written it. Name the kinds of thing and what they are for, and let the directory listing be the count.
 - **Start LLM-authored GitHub prose with a `# claude` H1**, so authorship is never in doubt: issue bodies, pull request descriptions, comments.
 - **Never mutate text above that header.** It is the human's editorialising or summary. A body or comment beginning `# matt` has been edited by hand, so preserve that section outright and add below it.
 
