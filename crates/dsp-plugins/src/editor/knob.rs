@@ -14,7 +14,7 @@ use super::{explain, secondary, tertiary, ROW_SPACING};
 /// Close to `KNOB_WIDTH` on purpose. The end labels sit at the two ends of the arc, so a
 /// dial much narrower than its cell puts them out past the dial where they read as the
 /// neighbouring knob's rather than this one's.
-const KNOB_DIAMETER: f32 = 52.0;
+pub(crate) const KNOB_DIAMETER: f32 = 52.0;
 
 /// The cell a knob occupies across, which is wider than the dial: the labels under it are
 /// what set this, not the dial.
@@ -33,7 +33,7 @@ const KNOB_PILL_WIDTH: f32 = KNOB_WIDTH - KNOB_PILL_INSET;
 
 /// The label and the value readout. Shorter than `ROW_HEIGHT`: a knob cell stacks four
 /// things, so a couple of points each is a row of knobs per column.
-const KNOB_TEXT_HEIGHT: f32 = 16.0;
+pub(crate) const KNOB_TEXT_HEIGHT: f32 = 16.0;
 
 /// How thick the track and the filled arc are drawn.
 const KNOB_TRACK: f32 = 4.0;

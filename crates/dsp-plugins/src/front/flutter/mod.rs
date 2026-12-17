@@ -45,12 +45,13 @@ mod presets;
 pub use presets::{Preset, PRESETS};
 
 use crate::editor::{
-    chrome, group, knob, knobs, scope, section, title, user_bank_row, Trace, UserBank, KNOB_WIDTH,
-    ROW_SPACING, SCOPE_POINTS,
+    chrome, group, knob, knobs, lfo_cycle, meter, scope, section, title, user_bank_row,
+    MeterOrigin, Trace, UserBank, KNOB_WIDTH, ROW_SPACING,
 };
+use crate::meters::{Meters, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
-use dsp_core::{Compressor, DenormalGuard, Lfo};
+use dsp_core::{Compressor, DenormalGuard};
 
 /// The name on the panel and the name the host lists, which are one fact.
 const TITLE: &str = "BitShop Flutter";
@@ -100,6 +101,12 @@ pub struct FlutterParams {
     pub mix: FloatParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
+
+    /// What the audio thread is seeing, for the two bars on the panel. Not a parameter:
+    /// nothing sets it, no host automates it, and a patch does not carry it. It travels
+    /// here because the editor is built from the parameters and this is what the editor
+    /// has to read.
+    pub meters: Arc<Meters>,
 }
 
 impl Default for FlutterParams {
@@ -258,6 +265,7 @@ impl Default for FlutterParams {
                 .with_value_to_string(formatters::v2s_f32_percentage(0))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
 
+            meters: Arc::new(Meters::new()),
             output_gain: FloatParam::new(
                 "Out Gain",
                 1.0,
@@ -284,12 +292,20 @@ pub fn default_state() -> Arc<EguiEditorState> {
 pub struct BitShopFlutter {
     params: Arc<FlutterParams>,
     comp: Compressor,
+    /// The rate the host last activated at, which the meters need to turn a block into an
+    /// amount of time. The compressor keeps its own; this is the same number and not a
+    /// second opinion, because both are set from `activate` and nothing else writes it.
+    sample_rate: f32,
 }
 
 impl Default for BitShopFlutter {
     fn default() -> Self {
         Self {
             params: Arc::new(FlutterParams::default()),
+            // Both from the same guess, and both replaced the moment a host activates
+            // this: a plugin that has never been activated has processed nothing, so the
+            // only thing either number has to be is finite.
+            sample_rate: 48_000.0,
             comp: Compressor::new(48_000.0),
         }
     }
@@ -327,11 +343,14 @@ impl Plugin for BitShopFlutter {
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
         self.comp.prepare(buffer_config.sample_rate);
+        self.sample_rate = buffer_config.sample_rate;
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
         self.comp.reset();
+        self.params.meters.reset();
     }
 
     fn process(
@@ -359,6 +378,12 @@ impl Plugin for BitShopFlutter {
             p.flutter_jitter.value(),
         );
 
+        // The peak of what leaves, and the reduction in force when the block ends. Both
+        // are taken here rather than inside the compressor, because the level the panel
+        // should show is the one the host receives: output gain included, and after the
+        // mix has put the dry signal back.
+        let mut peak = 0.0f32;
+        let mut frames = 0usize;
         for mut frame in buffer.iter_samples() {
             let (l, r) = {
                 let mut it = frame.iter_mut();
@@ -368,10 +393,19 @@ impl Plugin for BitShopFlutter {
             };
             let (wl, wr) = self.comp.process_sample(l, r);
             let gain = p.output_gain.smoothed.next();
+            let (out_l, out_r) = (wl * gain, wr * gain);
+            peak = peak.max(out_l.abs()).max(out_r.abs());
+            frames += 1;
             let mut it = frame.iter_mut();
-            *it.next().unwrap() = wl * gain;
-            *it.next().unwrap() = wr * gain;
+            *it.next().unwrap() = out_l;
+            *it.next().unwrap() = out_r;
         }
+        p.meters.feed(
+            peak,
+            self.comp.gain_reduction_db(),
+            frames,
+            self.sample_rate,
+        );
 
         ProcessStatus::Normal
     }
@@ -466,9 +500,28 @@ pub fn panel(
             });
 
             section(ui, "Output", None, |ui| {
+                // The two bars in the row with the two knobs that move them: Out Gain
+                // raises the level bar directly, and Mix decides how much of the
+                // compressed signal — and so how much of the reduction — reaches it. A
+                // meter section of its own would have put the readings a panel away from
+                // the controls they answer to.
                 knobs(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
+                    meter(
+                        ui,
+                        "Out",
+                        p.meters.level_db(),
+                        (METER_FLOOR_DB, METER_CEILING_DB),
+                        MeterOrigin::Bottom,
+                    );
+                    meter(
+                        ui,
+                        "Reduction",
+                        p.meters.reduction_db(),
+                        (GR_FLOOR_DB, 0.0),
+                        MeterOrigin::Top,
+                    );
                 });
             });
         });
@@ -520,51 +573,86 @@ pub fn panel(
                     knob(ui, "Rate", &p.flutter_rate, setter);
                 });
             });
-            knobs(ui, |ui| {
-                group(ui, "Waveform", 4, |ui| {
-                    knob(ui, "Shape", &p.flutter_shape, setter);
-                    knob(ui, "Skew", &p.flutter_skew, setter);
-                    knob(ui, "Bias", &p.flutter_bias, setter);
-                    knob(ui, "Jitter", &p.flutter_jitter, setter);
+            // The bare cycle beside the four knobs that shape it, because the trace
+            // above is the threshold and the threshold stops moving when Sweep is shut.
+            // These four still do something there — the oscillator drives Release
+            // Flutter as well — and this is the only picture that shows it. Minus one
+            // to one, which is the oscillator's own range: what the two destinations
+            // make of it is their scale, not this one.
+            ui.horizontal(|ui| {
+                knobs(ui, |ui| {
+                    group(ui, "Waveform", 4, |ui| {
+                        knob(ui, "Shape", &p.flutter_shape, setter);
+                        knob(ui, "Skew", &p.flutter_skew, setter);
+                        knob(ui, "Bias", &p.flutter_bias, setter);
+                        knob(ui, "Jitter", &p.flutter_jitter, setter);
+                    });
                 });
+                ui.add_space(SCOPE_KNOB_GAP);
+                let (wave, window_ms) = wave(p);
+                scope(
+                    ui,
+                    egui::vec2(WAVE_WIDTH, WAVE_HEIGHT),
+                    &[Trace {
+                        points: &wave,
+                        weight: 1.0,
+                    }],
+                    (-1.0, 1.0),
+                    0.0,
+                    window_ms,
+                    "",
+                );
             });
         });
     })
 }
 
+/// How deep the reduction bar goes.
+///
+/// Twenty-four decibels is past where this compressor is being used as a compressor and
+/// into where it is being used as an effect, so a bar on the floor is a statement rather
+/// than a scale that ran out. The level bar keeps the meter module\x27s own floor, which is a
+/// level and not a reduction.
+const GR_FLOOR_DB: f32 = -24.0;
+
 const SCOPE_WIDTH: f32 = 300.0;
+
+/// The waveform picture beside the shape knobs, which is smaller than the trace above it
+/// because it is a reference and not the subject: the threshold is what the panel is for.
+const WAVE_WIDTH: f32 = 180.0;
+const WAVE_HEIGHT: f32 = 96.0;
 const SCOPE_HEIGHT: f32 = 128.0;
 /// Between the picture and the controls under it, so the two read as one block rather
 /// than as a box that happens to sit above some knobs.
 const SCOPE_KNOB_GAP: f32 = 10.0;
 
-/// The swept threshold over one cycle, in decibels, and the window it spans in
-/// milliseconds.
+/// The bare oscillator over one cycle, and the window it spans in milliseconds.
 ///
-/// Built from a [`Lfo`] carrying the panel's own shape settings, so the curve comes from
-/// the code the audio runs through rather than from a second idea of what the waveform is.
-/// Jitter makes each cycle differ from the last, which is the point of it, so the picture
-/// is one cycle of many rather than the cycle.
-fn sweep_trace(p: &FlutterParams) -> (Vec<f32>, f32) {
-    let rate = p.flutter_rate.value().max(1e-4);
-    let window_secs = 1.0 / rate;
-    // One sample per scope point across the window, so exactly one cycle is drawn
-    // whatever the rate is.
-    let mut lfo = Lfo::new(rate, SCOPE_POINTS as f32 / window_secs);
-    lfo.set_shape_axis(p.flutter_shape.value());
-    lfo.set_skew(p.flutter_skew.value());
-    lfo.set_bias(p.flutter_bias.value());
-    lfo.set_jitter(p.flutter_jitter.value());
+/// The panel's own shape settings through [`lfo_cycle`], so the curve comes from the code
+/// the audio runs through rather than from a second idea of what the waveform is. Jitter
+/// makes each cycle differ from the last, which is the point of it, so the picture is one
+/// cycle of many rather than the cycle.
+fn wave(p: &FlutterParams) -> (Vec<f32>, f32) {
+    lfo_cycle(
+        p.flutter_rate.value(),
+        p.flutter_shape.value(),
+        p.flutter_skew.value(),
+        p.flutter_bias.value(),
+        p.flutter_jitter.value(),
+    )
+}
 
+/// The swept threshold over one cycle, in decibels: the wave through the law the
+/// compressor evaluates, about the threshold it rests at.
+fn sweep_trace(p: &FlutterParams) -> (Vec<f32>, f32) {
+    let (wave, window_ms) = wave(p);
     let rest = p.threshold.value();
     let sweep = p.flutter_sweep.value();
-    let mut points = Vec::with_capacity(SCOPE_POINTS + 1);
-    for _ in 0..=SCOPE_POINTS {
-        // The same expression `Compressor::threshold_now_db` evaluates.
-        points.push(rest + sweep * lfo.value());
-        lfo.advance(1);
-    }
-    (points, window_secs * 1000.0)
+    // The same expression `Compressor::threshold_now_db` evaluates.
+    (
+        wave.into_iter().map(|v| rest + sweep * v).collect(),
+        window_ms,
+    )
 }
 
 fn preset_row(

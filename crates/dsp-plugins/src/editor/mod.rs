@@ -45,6 +45,7 @@ use crate::{presets, LabParams};
 /// stake in any of that — and they are what gets tuned by hand, so they are where a hand
 /// can find them.
 mod knob;
+mod meter;
 mod scope;
 mod sweep;
 mod userbank;
@@ -52,7 +53,8 @@ mod userbank;
 pub(crate) use knob::{
     knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
-pub(crate) use scope::{scope, Trace, SCOPE_POINTS};
+pub(crate) use meter::{meter, MeterOrigin};
+pub(crate) use scope::{lfo_cycle, scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_picture, SweepVoice};
 pub(crate) use userbank::user_bank_row;
 pub use userbank::UserBank;
@@ -1159,10 +1161,10 @@ pub(crate) fn layout(
                         dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
                         // No topology menu, and no ring controls under it. The rings and the
                         // ping-pong walk were asked for by three presets — Ping Pong Delay,
-                        // Dual Mono Delay and Tri-Stereo — and those are the Delay.s and the
-                        // Modulation.s subject now, each re-cut against the panel that owns
+                        // Dual Mono Delay and Tri-Stereo — and those are the Delay's and the
+                        // Modulation's subject now, each re-cut against the panel that owns
                         // it. What is left here is a delay into a reverb, and a reverb on
-                        // this panel scatters, as the Reverb front end.s already does. The
+                        // this panel scatters, as the Reverb front end's already does. The
                         // core keeps both walks: `dsp-measure --bin topology` is what they
                         // are measured by, and nothing here decides that.
                         knobs(ui, |ui| {
@@ -1212,8 +1214,8 @@ pub(crate) fn layout(
                             });
                             // Shape beside Skew, as the late sweep draws its own wave: the
                             // shape is an axis now rather than a menu of three landmarks,
-                            // and what the cycle looks like is one caption. The sweep.s
-                            // stereo phase sits with the delay.s own stereo controls, which
+                            // and what the cycle looks like is one caption. The sweep's
+                            // stereo phase sits with the delay's own stereo controls, which
                             // is where there was a row for it.
                             group(ui, "Early Wave", 2, |ui| {
                                 knob(ui, "Shape", &p.early.mod_shape, setter);

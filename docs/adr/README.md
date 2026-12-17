@@ -106,3 +106,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [0072](0072-a-detune-that-sits-still-is-a-comb.md) | A detune that sits still is a comb, so it drifts, and the pair drifts in opposition | Accepted |
 | [0073](0073-ring-modulation-is-the-same-axis-as-tremolo-and-a-second-block.md) | Ring modulation is one control with tremolo, and a second block all the same | Accepted |
 | [0074](0074-a-user-preset-is-plain-values-in-the-players-own-folder.md) | A user preset is plain values in the player's own folder, and carries the parameters the host cannot see | Accepted |
+| [0075](0075-a-meter-is-not-a-parameter-and-its-ballistics-belong-to-the-audio-thread.md) | A meter is not a parameter, and its ballistics belong to the audio thread | Accepted |

@@ -356,7 +356,7 @@ impl EarlyGroup {
             )
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
-            // An axis, as the late sweep.s shape knob is and as every other front end.s is:
+            // An axis, as the late sweep's shape knob is and as every other front end's is:
             // -1 triangle, 0 sine, +1 square, with everything between it reachable.
             mod_shape: FloatParam::new(
                 "Mod Shape",
@@ -1720,7 +1720,7 @@ mod tests {
     fn the_delay_presets_and_the_reverb_presets_are_actually_different() {
         // A preset list where everything sounds alike is worse than none, because it
         // suggests the space has been explored when it has not.
-        // The core catalogue rather than this crate.s surface, which now carries only the
+        // The core catalogue rather than this crate's surface, which now carries only the
         // families a front end here loads: the delay sounds this contrasts against are the
         // Delay and Multitap plugins. own, and the space being explored is the core.s.
         let all = dsp_core::instrument::presets::all();

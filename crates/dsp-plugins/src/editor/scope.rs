@@ -138,3 +138,42 @@ pub(crate) fn scope(
         format!("{x_span:.0} ms"),
     );
 }
+
+/// One cycle of an oscillator, as the panels that draw one all want it.
+///
+/// Beside [`SCOPE_POINTS`] and for its reason: three panels draw a cycle of the same
+/// oscillator through three different laws — a threshold in decibels, a carrier's gain, the
+/// bare wave — and the walk itself was the part they would each have written out again.
+/// What a caller does with the points is its own; getting the same curve the audio would
+/// run is not.
+///
+/// The sample rate is `SCOPE_POINTS` a cycle whatever the rate is, so exactly one cycle is
+/// drawn and the jitter's corner keeps the same number of wobbles per cycle it has at audio
+/// rate, the corner and the rate scaling together. The oscillator is fresh every call, so a
+/// jittered cycle is a fixed picture of what jitter does rather than a live trace of what it
+/// is doing this second.
+///
+/// Returns the points, one more than [`SCOPE_POINTS`] so the cycle closes, and how long the
+/// window is in milliseconds.
+pub(crate) fn lfo_cycle(
+    rate_hz: f32,
+    shape: f32,
+    skew: f32,
+    bias: f32,
+    jitter: f32,
+) -> (Vec<f32>, f32) {
+    let rate = rate_hz.max(1e-4);
+    let window_secs = 1.0 / rate;
+    let mut lfo = dsp_core::Lfo::new(rate, SCOPE_POINTS as f32 / window_secs);
+    lfo.set_shape_axis(shape);
+    lfo.set_skew(skew);
+    lfo.set_bias(bias);
+    lfo.set_jitter(jitter);
+
+    let mut points = Vec::with_capacity(SCOPE_POINTS + 1);
+    for _ in 0..=SCOPE_POINTS {
+        points.push(lfo.value());
+        lfo.advance(1);
+    }
+    (points, window_secs * 1000.0)
+}

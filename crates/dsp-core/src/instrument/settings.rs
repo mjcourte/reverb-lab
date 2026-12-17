@@ -164,8 +164,8 @@ pub struct Settings {
     pub mod_rate_hz: f32,
     /// Where the sweep sits on the shape axis: -1 triangle, 0 sine, +1 square.
     ///
-    /// An axis rather than a named landmark, as the late sweep.s shape is and as every
-    /// front end.s own shape knob is: the landmark route reached the same oscillator but
+    /// An axis rather than a named landmark, as the late sweep's shape is and as every
+    /// front end's own shape knob is: the landmark route reached the same oscillator but
     /// `DelaySetting::apply_to` writes the axis after it, so a `Settings` that named a
     /// square and left the axis alone was heard as a sine.
     pub mod_shape_axis: f32,

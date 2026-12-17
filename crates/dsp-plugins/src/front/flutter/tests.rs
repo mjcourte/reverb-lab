@@ -279,3 +279,46 @@ fn the_scope_window_is_one_cycle_of_whatever_the_rate_is() {
         );
     }
 }
+
+/// The waveform picture moves when the threshold trace cannot.
+///
+/// With Sweep shut the trace above it is flat, and that is the honest picture: the
+/// threshold is not moving. The oscillator still is — it sets the release as well — and the
+/// four shape knobs are live controls either way. The picture beside them is the only thing
+/// on the panel that shows that, which is the whole reason it is there.
+#[test]
+fn the_waveform_picture_moves_with_the_sweep_shut() {
+    let p = FlutterParams::default();
+    unsafe { p.flutter_sweep._internal_set_plain_value(0.0) };
+
+    let (threshold, _) = sweep_trace(&p);
+    let flat = threshold
+        .windows(2)
+        .all(|pair| (pair[0] - pair[1]).abs() < 1e-6);
+    assert!(flat, "the threshold trace moved with the sweep shut");
+
+    let (wave, _) = wave(&p);
+    let lo = wave.iter().copied().fold(f32::INFINITY, f32::min);
+    let hi = wave.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        hi - lo > 1.5,
+        "the waveform picture spans {} with the sweep shut, which is nearly flat",
+        hi - lo
+    );
+    assert!(
+        wave.iter().all(|v| (-1.001..=1.001).contains(v)),
+        "the picture left the oscillator's own range: {lo} to {hi}"
+    );
+}
+
+/// The meters start at rest rather than at whatever the last session saw.
+///
+/// A patch does not carry them and a freshly built plugin has processed nothing, so the
+/// bars have nothing to report: a level bar that opened part-full would be the one reading
+/// on the panel that was not a measurement.
+#[test]
+fn the_meters_open_with_nothing_to_report() {
+    let p = FlutterParams::default();
+    assert_eq!(p.meters.level_db(), crate::meters::METER_FLOOR_DB);
+    assert_eq!(p.meters.reduction_db(), 0.0);
+}

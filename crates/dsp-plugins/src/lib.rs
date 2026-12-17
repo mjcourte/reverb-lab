@@ -44,6 +44,7 @@ pub mod engine;
 pub mod front;
 pub mod headless;
 mod help;
+pub mod meters;
 pub mod params;
 mod presets;
 pub(crate) mod raster;

@@ -50,7 +50,10 @@ use std::num::NonZeroU32;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
-use crate::editor::{chrome, knob, knob_switched, knobs, section, title, user_bank_row, UserBank};
+use crate::editor::{
+    chrome, knob, knob_switched, knobs, scope, section, title, user_bank_row, Trace, UserBank,
+    SCOPE_POINTS,
+};
 use crate::params::GAIN_SMOOTH_MS;
 use crate::units::{
     host_tempo, set_host_tempo, swept_rate_hz, TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES,
@@ -246,6 +249,39 @@ pub fn carrier_hz(p: &RingParams) -> f32 {
         (MIN_CARRIER_HZ, MAX_CARRIER_HZ),
     )
 }
+
+/// The gain one cycle of the carrier applies, for both channels.
+///
+/// Not a drawing of the oscillator: a unit signal through [`RingMod::process_in_place`],
+/// which is the audio path itself. The curve is therefore the gain law, the stereo phase
+/// and the shape all at once, and there is no second idea of any of them to drift from the
+/// first. At zero depth the path leaves the ones alone and the trace is flat at one, which
+/// is exactly what that setting does.
+///
+/// Returns both channels and the window in milliseconds. The right is drawn behind the
+/// left, so a stereo phase reads as one shape with a shadow.
+fn carrier_trace(p: &RingParams) -> (Vec<f32>, Vec<f32>, f32) {
+    let hz = carrier_hz(p).max(1e-4);
+    // A sample rate of one cycle per `SCOPE_POINTS`, so the box holds exactly one cycle
+    // whether the carrier is a two-second tremolo or a kilohertz ring.
+    let mut ring = RingMod::new(SCOPE_POINTS as f32 * hz);
+    configure(&mut ring, p);
+    let mut left = vec![1.0; SCOPE_POINTS + 1];
+    let mut right = vec![1.0; SCOPE_POINTS + 1];
+    ring.process_in_place(&mut left, &mut right);
+    (left, right, 1000.0 / hz)
+}
+
+/// How much of the panel the carrier picture takes.
+///
+/// Wider than it is tall, because what it is read for is the shape of one cycle rather
+/// than a level, and shorter than the Lab's traces because this panel is one row of
+/// sections and a tall box would set the height of all three.
+const SCOPE_WIDTH: f32 = 240.0;
+const SCOPE_HEIGHT: f32 = 110.0;
+
+/// The gap between the picture and the knobs under it, as the Flutter's panel spaces its own.
+const SCOPE_KNOB_GAP: f32 = 10.0;
 
 /// Which of the three names the panel's settings have earned.
 pub fn region(p: &RingParams) -> RingRegion {
@@ -450,8 +486,35 @@ pub fn panel(
             // the carrier *is*, and the three to the left decide where it sits against the
             // signal.
             section(ui, "Shape", None, |ui| {
+                // The carrier as the signal meets it: the gain law, not the oscillator.
+                // Depth belongs to the section on the left and the shape to this one, and
+                // the picture wants both, because what this panel is about is the one
+                // curve they make together. A trace through zero is the ring region
+                // happening rather than being claimed, and the readout beside Depth is
+                // the same fact in words.
+                let (left, right, window_ms) = carrier_trace(p);
+                scope(
+                    ui,
+                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                    &[
+                        Trace {
+                            points: &right,
+                            weight: 0.45,
+                        },
+                        Trace {
+                            points: &left,
+                            weight: 1.0,
+                        },
+                    ],
+                    (-1.0, 1.0),
+                    1.0 - p.depth.value(),
+                    window_ms,
+                    "",
+                );
+                ui.add_space(SCOPE_KNOB_GAP);
                 knobs(ui, |ui| {
                     knob(ui, "Shape", &p.shape, setter);
+
                     knob(ui, "Skew", &p.skew, setter);
                     knob(ui, "Bias", &p.bias, setter);
                     knob(ui, "Jitter", &p.jitter, setter);

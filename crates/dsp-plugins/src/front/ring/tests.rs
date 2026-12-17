@@ -1,3 +1,4 @@
+use dsp_core::SIGN_CHANGE_DEPTH;
 use nice_plug::params::InternalParamMut;
 
 use super::*;
@@ -279,4 +280,126 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
             "{name} is neither written by a preset nor declared exempt"
         );
     }
+}
+
+/// The picture is the gain law, not a drawing of the oscillator.
+///
+/// The module header makes two arithmetic claims about that law — the gain averages
+/// `1 - depth` over a cycle and bottoms out at `1 - 2 depth` — and the trace is the place a
+/// reader meets them. If the picture and the claims ever disagree, one of them is wrong and
+/// the picture is the one people will believe.
+#[test]
+fn the_carrier_picture_is_the_gain_law_itself() {
+    for depth in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        let p = RingParams::default();
+        unsafe { p.depth._internal_set_plain_value(depth) };
+        // A sine, so the mean of the cycle is the mean of the law.
+        unsafe { p.shape._internal_set_plain_value(0.0) };
+        unsafe { p.skew._internal_set_plain_value(0.0) };
+        unsafe { p.bias._internal_set_plain_value(0.0) };
+        unsafe { p.jitter._internal_set_plain_value(0.0) };
+
+        let (left, _, _) = carrier_trace(&p);
+        let mean = left.iter().sum::<f32>() / left.len() as f32;
+        let floor = left.iter().copied().fold(f32::INFINITY, f32::min);
+
+        assert!(
+            (mean - (1.0 - depth)).abs() < 0.02,
+            "at depth {depth} the picture averages {mean} where the law says {}",
+            1.0 - depth
+        );
+        assert!(
+            (floor - (1.0 - 2.0 * depth)).abs() < 0.02,
+            "at depth {depth} the picture bottoms out at {floor} where the law says {}",
+            1.0 - 2.0 * depth
+        );
+    }
+}
+
+/// The trace crosses zero exactly where the region does.
+///
+/// Which of the three names a setting has earned is a readout on this panel, and the
+/// boundary between two of them is the gain changing sign. That is a thing a picture can
+/// show happening, so the picture and the readout have to agree about where it happens.
+#[test]
+fn the_picture_crosses_zero_where_the_region_says_it_does() {
+    let below = RingParams::default();
+    unsafe {
+        below
+            .depth
+            ._internal_set_plain_value(SIGN_CHANGE_DEPTH - 0.05)
+    };
+    let (left, _, _) = carrier_trace(&below);
+    assert!(
+        left.iter().all(|&g| g >= -0.02),
+        "under the sign-change depth the gain went to {}",
+        left.iter().copied().fold(f32::INFINITY, f32::min)
+    );
+
+    let above = RingParams::default();
+    unsafe {
+        above
+            .depth
+            ._internal_set_plain_value(SIGN_CHANGE_DEPTH + 0.1)
+    };
+    let (left, _, _) = carrier_trace(&above);
+    assert!(
+        left.iter().any(|&g| g < 0.0),
+        "over the sign-change depth nothing crossed zero"
+    );
+}
+
+/// One cycle in the box, whatever the carrier is doing.
+///
+/// A tremolo at half a hertz and a ring at a kilohertz are the same picture of a different
+/// cycle, which is the only way the shape knobs can be read at both ends of the axis.
+#[test]
+fn the_carrier_window_is_one_cycle_of_whatever_the_rate_is() {
+    for hz in [0.5, 20.0, 440.0, 4000.0] {
+        let p = RingParams::default();
+        unsafe { p.sync._internal_set_plain_value(false) };
+        unsafe { p.carrier._internal_set_plain_value(hz) };
+        let (left, _, window_ms) = carrier_trace(&p);
+        let expected = 1000.0 / carrier_hz(&p);
+        assert!(
+            (window_ms - expected).abs() < expected * 0.001,
+            "at {hz} Hz the box says {window_ms} ms where one cycle is {expected} ms"
+        );
+        assert_eq!(left.len(), SCOPE_POINTS + 1);
+    }
+}
+
+/// Half a turn of stereo puts the two traces in opposition.
+///
+/// The panel's own `half_a_turn_of_carrier_phase_cancels_in_mono` says what that setting
+/// costs in the audio; this is the same fact in the picture, and it is why the right
+/// channel is drawn at all.
+#[test]
+fn the_two_traces_separate_when_the_stereo_knob_turns() {
+    let together = RingParams::default();
+    unsafe { together.depth._internal_set_plain_value(1.0) };
+    unsafe { together.stereo_phase._internal_set_plain_value(0.0) };
+    let (l, r, _) = carrier_trace(&together);
+    assert!(
+        l.iter().zip(&r).all(|(a, b)| (a - b).abs() < 1e-6),
+        "with no stereo offset the two channels drew different curves"
+    );
+
+    let apart = RingParams::default();
+    unsafe { apart.depth._internal_set_plain_value(1.0) };
+    unsafe {
+        apart
+            .stereo_phase
+            ._internal_set_plain_value(HALF_TURN_DEGREES)
+    };
+    let (l, r, _) = carrier_trace(&apart);
+    let worst = l
+        .iter()
+        .zip(&r)
+        .map(|(a, b)| (a + b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        worst < 0.05,
+        "half a turn should leave the two channels as each other's negative, worst sum {worst}"
+    );
 }
