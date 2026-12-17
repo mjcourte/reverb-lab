@@ -19,6 +19,16 @@ middle of the sweep is a place you would want to stop:
 | **Character** | clean | an old machine | drive, clock coupling, word length, sample hold, damping, wobble |
 | **Tone** | warm | even | loop damping, bass multiply, its crossover |
 
+## Design stance
+
+Three rules. Everything in the module READMEs is an application of one of them.
+
+1. **Parameter space over preset lists.** Named sounds, hall, plate, tape, are *regions* in a continuous space and not separate algorithms. Where a named sound genuinely needs a different operator rather than different coefficients, say so explicitly instead of pretending a knob covers it.
+2. **Measure, don't assert.** Every claim about decay, density or cost gets a number from `dsp-measure`. "Sounds about right" is not a decay time, and decay is quoted per octave band ([ADR-0023](docs/adr/0023-quote-decay-per-band.md)).
+3. **One structure where one structure will do.** Delay, multi-tap and reverb are the same machine at different settings ([ADR-0028](docs/adr/0028-the-continuum-is-one-matrix-parameter.md)). Duplicated signal paths are a last resort, and a mode needs a structural obstruction rather than a convenience ([ADR-0029](docs/adr/0029-what-is-allowed-to-be-a-mode.md)).
+
+**Where the writing lives.** A decision about one module is a section in that module's own `README.md`, beside its `mod.rs`, with the alternatives it rejected and the measurement that ruled them out; `docs/adr/` holds only the dozen decisions that govern more than one crate or that govern practice. Each of those READMEs ends with a **Retracted** section, which is where the figures that turned out to be artefacts and the mechanisms that turned out to be wrong are kept.
+
 ## Installing
 
 Build the bundles and copy one into place:
@@ -101,7 +111,8 @@ time range went from 1.2 to 2 seconds, and every normalised preset would have mo
 Saving over a name is how you edit one, so there is no separate Edit button. Deleting asks
 once, because it is the only thing here that cannot be undone from the panel.
 
-A preset is a description of the instrument rather than of the controls (ADR-0045), so
+A preset is a description of the instrument rather than of the controls
+([`instrument/README.md`](crates/dsp-core/src/instrument/README.md)), so
 every one of them can be played by a measurement:
 
 ```powershell
@@ -126,21 +137,21 @@ table because a train of discrete repeats is not a straight-line decay, and the 
 a dash rather than a number for one.
 
 
-### Applications: the same instrument, less of it on screen
+### The suite: thirteen plugins over one core
 
-One instrument's worth of controls is a lot to have on screen at once, so the **Application**
-picker beside the preset menu chooses how much of it you see:
+One instrument's worth of controls is a lot to have on screen at once, so the bundle exports
+thirteen plugins rather than one. The host lists them separately, each with its own parameter
+set and its own panel, and all of them are one build over one `dsp-core`
+([ADR-0053](docs/adr/0053-the-plugin-becomes-a-suite-of-front-ends.md)).
 
-* **Lab** — everything, which is what the plugin has always shown.
-* **Delay** — the delay column and modulation.
-* **Modulation** — the same, with the modulation presets.
-* **Reverb** — the network, structure, gate and modulation.
+**Lab** is the workbench and shows everything. **Reverb** is the network opened dense. The
+other eleven are chains over core components rather than views of the whole engine: Dual
+Delay, Mono Delay, Mega Delay, Multitap Delay, Tremolo, Flutter, Micropitch, Modulation,
+Phaser, Spring and Ring.
 
-An application is a view and nothing else: one plugin, one parameter set, nothing switched
-off. Every control stays live, automatable and saved whichever view is open, so turning
-Density up in the Delay view still walks you into a wash — the view only decides what was in
-the way while you did it. The preset menu offers that view's family, and the Lab offers all
-of them. ADR-0047, and `cargo xtask render reverb` draws any of them without a host.
+[`crates/dsp-plugins/src/front/README.md`](crates/dsp-plugins/src/front/README.md) is the
+index, with a page for each, and says which measurement placed it. `cargo xtask render reverb`
+draws any panel without a host.
 
 
 ### A chorus is a position on the axis, and the sweep has a shape control
@@ -217,7 +228,8 @@ the first. A lap costs about 8 dB where the feedback alone is 6: the rest is the
 damping taking the top off a broadband impulse on every pass. Positions are multiples of
 the delay time, so the figure follows Range and tempo sync without knowing they exist — an
 876 ms lap is three beats at 146 BPM. **Spread** decides how much of the image is the taps'
-own: at zero each tap is heard where its line already sits. ADR-0046.
+own: at zero each tap is heard where its line already sits.
+[`primitives/README.md`](crates/dsp-core/src/primitives/README.md).
 
 ### Density: one tap to a wash
 
@@ -244,7 +256,7 @@ shimmer rather than wobble.
 
 `density`'s own module docs carry the measured knee positions, and `--density-sweep`
 regenerates them; they are deliberately not repeated here, so there is one copy to keep
-true. [ADR-0005](docs/adr/0005-one-density-control-staged-not-parallel.md) is why a macro at all.
+true. [`controls/README.md`](crates/dsp-core/src/controls/README.md) is why a macro at all.
 
 **Decay is not on it.** Density and Decay sit side by side in the editor to make that
 visible: you can walk the whole continuum without changing how long the tail lasts.
@@ -254,7 +266,7 @@ visible: you can walk the whole continuum without changing how long the tail las
 One amount, three flavours, and the flavour decides what the amount means. Every block
 sits *inside* the delay's feedback loop, which is the actual design decision — repeat *k*
 passes the shaper *k* times, so degradation grows as the echo dies, the way a tape machine
-does. [ADR-0007](docs/adr/0007-place-character-blocks-in-the-loop.md).
+does. [`controls/character/README.md`](crates/dsp-core/src/controls/character/README.md).
 
 ```text
   amount          0                                                  1
@@ -304,12 +316,12 @@ makes the tail *throb*, because damping inside the loop shortens the high-freque
 and what is left is narrowband. A short window of a narrowband tail holds fewer
 independent samples, so its envelope fluctuates audibly — measured at 17.9 % against 8.0 %
 with the loop left open, and modulation cannot restore bandwidth that damping removed.
-[ADR-0006](docs/adr/0006-keep-in-loop-damping-above-7-khz.md).
+[`controls/README.md`](crates/dsp-core/src/controls/README.md).
 
 So **darkness is the post low-pass's job, not this one.** That is also why the region map
 reads *effective* brightness, the lower of in-loop damping and the post filter: Hall and
 Cathedral are darker than the loop will go, and are only reachable outside it.
-[ADR-0024](docs/adr/0024-the-brightness-axis-is-what-you-hear.md).
+The same page carries it.
 
 ### Mix topology: how the lines talk
 
@@ -328,12 +340,12 @@ The matrix is orthogonal at every setting, so sweeping it cannot change the deca
 — all decay comes from the explicit per-line gain. It can still change the decay time you
 *measure*, because a line with in-loop diffusion does not have one decay rate but a spread
 of them, and mixing narrows that spread. That is R51, and
-[ADR-0042](docs/adr/0042-the-decay-gain-calibrates-the-mean-of-the-loops-rates.md) carries
+[`fdn/README.md`](crates/dsp-core/src/fdn/README.md) carries
 what it cost to find out. Full scatter is the *best mixing the
 line count can do*, which it was not until recently: a 90-degree rotation in each plane is
 a signed permutation, which moves energy between lines instead of spreading it, so the
 control used to reach its best around two thirds and come back.
-[ADR-0026](docs/adr/0026-the-angle-that-mixes-best-depends-on-the-line-count.md).
+The angle table is on the same page.
 
 **Rings** are the other family: energy walks a cycle instead of spreading, which with
 per-line pan is energy physically travelling across the stereo field.
@@ -413,8 +425,8 @@ cargo run --release -p dsp-measure -- --density-sweep --t60 2.0
 ```
 
 That prints echo density, mixing time and T60 at eleven points along the axis. The
-measured table and the three bugs it caught are in the
-[engineering log](docs/engineering-log.md).
+measured table and the three bugs it caught are in
+[`controls/README.md`](crates/dsp-core/src/controls/README.md).
 
 Explore the mixing-matrix topologies, including which ring routings are continuously
 reachable and which can only be modes:
@@ -451,9 +463,9 @@ That looks like a landmark whose name is not earned: at equal decay the two diff
 in early echo density, 0.020 in mid, 32 ms in mixing time and 0.023 in brightness, all
 inside the thresholds. The more likely reading is that the measure is blind, and the
 reason is that the named pair moves. It was Room with Hall until the diffuser delays became
-fractional (ADR-0041), a change aimed at zippering rather than at landmarks, after which
+fractional, a change aimed at zippering rather than at landmarks, after which
 Room with Hall fell to two layouts of five and Ambience with Hall rose to four; giving the
-diffusers a floor they read fractionally at (ADR-0049), aimed at the same zippering, took
+diffusers a floor they read fractionally at, aimed at the same zippering, took
 Ambience with Hall back down to three. Two changes to the same control, neither of them
 about landmarks, and the flagged pair moved both times. Ambience
 and Hall are nearly an octave and a half apart in size and 0.30 apart in density, so a
@@ -494,8 +506,8 @@ At full focus only the cumulative sums survive — 23.3, 64.1, 136.1, 263.4 ms, 
 at its own pan position — and the whole pattern repeats once per 263.4 ms lap.
 
 The sums are of loop lengths, not of the bare line delays: a hop costs the line's
-delay and its diffuser chain, and since ADR-0049 the chain is travelled even at zero
-diffusion. The two were the same number while a zero-gain chain was bypassed, which
+delay and its diffuser chain, and the chain is travelled even at zero
+diffusion ([`primitives/allpass/README.md`](crates/dsp-core/src/primitives/allpass/README.md)). The two were the same number while a zero-gain chain was bypassed, which
 is why the figures here moved by a fraction of a millisecond a hop when it stopped
 being, and why the amplitudes did not move at all.
 

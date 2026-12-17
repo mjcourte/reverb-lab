@@ -1,7 +1,7 @@
 # Backlog
 
 The backlog now lives in **[GitHub issues](https://github.com/mjcourte/reverb-lab/issues)**.
-This file is kept as a signpost, because the code, the ADRs, the engineering log and every
+This file is kept as a signpost, because the code, the module READMEs, the ADRs and every
 commit message refer to tickets by their `R##`, `D##`, `S##` and `P##` identifiers, and those
 identifiers did not change.
 
@@ -15,9 +15,10 @@ gh issue list --search "R22 in:title" --state all
 gh issue view 40
 ```
 
-`docs/adr/` still holds the reasoning behind what is already built; issues hold what is not
-built yet. An item is **ready** only if the design question behind it is settled and the
-measurement to validate it already exists.
+The reasoning behind what is already built is in each module's own `README.md`, with
+`docs/adr/` holding the dozen decisions that span crates; issues hold what is not built yet.
+An item is **ready** only if the design question behind it is settled and the measurement to
+validate it already exists.
 
 ## How the two axes became labels
 

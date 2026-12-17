@@ -2,6 +2,10 @@
 
 **Status** Proposed · **Date** 2026-12-14 · **Supersedes** ADR-0001 for one module only
 
+ADR-0001 to ADR-0004, which this record argues against, are sections of
+[`dsp-core/src/fdn/README.md`](../../crates/dsp-core/src/fdn/README.md) now. The numbers below
+name them because this record was written against them and is not yet accepted.
+
 ## Context
 
 ADR-0001 refuses to expose the feedback matrix `A` element-wise, and its reasoning is

@@ -76,24 +76,23 @@ Three crates plus an xtask, with a deliberate dependency shape:
   list is expected; one pointing up wants an ADR (ADR-0054). The crate root re-exports the
   public types flat, so `dsp_core::Fdn` and `dsp_core::fdn::network::Fdn` are both reachable
   and call sites in the other crates use the short form.
-- **`crates/dsp-plugins`** — the six BitShop plugins (`nice-plug`, `nice-plug-egui`): Lab,
-  Delay, Reverb, Tremolo, Micropitch and Modulation, from one crate, one build and one
-  bundle (ADR-0053, ADR-0056). The package is `dsp-plugins` and the bundle is `BitShop`, which
+- **`crates/dsp-plugins`** — the thirteen BitShop plugins (`nice-plug`, `nice-plug-egui`):
+  Lab, Reverb, the four delays, Tremolo, Flutter, Micropitch, Modulation, Phaser, Spring and
+  Ring, from one crate, one build and one bundle (ADR-0053). The package is `dsp-plugins` and the bundle is `BitShop`, which
   `bundler.toml` decides, and ADR-0055 says why those are two facts. Owns the parameters,
   the panels and the host contract. `src/` is four tiers in dependency order — `units` →
   `params` → `engine` → `front/`, one module per exported plugin — with
   `crates/dsp-plugins/README.md` the map; a `use` pointing up that list wants a reason, and
   the root re-exports flat so the tiers cost call sites nothing. It no longer decides the
   order of the stages, and no longer decides what a setting means to a component either
-  (ADR-0045). The presets live in the core; what is left here is `presets::Surface` — the
-  range, divisions and link flags a resolved preset cannot carry — and the write-back that
-  turns one into parameters. `Application` is the Lab's own **view** of its parameter set,
-  not a product: it picks which editor columns and which preset families are on screen and
-  changes nothing else (ADR-0047, which ADR-0053 supersedes for everything else).
+  (`dsp-core/src/instrument/README.md`). The presets live in the core; what is left here is
+  `presets::Surface` — the range, divisions and link flags a resolved preset cannot carry — and
+  the write-back that turns one into parameters. The Lab is the one front end that registers the
+  whole parameter set; the other twelve each register a cut of it.
 - **`crates/dsp-measure`** — IR capture and analysis. Depends on `dsp-core` only, which
   now includes the engine, so `--bin chain` measures the assembled instrument and not only its
   parts, and `--bin presets` plays every named preset, since a preset is a
-  `dsp_core::Settings` the measure crate can load (ADR-0045). The preset-note test still
+  `dsp_core::Settings` the measure crate can load. The preset-note test still
   forbids measured figures rather than checking them: that flip needs a note to be parsed.
   `analysis/` takes buffers and returns figures and knows nothing above that; `instrument`
   is the part that knows this instrument, and `crates/dsp-measure/README.md` is the map.
@@ -110,8 +109,8 @@ Three crates plus an xtask, with a deliberate dependency shape:
 Delay and reverb are **one structure**, not two effects: an FDN whose mixing matrix is the
 identity is a bank of independent delay lines; the same FDN with the matrix opened up is a
 reverb. So "delay", "multi-tap/plex" and "reverb" are positions on one axis, and `Density` is the
-control that walks it. Read ADR-0028, ADR-0029 ("what is allowed to be a mode") and the
-engineering log's design stance before proposing anything that adds a second signal path or
+control that walks it. Read ADR-0028, ADR-0029 ("what is allowed to be a mode") and the design
+stance in the top-level `README.md` before proposing anything that adds a second signal path or
 a mode switch — "one structure where one structure will do" is a stated rule, duplicated
 paths are a last resort, and a mode needs a structural obstruction rather than convenience
 to justify it.
@@ -122,15 +121,16 @@ to justify it.
   allpass chain → damping → gain, mixing matrix, per-line pan.
 - `fdn/mixer.rs` — the feedback matrix `A`, generated from two parameters (scatter, rings) and never
   exposed element-wise, because element-wise control costs the losslessness guarantee
-  (ADR-0001..0004). Orthogonal at every setting, so sweeping it cannot change decay; all decay
-  comes from the explicit per-line gain. Matvec dispatches to const-generic code (ADR-0009).
+  (`fdn/README.md`, which also carries the matvec dispatch and the angle table). Orthogonal at
+  every setting, so sweeping it cannot change the mean decay rate; all decay comes from the
+  explicit per-line gain.
 - `effects/stereo_delay.rs` — a complete stereo delay in front of the FDN, so turning the late level to
   zero leaves a usable delay.
 - The three macros, each one axis driving several settings with **staged** (not parallel) knees:
   `controls/density.rs` (`DensitySpine`), `controls/character/` (`CharacterSpine`, flavour + amount, blocks placed
-  *inside* the feedback loop — ADR-0007/0022; one file per device, plus `block.rs` for the chain and its
-  order — ADR-0057/0058), `controls/tone.rs` (decay colour; in-loop damping floors at
-  7 kHz or the tail throbs — ADR-0006). There is intentionally no `Macro` trait; shared behaviour
+  *inside* the feedback loop; one file per device, plus `block.rs` for the chain and its order,
+  all of it in `controls/character/README.md`), `controls/tone.rs` (decay colour; in-loop damping
+  floors at 7 kHz or the tail throbs). There is intentionally no `Macro` trait; shared behaviour
   lives in test helpers in `controls/checks.rs` (ADR-0015-era decision, see its header).
 - `instrument/regions.rs` — nine named landmarks (Slapback … Cathedral) as *volumes* in a continuous space,
   not presets. Decay is deliberately not an axis of `Coord`. A name is only earned if it measures
@@ -156,28 +156,42 @@ These are unusual and strongly held; violating them will be the main source of r
 `dsp-measure`. "Sounds about right" is not a decay time. Quote decay **per octave band**,
 never broadband (ADR-0023). Treat a single measurement method, or a single capture, as a
 hypothesis — several metrics here scatter by more than the effect being chased, so average over
-independent mode layouts (ADR-0012, and the R23/ADR-0027 null result for how this goes wrong).
+independent mode layouts (ADR-0012, and the R23 null result in `controls/README.md` for how this
+goes wrong).
 
 **Comments carry only what the code cannot** (ADR-0011). Say what is true and unobvious: a fact
 about the world, a mistake that would otherwise recur, a reason the obvious alternative is wrong.
 Diagrams, equations and citations earn their space and should not be trimmed — written so they
 cannot rot (name the constant, not its value). **Measured figures do not belong in doc comments**;
 they belong in `dsp-measure` and `README.md`, which regenerate them. Trimmed reasoning goes to
-an ADR, and the comment becomes a sentence plus an ADR number.
+the folder's own `README.md`, and the comment becomes a sentence plus a path.
+
+**A comment cites a README by path, not a decision by number.** Same folder, `` `README.md` ``;
+another folder in the same crate, a relative path such as `` `../primitives/allpass/README.md` ``;
+another crate, a crate-rooted path such as `` `dsp-core/src/controls/README.md` ``. Never a
+markdown link in a doc comment, because a relative link resolves to nothing in rustdoc output. An
+`ADR-NNNN` citation means one of the dozen central records and nothing else, which is what makes
+the two forms tell apart at a glance.
 
 **Documentation layout**, with one copy of each fact:
 
 - `README.md` — the front page: what it is, how to play it, the regenerable measured tables.
-- `docs/adr/` — one numbered file per decision, written once and amended only by a later record
-  that supersedes it. Format and index are in `docs/adr/README.md`; add new records to that index.
-  Titles must state the decision without needing the project's vocabulary first.
-- `docs/engineering-log.md` — the project's *method*: the three-point design stance, how things
-  were measured, and what had to be retracted when the measurement disagreed with the design.
-  Retractions are the valuable entries.
+- **A folder's own `README.md`**, beside its `mod.rs` — where a decision about that module
+  lives: what forced the choice, what was rejected, and the measurement that ruled it out. One
+  `###` section per decision, rewritten in place when a later decision supersedes it, and a
+  closing **Retracted** section for figures that turned out to be artefacts and mechanisms that
+  turned out to be wrong. The retractions are the valuable entries; a null result goes here so
+  nobody reaches for the same obvious improvement again. A folder with no decisions of its own
+  gets no README.
+- `docs/adr/` — **only** a decision governing more than one crate, or governing practice. A dozen
+  records; format and index are in `docs/adr/README.md`, and new records go in that index. Written
+  once and amended only by a later record that supersedes it. Titles must state the decision
+  without needing the project's vocabulary first. Reaching for a new ADR is the exception: the
+  default home for a decision is the module README.
 - **GitHub issues** — everything not built yet. `BACKLOG.md` is now only a signpost to them
   and to the conventions below; do not file work in it. Tickets keep their `R##`, `D##`,
-  `S##` and `P##` identifiers as the issue's **title prefix**, because the code, the ADRs,
-  the log and the commit messages all cite them; the issue *number* is not the identifier and
+  `S##` and `P##` identifiers as the issue's **title prefix**, because the code, the module
+  READMEs, the ADRs and the commit messages all cite them; the issue *number* is not the identifier and
   the two do not line up. Find one with `gh issue list --search "R22 in:title" --state all`.
   Two axes, both labels. The **state** says how settled an item is: `ready` (design question
   settled and the validating measurement already exists), `stretch` (wanted, not next), or
@@ -196,6 +210,5 @@ test by mutation — a test that passes for the wrong reason has happened here m
 **Commit messages are prose essays**, present tense, stating what is now true, with the ticket in
 parentheses: `The input chain no longer steps as diffusion leaves zero (R24)`. The body explains
 what was wrong, what was measured (with figures), what was tried and reverted, and what the ticket
-now says; it closes with the state line (`175 tests, 0 warnings, cargo doc clean, fmt clean`) and
-the ADR number if one was added. Null results get committed with their reasoning, so nobody
+now says; it closes with the state line (`175 tests, 0 warnings, cargo doc clean, fmt clean`). Null results get committed with their reasoning, so nobody
 reaches for the same obvious improvement again.

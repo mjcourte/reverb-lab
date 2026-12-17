@@ -1,10 +1,10 @@
 # ADR-0053: The plugin becomes several plugins over one core, and a preset belongs to one of them
 
-**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 ([ADR-0056](0056-a-phaser-needs-a-second-kind-of-allpass.md) builds the Modulation front end over the core rather than the network, and says why the plan below could not reach a phaser; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups; the Reverb front end is built, at thirty-seven over seven, and the suite is renamed BitShop) · **Supersedes** [ADR-0047](0047-an-application-is-a-view-not-a-product.md)
+**Status** Accepted · **Date** 2026-12-14 · **Amended** 2026-12-14 (the phaser record, now in [`dsp-core/src/effects/README.md`](../../crates/dsp-core/src/effects/README.md), builds the Modulation front end over the core rather than the network, and says why the plan below could not reach a phaser; a front end is a chain over the core, not a view of `Engine`, which the title now reflects; the Delay front end is built, at fifty-two parameters over five groups; the Reverb front end is built, at thirty-seven over seven, and the suite is renamed BitShop) · **Supersedes** ADR-0047, whose record this replaced
 
 ## Context
 
-[ADR-0047](0047-an-application-is-a-view-not-a-product.md) was asked for this and refused
+ADR-0047 was asked for this and refused
 it. Dogfooding wanted the plugin to become several; that record made an application a
 *view* instead — one binary, one parameter set, nothing removed, a view choosing which
 columns are on screen and which preset families the menu offers. It gave three reasons, and
