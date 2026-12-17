@@ -9,7 +9,7 @@
 use crate::MAX_DELAY_SECS;
 use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::primitives::delay::ModMapping;
-use dsp_core::{Channels, GateAt, Topology};
+use dsp_core::{Channels, Topology};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Half a cycle, in the units a phase-offset control is written in.
@@ -376,42 +376,6 @@ impl LineCount {
             Self::Four => 4,
             Self::Eight => 8,
             Self::Sixteen => 16,
-        }
-    }
-}
-
-/// Where the gate sits in the chain.
-///
-/// Two useful positions and they are different devices. Across the wet output it is the
-/// gated-reverb sound: the tail is cut off rather than allowed to decay. Ahead of the
-/// effects it is a dynamic feed, so quiet playing never enters the delay or the network
-/// at all and the tail belongs to the notes that earned it.
-#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GatePosition {
-    #[name = "Off"]
-    Off,
-    #[name = "Into Effects"]
-    IntoEffects,
-    #[name = "Wet Output"]
-    WetOutput,
-}
-
-impl GatePosition {
-    /// Where the engine should act. One enum for the menu, one for the chain, because
-    /// the menu's names and order are not the chain's business.
-    pub(crate) fn from_core(at: GateAt) -> Self {
-        match at {
-            GateAt::Off => Self::Off,
-            GateAt::IntoEffects => Self::IntoEffects,
-            GateAt::WetOutput => Self::WetOutput,
-        }
-    }
-
-    pub(crate) fn to_core(self) -> GateAt {
-        match self {
-            Self::Off => GateAt::Off,
-            Self::IntoEffects => GateAt::IntoEffects,
-            Self::WetOutput => GateAt::WetOutput,
         }
     }
 }

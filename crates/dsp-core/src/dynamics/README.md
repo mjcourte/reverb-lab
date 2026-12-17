@@ -64,16 +64,13 @@ The detector rectifies, so its input is at twice the key's frequency. A release 
 
 ## Decisions
 
-### One ratio knob for gate and expander, in either of two positions
+### One ratio knob for gate and expander, across the wet output
 
-A gated-reverb sound needs a gate across the wet output. A dynamic feed, quiet playing
-never reaching the effects, needs one ahead of them. Hardware splits gate and expander
-with a mode switch. Here it is one block with a `ratio` parameter and a position selector:
-off, into the effects, or across the wet output.
+A gated-reverb sound needs a gate across the wet output, and that is the one place this one acts: the last stage of the wet path before the blend with the dry. Hardware splits gate and expander with a mode switch. Here it is one block with a `ratio` parameter and no switch of either kind.
 
-The ratio subsumes the hardware mode switch, by the arithmetic above. Hysteresis is fixed at 3 dB and detection always linked, because the alternatives have no use: unlinked detection makes the image lurch and no hysteresis chatters.
+The ratio subsumes the hardware mode switch, by the arithmetic above, and it is the gate's on and off as well: 1:1 is a wire, so a gate nobody has set up is a gate that is not in circuit. `GateSettings::default` and the Gate Ratio parameter both start there, which is why the other five defaults can be the ones a working gate wants. Hysteresis is fixed at 3 dB and detection always linked, because the alternatives have no use: unlinked detection makes the image lurch and no hysteresis chatters.
 
-It is keyed from the dry signal in both positions, so in the wet position the tail is chopped rather than merely shortened, and the dry path the listener hears is untouched via a separate `fed_*` copy.
+It is keyed from the dry signal, so the tail is chopped rather than merely shortened, and the dry path the listener hears is untouched.
 
 ### The output limiter guarantees a ceiling rather than sounding good
 
@@ -97,7 +94,7 @@ The complaint was that the larger reverbs take over. The available fix was to tu
 down, which buys the next phrase back by giving up the tail that was the reason for the
 setting.
 
-**The key is the input**, which the gate at `WetOutput` already does for the same reason, so the ducker follows a precedent rather than setting one. Reading the input rather than the dry *output* matters at a mix of 100 %, on a send: there is no dry to be heard there, but there is still a source.
+**The key is the input**, which the gate already does for the same reason, so the ducker follows a precedent rather than setting one. Reading the input rather than the dry *output* matters at a mix of 100 %, on a send: there is no dry to be heard there, but there is still a source.
 
 Three controls, and the law above makes them describe each other, so Amount of zero is off and there is no separate bypass. Release is the only time control and the musical one: short and the reverb blooms between words, long and it stays down across a phrase.
 

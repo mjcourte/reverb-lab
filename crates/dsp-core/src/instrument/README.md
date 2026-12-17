@@ -66,7 +66,7 @@ There is no decay control. Decay here is a consequence of the lengths, the feedb
 
 With the core holding components and no assembly, nothing could measure what the instrument does, only what its pieces do one at a time. The gap has a shape worth naming: **the claims most likely to be wrong are precisely the ones about interaction.** Series and parallel are positions on five controls rather than a routing mode, so the routing table in the plugin's header was a set of assertions about the assembled chain that nothing could test, and the test guarding preset notes had to *forbid* measured figures rather than check them.
 
-**Settings are made on the components, through accessors, not on a config struct.** A config covering every parameter of every component would be a second copy of all of them, kept in step by hand; `delay_mut` and `late_mut` hand out the pieces instead. What the engine owns is the routing: the order, the feeds, the levels, the gate's position.
+**Settings are made on the components, through accessors, not on a config struct.** A config covering every parameter of every component would be a second copy of all of them, kept in step by hand; `delay_mut` and `late_mut` hand out the pieces instead. What the engine owns is the routing: the order, the feeds and the levels.
 
 **Levels are ramps the caller renders.** A host smooths its parameters its own way, and a block-linear approximation of that is audibly not the same thing on a moving fader, so the caller writes one value per sample into `levels_mut` and the engine reads them. `set_levels` fills them with a constant, which is what measurement wants.
 
@@ -78,7 +78,7 @@ For a long time only one control connected the two halves: Delay → Reverb. The
 
 So the two implicit gains are parameters, Input → Delay and Input → Reverb, smoothed like the levels and the send, and the arithmetic is above. No second signal path appears and nothing is duplicated, because the controls sit exactly where the code already summed.
 
-**The feeds take the gated signal, not the dry one**, so a gate set Into Effects still applies to both halves. **They are inputs, and the levels remain outputs**: a feed decides what a half is given, a level decides what it returns. On a tail that is already ringing these are audibly different gestures, which is why they are not collapsed into one control per half.
+**They are inputs, and the levels remain outputs**: a feed decides what a half is given, a level decides what it returns. On a tail that is already ringing these are audibly different gestures, which is why they are not collapsed into one control per half.
 
 Two controls become inert in a new way: with Input → Delay at zero the whole early column does nothing, and Delay → Reverb does nothing with it. Presets write the feeds, unlike the mutes and solos, because a preset chosen while the halves are in series would otherwise not be the preset.
 

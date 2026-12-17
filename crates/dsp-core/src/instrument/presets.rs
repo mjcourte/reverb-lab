@@ -37,7 +37,7 @@
 //! gives.
 
 use crate::controls::character::Flavour;
-use crate::instrument::engine::{GateAt, Levels};
+use crate::instrument::engine::Levels;
 use crate::instrument::settings::{Channels, DuckSettings, GateSettings};
 use crate::util::db_to_lin;
 use crate::{Settings, Topology};
@@ -654,7 +654,6 @@ pub fn lab() -> Vec<Preset> {
                     hold_ms: 160.0,
                     release_ms: 35.0,
                 },
-                gate_at: GateAt::WetOutput,
                 levels: Levels {
                     mix: 0.45,
                     output_gain: db_to_lin(3.4),
@@ -671,24 +670,23 @@ pub fn lab() -> Vec<Preset> {
         Preset {
             id: PresetId::Threshold,
             name: "Threshold",
-            note: "Only what you play hard reaches the tail. The expander stands in front \
-                   of the effects rather than across their output, so a quiet note stays \
-                   dry and a hard one blooms behind it.",
+            note: "A tail only for what you played hard. The gate is soft enough here to \
+                   be an expander rather than a gate, so a quiet note keeps a thinned wet \
+                   and a hard one blooms behind it.",
             settings: Settings {
                 decay_secs: 3.0,
                 density: 0.9,
                 gate: GateSettings {
                     threshold_db: -24.0,
                     range_db: 26.0,
-                    // The soft end of the same knob. A low ratio is an expander, which is
-                    // a dynamic send rather than a gate, and it is the half of the control
-                    // the gated plate above cannot show.
+                    // The soft end of the same knob. A low ratio thins a quiet tail
+                    // rather than removing it, which is the half of the control the gated
+                    // plate above cannot show.
                     ratio: 3.5,
                     attack_ms: 2.5,
                     hold_ms: 45.0,
                     release_ms: 260.0,
                 },
-                gate_at: GateAt::IntoEffects,
                 levels: Levels {
                     mix: 0.4,
                     output_gain: db_to_lin(3.0),

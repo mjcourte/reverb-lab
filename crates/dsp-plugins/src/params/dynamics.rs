@@ -3,7 +3,7 @@
 use nice_plug::prelude::*;
 use std::sync::Arc;
 
-use crate::units::{format_ms, parse_leading_f32, GatePosition};
+use crate::units::{format_ms, parse_leading_f32};
 
 /// The output limiter's ceiling, alone, so a front end can leave the limiter out.
 ///
@@ -37,14 +37,13 @@ impl Default for LimiterGroup {
     }
 }
 
-/// The gate and expander, which ADR-0053 gives to the Reverb front end alone, at the end.
+/// The gate and expander, across the wet output, which the Lab draws and the Reverb holds.
 ///
-/// One knob covers both: 1:1 is the bypass and 20:1 is indistinguishable from a hard gate,
-/// so the mode switch the hardware needs is not reproduced here (ADR-0029).
+/// One knob covers both, and is also the switch: 1:1 is the bypass and 20:1 is
+/// indistinguishable from a hard gate, so neither the hardware's mode switch nor a
+/// separate bypass is reproduced here (ADR-0029).
 #[derive(Params)]
 pub struct GateGroup {
-    #[id = "gatepos"]
-    pub gate_position: EnumParam<GatePosition>,
     #[id = "gatethr"]
     pub gate_threshold: FloatParam,
     #[id = "gaterng"]
@@ -62,8 +61,6 @@ pub struct GateGroup {
 impl Default for GateGroup {
     fn default() -> Self {
         Self {
-            gate_position: EnumParam::new("Gate", GatePosition::Off),
-
             gate_threshold: FloatParam::new(
                 "Gate Threshold",
                 -40.0,
@@ -88,9 +85,11 @@ impl Default for GateGroup {
             .with_unit(" dB")
             .with_step_size(0.1),
 
+            // At the bypass, because the gate has no other switch: a default anywhere
+            // else is a hard gate across the wet output of a plugin nobody has set up yet.
             gate_ratio: FloatParam::new(
                 "Gate Ratio",
-                20.0,
+                1.0,
                 FloatRange::Linear {
                     min: 1.0,
                     max: 20.0,

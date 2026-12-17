@@ -46,7 +46,7 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 ### Which side of a tremolo pulses deeper is a fact about the delay time
 
-The tremolo once had two positions mirroring the gate's: ahead of the dry split, so the dry heard under the effects pulses with them, and on the effect feed alone. The first test asserted the obvious consequence, that with half the dry in the mix the position that also pulses the dry pulses deeper. **It failed**, by half as much again, the wrong way round.
+The tremolo once had two positions in the engine: ahead of the dry split, so the dry heard under the effects pulses with them, and on the effect feed alone. The first test asserted the obvious consequence, that with half the dry in the mix the position that also pulses the dry pulses deeper. **It failed**, by half as much again, the wrong way round.
 
 The explanation is not about the positions. A tremolo in front of a delay sends a pulsing signal into it, and the repeat comes back a delay time later still pulsing. Where that lands against the tremolo's own cycle decides whether it reinforces the dry's pulse or fills its troughs, and at 50 ms against an 8 Hz tremolo it is 0.4 of a period, next to the null. Read now through a `Tremolo` feeding an `Engine`, which is the arrangement the suite ships, `mix` standing in for the two positions:
 

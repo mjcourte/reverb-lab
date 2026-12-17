@@ -21,7 +21,7 @@
 
 use crate::controls::character::{Flavour, ValveKind};
 use crate::controls::delay::DelaySetting;
-use crate::instrument::engine::{Engine, GateAt, Levels, Routing};
+use crate::instrument::engine::{Engine, Levels, Routing};
 use crate::{DensitySpine, LfoShape, Tone, Topology};
 
 /// The gate's own six numbers. Separate because they are one effect's worth of settings
@@ -38,13 +38,13 @@ pub struct GateSettings {
 
 impl Default for GateSettings {
     fn default() -> Self {
-        // Not neutral values but the ones a gate would want if it were switched on: a
-        // preset that turns it on should not also have to supply six numbers to make it
-        // do anything.
+        // Ratio is the switch, 1:1 being a wire, so the default is a gate that is off.
+        // The other five are what one would want if it were turned on, so a preset that
+        // turns it on does not also have to supply five numbers to make it do anything.
         Self {
             threshold_db: -40.0,
             range_db: 40.0,
-            ratio: 20.0,
+            ratio: crate::dynamics::gate::BYPASS_RATIO,
             attack_ms: 1.0,
             hold_ms: 10.0,
             release_ms: 100.0,
@@ -182,7 +182,6 @@ pub struct Settings {
     // ---- the shared output stage ----
     pub post_hp_hz: f32,
     pub post_lp_hz: f32,
-    pub gate_at: GateAt,
     pub gate: GateSettings,
     pub duck: DuckSettings,
     pub ceiling_db: f32,
@@ -235,7 +234,6 @@ impl Default for Settings {
             tank_drive: 0.0,
             post_hp_hz: crate::instrument::engine::POST_HP_MIN_HZ,
             post_lp_hz: crate::instrument::engine::POST_LP_MAX_HZ,
-            gate_at: GateAt::Off,
             gate: GateSettings::default(),
             duck: DuckSettings::default(),
             // A little under unity, where the limiter earns its place without being
@@ -387,7 +385,6 @@ impl Settings {
         Routing {
             mono_in: !self.channels.stereo_in(),
             mono_out: self.channels.mono_out(),
-            gate_at: self.gate_at,
             input_focus: self.delay_input_focus,
             predelay_ms: self.predelay_ms,
             post_hp_hz: self.post_hp_hz,

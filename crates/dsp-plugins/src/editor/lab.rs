@@ -300,10 +300,9 @@ pub(crate) fn layout(
 
                     // The one stage in the suite with no plugin of its own, so the Lab
                     // is where it is set or it is set nowhere. Under Structure because
-                    // what it usually gates is the wet output, and Position is the
-                    // control that decides which of the two devices it is.
+                    // what it gates is the wet output, at the end of it and ahead of the
+                    // blend with the dry.
                     section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
-                        dropdown(ui, "Position", &p.gate.gate_position, setter);
                         knobs(ui, |ui| {
                             knob(ui, "Threshold", &p.gate.gate_threshold, setter);
                             knob(ui, "Range", &p.gate.gate_range, setter);

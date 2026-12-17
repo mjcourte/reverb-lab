@@ -202,7 +202,7 @@ pub(super) const fn taller(a: f32, b: f32) -> f32 {
 /// Knob rows count as rows of up to `KNOBS_PER_ROW`, one group at a time, because each
 /// `knobs` block wraps on its own: two groups of two are two rows, not one. Only the last
 /// column carries the Notes block, and every selector is one row.
-pub(super) const COLUMN_ROWS: [f32; 3] = [1.0, 5.0, 0.0];
+pub(super) const COLUMN_ROWS: [f32; 3] = [1.0, 4.0, 0.0];
 pub(super) const COLUMN_KNOB_ROWS: [f32; 3] = [3.0, 4.0, 0.0];
 pub(super) const COLUMN_GROUP_ROWS: [f32; 3] = [2.0, 1.0, 4.0];
 pub(super) const COLUMN_HEADINGS: [f32; 3] = [2.0, 3.0, 2.0];
