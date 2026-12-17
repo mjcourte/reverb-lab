@@ -45,6 +45,14 @@ A panel repaints at whatever rate the host and the display agree on, so a meter 
 
 ## Decisions
 
+### A panel owns its voices and its table, and nothing else about a picture or a menu
+
+Twelve panels each carried a hand-written preset menu, and three a hand-written sweep view. Both were the same code with the types changed, which is how the two of them came to disagree about things nobody chose: the menu was drawn at `PRESET_MENU_WIDTH` in four panels and at a bare `180.0` in eight, and the sweep's traces faded by 0.2 per voice in two panels and 0.35 in a third.
+
+The line that settles what moves is **what a front end alone can know**. A table of presets is the front end's, and so is the rule for when a loaded name stops being true: the Reverb's presets resolve through the engine, so it watches its values settle where the others compare. A sweep's voices are the front end's too, a line, a tap and a read being different things. Everything after those is not, so `preset_menu` takes a table and hands back the index clicked, and `sweep_view` takes the voices and draws the box.
+
+**A disagreement found this way is a question, not a bug to flatten.** Forcing one menu width on all twelve put the header wider than the sections under it on the three narrowest panels, which is the thing `PRESET_MENU_WIDTH` is named for preventing: the Spring grew 62 points of air beside its boxes. So the width stays the caller's with both values named, as `compact` is for a section. The trace fade is the other answer: one law, because a set of traces says which voice is which by how strongly each is drawn, and two panels answering that differently is two pictures that cannot be read against each other.
+
 ### The controls are a folder, the window is a file, and one routine paints a pill
 
 `widgets.rs` said in its own header that it held "the controls a parameter gets, **and the frame they are drawn in**", which is two jobs. The frame is `chrome.rs`: the window, the ground, the section box, the column, and the measuring flag. The controls are `widgets/`, one file per kind: the dial, the switch, picking one of a set, and the text styles. A knob is a widget, so it is in there with the rest rather than beside the folder.

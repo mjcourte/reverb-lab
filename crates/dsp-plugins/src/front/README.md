@@ -37,6 +37,8 @@ The arithmetic a panel decision rests on usually belongs to the component. Two o
 
 **A panel states sizes in knob cells and rows its sections.** `editor::cells` is how wide and tall a picture is said to be, and `editor::section_row` is what makes a row of boxes end level; neither asks a panel to count its own rows, and a panel that reaches for a raw point size is usually about to disagree with the knobs beside it. A box with one or two knobs in it beside a picture takes `compact` instead, which keeps its own height; a render is what says which a section wants. `../editor/README.md` has the case.
 
+**A panel builds its voices and holds its table, and draws neither.** `editor::preset_menu` is the factory list and `editor::sweep_view` is the picture of a sweep, so what stays here is the part a front end alone can know: which presets there are, when a loaded name stops being true, and what counts as a voice. `../editor/README.md` has the line between them.
+
 **One function decides the grid's length.** It is the index of the last tap whose Level or Send is above zero, and `live_taps` is asked by both the panel and the resolve, so the two cannot disagree. A hole in the middle does not shorten the grid: a quiet T2 between two loud ones leaves T3 and T4 reachable.
 
 ## Decisions

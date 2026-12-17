@@ -4,8 +4,9 @@ use super::params::FlutterParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, centred, chrome, group, knob, knobs, lfo_cycle, meter, scope, section, section_row,
-    title, user_bank_row, MeterOrigin, Scope, Trace, UserBank, SCOPE_KNOB_GAP,
+    cell_width, centred, chrome, group, knob, knobs, lfo_cycle, meter, preset_menu, scope, section,
+    section_row, title, user_bank_row, MeterOrigin, Scope, Trace, UserBank, PRESET_MENU_NARROW,
+    SCOPE_KNOB_GAP,
 };
 use crate::meters::{METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
@@ -266,23 +267,17 @@ fn preset_row(
     if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
         *showing = None;
     }
-
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("flutter-presets")
-        .selected_text(showing.map_or("", |i| PRESETS[i].name))
-        .width(180.0)
-        .show_ui(ui, |ui| {
-            for (i, preset) in PRESETS.iter().enumerate() {
-                if ui
-                    .selectable_label(*showing == Some(i), preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    preset.apply(p, setter);
-                    *showing = Some(i);
-                }
-            }
-        });
+    if let Some(i) = preset_menu(
+        ui,
+        "flutter-presets",
+        PRESET_MENU_NARROW,
+        PRESETS,
+        *showing,
+        |x| (x.name, x.note),
+    ) {
+        PRESETS[i].apply(p, setter);
+        *showing = Some(i);
+    }
 }
 
 pub fn create(params: Arc<FlutterParams>) -> Option<EguiEditor<FlutterApp>> {

@@ -6,8 +6,9 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 
 use crate::editor::{
-    cell_width, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, scope, section,
-    section_row, title, user_bank_row, Scope, Trace, UserBank, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cell_width, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, preset_menu,
+    scope, section, section_row, title, user_bank_row, Scope, Trace, UserBank, PRESET_MENU_NARROW,
+    SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -160,10 +161,7 @@ pub fn panel(
                     .rows
                     .iter()
                     .enumerate()
-                    .map(|(i, points)| Trace {
-                        points,
-                        weight: 1.0 - 0.2 * i as f32,
-                    })
+                    .map(|(i, points)| Trace::fading(points, i))
                     .collect();
                 scope(
                     ui,
@@ -207,23 +205,17 @@ fn preset_row(
     if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
         *showing = None;
     }
-
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("tremolo-presets")
-        .selected_text(showing.map_or("", |i| PRESETS[i].name))
-        .width(180.0)
-        .show_ui(ui, |ui| {
-            for (i, preset) in PRESETS.iter().enumerate() {
-                if ui
-                    .selectable_label(*showing == Some(i), preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    preset.apply(p, setter);
-                    *showing = Some(i);
-                }
-            }
-        });
+    if let Some(i) = preset_menu(
+        ui,
+        "tremolo-presets",
+        PRESET_MENU_NARROW,
+        PRESETS,
+        *showing,
+        |x| (x.name, x.note),
+    ) {
+        PRESETS[i].apply(p, setter);
+        *showing = Some(i);
+    }
 }
 
 pub fn create(params: Arc<TremoloParams>) -> Option<EguiEditor<TremoloApp>> {

@@ -4,9 +4,9 @@ use super::params::ReverbParams;
 use super::plugin::TITLE;
 use super::presets;
 use crate::editor::{
-    cell_width, centred, choice_row, chrome, group, knob, knobs, late_mod_traces, picker, scope,
-    section_row, title, toggle, user_bank_row, Scope, Trace, UserBank, SCOPE_HEIGHT,
-    SCOPE_KNOB_GAP, SCOPE_WIDTH,
+    cell_width, centred, choice_row, chrome, group, knob, knobs, late_mod_traces, picker,
+    preset_menu, scope, section_row, title, toggle, user_bank_row, Scope, Trace, UserBank,
+    PRESET_MENU_NARROW, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -129,23 +129,18 @@ fn preset_row(
         }
     }
 
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("reverb-presets")
-        .selected_text(showing.as_ref().map_or("", |(i, _, _)| presets[*i].name))
-        .width(180.0)
-        .show_ui(ui, |ui| {
-            for (i, preset) in presets.iter().enumerate() {
-                let picked = showing.as_ref().is_some_and(|(j, _, _)| *j == i);
-                if ui
-                    .selectable_label(picked, preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    presets::apply(preset, p, setter);
-                    *showing = Some((i, shown_values(p), false));
-                }
-            }
-        });
+    let picked = showing.as_ref().map(|(i, _, _)| *i);
+    if let Some(i) = preset_menu(
+        ui,
+        "reverb-presets",
+        PRESET_MENU_NARROW,
+        presets,
+        picked,
+        |x| (x.name, x.note),
+    ) {
+        presets::apply(&presets[i], p, setter);
+        *showing = Some((i, shown_values(p), false));
+    }
 }
 
 pub fn panel(

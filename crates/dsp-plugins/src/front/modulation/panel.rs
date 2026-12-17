@@ -5,9 +5,9 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
-    cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, scope,
-    section_row, title, user_bank_row, Scope, Trace, UserBank, KNOB_WIDTH, SCOPE_KNOB_GAP,
-    SHAPE_KNOBS,
+    cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, preset_menu,
+    scope, section_row, title, user_bank_row, Scope, Trace, UserBank, KNOB_WIDTH,
+    PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::Medium;
 use nice_plug::context::gui::GuiContext;
@@ -178,12 +178,7 @@ pub fn panel(
                         .voices
                         .iter()
                         .enumerate()
-                        .map(|(i, points)| Trace {
-                            points,
-                            // The first voice drawn is the subject and the rest are
-                            // context, so they fade rather than compete.
-                            weight: 1.0 - 0.2 * i as f32,
-                        })
+                        .map(|(i, points)| Trace::fading(points, i))
                         .collect();
                     scope(
                         ui,
@@ -235,23 +230,17 @@ fn preset_row(
     if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
         *showing = None;
     }
-
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("modulation-presets")
-        .selected_text(showing.map_or("", |i| PRESETS[i].name))
-        .width(180.0)
-        .show_ui(ui, |ui| {
-            for (i, preset) in PRESETS.iter().enumerate() {
-                if ui
-                    .selectable_label(*showing == Some(i), preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    preset.apply(p, setter);
-                    *showing = Some(i);
-                }
-            }
-        });
+    if let Some(i) = preset_menu(
+        ui,
+        "modulation-presets",
+        PRESET_MENU_NARROW,
+        PRESETS,
+        *showing,
+        |x| (x.name, x.note),
+    ) {
+        PRESETS[i].apply(p, setter);
+        *showing = Some(i);
+    }
 }
 
 pub fn create(params: Arc<ModulationParams>) -> Option<EguiEditor<ModulationApp>> {

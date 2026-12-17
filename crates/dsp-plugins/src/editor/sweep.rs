@@ -22,7 +22,7 @@
 
 use dsp_core::{swept_position, Lfo, ModMapping};
 
-use super::scope::SCOPE_POINTS;
+use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
 
 /// One thing that sweeps: a line, or a tap on one.
 pub(crate) struct SweepVoice {
@@ -52,6 +52,52 @@ pub(crate) struct SweepPicture {
 /// was already there, which is also what makes the first few percent of the control visible.
 const MIN_HALF_MS: f32 = 0.05;
 
+/// What a sweep is set to, as the figures a picture of it needs.
+///
+/// One argument rather than seven, because seven positional floats in a row is where a
+/// transposed pair goes unnoticed and three panels pass the same seven.
+pub(crate) struct Sweep {
+    pub depth_ms: f32,
+    pub rate_hz: f32,
+    pub shape: f32,
+    pub skew: f32,
+    pub bias: f32,
+    pub jitter: f32,
+    pub mapping: ModMapping,
+}
+
+/// The picture every delay panel draws of its own sweep: each voice's excursion in
+/// milliseconds about where it rests, over one cycle.
+///
+/// The voices are the panel's, since what a voice is differs between a line, a tap and a
+/// read; everything after them is not, which is why it is here. The window is symmetric
+/// about zero and the baseline is zero, for the reason this module's header gives.
+pub(crate) fn sweep_view(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    voices: &[SweepVoice],
+    sweep: &Sweep,
+) {
+    let picture = sweep_picture(voices, sweep);
+    let traces: Vec<Trace<'_>> = picture
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, points)| Trace::fading(points, i))
+        .collect();
+    scope(
+        ui,
+        &traces,
+        &Scope {
+            size,
+            y_range: (-picture.half_ms, picture.half_ms),
+            baseline: 0.0,
+            x_span: picture.cycle_ms,
+            y_unit: " ms",
+        },
+    );
+}
+
 /// Walk the sweep for one cycle and report where each voice goes.
 ///
 /// One channel's worth. A caller with two lines passes both as voices, since what separates
@@ -62,23 +108,13 @@ const MIN_HALF_MS: f32 = 0.05;
 /// rate here is `SCOPE_POINTS` per cycle, which leaves the jitter's corner the same number
 /// of wobbles per cycle as it has at audio rate, since the corner and the rate scale
 /// together.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn sweep_picture(
-    voices: &[SweepVoice],
-    depth_ms: f32,
-    rate_hz: f32,
-    shape_axis: f32,
-    skew: f32,
-    bias: f32,
-    jitter: f32,
-    mapping: ModMapping,
-) -> SweepPicture {
-    let rate = rate_hz.max(1e-4);
+pub(crate) fn sweep_picture(voices: &[SweepVoice], s: &Sweep) -> SweepPicture {
+    let rate = s.rate_hz.max(1e-4);
     let mut lfo = Lfo::new(rate, SCOPE_POINTS as f32 * rate);
-    lfo.set_shape_axis(shape_axis);
-    lfo.set_skew(skew);
-    lfo.set_bias(bias);
-    lfo.set_jitter(jitter);
+    lfo.set_shape_axis(s.shape);
+    lfo.set_skew(s.skew);
+    lfo.set_bias(s.bias);
+    lfo.set_jitter(s.jitter);
 
     let mut rows: Vec<Vec<f32>> = voices
         .iter()
@@ -88,7 +124,12 @@ pub(crate) fn sweep_picture(
     for _ in 0..=SCOPE_POINTS {
         for (row, voice) in rows.iter_mut().zip(voices.iter()) {
             let m = lfo.value_offset(voice.phase_turns);
-            let pos = swept_position(mapping, voice.centre_ms, depth_ms * voice.depth_scale, m);
+            let pos = swept_position(
+                s.mapping,
+                voice.centre_ms,
+                s.depth_ms * voice.depth_scale,
+                m,
+            );
             row.push(pos - voice.centre_ms);
         }
         lfo.advance(1);
@@ -121,6 +162,19 @@ mod tests {
         }
     }
 
+    /// A sweep at one depth and rate, with the shaping left flat.
+    fn plain(depth_ms: f32, mapping: ModMapping) -> Sweep {
+        Sweep {
+            depth_ms,
+            rate_hz: 0.5,
+            shape: 0.0,
+            skew: 0.0,
+            bias: 0.0,
+            jitter: 0.0,
+            mapping,
+        }
+    }
+
     /// Under the linear mapping two resting times sweep identically.
     ///
     /// The claim the single Depth control rests on, and the answer to the question a delay
@@ -129,16 +183,7 @@ mod tests {
     /// same interval. Nothing has to be said per side.
     #[test]
     fn a_linear_sweep_is_the_same_excursion_from_either_resting_time() {
-        let p = sweep_picture(
-            &[one(40.0), one(900.0)],
-            3.0,
-            0.5,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            ModMapping::Linear,
-        );
+        let p = sweep_picture(&[one(40.0), one(900.0)], &plain(3.0, ModMapping::Linear));
         let worst = p.rows[0]
             .iter()
             .zip(p.rows[1].iter())
@@ -163,7 +208,7 @@ mod tests {
     #[test]
     fn a_clock_sweep_is_lopsided_and_more_so_on_a_short_line() {
         let lopsidedness = |mapping, centre| {
-            let p = sweep_picture(&[one(centre)], 3.0, 0.5, 0.0, 0.0, 0.0, 0.0, mapping);
+            let p = sweep_picture(&[one(centre)], &plain(3.0, mapping));
             let up = p.rows[0].iter().fold(0.0f32, |a, &v| a.max(v));
             let down = p.rows[0].iter().fold(0.0f32, |a, &v| a.max(-v));
             up / down
@@ -191,16 +236,7 @@ mod tests {
     /// divides by it.
     #[test]
     fn a_sweep_with_no_depth_still_has_a_window() {
-        let p = sweep_picture(
-            &[one(100.0)],
-            0.0,
-            0.5,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            ModMapping::Linear,
-        );
+        let p = sweep_picture(&[one(100.0)], &plain(0.0, ModMapping::Linear));
         assert!(p.half_ms > 0.0, "the window has no height");
         assert!(p.rows[0].iter().all(|v| v.abs() < 1e-6), "it is not flat");
     }
@@ -208,16 +244,7 @@ mod tests {
     /// The curve closes, so the picture has no seam.
     #[test]
     fn the_curve_closes_where_it_started() {
-        let p = sweep_picture(
-            &[one(100.0)],
-            5.0,
-            0.5,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            ModMapping::Linear,
-        );
+        let p = sweep_picture(&[one(100.0)], &plain(5.0, ModMapping::Linear));
         let row = &p.rows[0];
         assert_eq!(row.len(), SCOPE_POINTS + 1);
         assert!(

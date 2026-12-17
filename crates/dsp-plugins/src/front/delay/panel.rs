@@ -9,8 +9,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_linked, knob_switched,
-    knobs, picker, scope, section_row, sweep_picture, title, user_bank_row, Scope, SweepVoice,
-    Trace, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    knobs, picker, preset_menu, section_row, sweep_view, title, user_bank_row, Sweep, SweepVoice,
+    UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
@@ -206,7 +206,7 @@ pub fn panel(
                             knob(ui, "Stereo", &p.mod_stereo_phase, setter);
                         });
                         ui.vertical(|ui| {
-                            sweep_view(ui, p);
+                            line_sweep(ui, p);
                             ui.add_space(SCOPE_KNOB_GAP);
                             centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
                                 knob(ui, "Shape", &p.mod_shape, setter);
@@ -228,54 +228,32 @@ pub fn panel(
 /// apart and no absolute window holds both. `editor::sweep` carries the whole of that
 /// argument. It is also what makes the difference between the two mappings visible, for
 /// when the device is allowed to choose one.
-fn sweep_view(ui: &mut egui::Ui, p: &DelayParams) {
+fn line_sweep(ui: &mut egui::Ui, p: &DelayParams) {
     let (time_l, time_r) = resolved_times(p, host_tempo(&p.tempo));
-    let depth = p.mod_depth.value() * sweep_ceiling_ms(time_l, time_r);
-
-    let picture = sweep_picture(
-        &[
-            SweepVoice {
-                centre_ms: time_l,
-                depth_scale: 1.0,
-                phase_turns: 0.0,
-            },
-            SweepVoice {
-                centre_ms: time_r,
-                depth_scale: 1.0,
-                phase_turns: p.mod_stereo_phase.value() / 360.0,
-            },
-        ],
-        depth,
-        p.mod_rate.value(),
-        p.mod_shape.value(),
-        p.mod_skew.value(),
-        p.mod_bias.value(),
-        p.mod_jitter.value(),
-        SWEEP_MAPPING,
-    );
-
-    let traces: Vec<Trace<'_>> = picture
-        .rows
-        .iter()
-        .enumerate()
-        .map(|(i, points)| Trace {
-            points,
-            // The left line is the subject and the right is context, so it fades rather than
-            // competes, which is also true of the sound, since the right side is the left
-            // side's relationship in every patch where the two are linked.
-            weight: 1.0 - 0.35 * i as f32,
-        })
-        .collect();
-
-    scope(
+    let voices = [
+        SweepVoice {
+            centre_ms: time_l,
+            depth_scale: 1.0,
+            phase_turns: 0.0,
+        },
+        SweepVoice {
+            centre_ms: time_r,
+            depth_scale: 1.0,
+            phase_turns: p.mod_stereo_phase.value() / 360.0,
+        },
+    ];
+    sweep_view(
         ui,
-        &traces,
-        &Scope {
-            size: SCOPE_SIZE,
-            y_range: (-picture.half_ms, picture.half_ms),
-            baseline: 0.0,
-            x_span: picture.cycle_ms,
-            y_unit: " ms",
+        SCOPE_SIZE,
+        &voices,
+        &Sweep {
+            depth_ms: p.mod_depth.value() * sweep_ceiling_ms(time_l, time_r),
+            rate_hz: p.mod_rate.value(),
+            shape: p.mod_shape.value(),
+            skew: p.mod_skew.value(),
+            bias: p.mod_bias.value(),
+            jitter: p.mod_jitter.value(),
+            mapping: SWEEP_MAPPING,
         },
     );
 }
@@ -291,29 +269,20 @@ fn preset_row(
     setter: &ParamSetter,
     showing: &mut Option<usize>,
 ) {
-    if let Some(i) = *showing {
-        if !PRESETS[i].still_applies(p) {
-            *showing = None;
-        }
+    if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
+        *showing = None;
     }
-    let label = showing.map(|i| PRESETS[i].name).unwrap_or("");
-
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("bitshop-delay-presets")
-        .selected_text(label)
-        .width(PRESET_MENU_WIDTH)
-        .show_ui(ui, |ui| {
-            for (i, preset) in PRESETS.iter().enumerate() {
-                if ui
-                    .selectable_label(*showing == Some(i), preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    preset.apply(p, setter);
-                    *showing = Some(i);
-                }
-            }
-        });
+    if let Some(i) = preset_menu(
+        ui,
+        "bitshop-delay-presets",
+        PRESET_MENU_WIDTH,
+        PRESETS,
+        *showing,
+        |x| (x.name, x.note),
+    ) {
+        PRESETS[i].apply(p, setter);
+        *showing = Some(i);
+    }
 }
 
 pub fn create(params: Arc<DelayParams>) -> Option<EguiEditor<DelayApp>> {

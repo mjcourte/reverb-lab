@@ -5,7 +5,7 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, picker,
-    scope, section_row, sweep_picture, title, user_bank_row, Scope, SweepVoice, Trace, UserBank,
+    preset_menu, section_row, sweep_view, title, user_bank_row, Sweep, SweepVoice, UserBank,
     PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
@@ -150,7 +150,7 @@ pub fn panel(
                             knob(ui, "Rate", &p.mod_rate, setter);
                         });
                         ui.vertical(|ui| {
-                            sweep_view(ui, p);
+                            line_sweep(ui, p);
                             ui.add_space(SCOPE_KNOB_GAP);
                             centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
                                 knob(ui, "Shape", &p.mod_shape, setter);
@@ -171,48 +171,26 @@ pub fn panel(
 /// One trace per tap that is heard, because each has its own depth and its own place in the
 /// cycle, which is the whole of what the two new rows buy, and the only way to see at a
 /// glance whether four voices are spread around the turn or stacked on top of each other.
-fn sweep_view(ui: &mut egui::Ui, p: &MonoParams) {
+fn line_sweep(ui: &mut egui::Ui, p: &MonoParams) {
     let time = resolved_time(p, host_tempo(&p.tempo));
-    let depth = p.mod_depth.value() * sweep_ceiling_ms(time);
     // One read, so one trace: the picture is this line's own excursion, not a pattern's.
     let voices = [SweepVoice {
         centre_ms: time,
         depth_scale: 1.0,
         phase_turns: 0.0,
     }];
-
-    let picture = sweep_picture(
-        &voices,
-        depth,
-        p.mod_rate.value(),
-        p.mod_shape.value(),
-        p.mod_skew.value(),
-        p.mod_bias.value(),
-        p.mod_jitter.value(),
-        SWEEP_MAPPING,
-    );
-
-    let traces: Vec<Trace<'_>> = picture
-        .rows
-        .iter()
-        .enumerate()
-        .map(|(i, points)| Trace {
-            points,
-            // The first tap is the subject and the rest are context, so they fade rather
-            // than compete.
-            weight: 1.0 - 0.2 * i as f32,
-        })
-        .collect();
-
-    scope(
+    sweep_view(
         ui,
-        &traces,
-        &Scope {
-            size: SCOPE_SIZE,
-            y_range: (-picture.half_ms, picture.half_ms),
-            baseline: 0.0,
-            x_span: picture.cycle_ms,
-            y_unit: " ms",
+        SCOPE_SIZE,
+        &voices,
+        &Sweep {
+            depth_ms: p.mod_depth.value() * sweep_ceiling_ms(time),
+            rate_hz: p.mod_rate.value(),
+            shape: p.mod_shape.value(),
+            skew: p.mod_skew.value(),
+            bias: p.mod_bias.value(),
+            jitter: p.mod_jitter.value(),
+            mapping: SWEEP_MAPPING,
         },
     );
 }
@@ -223,29 +201,20 @@ fn preset_row(
     setter: &ParamSetter,
     showing: &mut Option<usize>,
 ) {
-    if let Some(i) = *showing {
-        if !PRESETS[i].still_applies(p) {
-            *showing = None;
-        }
+    if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
+        *showing = None;
     }
-    let label = showing.map(|i| PRESETS[i].name).unwrap_or("");
-
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("bitshop-mono-presets")
-        .selected_text(label)
-        .width(PRESET_MENU_WIDTH)
-        .show_ui(ui, |ui| {
-            for (i, preset) in PRESETS.iter().enumerate() {
-                if ui
-                    .selectable_label(*showing == Some(i), preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    preset.apply(p, setter);
-                    *showing = Some(i);
-                }
-            }
-        });
+    if let Some(i) = preset_menu(
+        ui,
+        "bitshop-mono-presets",
+        PRESET_MENU_WIDTH,
+        PRESETS,
+        *showing,
+        |x| (x.name, x.note),
+    ) {
+        PRESETS[i].apply(p, setter);
+        *showing = Some(i);
+    }
 }
 
 pub fn create(params: Arc<MonoParams>) -> Option<EguiEditor<MonoApp>> {

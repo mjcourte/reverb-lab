@@ -5,8 +5,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::voices::{detune_trace, voice_setting, VOICES};
 use crate::editor::{
-    cell_width, centred, chrome, group, knob, knobs, scope, section, section_row, title,
-    user_bank_row, Scope, Trace, UserBank, SCOPE_KNOB_GAP,
+    cell_width, centred, chrome, group, knob, knobs, preset_menu, scope, section, section_row,
+    title, user_bank_row, Scope, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -181,23 +181,17 @@ fn preset_row(
     if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
         *showing = None;
     }
-
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("micropitch-presets")
-        .selected_text(showing.map_or("", |i| PRESETS[i].name))
-        .width(180.0)
-        .show_ui(ui, |ui| {
-            for (i, preset) in PRESETS.iter().enumerate() {
-                if ui
-                    .selectable_label(*showing == Some(i), preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    preset.apply(p, setter);
-                    *showing = Some(i);
-                }
-            }
-        });
+    if let Some(i) = preset_menu(
+        ui,
+        "micropitch-presets",
+        PRESET_MENU_NARROW,
+        PRESETS,
+        *showing,
+        |x| (x.name, x.note),
+    ) {
+        PRESETS[i].apply(p, setter);
+        *showing = Some(i);
+    }
 }
 
 pub fn create(params: Arc<MicropitchParams>) -> Option<EguiEditor<MicropitchApp>> {

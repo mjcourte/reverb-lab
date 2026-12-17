@@ -67,6 +67,15 @@ pub(crate) const fn cells(w: usize, h: usize) -> egui::Vec2 {
 /// whether it should carry their gaps too is a question for a render, not for arithmetic.
 pub(crate) const PRESET_MENU_WIDTH: f32 = 4.0 * KNOB_WIDTH;
 
+/// The same menu on a panel too narrow to give it four dials.
+///
+/// Four dials plus the heading, the user bank and the input picker come to more than a
+/// three-section panel is wide, and a header wider than the sections under it puts the
+/// window's width in the title row and leaves the air beside the sections. Which width a
+/// front end wants is a judgement a render settles, as `compact` is for a section:
+/// `README.md` has that case and this is the same one a row higher.
+pub(crate) const PRESET_MENU_NARROW: f32 = 180.0;
+
 /// The four knobs that shape a sweep: Shape, Skew, Bias, Jitter.
 ///
 /// A count rather than a width, because what the panels do with it is centre a run of that

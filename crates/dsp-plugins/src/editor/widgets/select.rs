@@ -1,4 +1,4 @@
-//! Picking one of a set: segmented buttons and a drop-down.
+//! Picking one of a set: segmented buttons, a drop-down, and the preset menu.
 //!
 //! Which one a parameter gets is the table in `../README.md`: buttons where seeing every
 //! option at once beats opening a list, a drop-down where the list is long enough that the
@@ -213,6 +213,47 @@ where
             }
         });
     explain(response.response, param.name());
+}
+
+/// The factory preset list, as a drop-down over a front end's own table.
+///
+/// Returns the index clicked, and nothing else: applying a preset and deciding whether the
+/// patch is still that preset are the caller's, because a table's figures and the rule for
+/// when a name stops being true are what differ between front ends. The Reverb's rule is a
+/// settling check rather than a comparison, which is why that is not in here.
+///
+/// `describe` hands back a name and a hover note. A slice and an accessor rather than an
+/// iterator of pairs: the name of the picked entry is wanted before the list is walked, and
+/// the list is walked only while the menu is open.
+///
+/// `width` is the caller's because a narrow panel cannot afford the wide one. See
+/// `PRESET_MENU_WIDTH` and the constant beside it.
+pub(crate) fn preset_menu<T>(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    presets: &[T],
+    picked: Option<usize>,
+    describe: impl Fn(&T) -> (&'static str, &'static str),
+) -> Option<usize> {
+    let mut clicked = None;
+    ui.label("Presets");
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(picked.map_or("", |i| describe(&presets[i]).0))
+        .width(width)
+        .show_ui(ui, |ui| {
+            for (i, preset) in presets.iter().enumerate() {
+                let (name, note) = describe(preset);
+                if ui
+                    .selectable_label(picked == Some(i), name)
+                    .on_hover_text(note)
+                    .clicked()
+                {
+                    clicked = Some(i);
+                }
+            }
+        });
+    clicked
 }
 
 /// Set an enum parameter to the variant at `index`, as a gesture the host records.

@@ -4,7 +4,7 @@
 //! | --- | --- |
 //! | `knob` | the dial, its cell, its gestures, and a caption over a run of them |
 //! | `switch` | a bool as a switch, in a row or in a dial's corner |
-//! | `select` | one of a set: segmented buttons and a drop-down |
+//! | `select` | one of a set: segmented buttons, a drop-down, the preset menu |
 //! | `text` | the styles the panels write in, and the hover text |
 //!
 //! Which primitive a parameter gets is the table in `../README.md`. All of them make the
@@ -20,10 +20,12 @@ pub(crate) use knob::{
     group, knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_DIAMETER,
     KNOB_TEXT_HEIGHT, KNOB_WIDTH,
 };
-pub(crate) use select::{choice, choice_row, dropdown, dropdown_compact, picker, pills, steps};
-pub(crate) use switch::toggle;
-pub(crate) use text::secondary;
 
 // Reached only by the two tests that check a row's width against the model.
 #[cfg(test)]
 pub(crate) use knob::KNOBS_PER_ROW;
+pub(crate) use select::{
+    choice, choice_row, dropdown, dropdown_compact, picker, pills, preset_menu, steps,
+};
+pub(crate) use switch::toggle;
+pub(crate) use text::secondary;

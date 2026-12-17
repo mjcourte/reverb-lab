@@ -4,8 +4,8 @@ use super::params::MegaParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_enabled, knobs, picker, section_row, title, user_bank_row, UserBank,
-    PRESET_MENU_WIDTH,
+    chrome, knob, knob_enabled, knobs, picker, preset_menu, section_row, title, user_bank_row,
+    UserBank, PRESET_MENU_WIDTH,
 };
 use crate::front::multitap::{
     engine_line, engine_medium, engine_mod, engine_taps, publish_engine_time,
@@ -161,29 +161,20 @@ fn preset_row(
     setter: &ParamSetter,
     showing: &mut Option<usize>,
 ) {
-    if let Some(i) = *showing {
-        if !PRESETS[i].still_applies(p) {
-            *showing = None;
-        }
+    if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
+        *showing = None;
     }
-    let label = showing.map(|i| PRESETS[i].name).unwrap_or("");
-
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("bitshop-mega-presets")
-        .selected_text(label)
-        .width(PRESET_MENU_WIDTH)
-        .show_ui(ui, |ui| {
-            for (i, preset) in PRESETS.iter().enumerate() {
-                if ui
-                    .selectable_label(*showing == Some(i), preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    preset.apply(p, setter);
-                    *showing = Some(i);
-                }
-            }
-        });
+    if let Some(i) = preset_menu(
+        ui,
+        "bitshop-mega-presets",
+        PRESET_MENU_WIDTH,
+        PRESETS,
+        *showing,
+        |x| (x.name, x.note),
+    ) {
+        PRESETS[i].apply(p, setter);
+        *showing = Some(i);
+    }
 }
 
 /// The window this front end opens at, which `cargo xtask render` and the glyph test need

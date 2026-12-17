@@ -4,8 +4,8 @@ use super::params::{carrier_hz, configure, region, RingParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_switched, knobs, scope, section_row, title, user_bank_row, Scope, Trace,
-    UserBank, SCOPE_KNOB_GAP, SCOPE_POINTS,
+    chrome, knob, knob_switched, knobs, preset_menu, scope, section_row, title, user_bank_row,
+    Scope, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SCOPE_POINTS,
 };
 use dsp_core::RingMod;
 use nice_plug::context::gui::GuiContext;
@@ -194,23 +194,17 @@ fn preset_row(
     if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
         *showing = None;
     }
-
-    ui.label("Presets");
-    egui::ComboBox::from_id_salt("ring-presets")
-        .selected_text(showing.map_or("", |i| PRESETS[i].name))
-        .width(180.0)
-        .show_ui(ui, |ui| {
-            for (i, preset) in PRESETS.iter().enumerate() {
-                if ui
-                    .selectable_label(*showing == Some(i), preset.name)
-                    .on_hover_text(preset.note)
-                    .clicked()
-                {
-                    preset.apply(p, setter);
-                    *showing = Some(i);
-                }
-            }
-        });
+    if let Some(i) = preset_menu(
+        ui,
+        "ring-presets",
+        PRESET_MENU_NARROW,
+        PRESETS,
+        *showing,
+        |x| (x.name, x.note),
+    ) {
+        PRESETS[i].apply(p, setter);
+        *showing = Some(i);
+    }
 }
 
 pub fn create(params: Arc<RingParams>) -> Option<EguiEditor<RingApp>> {

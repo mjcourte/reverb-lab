@@ -23,6 +23,24 @@ pub(crate) struct Trace<'a> {
     pub weight: f32,
 }
 
+/// How much dimmer each voice is drawn than the one before it.
+///
+/// One law rather than a figure per panel: a set of traces says which voice is which by
+/// how strongly it is drawn, and two panels answering that differently is two pictures
+/// that cannot be read against each other. Four voices is the most any panel draws, and
+/// the fourth lands at 0.4, well clear of the floor [`scope`] clamps to.
+const TRACE_FADE: f32 = 0.2;
+
+impl<'a> Trace<'a> {
+    /// The `i`th curve of a set, faded so the first reads as the subject.
+    pub fn fading(points: &'a [f32], i: usize) -> Self {
+        Trace {
+            points,
+            weight: 1.0 - TRACE_FADE * i as f32,
+        }
+    }
+}
+
 /// The box a [`scope`] draws its traces in: how big, what the axes span, and what the y
 /// values are called.
 ///
