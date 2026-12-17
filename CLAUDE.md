@@ -199,8 +199,7 @@ the two forms tell apart at a glance.
   once and amended only by a later record that supersedes it. Titles must state the decision
   without needing the project's vocabulary first. Reaching for a new ADR is the exception: the
   default home for a decision is the module README.
-- **GitHub issues** — everything not built yet. `BACKLOG.md` is now only a signpost to them
-  and to the conventions below; do not file work in it. Tickets keep their `R##`, `D##`,
+- **GitHub issues** — everything not built yet, and the only place it is filed. Tickets keep their `R##`, `D##`,
   `S##` and `P##` identifiers as the issue's **title prefix**, because the code, the module
   READMEs, the ADRs and the commit messages all cite them; the issue *number* is not the identifier and
   the two do not line up. Find one with `gh issue list --search "R22 in:title" --state all`.
@@ -211,7 +210,8 @@ the two forms tell apart at a glance.
   issue carrying its own reasoning, plus `epic: performance`, which sits outside the epics
   because a speed-up is not an enhancement to what the thing does. Label a straddler with the
   epic owning most of its work and say in the issue where the rest lives.
-- `dogfood.txt` — raw batched play-testing notes, triaged into issues.
+- **`CONTRIBUTING.md`** — this page's conventions, cut down for a contributor who is not an
+  agent. A rule changed here is changed there.
 
 **Tests own the tables they check** (ADR-0018) and live in `#[cfg(test)] mod tests` in the module
 they test; there are no `tests/` directories. Test names are sentences

@@ -201,3 +201,39 @@ With the spine's diffusion, every band shortens as scatter rises, by 12 % to 21 
 ```
 
 That is the mean-versus-measured gap read along the scatter axis: mixing narrows a spread the allpasses opened, so it shows up as scatter shortening the fit. Both figures survived the two checks that would have made them artefacts: the fall is present in every octave band and not only broadband (ADR-0023), and the fits are good throughout, r-squared 0.993 to 0.999, so it is not a sparse tail defeating the fit at the unmixed end.
+
+## What input focus does, measured
+
+Ping-pong is a ring: energy walks line 1 to 2 to N and back to 1. On its own that is not enough for a rotating multi-tap delay, because an input entering every line at once sounds all N line delays together and buries the circulating pattern among them. Input Focus is the control over where the signal enters. Measured on 4 lines at 23.1 / 40.8 / 72.0 / 127.3 ms with diffusion off (`--bin topology`):
+
+```text
+  Input Focus 0 (uniform)        Input Focus 1 (one line)
+    23.3 ms   0.830  <- ring       23.3 ms   1.000  <- ring
+    41.0 ms   0.613                64.1 ms   0.634  <- ring
+    64.1 ms   0.526  <- ring      136.1 ms   0.707  <- ring
+    72.2 ms   0.829               263.4 ms   0.654  <- ring
+   113.0 ms   0.683               286.6 ms   0.367  <- lap 2
+   127.4 ms   1.000               327.4 ms   0.232  <- lap 2
+   136.1 ms   0.586  <- ring      399.4 ms   0.259  <- lap 2
+```
+
+At full focus only the cumulative sums survive, 23.3, 64.1, 136.1 and 263.4 ms, each at its own pan position, and the whole pattern repeats once per 263.4 ms lap. The sums are of loop lengths rather than of the bare line delays: a hop costs the line's delay and its diffuser chain, and the chain is travelled even at zero diffusion (`../primitives/allpass/README.md`), worth a fraction of a millisecond a hop and nothing at all in the amplitudes.
+
+The control is continuous rather than a mode, and it is safe to sweep for the same reason per-line pan is: the input vector is applied once per sample on the way in, never inside the feedback loop, so it cannot move the decay time or threaten stability. A test asserts the decay rate holds across the sweep, and the gains are bit-exact 1.0 at zero. Injected energy is held constant, so the control changes where the signal enters and not how loud the result is. Density does not drive it, because where the signal enters is a routing choice and not a point on the delay-to-cloud journey.
+
+## A chorus is this network at chorus lengths
+
+A multi-voice chorus is the central claim pointed at the modulation family: a network whose matrix is near identity, whose lines are at chorus lengths and whose modulation is up *is* a bank of detuned voices summed. R73 asked whether the continuum already reaches it without a second structure. It does, and `--bin chorus` is what says so:
+
+```text
+  setting                              n   first   last   spread      far    T60
+  Chorus preset (the stereo delay)     1    19.5   19.5     12.5     0.0%   0.01
+  Symphonic preset (the network)       5    10.2   31.9     10.5     0.0%      -
+  network: size 0.25, density 0.15, depth 1.5   6    10.2   32.9     21.0     0.1%      -
+  network: size 0.25, density 0.15, no sweep   6    10.2   35.9      1.0     0.0%      -
+  network: a small room (size 1.0, 0.8)  58    31.9   59.8      1.0     0.0%   1.31
+```
+
+`n` is how many arrivals land in the first 60 ms, spread is the half-width in cents holding 80 % of the energy around a 440 Hz carrier, and T60 is at 500 Hz, a dash meaning the decay is not a straight line, which is what "no tail" looks like. The Symphonic preset is that point: five voices between 10 and 32 ms, the same detune the Chorus preset gets from one voice a side, and nothing left behind them. Grow the size and the density and the same machine is a room.
+
+Tri-Stereo places those voices across the field instead of at its edges, which is a topology rather than a feature. Width alternates the lines left and right, so a wide chorus has its voices at the two edges with nothing between them; four rings at full separation give each group its own place, and the lines inside a group are the voices there. The first four arrivals land at +1.00, +0.50, -0.50 and -1.00, which no setting of Width produces. `--bin chorus` prints the field voice by voice.

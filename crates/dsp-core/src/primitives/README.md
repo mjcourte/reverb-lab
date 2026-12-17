@@ -28,9 +28,30 @@ Attack and release are the same recurrence with different `tau`, chosen by wheth
 
 `tap(0)` is the slot about to be overwritten, which is why the fractional reads are valid only from two samples up, and why nothing may reach for a shorter delay than that (`allpass/README.md`). A write followed by a read of `d` samples is a delay of `d`; a read followed by a write is a delay of `d + 1`, and the two differ by the one sample that makes a feedback loop's length ambiguous if the order is left unstated.
 
+### Cubic interpolation, because linear's fractional-delay filter sweeps the top end
+
+Linear interpolation's fractional-delay filter is `(1-f) + f*z^-1`, whose gain at Nyquist is `1-2f`: unity at `f = 0` and a complete null at `f = 0.5`. Sweeping the fraction therefore sweeps the high end in and out, which on a modulated tap is a level pump locked to the LFO rather than a pitch movement. The 4-point Catmull-Rom kernel loses 0.8 % at 6 kHz against linear's 7.6 %, and a test asserts the RMS error is at least 3x better. That is the reason a modulated read is cubic here and not the cheaper thing.
+
 ### The LFO is a phase accumulator
 
 Phase advances by `rate / fs` a sample and wraps at one, so the shapes are functions of a number in `0..1` and a shape change cannot move the phase. Jitter perturbs the *timing* rather than the waveform, which is why a shape or a skew still comes round the same every cycle and only jitter makes one cycle differ from the next.
+
+### Skew is one control over the shapes that exist, and the asymmetry survives the interpolator
+
+The analogue choruses worth copying are "asymmetric sine-ish", a sine rising and falling at different rates because the circuit charging the sweep is not the circuit discharging it. That is one parameter over the existing sine rather than a longer enum, and zero is exactly the shape `LfoShape` names. Measured at 1.5 ms and 0.8 Hz (`--bin lfo`):
+
+```text
+  shape        skew   peak at       up     down    sharp    flat
+  Sine         -0.9     0.353   +23.50    -9.57     28.0    13.5
+  Sine         +0.0     0.250   +13.03   -13.16     16.0    16.0
+  Sine         +0.9     0.147    +9.51   -23.86     13.0    28.5
+```
+
+Up and down are the extremes of detune the sweep itself produces; sharp and flat are how far a played 440 Hz tone's energy actually reaches each side of the carrier. At full skew one side of the line reaches twice as far as the other, which answers the question that made this worth measuring rather than assuming (R78): at chorus depths the asymmetry is not lost in the interpolator's noise floor.
+
+### The oscillator is ramped across the block, not held
+
+It is evaluated at block edges and linearly interpolated across the block. Holding it per block steps the read pointer by a fraction of a sample every block, which is inaudible in a slow tail and an audible stair in a flanger sweep.
 
 ### A clock-swept delay is a reciprocal, and its asymmetry is in position alone
 

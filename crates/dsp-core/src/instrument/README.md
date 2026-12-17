@@ -121,3 +121,9 @@ Two things got simpler. `Settings`'s levels no longer carry a delay-family prese
 ### Freeze bypasses the loop's losses and rounds the read positions
 
 Bypass the loop's three losses outright, and while frozen also stop the modulation and round every read position to an integer. Both halves of that are forced rather than chosen, for the reasons in the mathematics above, and freeze is nearly free because the mixing matrix is orthogonal and unity gains preserve the state's energy exactly.
+
+### Decay is not an axis of a region, and the separation that earns the names is large
+
+A plate at 1 s and a plate at 4 s are both plates, so `Coord` carries no decay axis and moving to a landmark never overwrites a decay the player has set. `regions.rs` carries why that follows from having one structure; what makes it affordable is that the remaining axes separate the names on their own. Measured at equal decay, Plex mixes in 452-572 ms against Chamber's 78-142, a factor of four or more, which is the measured reason that choosing between those two from a decay knob never worked.
+
+Adjacent landmarks are the harder case and `--regions` now reports it honestly. Mixing time moves with where the modes happen to fall, so every figure is measured over five mode layouts and a pair is flagged only when it collides in most of them. Run against single layouts the same settings flag Chamber with Plate in one, Room with Hall in another and three pairs at once in a third (ADR-0012). Averaged, one collision survives at a time, and which pair it is has moved twice under changes aimed at zippering rather than at landmarks. R79 is what to do about it.
