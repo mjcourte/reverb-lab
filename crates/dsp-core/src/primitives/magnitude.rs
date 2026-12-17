@@ -211,6 +211,29 @@ impl Biquad {
         self.y1 = y;
         y
     }
+
+    /// Steady-state magnitude at one frequency, evaluated on the unit circle.
+    ///
+    /// `|H(e^jw)| = |b0 + b1 z + b2 z^2| / |1 + a1 z + a2 z^2|` at `z = e^(-jw)`. Read off
+    /// the coefficients rather than measured by driving a sine through the filter, so a
+    /// cascade that has to come to a stated gain at a stated frequency, as
+    /// [`loudness::AWeighting`](super::loudness::AWeighting) does, can work out what to
+    /// divide by while it is being built.
+    pub fn magnitude_at(&self, hz: f32, sample_rate: f32) -> f32 {
+        // In double precision, the coefficients included. A section with a corner far
+        // below Nyquist has `a1` near -2 and `a2` near 1, so the denominator is the
+        // difference of numbers that nearly cancel, and in single precision what survives
+        // at the bottom of the band is mostly rounding. The filter itself is single
+        // precision and this says what that filter does; only the arithmetic is wider.
+        let w = f64::from(TAU) * f64::from(hz) / f64::from(sample_rate);
+        let (sin_w, cos_w) = w.sin_cos();
+        let (sin_2w, cos_2w) = (2.0 * w).sin_cos();
+        let (b0, b1, b2) = (f64::from(self.b0), f64::from(self.b1), f64::from(self.b2));
+        let (a1, a2) = (f64::from(self.a1), f64::from(self.a2));
+        let num = (b0 + b1 * cos_w + b2 * cos_2w).hypot(b1 * sin_w + b2 * sin_2w);
+        let den = (1.0 + a1 * cos_w + a2 * cos_2w).hypot(a1 * sin_w + a2 * sin_2w);
+        (num / den.max(1e-30)) as f32
+    }
 }
 
 #[cfg(test)]
@@ -384,5 +407,33 @@ mod shelf_and_post_tests {
         let db = 20.0 * at_corner.log10();
         println!("highpass corner gain {at_corner:.4} = {db:.2} dB");
         assert!((db + 3.01).abs() < 0.25, "expected -3 dB, got {db}");
+    }
+
+    /// The closed form and a sine driven through the biquad are the same number.
+    ///
+    /// Two ways of asking what a filter does at a frequency, and the weighting cascade
+    /// normalises itself with the cheap one, so the two have to agree or the curve is
+    /// calibrated against arithmetic nobody checked. The sweep is the referee because it
+    /// measures the code that runs.
+    #[test]
+    fn the_closed_form_agrees_with_a_sine_through_the_filter() {
+        let fs = 48_000.0;
+        for hz in [31.5, 125.0, 1_000.0, 4_000.0, 12_000.0] {
+            let mut hp = Biquad::highpass(300.0, 0.5, fs);
+            let swept = magnitude_at(&mut |x| hp.process(x), hz, fs);
+            let stated = Biquad::highpass(300.0, 0.5, fs).magnitude_at(hz, fs);
+            assert!(
+                (swept - stated).abs() < 0.01 * stated.max(0.01),
+                "biquad at {hz} Hz: swept {swept}, stated {stated}"
+            );
+
+            let mut lp = Biquad::lowpass(900.0, 0.3, fs);
+            let swept = magnitude_at(&mut |x| lp.process(x), hz, fs);
+            let stated = Biquad::lowpass(900.0, 0.3, fs).magnitude_at(hz, fs);
+            assert!(
+                (swept - stated).abs() < 0.01 * stated.max(0.01),
+                "lowpass at {hz} Hz: swept {swept}, stated {stated}"
+            );
+        }
     }
 }

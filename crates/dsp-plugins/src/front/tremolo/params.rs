@@ -5,7 +5,8 @@
 //! this panel's own choice of character device. `README.md`.
 
 use super::panel::default_state;
-use crate::params::GAIN_SMOOTH_MS;
+use crate::meters::Meters;
+use crate::params::output_gain_param;
 use crate::units::{TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES};
 use dsp_core::controls::character::{CharacterSpine, Flavour};
 use dsp_core::effects::tremolo::{DEFAULT_CROSSOVER_HZ, MAX_RATE_HZ};
@@ -113,6 +114,10 @@ pub struct TremoloParams {
     pub mix: FloatParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
+
+    /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
+    /// `crate::meters` says why a reading does not travel as one.
+    pub meters: Arc<Meters>,
 
     /// The last tempo the host reported, for the panel to draw a synced cycle with.
     #[persist = "tempo"]
@@ -269,13 +274,8 @@ impl Default for TremoloParams {
 
             tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
 
-            output_gain: FloatParam::new(
-                "Out Gain",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 2.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            output_gain: output_gain_param("Out Gain"),
+            meters: Arc::new(Meters::new()),
         }
     }
 }

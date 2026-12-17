@@ -5,9 +5,11 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::voices::{detune_trace, voice_setting, VOICES};
 use crate::editor::{
-    cell_width, centred, chrome, group, knob, knobs, preset_menu, scope, section, section_row,
-    tinted, title, user_bank_row, Scope, Tint, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    cell_width, centred, chrome, group, knob, knobs, meter, preset_menu, scope, section,
+    section_row, tinted, title, user_bank_row, MeterOrigin, Scope, Tint, Trace, UserBank,
+    PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -128,6 +130,13 @@ pub fn panel(
                     // The component's own blend, not a second one over it.
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
+                    );
                 });
             });
         });

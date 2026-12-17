@@ -1,9 +1,10 @@
 //! What the audio thread tells a panel about the sound going past it.
 //!
-//! Two numbers, both in decibels: the level leaving the plugin, and the gain reduction its
-//! dynamics are applying. Neither is a parameter. Nothing sets them, no host automates
-//! them, and a saved patch does not carry them, so they travel beside the parameters in
-//! an `Arc` of their own rather than inside them, the way the editor's own state does.
+//! Three numbers, all in decibels: the level leaving the plugin, the gain reduction its
+//! dynamics are applying, and how far the level leaving sits from the level arriving.
+//! None is a parameter. Nothing sets them, no host automates them, and a saved patch does
+//! not carry them, so they travel beside the parameters in an `Arc` of their own rather
+//! than inside them, the way the editor's own state does.
 //!
 //! `editor/README.md` is why this is not a parameter, and why the ballistics are here.
 //!
@@ -17,7 +18,16 @@
 //! one block is a peak that happened, and a needle that averaged it away would be hiding
 //! the thing being metered. The fall rates are the only invention in the file, and they are
 //! the two constants below.
+//!
+//! The third reading is a different kind of number and [`Balance`] is what makes it: not a
+//! level but the difference between two of them, taken through the A-weighting curve on
+//! both sides so that a wet signal is compared with the source the way it would be heard.
+//! The window, the gate and the hold are inventions in the same sense the fall rates are,
+//! and they sit here for the same reason.
 
+use dsp_core::util::db_to_lin;
+use dsp_core::Loudness;
+use nice_plug::prelude::Buffer;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The quietest level a meter shows.
@@ -39,6 +49,37 @@ pub const METER_CEILING_DB: f32 = 6.0;
 /// Slow enough to read a peak that lasted one block, fast enough that the bar is following
 /// the music rather than trailing it.
 const FALL_DB_PER_SEC: f32 = 24.0;
+
+/// How far either way the balance bar reads before it pins.
+///
+/// Twelve decibels of correction is already a level set wrong rather than a patch that
+/// needs trimming, so a bar on its end is a statement and not a scale that ran out.
+pub const BALANCE_RANGE_DB: f32 = 12.0;
+
+/// The window each side of the balance is measured over, in seconds.
+///
+/// Momentary loudness is measured over four hundred milliseconds and this is the same
+/// span, as a one-pole time constant rather than a rectangular window. A single reading
+/// takes several windows to arrive, but the balance is a *difference* of two of them that
+/// fill together, so most of that error divides out: `dsp-measure --bin weighting` has the
+/// figures, and a difference is within a few tenths of a decibel of where it settles
+/// inside the first window.
+const BALANCE_WINDOW_SECS: f32 = 0.4;
+
+/// The input peak below which the balance stops being updated, in decibels.
+///
+/// A reverb tail ringing into silence has no source left to be compared against, and the
+/// ratio runs away: the bar would read further and further over while the thing it is
+/// reporting on was a tail decaying normally. Under the gate the last figure is held
+/// instead, so what the player reads is the balance taken while the source was playing,
+/// which is the one they would act on.
+///
+/// **The gate is the block's peak, not the window's level.** A window is four hundred
+/// milliseconds wide and empties by about four decibels a time constant, so a gate on it
+/// would take several seconds to notice that the source had stopped, and the bar would
+/// climb through every one of them as the tail outlived the note. The peak notices in one
+/// block. Far enough down that quiet playing is still measured and only silence is not.
+const BALANCE_GATE_DB: f32 = -50.0;
 
 /// How fast the gain reduction returns to nothing, in decibels a second.
 ///
@@ -62,6 +103,7 @@ fn db(amplitude: f32) -> f32 {
 pub struct Meters {
     level_db: AtomicU32,
     reduction_db: AtomicU32,
+    balance_db: AtomicU32,
 }
 
 impl Default for Meters {
@@ -71,11 +113,16 @@ impl Default for Meters {
 }
 
 impl Meters {
-    /// At rest: silence, and nothing being taken off.
+    /// At rest: silence, nothing being taken off, and no balance measured.
+    ///
+    /// The balance rests at NaN rather than at zero, because zero is a reading: it says
+    /// the plugin is passing the level through, which nothing has yet established. The
+    /// widget draws the absence as an empty bar.
     pub fn new() -> Self {
         Self {
             level_db: AtomicU32::new(METER_FLOOR_DB.to_bits()),
             reduction_db: AtomicU32::new(0f32.to_bits()),
+            balance_db: AtomicU32::new(f32::NAN.to_bits()),
         }
     }
 
@@ -85,6 +132,7 @@ impl Meters {
         self.level_db
             .store(METER_FLOOR_DB.to_bits(), Ordering::Relaxed);
         self.reduction_db.store(0f32.to_bits(), Ordering::Relaxed);
+        self.balance_db.store(f32::NAN.to_bits(), Ordering::Relaxed);
     }
 
     /// Hand over one block: its peak amplitude, the reduction in force at the end of it,
@@ -125,6 +173,94 @@ impl Meters {
     pub fn reduction_db(&self) -> f32 {
         f32::from_bits(self.reduction_db.load(Ordering::Relaxed))
     }
+
+    /// How far the level leaving sits from the level arriving, in decibels, or NaN while
+    /// nothing has been measured. Written by [`Balance`] and by nothing else.
+    pub fn balance_db(&self) -> f32 {
+        f32::from_bits(self.balance_db.load(Ordering::Relaxed))
+    }
+}
+
+/// The two weighted windows behind [`Meters::balance_db`], and the gate over them.
+///
+/// Lives beside the audio state rather than in the `Arc`, because a filter is mutable
+/// state belonging to one thread and the readings are what the editor is allowed to see.
+/// A front end observes what arrives before it processes and what leaves afterwards, which
+/// is two short passes over the block: every one of them works in place, so by the time
+/// the output exists the input is gone.
+#[derive(Debug)]
+pub struct Balance {
+    arriving: Loudness,
+    leaving: Loudness,
+    /// The loudest sample that arrived in the block being measured, for the gate.
+    input_peak: f32,
+}
+
+impl Default for Balance {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Balance {
+    /// At the rate a plugin assumes before the host states one, as `Meters` rests before
+    /// anything has played.
+    pub fn new() -> Self {
+        Self {
+            arriving: Loudness::new(BALANCE_WINDOW_SECS, DEFAULT_SAMPLE_RATE),
+            leaving: Loudness::new(BALANCE_WINDOW_SECS, DEFAULT_SAMPLE_RATE),
+            input_peak: 0.0,
+        }
+    }
+
+    /// Derive both windows for the rate the host activated at.
+    pub fn prepare(&mut self, sample_rate: f32) {
+        self.arriving.prepare(BALANCE_WINDOW_SECS, sample_rate);
+        self.leaving.prepare(BALANCE_WINDOW_SECS, sample_rate);
+    }
+
+    pub fn reset(&mut self) {
+        self.arriving.reset();
+        self.leaving.reset();
+        self.input_peak = 0.0;
+    }
+
+    /// What arrives, before the plugin has touched it.
+    pub fn observe_input(&mut self, buffer: &Buffer) {
+        self.input_peak = observe(&mut self.arriving, buffer);
+    }
+
+    /// What leaves, and the difference, published unless the input is under the gate.
+    pub fn observe_output(&mut self, buffer: &Buffer, meters: &Meters) {
+        observe(&mut self.leaving, buffer);
+        if self.input_peak >= db_to_lin(BALANCE_GATE_DB) {
+            let balance = self.leaving.level_db() - self.arriving.level_db();
+            meters
+                .balance_db
+                .store(balance.to_bits(), Ordering::Relaxed);
+        }
+    }
+}
+
+/// The rate assumed before `activate`, which is also what `dsp-core` assumes.
+const DEFAULT_SAMPLE_RATE: f32 = 48_000.0;
+
+/// Feed a block to one window, as a stereo pair, and return the block's peak.
+///
+/// A host that hands over one channel has it counted as both, so a mono layout reads the
+/// level it plays rather than half of it.
+fn observe(loudness: &mut Loudness, buffer: &Buffer) -> f32 {
+    let channels = buffer.as_slice_immutable();
+    let Some(left) = channels.first() else {
+        return 0.0;
+    };
+    let right = channels.get(1).unwrap_or(left);
+    let mut peak = 0.0f32;
+    for k in 0..buffer.samples() {
+        loudness.observe(left[k], right[k]);
+        peak = peak.max(left[k].abs()).max(right[k].abs());
+    }
+    peak
 }
 
 #[cfg(test)]
@@ -252,5 +388,146 @@ mod tests {
         m.reset();
         assert_eq!(m.level_db(), METER_FLOOR_DB);
         assert_eq!(m.reduction_db(), 0.0);
+        assert!(
+            m.balance_db().is_nan(),
+            "a reset meter has measured nothing"
+        );
+    }
+
+    /// Nothing has played, so there is no balance to report.
+    #[test]
+    fn a_fresh_meter_reports_no_balance() {
+        assert!(Meters::new().balance_db().is_nan());
+    }
+
+    /// Drive `blocks` of signal through a plugin that does `plugin` to it.
+    ///
+    /// The whole envelope: what a front end does is observe the input, process in place,
+    /// then observe the output, and the figure that comes out is what the panel draws.
+    /// Written against `Buffer` rather than against the windows directly, because the
+    /// passes over the block are the part that could be wrong.
+    fn drive(
+        balance: &mut Balance,
+        meters: &Meters,
+        blocks: usize,
+        amplitude: f32,
+        plugin: impl Fn(f32) -> f32,
+    ) {
+        let mut at = 0usize;
+        for _ in 0..blocks {
+            let mut l = [0.0f32; FRAMES];
+            let mut r = [0.0f32; FRAMES];
+            for k in 0..FRAMES {
+                // A tone, so the weighting treats both sides of the plugin alike and what
+                // is left in the reading is what the plugin did to the level.
+                let x = amplitude * (std::f32::consts::TAU * 1_000.0 * (at + k) as f32 / SR).sin();
+                l[k] = x;
+                r[k] = x;
+            }
+            at += FRAMES;
+
+            let mut buffer = Buffer::default();
+            unsafe {
+                buffer.set_slices(FRAMES, |slices| {
+                    slices.clear();
+                    slices.push(&mut l);
+                    slices.push(&mut r);
+                });
+            }
+            balance.observe_input(&buffer);
+            for channel in buffer.as_slice() {
+                for sample in channel.iter_mut() {
+                    *sample = plugin(*sample);
+                }
+            }
+            balance.observe_output(&buffer, meters);
+        }
+    }
+
+    /// Two seconds, which is five windows: long enough that neither side is still filling.
+    const BLOCKS: usize = (SR * 2.0) as usize / FRAMES;
+
+    /// A plugin that changes nothing reads as changing nothing.
+    #[test]
+    fn passing_the_signal_through_reads_no_change() {
+        let m = Meters::new();
+        let mut balance = Balance::new();
+        drive(&mut balance, &m, BLOCKS, 0.5, |x| x);
+        assert!(
+            m.balance_db().abs() < 0.05,
+            "a pass-through read {}",
+            m.balance_db()
+        );
+    }
+
+    /// A gain reads as that gain, which is the whole claim the bar makes.
+    #[test]
+    fn a_gain_reads_as_itself() {
+        for want in [-12.0, -3.0, 6.0, 12.0] {
+            let m = Meters::new();
+            let mut balance = Balance::new();
+            let gain = db_to_lin(want);
+            drive(&mut balance, &m, BLOCKS, 0.25, |x| x * gain);
+            assert!(
+                (m.balance_db() - want).abs() < 0.05,
+                "{want} dB of gain read {}",
+                m.balance_db()
+            );
+        }
+    }
+
+    /// The reading survives the source stopping, rather than following the tail up.
+    ///
+    /// The case the gate exists for: a reverb goes on sounding after the note, so the
+    /// level leaving stays up while the level arriving is gone, and an ungated ratio
+    /// climbs for as long as the tail lasts. What the bar must show is the figure from
+    /// while the source was playing.
+    #[test]
+    fn the_reading_holds_when_the_source_stops() {
+        let m = Meters::new();
+        let mut balance = Balance::new();
+        drive(&mut balance, &m, BLOCKS, 0.5, |x| x);
+        let while_playing = m.balance_db();
+
+        // Silence in, and a tail still coming out: the plugin's own output, fed from
+        // nothing. Several seconds of it, which is past where a window on the input would
+        // have emptied far enough to notice.
+        for _ in 0..(BLOCKS * 4) {
+            let mut l = [0.0f32; FRAMES];
+            let mut r = [0.0f32; FRAMES];
+            let mut buffer = Buffer::default();
+            unsafe {
+                buffer.set_slices(FRAMES, |slices| {
+                    slices.clear();
+                    slices.push(&mut l);
+                    slices.push(&mut r);
+                });
+            }
+            balance.observe_input(&buffer);
+            for channel in buffer.as_slice() {
+                for sample in channel.iter_mut() {
+                    *sample = 0.5;
+                }
+            }
+            balance.observe_output(&buffer, &m);
+        }
+        assert_eq!(
+            m.balance_db(),
+            while_playing,
+            "the tail moved a reading taken while the source was playing"
+        );
+    }
+
+    /// A source quiet enough to be silence does not start a reading either.
+    #[test]
+    fn a_silent_source_never_publishes_one() {
+        let m = Meters::new();
+        let mut balance = Balance::new();
+        drive(&mut balance, &m, BLOCKS, db_to_lin(-70.0), |x| x * 4.0);
+        assert!(
+            m.balance_db().is_nan(),
+            "silence in produced a balance of {}",
+            m.balance_db()
+        );
     }
 }

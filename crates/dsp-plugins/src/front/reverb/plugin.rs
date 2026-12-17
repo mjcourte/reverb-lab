@@ -81,7 +81,8 @@ impl Plugin for BitShopReverb {
 
         let p = Arc::clone(&self.params);
         let bpm = context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32;
-        self.state.render(&p.engine_params(), buffer, bpm)
+        self.state
+            .render(&p.engine_params(), buffer, bpm, &p.meters)
     }
 }
 

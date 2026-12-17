@@ -4,6 +4,7 @@ use super::cycle;
 use super::cycle::cycle_setting;
 use super::panel::{create, TremoloApp};
 use super::params::{TremoloParams, BASE_DAMPING_HZ};
+use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::{Character, DenormalGuard, OnePoleLp, Tremolo};
@@ -17,6 +18,7 @@ pub(super) const TITLE: &str = "BitShop Tremolo";
 
 pub struct BitShopTremolo {
     params: Arc<TremoloParams>,
+    balance: Balance,
     tremolo: Tremolo,
     /// The amplifier the cycle drives, per channel inside one block. Stateful, a valve
     /// blocks and recovers, so it is held rather than rebuilt, and reset with the rest.
@@ -38,6 +40,7 @@ impl Default for BitShopTremolo {
         let sample_rate = 48_000.0;
         Self {
             params: Arc::new(TremoloParams::default()),
+            balance: Balance::new(),
             tremolo: Tremolo::new(sample_rate),
             character: Character::with_sample_rate(sample_rate),
             medium_lp: [OnePoleLp::new(BASE_DAMPING_HZ, sample_rate); 2],
@@ -88,10 +91,14 @@ impl Plugin for BitShopTremolo {
         let max_block = (buffer_config.max_buffer_size as usize).max(1);
         self.dry.0.resize(max_block, 0.0);
         self.dry.1.resize(max_block, 0.0);
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         self.tremolo.reset();
         self.character.reset();
         for f in &mut self.medium_lp {
@@ -106,6 +113,8 @@ impl Plugin for BitShopTremolo {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let n = buffer.samples();
         // The same refusal the FDN front end makes, for the same reason: a block over the
@@ -167,6 +176,8 @@ impl Plugin for BitShopTremolo {
             left[k] = (self.dry.0[k] * (1.0 - mix) + wl * mix) * gain;
             right[k] = (self.dry.1[k] * (1.0 - mix) + wr * mix) * gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

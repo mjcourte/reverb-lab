@@ -13,6 +13,7 @@ use nice_plug_egui::{
 use std::sync::Arc;
 
 use super::chrome::{chrome, column, panel, section};
+use super::meter::{meter, MeterOrigin};
 use super::metrics::*;
 use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
 use super::theme::{tinted, Tint};
@@ -22,6 +23,7 @@ use super::widgets::{
     KNOB_WIDTH,
 };
 use crate::front::lab;
+use crate::meters::BALANCE_RANGE_DB;
 use crate::params::{LateGroup, TailGroup};
 use crate::{presets, LabParams};
 use dsp_core::Lfo;
@@ -166,6 +168,13 @@ pub(crate) fn layout(
                     knob(ui, "Mix", &p.output.mix, setter);
                     knob(ui, "Out Gain", &p.output.output_gain, setter);
                     knob(ui, "Ceiling", &p.limiter.output_ceiling, setter);
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
+                    );
                 });
             });
         });

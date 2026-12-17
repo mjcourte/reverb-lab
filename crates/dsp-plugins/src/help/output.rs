@@ -1,9 +1,9 @@
 //! The output stage every plugin ends with: what arrives, the blend, the level and the
 //! post filters.
 //!
-//! `Channel Mode` and `Input` are one control under two names, and `Output` and `Out Gain`
-//! are another: the Lab and the Reverb compose `OutputGroup`, the other eleven state their
-//! own.
+//! `Channel Mode` and `Input` are one control under two names, which is as many as a
+//! control gets: the output level is `Out Gain` on all thirteen, from one builder in
+//! `params/output.rs`, so there is one entry for it here.
 
 pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -14,7 +14,6 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              cross-feed."
         }
         "Mix" => "Dry against wet for the whole plugin, after every stage it has.",
-        "Output" => "Level at the very end, after Mix.",
         "Out Gain" => {
             "Level at the very end of this plugin, after everything else. Not touched by \
              a preset: a preset is a sound, and the level is set for the track."

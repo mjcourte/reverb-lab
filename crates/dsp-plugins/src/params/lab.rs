@@ -8,13 +8,15 @@ use super::late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
 use super::output::{MicropitchGroup, OutputGroup};
+use crate::meters::Meters;
+use std::sync::Arc;
 
 #[derive(Params)]
 pub struct LabParams {
     /// Not persisted. The framework does not save window size with preset state, and
     /// `Arc<EguiEditorState>` is not a `PersistentField`, so a `#[persist]` here is a
     /// compile error.
-    pub editor_state: std::sync::Arc<nice_plug_egui::EguiEditorState>,
+    pub editor_state: Arc<nice_plug_egui::EguiEditorState>,
 
     // ---- Output ----
     #[nested]
@@ -62,6 +64,10 @@ pub struct LabParams {
 
     #[nested]
     pub dynamics: DynamicsGroup,
+
+    /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
+    /// `crate::meters` says why a reading does not travel as one.
+    pub meters: Arc<Meters>,
 }
 
 impl LabParams {
@@ -103,6 +109,8 @@ impl LabParams {
 
             output: OutputGroup::default(),
             limiter: LimiterGroup::default(),
+
+            meters: Arc::new(Meters::new()),
 
             micro: MicropitchGroup::default(),
             taps: TapsGroup::default(),

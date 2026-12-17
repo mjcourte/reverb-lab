@@ -173,9 +173,12 @@ fn the_reverb_passes_audio_at_its_default_setting() {
                 slices.push(&mut r);
             });
         }
-        plugin
-            .state
-            .render(&params.engine_params(), &mut buffer, DEFAULT_TEMPO);
+        plugin.state.render(
+            &params.engine_params(),
+            &mut buffer,
+            DEFAULT_TEMPO,
+            &params.meters,
+        );
         for v in l.iter().chain(r.iter()) {
             energy += v * v;
             peak = peak.max(v.abs());
@@ -189,6 +192,79 @@ fn the_reverb_passes_audio_at_its_default_setting() {
     assert!(
         peak.is_finite() && peak < 8.0,
         "the plugin ran away: peak {peak}"
+    );
+}
+
+/// The balance bar reads the level the plugin is adding, through the real chain.
+///
+/// Dry only and a known Out Gain, which is the one setting where the answer is arithmetic:
+/// at Mix 0 the output is the source through that gain and nothing else, so a bar reading
+/// anything but the gain is measuring the wrong side, the wrong window, or the wrong
+/// block. The engine renders, as it does in a host, and the figure comes off
+/// `Meters::balance_db` exactly as the panel reads it.
+///
+/// This is also the only run-time check the pair of engine-backed front ends have on the
+/// observing in `engine::EngineState::render`: the eleven others call it from their own
+/// `process`, which no test here can drive.
+#[test]
+fn the_balance_bar_reads_the_gain_the_plugin_is_adding() {
+    const WANT_DB: f32 = 6.0;
+    const N: usize = 512;
+
+    let mut plugin = BitShopReverb::default();
+    let params = Arc::clone(&plugin.params);
+    // Safe: there is no host here, so there is nothing to tell that a parameter moved.
+    unsafe {
+        params.output.mix._internal_set_plain_value(0.0);
+        params
+            .output
+            .output_gain
+            ._internal_set_plain_value(nice_plug::util::db_to_gain(WANT_DB));
+    }
+    for (_, ptr, _) in params.param_map() {
+        unsafe { ptr._internal_update_smoother(48_000.0, true) };
+    }
+    params.wake_held_smoothers(48_000.0);
+    plugin.state.activate(48_000.0, N);
+    plugin.state.reset(true, true);
+
+    assert!(
+        params.meters.balance_db().is_nan(),
+        "nothing has played yet, so there is nothing to report"
+    );
+
+    // Two seconds, which is five windows: long enough that neither side is still filling.
+    let blocks = (48_000 * 2) / N;
+    let mut at = 0usize;
+    for _ in 0..blocks {
+        let mut l = [0.0f32; N];
+        let mut r = [0.0f32; N];
+        for k in 0..N {
+            let x = 0.25 * (std::f32::consts::TAU * 1_000.0 * (at + k) as f32 / 48_000.0).sin();
+            l[k] = x;
+            r[k] = x;
+        }
+        at += N;
+        let mut buffer = Buffer::default();
+        unsafe {
+            buffer.set_slices(N, |slices| {
+                slices.clear();
+                slices.push(&mut l);
+                slices.push(&mut r);
+            });
+        }
+        plugin.state.render(
+            &params.engine_params(),
+            &mut buffer,
+            DEFAULT_TEMPO,
+            &params.meters,
+        );
+    }
+
+    let got = params.meters.balance_db();
+    assert!(
+        (got - WANT_DB).abs() < 0.2,
+        "a dry path at {WANT_DB} dB of output gain read {got} dB"
     );
 }
 

@@ -6,7 +6,8 @@
 
 use super::panel::default_state;
 use crate::front::multitap::{TapCross, TapEngine, TapMedium, TapSweep};
-use crate::params::GAIN_SMOOTH_MS;
+use crate::meters::Meters;
+use crate::params::output_gain_param;
 use crate::units::{InputMode, DEFAULT_TEMPO};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -74,6 +75,10 @@ pub struct MegaParams {
     pub mix: FloatParam,
     #[id = "goutgain"]
     pub output_gain: FloatParam,
+
+    /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
+    /// `crate::meters` says why a reading does not travel as one.
+    pub meters: Arc<Meters>,
 
     /// The host's tempo, shared back so the panel reads the same one `process` played.
     #[persist = "tempo"]
@@ -179,17 +184,8 @@ impl Default for MegaParams {
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            output_gain: FloatParam::new(
-                "Out Gain",
-                1.0,
-                FloatRange::Skewed {
-                    min: 0.0,
-                    max: 2.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            output_gain: output_gain_param("Out Gain"),
+            meters: Arc::new(Meters::new()),
 
             tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
         }

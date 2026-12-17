@@ -5,6 +5,7 @@
 //! [`dsp_core::Settings`] and to the engine's per-sample level ramps. A front end that is a
 //! view of `Engine` is then its parameter groups, its panel and this (ADR-0053).
 
+use crate::meters::{Balance, Meters};
 use crate::params::{
     audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LateGroup,
     LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
@@ -64,6 +65,9 @@ pub(crate) struct EngineState {
     /// The one structural control that is not inaudible applied once a block, and the
     /// only one that needs its own limiter here. See [`DENSITY_SLEW_PER_SEC`].
     pub density_now: f32,
+    /// The two weighted windows behind the balance bar. Here rather than in each front
+    /// end, because `render` is the one place both views of `Engine` pass through.
+    pub balance: Balance,
 }
 
 impl EngineState {
@@ -80,6 +84,7 @@ impl EngineState {
             delay_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             late_gate: Smoother::new(SmoothingStyle::Linear(GAIN_SMOOTH_MS)),
             density_now: f32::NAN,
+            balance: Balance::new(),
         }
     }
 
@@ -88,6 +93,7 @@ impl EngineState {
     /// buffers are reallocated for it.
     pub(crate) fn activate(&mut self, sample_rate: f32, max_block: usize) {
         self.sample_rate = sample_rate;
+        self.balance.prepare(sample_rate);
         self.engine.prepare(
             sample_rate,
             max_block,
@@ -100,6 +106,7 @@ impl EngineState {
     /// than ramping from the last session's value: there is nothing sounding to click.
     pub(crate) fn reset(&mut self, early_audible: bool, late_audible: bool) {
         self.engine.clear();
+        self.balance.reset();
         self.delay_gate.reset(if early_audible { 1.0 } else { 0.0 });
         self.late_gate.reset(if late_audible { 1.0 } else { 0.0 });
         // Same argument for Density: with the tank cleared there is nothing for a glide
@@ -133,11 +140,16 @@ impl EngineState {
     /// here, because it is the one input that comes from the host rather than from a
     /// parameter. That is what keeps this free of the `ProcessContext<Self>` generic, and
     /// so shareable by every front end that is a view of `Engine`.
+    ///
+    /// `meters` is where the balance between what arrived and what left is published. Not
+    /// in `ep`, because nothing in there is a reading: a parameter is a promise to the
+    /// host and a meter is a measurement of audio.
     pub(crate) fn render(
         &mut self,
         ep: &EngineParams,
         buffer: &mut Buffer,
         bpm: f32,
+        meters: &Meters,
     ) -> ProcessStatus {
         let n = buffer.samples();
         // The shortest of the per-block buffers, not `dry_l`: three of them were once
@@ -148,6 +160,10 @@ impl EngineState {
         if n > self.engine.max_block() {
             return ProcessStatus::Error("block larger than the negotiated maximum");
         }
+
+        // What arrived, before the chain is run over it in place. After the guard above,
+        // because a refused block is not a measurement of anything.
+        self.balance.observe_input(buffer);
 
         // ---- block-rate structural parameters ----
         // The mutes, retargeted per block and ramped per sample. Both act on what reaches
@@ -334,6 +350,8 @@ impl EngineState {
         let (left, right) = channels.split_at_mut(1);
         self.engine
             .process_in_place(&routing, &mut left[0][..n], &mut right[0][..n]);
+
+        self.balance.observe_output(buffer, meters);
 
         ProcessStatus::Normal
     }

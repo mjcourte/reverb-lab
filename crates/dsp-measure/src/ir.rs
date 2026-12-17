@@ -82,10 +82,14 @@ pub fn write_wav(path: impl AsRef<Path>, ir: &Ir) -> Result<(), hound::Error> {
 }
 
 /// xorshift64*, so a capture is the same burst on every run and between settings.
-struct Rng(u64);
+///
+/// Public because a bin that feeds the engine itself, rather than taking a capture, still
+/// wants the same burst every other measurement used.
+pub struct Rng(pub u64);
 
 impl Rng {
-    fn next_f32(&mut self) -> f32 {
+    /// The next sample, in -1 to 1.
+    pub fn next_f32(&mut self) -> f32 {
         let mut x = self.0;
         x ^= x >> 12;
         x ^= x << 25;

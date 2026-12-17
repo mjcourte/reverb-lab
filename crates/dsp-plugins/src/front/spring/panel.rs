@@ -4,9 +4,10 @@ use super::params::SpringParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knobs, preset_menu, section_row, title, user_bank_row, UserBank,
-    PRESET_MENU_NARROW,
+    chrome, knob, knobs, meter, preset_menu, section_row, title, user_bank_row, MeterOrigin,
+    UserBank, PRESET_MENU_NARROW,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -106,6 +107,13 @@ pub fn panel(
                 knobs(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
+                    );
                 });
             });
         });

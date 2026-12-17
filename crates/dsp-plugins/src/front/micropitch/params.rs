@@ -5,7 +5,8 @@
 //! is. `README.md`.
 
 use super::panel::default_state;
-use crate::params::GAIN_SMOOTH_MS;
+use crate::meters::Meters;
+use crate::params::output_gain_param;
 use dsp_core::effects::micropitch::{MAX_CENTS, MAX_DELAY_MS, MAX_DETUNE_MOD_CENTS};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -35,6 +36,10 @@ pub struct MicropitchParams {
     pub mix: FloatParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
+
+    /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
+    /// `crate::meters` says why a reading does not travel as one.
+    pub meters: Arc<Meters>,
 
     #[id = "mdep"]
     pub mod_depth: FloatParam,
@@ -133,13 +138,8 @@ impl Default for MicropitchParams {
             .with_value_to_string(formatters::v2s_f32_percentage(0))
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            output_gain: FloatParam::new(
-                "Out Gain",
-                1.0,
-                FloatRange::Linear { min: 0.0, max: 2.0 },
-            )
-            .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            output_gain: output_gain_param("Out Gain"),
+            meters: Arc::new(Meters::new()),
         }
     }
 }

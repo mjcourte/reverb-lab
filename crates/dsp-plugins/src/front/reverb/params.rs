@@ -4,6 +4,7 @@
 //! resolve in [`crate::engine`] serves this front end unchanged. `README.md`.
 
 use super::panel::default_state;
+use crate::meters::Meters;
 use crate::{
     ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, EngineParams, GateGroup, LateGroup,
     LateMixGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
@@ -61,6 +62,10 @@ pub struct ReverbParams {
     pub trem: TremGroup,
     pub routing: RoutingGroup,
     pub micro: MicropitchGroup,
+
+    /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
+    /// `crate::meters` says why a reading does not travel as one.
+    pub meters: Arc<Meters>,
 }
 
 impl ReverbParams {
@@ -114,6 +119,8 @@ impl ReverbParams {
             gate: GateGroup::default(),
             dynamics: DynamicsGroup::default(),
             output: OutputGroup::default(),
+
+            meters: Arc::new(Meters::new()),
 
             monitor: MonitorGroup::default(),
             network_shape: NetworkShapeGroup::default(),

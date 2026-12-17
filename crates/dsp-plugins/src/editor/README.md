@@ -136,3 +136,11 @@ Meters are a separate `Arc<Meters>` held beside the parameters, carrying atomics
 **The ballistics are not a drawing decision**, for the reason in the mathematics above.
 
 A `Meters` is per plugin instance and per `Arc`, so a second editor on the same instance sees the same bars, and a plugin that is never activated reports its rest state rather than nothing. The widget's cell is a knob's cell exactly, so a meter stands in a knob row without a layout of its own and a panel that gains a bar gains a knob's width and no height. The fall rates are an invention, no measurement setting them, and they are two named constants rather than numbers in a draw call so the next person can argue with them in one place.
+
+### A difference grows from the middle, and has a state that is not a number
+
+The balance bar reads how far the level leaving sits from the level arriving, so it has two signs and a player wants the sign before the figure. `MeterOrigin::Centre` fills from the middle of the track outward, up for over and down for under: the bar's length is how much correction is wanted and its side is which way, both readable without reading. The scale signs both of its ends for the same reason, since an unsigned `12` at the top of a bar is a level everywhere else in this editor.
+
+**The reading at rest is NaN, not zero.** Zero is a finding: it says the plugin is passing the level through. A bar that opened there would be claiming a measurement of audio that has not played, which is the same fault as a saved meter reading. The widget draws the absence as an empty track and `--`, and returns before any geometry is computed from the value, which is also what keeps a non-finite vertex out of the frame.
+
+The window is the caller's, as every other bar's is. Twelve decibels either way comes from `meters.rs` with the rest of the policy: what counts as a reading, how long it is measured over and when it is held are all decisions about the measurement, and the widget's job is to draw the number it is handed.

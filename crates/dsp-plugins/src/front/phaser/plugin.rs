@@ -3,6 +3,7 @@
 use super::notch::{configure, notch_setting};
 use super::panel::{create, PhaserApp};
 use super::params::PhaserParams;
+use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::{DenormalGuard, Phaser};
@@ -16,6 +17,7 @@ pub(super) const TITLE: &str = "BitShop Phaser";
 
 pub struct BitShopPhaser {
     params: Arc<PhaserParams>,
+    balance: Balance,
     phase: Phaser,
 }
 
@@ -23,6 +25,7 @@ impl Default for BitShopPhaser {
     fn default() -> Self {
         Self {
             params: Arc::new(PhaserParams::default()),
+            balance: Balance::new(),
             phase: Phaser::new(48_000.0),
         }
     }
@@ -60,10 +63,14 @@ impl Plugin for BitShopPhaser {
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
         self.phase.prepare(buffer_config.sample_rate);
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         self.phase.reset();
     }
 
@@ -74,6 +81,8 @@ impl Plugin for BitShopPhaser {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let n = buffer.samples();
         let p = Arc::clone(&self.params);
@@ -103,6 +112,8 @@ impl Plugin for BitShopPhaser {
             left[k] *= gain;
             right[k] *= gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

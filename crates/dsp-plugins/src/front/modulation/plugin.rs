@@ -3,6 +3,7 @@
 use super::panel::{create, ModulationApp};
 use super::params::{configure, ModulationParams, BASE_DAMPING_HZ, MAX_SWEEP_SECS};
 use super::sweep::sweep_setting;
+use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
@@ -18,6 +19,7 @@ pub(super) const TITLE: &str = "BitShop Modulation";
 
 pub struct BitShopModulation {
     params: Arc<ModulationParams>,
+    balance: Balance,
     sweep: StereoDelay,
     /// The input, kept so the voices can be heard against it and so the delay reads from a
     /// buffer it is not writing. Allocated in `activate` and never on the audio thread,
@@ -42,6 +44,7 @@ impl Default for BitShopModulation {
         let sample_rate = 48_000.0;
         Self {
             params: Arc::new(ModulationParams::default()),
+            balance: Balance::new(),
             sweep: StereoDelay::new(sample_rate, MAX_SWEEP_SECS),
             dry: (Vec::new(), Vec::new()),
             wet_hp: [Biquad::highpass(POST_HP_MIN_HZ, BUTTERWORTH_Q, sample_rate); 2],
@@ -97,10 +100,14 @@ impl Plugin for BitShopModulation {
         let max_block = (buffer_config.max_buffer_size as usize).max(1);
         self.dry.0.resize(max_block, 0.0);
         self.dry.1.resize(max_block, 0.0);
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         self.sweep.clear();
         // Snapped rather than glided: the delay eases to a new time over tens of
         // milliseconds, which is right for a knob and wrong for the first block after a
@@ -121,6 +128,8 @@ impl Plugin for BitShopModulation {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let n = buffer.samples();
         if n > self.dry.0.len() {
@@ -225,6 +234,8 @@ impl Plugin for BitShopModulation {
             left[k] = (wl + self.dry.0[k] * dry * dry_l) * gain;
             right[k] = (wr + self.dry.1[k] * dry * dry_r) * gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

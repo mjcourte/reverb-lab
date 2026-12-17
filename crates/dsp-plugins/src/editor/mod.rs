@@ -8,7 +8,7 @@
 //! | `layout` | a row of sections ending level, and a centred run |
 //! | `widgets` | the controls a parameter gets |
 //! | `lab` | the Lab's panel, and the editor that opens it |
-//! | `meter` | the input and output bars |
+//! | `meter` | a level, a reduction, a difference: one bar in a knob's cell |
 //! | `scope` | the modulation picture |
 //! | `sweep` | the sweep picture |
 //! | `userbank` | the player's own presets, saved and recalled |

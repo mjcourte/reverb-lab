@@ -3,6 +3,7 @@
 use super::panel::{create, MegaApp};
 use super::params::MegaParams;
 use crate::front::multitap::{publish_engine_time, tap_engine_setting, MAX_DELAY_SECS};
+use crate::meters::Balance;
 use crate::units::{host_tempo, set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::dynamics::follower::Dynamics;
@@ -17,6 +18,7 @@ pub(super) const TITLE: &str = "BitShop Mega Delay";
 
 pub struct BitShopMega {
     params: Arc<MegaParams>,
+    balance: Balance,
     delays: [StereoDelay; 2],
     duck: Dynamics,
     fed: (Vec<f32>, Vec<f32>),
@@ -42,6 +44,7 @@ impl Default for BitShopMega {
         let sample_rate = 44_100.0;
         Self {
             params: Arc::new(MegaParams::default()),
+            balance: Balance::new(),
             delays: [
                 StereoDelay::new(sample_rate, MAX_DELAY_SECS),
                 StereoDelay::new(sample_rate, MAX_DELAY_SECS),
@@ -118,10 +121,14 @@ impl Plugin for BitShopMega {
         ] {
             buf.resize(n, 0.0);
         }
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         for d in &mut self.delays {
             d.clear();
         }
@@ -138,6 +145,8 @@ impl Plugin for BitShopMega {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let n = buffer.samples();
         if n > self.dry.0.len() {
@@ -266,6 +275,8 @@ impl Plugin for BitShopMega {
             left[k] = (self.dry.0[k] * (1.0 - mix) + wl * mix) * gain;
             right[k] = (self.dry.1[k] * (1.0 - mix) + wr * mix) * gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

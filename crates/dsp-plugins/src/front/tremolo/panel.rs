@@ -6,10 +6,11 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 
 use crate::editor::{
-    cell_width, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, preset_menu,
-    scope, section, section_row, title, user_bank_row, Scope, Trace, UserBank, PRESET_MENU_NARROW,
-    SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cell_width, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, meter,
+    preset_menu, scope, section, section_row, title, user_bank_row, MeterOrigin, Scope, Trace,
+    UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -36,7 +37,7 @@ pub fn size() -> (u32, u32) {
 /// above it, and `the_scope_is_as_wide_as_the_row_of_sections_above_it` is both where it
 /// came from and what holds it there. Changing a knob in that row moves this number, and
 /// the test says by how much.
-const SCOPE_WIDTH: f32 = 881.0;
+const SCOPE_WIDTH: f32 = 965.0;
 
 const SCOPE_HEIGHT: f32 = 240.0;
 
@@ -142,6 +143,13 @@ pub fn panel(
                 knobs(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Gain", &p.output_gain, setter);
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
+                    );
                 });
             });
         });
