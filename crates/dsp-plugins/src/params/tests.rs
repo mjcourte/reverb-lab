@@ -15,15 +15,16 @@ use crate::units::{delay_norm_from_ms, delay_time_ms, LineCount, MixTopology, MA
 /// reorder, and it was a count alone that let `Surface::for_name` go wrong.
 #[test]
 fn the_host_sees_exactly_these_parameter_ids() {
-    const PINNED: [&str; 61] = [
+    const PINNED: [&str; 68] = [
         "chanmode", "dchar", "dcross", "ddamp", "ddivl", "ddivr", "dfb", "dfblink", "dfbr",
         "dflav", "dinfocus", "dlevel", "dlink", "dmute", "doffl", "doffr", "dsend", "dsync",
-        "dtimel", "dtimer", "duckamt", "duckrel", "duckthr", "infeedd", "infeedr", "inout",
-        "ldecay", "ldensity", "ldstdep", "ldstrate", "lfreeze", "lgsep", "linfocus", "llevel",
-        "llines", "lmoddep", "lmodbia", "lmodjit", "lmodshp", "lmodskw", "lmodrate", "lmtxdep",
-        "lmtxrate", "lmute", "lpre", "lringamt", "lsize", "ltone", "ltopo", "lwidth", "mix",
-        "moddepth", "modphase", "modrate", "modshape", "modskew", "outceil", "outgain", "posthp",
-        "postlp", "swell",
+        "dtimel", "dtimer", "duckamt", "duckrel", "duckthr", "gateatk", "gatehld", "gatepos",
+        "gaterat", "gaterel", "gaterng", "gatethr", "infeedd", "infeedr", "inout", "ldecay",
+        "ldensity", "ldstdep", "ldstrate", "lfreeze", "lgsep", "linfocus", "llevel", "llines",
+        "lmoddep", "lmodbia", "lmodjit", "lmodshp", "lmodskw", "lmodrate", "lmtxdep", "lmtxrate",
+        "lmute", "lpre", "lringamt", "lsize", "ltone", "ltopo", "lwidth", "mix", "moddepth",
+        "modphase", "modrate", "modshape", "modskew", "outceil", "outgain", "posthp", "postlp",
+        "swell",
     ];
 
     let params = LabParams::default();
@@ -284,7 +285,7 @@ fn every_parameter_reaches_the_host() {
     let params = LabParams::new();
     let exposed = params.param_map().len();
     assert_eq!(
-        exposed, 61,
+        exposed, 68,
         "{exposed} parameters reach the host; if that is one fewer than expected, \
          look for a field whose #[id] went missing"
     );

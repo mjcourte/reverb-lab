@@ -8,6 +8,10 @@
 //! numbers are the usual windows; a dash means the response never crossed the threshold
 //! inside the capture, which for a delay-leaning preset is the honest answer rather than
 //! a missing measurement.
+//!
+//! Balance is the last column and is a different capture from the rest of the row: the
+//! others are taken wet, and that one is taken at the preset's own mix, because what it
+//! asks is what the patch does to the level arriving (`dsp-core/src/instrument/README.md`).
 
 use dsp_core::instrument::presets;
 use dsp_measure::engine_for;
@@ -24,12 +28,22 @@ fn main() {
         SR / 1000.0
     );
     println!(
-        "  {:<18} {:>5} {:>6} {:>6} {:>6} {:>6}  {:>7} {:>7} {:>7}  {:>6}",
-        "preset", "asks", "250Hz", "500Hz", "2kHz", "8kHz", "30-100", "100-300", "300-800", "mix"
+        "  {:<18} {:>5} {:>6} {:>6} {:>6} {:>6}  {:>7} {:>7} {:>7}  {:>6}  {:>8}",
+        "preset",
+        "asks",
+        "250Hz",
+        "500Hz",
+        "2kHz",
+        "8kHz",
+        "30-100",
+        "100-300",
+        "300-800",
+        "mix",
+        "balance"
     );
     println!(
-        "  {:-<18} {:-<5} {:-<6} {:-<6} {:-<6} {:-<6}  {:-<7} {:-<7} {:-<7}  {:-<6}",
-        "", "", "", "", "", "", "", "", "", ""
+        "  {:-<18} {:-<5} {:-<6} {:-<6} {:-<6} {:-<6}  {:-<7} {:-<7} {:-<7}  {:-<6}  {:-<8}",
+        "", "", "", "", "", "", "", "", "", "", ""
     );
 
     for preset in presets::all() {
@@ -89,8 +103,12 @@ fn main() {
             .map(|m| format!("{:5.0}ms", m * 1e3))
             .unwrap_or_else(|| format!("{:>6}", "-"));
 
+        // The preset as it ships, not the wet capture above: a balance is a statement
+        // about a patch with both halves sounding.
+        let balance = dsp_measure::balance_db(&preset.settings);
+
         println!(
-            "  {:<18} {:5.2}{bands}  {} {} {}  {mix}",
+            "  {:<18} {:5.2}{bands}  {} {} {}  {mix}  {balance:+7.2} dB",
             preset.name,
             settings.decay_secs,
             window(0.030, 0.100),
@@ -101,7 +119,9 @@ fn main() {
 
     println!(
         "\n  Decay per band, in seconds; density as mean normalised echo density over each\n  \
-         window; mix as the mixing time. A dash is \"never crossed\", not \"not measured\"."
+         window; mix as the mixing time. A dash is \"never crossed\", not \"not measured\".\n  \
+         Balance is the A-weighted level leaving against the level arriving, at the\n  \
+         preset's own mix: zero gives back what it was given."
     );
 
     patterns();

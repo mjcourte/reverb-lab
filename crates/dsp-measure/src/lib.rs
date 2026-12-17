@@ -23,7 +23,7 @@ pub use analysis::density::{
 pub use analysis::spectrum::{comb, levels, log_spectrum, Levels, LogSpectrum};
 pub use analysis::stereo::width_db;
 pub use instrument::{
-    engine_for, preset, width_of, without_a_carrier, BLOCK, MAX_DELAY_SECS, MAX_PREDELAY_SECS,
-    SAMPLE_RATE,
+    balance_db, engine_for, preset, width_of, without_a_carrier, BALANCE_WINDOW_SECS, BLOCK,
+    MAX_DELAY_SECS, MAX_PREDELAY_SECS, SAMPLE_RATE,
 };
-pub use ir::{capture_ir, capture_noise, write_wav, Ir, Rng};
+pub use ir::{capture_ir, capture_noise, noise_burst, write_wav, Ir, Rng};

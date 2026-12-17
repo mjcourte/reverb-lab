@@ -6,8 +6,9 @@
 //! module; a bin that measures the assembled instrument starts here.
 
 use crate::analysis::stereo::width_db;
-use crate::ir::capture_noise;
+use crate::ir::{capture_noise, noise_burst};
 use dsp_core::instrument::presets;
+use dsp_core::primitives::loudness::Loudness;
 use dsp_core::{Engine, Routing, Settings};
 
 /// The sample rate every figure in this crate is taken at.
@@ -65,6 +66,49 @@ pub fn engine_for(settings: &Settings) -> (Engine, Routing) {
     (engine, routing)
 }
 
+/// The window a balance reading is taken over, in seconds.
+///
+/// The window the panel's own meters use, so a preset checked here is checked against the
+/// figure a player reads (`dsp-plugins/src/meters.rs`). A difference of two windows
+/// settles faster than either side, since a window still filling on the input is one still
+/// filling on the output and most of that error divides out; what does not divide out is a
+/// tail, which is why the drive below is as long as the decay asks for.
+pub const BALANCE_WINDOW_SECS: f32 = 0.4;
+
+/// How long a balance reading is driven for, in seconds.
+///
+/// Steady noise fills a tank over about the time the tank takes to empty, so a reading
+/// taken before then is a reading of a patch that has not finished arriving. The floor is
+/// for the delay-leaning presets, whose own tail is a feedback coefficient rather than a
+/// decay time.
+fn balance_secs(settings: &Settings) -> f32 {
+    (settings.decay_secs * 2.0).max(4.0)
+}
+
+/// What a patch does to the level arriving, in A-weighted decibels.
+///
+/// The mixed output against the dry input, both read the same way: zero is a patch that
+/// gives back what it was given, and a preset is written to sit near it (`README.md`).
+///
+/// **Both halves sound throughout.** The preset's own mix stands rather than being forced
+/// wet, because the question is gain staging and a tail measured alone answers a different
+/// one: a wash at mix 1.0 reads quiet against the same wash blended under a dry that is
+/// still there.
+pub fn balance_db(settings: &Settings) -> f32 {
+    let secs = balance_secs(settings);
+    let (mut engine, routing) = engine_for(settings);
+    let out = capture_noise(&mut engine, &routing, SAMPLE_RATE, secs, BLOCK);
+    let fed = noise_burst(SAMPLE_RATE, secs);
+
+    let mut arriving = Loudness::new(BALANCE_WINDOW_SECS, SAMPLE_RATE);
+    let mut leaving = Loudness::new(BALANCE_WINDOW_SECS, SAMPLE_RATE);
+    for (k, &x) in fed.iter().enumerate() {
+        arriving.observe(x, x);
+        leaving.observe(out.left[k], out.right[k]);
+    }
+    leaving.level_db() - arriving.level_db()
+}
+
 /// How wide the instrument opens on `settings`, over `seconds` of noise.
 pub fn width_of(settings: &Settings, seconds: f32) -> f32 {
     let (mut engine, routing) = engine_for(settings);
@@ -75,6 +119,7 @@ pub fn width_of(settings: &Settings, seconds: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dsp_core::dynamics::follower::BYPASS_AMOUNT_DB;
 
     /// Long enough for nine cents to walk the sides a full cycle apart, and short enough
     /// that two of these are not the slowest thing in the suite.
@@ -125,5 +170,40 @@ mod tests {
             "the offset carrier measured {shipped} dB and the level one {flat} dB: the \
              offset is doing more than flavouring"
         );
+    }
+
+    /// How far a preset's balance may sit from unity, in decibels.
+    ///
+    /// Wider than the figures land, because the make-up each preset carries is stated to a
+    /// tenth of a decibel and a rounded figure cannot land exactly. Narrow enough that a
+    /// change to the mix law or to a wet return shows up here rather than in a session.
+    const BALANCE_TOLERANCE_DB: f32 = 0.3;
+
+    /// Every preset gives back the level it was given.
+    ///
+    /// The rule the table is written to, and the one thing about a preset that a player
+    /// hears before anything else: a list whose entries jump in loudness is a list nobody
+    /// can audition. The make-up lives in each preset's own output gain and the figures
+    /// come from `--bin presets`, so this is what says they are still the right figures
+    /// (`dsp-core/src/instrument/README.md`).
+    ///
+    /// A ducker is read with the detector out of the way, because a wash held down by the
+    /// source is the patch working rather than a patch mis-staged, and compensating for it
+    /// would make the swell arrive louder than the source that opened the gap.
+    #[test]
+    fn every_preset_gives_back_about_the_level_it_was_given() {
+        for shipped in presets::all() {
+            let mut settings = shipped.settings;
+            settings.duck.amount_db = BYPASS_AMOUNT_DB;
+            settings.duck.swell = 0.0;
+
+            let balance = balance_db(&settings);
+            assert!(
+                balance.abs() <= BALANCE_TOLERANCE_DB,
+                "{} returns {balance:+.2} dB against the level arriving, outside the \
+                 {BALANCE_TOLERANCE_DB} dB the list is held to",
+                shipped.name
+            );
+        }
     }
 }

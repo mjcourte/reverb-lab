@@ -43,14 +43,14 @@ pub struct ReverbParams {
     // send. Held at its default, which is -0.3 dB, so the tail is still caught before it
     // clips, the limiter runs, it just is not a knob here.
     // No reverb level on this panel: with no early stage to balance against it is Mix in
-    // series with Mix, and all seven presets set it to full. Held there.
+    // series with Mix, and every reverb preset sets it to full. Held there.
     // No reverb mute on this panel: it is one side of the Lab's A/B pair, the other side
     // is in a group this front end already holds, and muting the only stage is the
     // bypass the host already provides.
     // No gate on this panel. Gated reverb is a real sound, but it is a sound the host
     // already makes with a gate after this plugin, and keeping it here cost the panel a
-    // column for seven controls that are not about the tail. The code stays: it is a
-    // front end of its own waiting to happen, not something to delete.
+    // column for seven controls that are not about the tail. The Lab draws the same group,
+    // so a patch that wants one is a panel away.
     pub network_shape: NetworkShapeGroup,
     pub taps: TapsGroup,
     pub gate: GateGroup,

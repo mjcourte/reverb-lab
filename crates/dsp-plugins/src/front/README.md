@@ -47,7 +47,7 @@ The arithmetic a panel decision rests on usually belongs to the component. Two o
 
 A front end that is a chain over components has no engine for a `dsp_core::Settings` to resolve against, so each one carries a local table instead. ADR-0053 says presets are re-cut per front end rather than re-tagged, and what re-cutting needs from `PresetId` and `Surface` is R91; until that is answered, re-cut is the honest word for a local table.
 
-Every field in one of those tables is a control on the panel, deliberately. A preset that set something the panel does not show would be a patch nobody could get back to by hand. Out Gain is the standing exception in the other direction, never written by any preset, because a preset is a sound and the output level belongs to the track.
+Every field in one of those tables is a control on the panel, deliberately. A preset that set something the panel does not show would be a patch nobody could get back to by hand. Out Gain is the standing exception in the other direction, written by none of these tables, which is why each one declares it exempt. The engine-backed front ends go the other way: a core preset carries a measured make-up there, so that every entry in the list gives back the level it was given, and `dsp-core/src/instrument/README.md` is the reading and the reason.
 
 
 ### The Delay front end is a chain over the stereo delay, and its taps are a grid

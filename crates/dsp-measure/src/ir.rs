@@ -100,6 +100,21 @@ impl Rng {
     }
 }
 
+/// How loud the burst below is fed, as a peak amplitude.
+const BURST_PEAK: f32 = 0.25;
+
+/// The burst every steady-state measurement in this crate is taken over, `secs` of it.
+///
+/// One sequence at one level, so two settings are compared over the same signal and a
+/// figure read against the input is read against a signal the caller can reproduce. A bin
+/// that feeds the engine itself, to read the input and the output side by side, takes this
+/// rather than seeding its own.
+pub fn noise_burst(sample_rate: f32, secs: f32) -> Vec<f32> {
+    let len = (secs * sample_rate) as usize;
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    (0..len).map(|_| rng.next_f32() * BURST_PEAK).collect()
+}
+
 /// Drive `engine` with `secs` of the same noise in both channels and capture the output.
 ///
 /// An impulse says what a network does to one arrival. Some questions are about what it
@@ -114,9 +129,8 @@ pub fn capture_noise(
     secs: f32,
     block: usize,
 ) -> Ir {
-    let len = (secs * sample_rate) as usize;
-    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let fed: Vec<f32> = (0..len).map(|_| rng.next_f32() * 0.25).collect();
+    let fed = noise_burst(sample_rate, secs);
+    let len = fed.len();
 
     let (mut left, mut right) = (vec![0.0f32; len], vec![0.0f32; len]);
     let _guard = DenormalGuard::new();

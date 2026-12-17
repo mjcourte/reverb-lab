@@ -298,19 +298,20 @@ pub(crate) fn layout(
                         });
                     });
 
-                    section(ui, "Notes", Some(PANEL_WIDTH), |ui| {
-                        let note = |ui: &mut egui::Ui, text: &str| {
-                            ui.label(secondary(ui, text));
-                            ui.add_space(8.0);
-                        };
-                        note(
-                            ui,
-                            "Hover any control to read what it does. \
-                                 Double-click or Ctrl+click to reset it, \
-                                 Shift+drag for fine adjustment, or click a \
-                                 value to type one. Knobs also turn to the \
-                                 wheel, without clicking them first.",
-                        );
+                    // The one stage in the suite with no plugin of its own, so the Lab
+                    // is where it is set or it is set nowhere. Under Structure because
+                    // what it usually gates is the wet output, and Position is the
+                    // control that decides which of the two devices it is.
+                    section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
+                        dropdown(ui, "Position", &p.gate.gate_position, setter);
+                        knobs(ui, |ui| {
+                            knob(ui, "Threshold", &p.gate.gate_threshold, setter);
+                            knob(ui, "Range", &p.gate.gate_range, setter);
+                            knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+                            knob(ui, "Attack", &p.gate.gate_attack, setter);
+                            knob(ui, "Hold", &p.gate.gate_hold, setter);
+                            knob(ui, "Release", &p.gate.gate_release, setter);
+                        });
                     });
 
                     // Every control here is a `late_*` one: this shapes the
@@ -415,6 +416,20 @@ pub(crate) fn layout(
                                 });
                             });
                         });
+                    });
+
+                    // Last, in the column with the most room under it: a paragraph has
+                    // no stage of its own and goes wherever the layout can carry it.
+                    section(ui, "Notes", Some(PANEL_WIDTH), |ui| {
+                        ui.label(secondary(
+                            ui,
+                            "Hover any control to read what it does. \
+                             Double-click or Ctrl+click to reset it, \
+                             Shift+drag for fine adjustment, or click a \
+                             value to type one. Knobs also turn to the \
+                             wheel, without clicking them first.",
+                        ));
+                        ui.add_space(8.0);
                     });
                 });
             });

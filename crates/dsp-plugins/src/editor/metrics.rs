@@ -150,14 +150,12 @@ pub(super) const CONTENT_WIDTH: u32 = (COLUMNS_WIDTH + 2.0 * WINDOW_MARGIN as f3
 /// The artwork once decided this, because a photograph cannot be resized without either
 /// softening it or leaving the window partly uncovered. With the ground generated rather
 /// than photographed, and painted rather than decoded, there is no artwork left to have an
-/// opinion: this is simply the size the columns want. `README.md`. It came down from 1080 when the Lab became
-/// a dual delay and a reverb: the tremolo, the micropitch and the gate took three
-/// panels with them, and the tap train a row. 780 is the first height that fits, so
-/// this keeps a row of headroom rather than sitting on the limit.
+/// opinion: this is simply the size the columns want. `README.md`. 1021 is the first
+/// height the three columns fit in, and this rounds up from it.
 ///
 /// `every_computed_window_is_a_fixed_point` is what holds it to that, the layout's own
 /// measurement has to come back to these two numbers.
-pub const WINDOW: (u32, u32) = (1260, 940);
+pub const WINDOW: (u32, u32) = (1260, 1024);
 pub(super) const WIDTH: u32 = WINDOW.0;
 pub(super) const HEIGHT: u32 = WINDOW.1;
 
@@ -204,10 +202,10 @@ pub(super) const fn taller(a: f32, b: f32) -> f32 {
 /// Knob rows count as rows of up to `KNOBS_PER_ROW`, one group at a time, because each
 /// `knobs` block wraps on its own: two groups of two are two rows, not one. Only the last
 /// column carries the Notes block, and every selector is one row.
-pub(super) const COLUMN_ROWS: [f32; 3] = [1.0, 4.0, 0.0];
-pub(super) const COLUMN_KNOB_ROWS: [f32; 3] = [3.0, 2.0, 0.0];
+pub(super) const COLUMN_ROWS: [f32; 3] = [1.0, 5.0, 0.0];
+pub(super) const COLUMN_KNOB_ROWS: [f32; 3] = [3.0, 4.0, 0.0];
 pub(super) const COLUMN_GROUP_ROWS: [f32; 3] = [2.0, 1.0, 4.0];
-pub(super) const COLUMN_HEADINGS: [f32; 3] = [2.0, 3.0, 1.0];
+pub(super) const COLUMN_HEADINGS: [f32; 3] = [2.0, 3.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
 #[cfg(test)]
 pub(super) const BAND_HEADINGS: f32 = 2.0;
@@ -228,10 +226,12 @@ pub(super) const fn modelled(i: usize, extra: f32) -> f32 {
     )
 }
 pub(super) const COLUMN_1: f32 = modelled(0, 0.0);
-pub(super) const COLUMN_2: f32 = modelled(1, NOTES_HEIGHT);
+pub(super) const COLUMN_2: f32 = modelled(1, 0.0);
 // The modulation picture, which is not a row of any kind the counter knows: it is
-// drawn straight into the panel between the early sweep and the three late pairs.
-pub(super) const COLUMN_3: f32 = modelled(2, SCOPE_HEIGHT + SCOPE_KNOB_GAP);
+// drawn straight into the panel between the early sweep and the three late pairs,
+// plus the Notes paragraph, which sits under it because this is the column with the
+// room for it.
+pub(super) const COLUMN_3: f32 = modelled(2, SCOPE_HEIGHT + SCOPE_KNOB_GAP + NOTES_HEIGHT);
 pub(super) const TALLEST_COLUMN: f32 = taller(taller(COLUMN_1, COLUMN_2), COLUMN_3);
 /// The title row and the three pickers that share it: one row and no rule.
 ///
