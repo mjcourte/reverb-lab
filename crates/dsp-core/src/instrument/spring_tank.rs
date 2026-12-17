@@ -55,7 +55,7 @@
 
 use crate::effects::spring::{Profile, Spring};
 use crate::instrument::tank::TankAmps;
-use crate::primitives::filter::LowShelf;
+use crate::primitives::magnitude::LowShelf;
 
 /// Springs in one tank.
 pub const SPRINGS: usize = 3;

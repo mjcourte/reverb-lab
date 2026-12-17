@@ -24,18 +24,22 @@
 //! | [`bbd`] | clock-coupled brightness, and the compander round the register |
 //! | [`digital`] | word length, rounding, dither, decimation and its filters |
 //! | [`tape`] | magnetic hysteresis, as a Prandtl-Ishlinskii superposition |
-//! | [`valve`] | tube and transistor drive, with the recovery that separates them |
+//! | [`amp`] | the drive stage both amplifiers share, and the knee |
+//! | [`tube`] | a single-ended triode: second order, and it blocks |
+//! | [`solid_state`] | a push-pull transistor stage: third order, and it does not |
 
+pub mod amp;
 pub mod bbd;
 pub mod block;
 pub mod digital;
+pub mod solid_state;
 pub mod tape;
-pub mod valve;
+pub mod tube;
 
+pub use amp::ValveKind;
 pub use bbd::bbd_cutoff_hz;
 pub use block::Character;
 pub use digital::{MAX_BITS, MAX_DOWNSAMPLE, MIN_BITS};
-pub use valve::ValveKind;
 
 /// The house saturator: linear below `threshold`, compressing above it, ceiling at 1.
 ///

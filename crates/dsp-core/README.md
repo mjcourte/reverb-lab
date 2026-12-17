@@ -19,7 +19,7 @@ this page is the map and does not repeat them.
 
 | Tier | Holds | Knows about |
 | --- | --- | --- |
-| `primitives/` | `delay`, `allpass/` (three forms), `filter`, `envelope`, `lfo`, `multitap/` | nothing above it |
+| `primitives/` | `delay`, `allpass/` (three forms), `magnitude`, `envelope`, `lfo`, `multitap/` | nothing above it |
 | `effects/` | `stereo_delay/`, `tremolo`, `ringmod`, `micropitch`, `phaser`, `spring` | primitives |
 | `dynamics/` | `follower` (duck and swell), `gate`, `limiter`, `compressor` | primitives |
 | `fdn/` | `network` (the feedback delay network), `mixer` (the matrix) | primitives |

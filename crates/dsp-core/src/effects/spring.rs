@@ -17,7 +17,7 @@
 //!
 use crate::primitives::allpass::{peak_for, stretch_for, StretchedAllpass};
 use crate::primitives::delay::DelayLine;
-use crate::primitives::filter::Biquad;
+use crate::primitives::magnitude::Biquad;
 
 /// Where the loop filter sits, as a multiple of the transition frequency.
 ///

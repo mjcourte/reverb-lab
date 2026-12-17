@@ -24,8 +24,8 @@
 //! [`Lfo`] being one component. What the four mean here is amplitude rather than delay,
 //! which changes what they sound like and not what they are.
 
-use crate::primitives::filter::OnePoleLp;
 use crate::primitives::lfo::{Lfo, LfoShape};
+use crate::primitives::magnitude::OnePoleLp;
 
 /// Fastest rate the control offers. Past this a tremolo stops being an amplitude envelope
 /// and starts adding sidebands, which is ring modulation and a different block.

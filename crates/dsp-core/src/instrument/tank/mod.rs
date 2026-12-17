@@ -40,7 +40,7 @@
 //! per-stage setters exist for the bench, which has to drive one alone to show the claim
 //! above.
 
-use crate::controls::character::valve::{Valve, ValveKind};
+use crate::controls::character::amp::{Valve, ValveKind};
 
 /// The driver and the recovery stage, with the tank between them.
 ///

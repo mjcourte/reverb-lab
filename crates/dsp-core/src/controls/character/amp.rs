@@ -1,44 +1,26 @@
-//! Tube and solid state: drive with a recovery, which is what separates two amplifiers
-//! that measure the same static distortion.
+//! The amplifier stage the character axis offers in two devices.
 //!
-//! # What the two actually differ in
+//! One drive control, one moving operating point, and a knee. Which device it is decides
+//! three things and nothing else: the softness of the knee, how asymmetric the two halves
+//! are, and how long the operating point takes to come back. [`tube`] and [`solid_state`]
+//! hold those numbers and the physics behind them; what both share is here.
 //!
-//! Not "warmth". Two measurable things, and this block is built to make both of them
-//! readable rather than assertable.
+//! **Small-signal gain is 1 at every setting and the ceiling is full scale at every
+//! setting.** A loop this sits in therefore keeps the decay time it was given and is still
+//! bounded, which is what lets the delay lift its feedback ceiling past unity at all.
 //!
-//! **Symmetry.** A triode stage is single-ended, so the two halves of the waveform see
-//! different curvature and the distortion is mostly second order. A push-pull transistor
-//! output stage cancels the even orders and clips both halves alike, so what is left is
-//! third and above. Second against third harmonic is the whole difference and the
-//! `character` bin reads it as such.
+//! **Drive is a threshold coming down to meet the signal**, not an input gain into a fixed
+//! curve. The latter is how an amplifier is actually built, and `README.md` records what it
+//! did here: its ceiling is `1/gain`, so at a drive of 12 nothing in the loop could exceed
+//! 0.083 and the measurement showed a crushed echo rather than a bounded one.
 //!
-//! **Recovery.** Drive a triode past the point where the grid draws current and the
-//! coupling capacitor charges; the operating point moves away from where the signal sits
-//! and takes the capacitor's own time constant to come back, which is tens of
-//! milliseconds. That is blocking distortion, and it is why a valve stage pushed hard goes
-//! momentarily quiet and loose after a transient instead of simply louder. A transistor
-//! stage driven into its rails has no equivalent accumulation and is back within a
-//! fraction of a millisecond.
-//!
-//! # Why this is on the flavour axis
-//!
-//! `README.md`. It is the same shape of thing as the other three: a choice of which medium,
-//! and one amount. The amount drives the drive, the kind decides the knee, the asymmetry
-//! and the recovery, and at amount zero it is clean like all the others — so no second
-//! control appears and no second signal path exists (ADR-0029).
-//!
-//! # What this deliberately is not
-//!
-//! An input gain into a fixed curve, which is how an amplifier is actually built. That
-//! shape has a ceiling of `1/gain`, and `README.md` records what that did here: at a drive of
-//! 12 nothing in the loop could exceed 0.083 and the measurement showed a crushed echo
-//! rather than a bounded one. Drive is a threshold coming down to meet the signal, as it
-//! is in the plain drive stage, so the ceiling stays at full scale and the loop keeps the
-//! headroom it is allowed to use.
+//! On the flavour axis for the same reason the other devices are: a choice of medium and
+//! one amount, clean at zero, so no second control appears and no second signal path
+//! exists (ADR-0029). `README.md`.
 
-use super::soft_knee;
+use super::{soft_knee, solid_state, tube};
 use crate::primitives::envelope::Envelope;
-use crate::primitives::filter::DcBlocker;
+use crate::primitives::magnitude::DcBlocker;
 
 /// Which amplifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,21 +32,11 @@ pub enum ValveKind {
 }
 
 impl ValveKind {
-    /// How fast the threshold comes down with drive, and how much harder the negative
-    /// half of the waveform is driven than the positive one.
-    ///
-    /// The knee is the softness: at 1 the threshold reaches zero at full drive and the
-    /// shaper becomes plain `tanh`, which is the softest member of the family. A knee
-    /// below 1 leaves the stage linear further up and then turns the corner over the
-    /// remaining distance, which is a harder clip to the same ceiling.
-    ///
-    /// The asymmetry is the single-ended stage: driving one half harder and scaling it
-    /// back keeps the small-signal gain at 1 on both halves while the two saturate at
-    /// different levels, which is where the second harmonic comes from.
+    /// The knee and the asymmetry.
     fn shape(self) -> (f32, f32) {
         match self {
-            ValveKind::Tube => (1.0, 2.2),
-            ValveKind::SolidState => (0.75, 1.0),
+            ValveKind::Tube => (tube::KNEE, tube::ASYMMETRY),
+            ValveKind::SolidState => (solid_state::KNEE, solid_state::ASYMMETRY),
         }
     }
 
@@ -72,20 +44,17 @@ impl ValveKind {
     /// drain times.
     fn bias_shift(self) -> (f32, f32, f32) {
         match self {
-            // Tens of milliseconds, which is the figure the effect is named for.
-            ValveKind::Tube => (0.45, 1.0e-3, 40e-3),
-            // No accumulation worth modelling: a token amount with a fast drain, so the
-            // difference between the two is a measurement and not an assumption.
-            ValveKind::SolidState => (0.04, 0.2e-3, 0.5e-3),
+            ValveKind::Tube => (tube::BIAS_DEPTH, tube::CHARGE_SECS, tube::DRAIN_SECS),
+            ValveKind::SolidState => (
+                solid_state::BIAS_DEPTH,
+                solid_state::CHARGE_SECS,
+                solid_state::DRAIN_SECS,
+            ),
         }
     }
 }
 
 /// Drive with a moving operating point.
-///
-/// Small-signal gain is 1 at every setting and the ceiling is full scale at every setting.
-/// A loop this sits in therefore keeps the decay time it was given and is still bounded,
-/// which is what lets the delay lift its feedback ceiling.
 #[derive(Clone, Debug)]
 pub struct Valve {
     kind: ValveKind,

@@ -33,11 +33,11 @@
 //! No flavour uses every stage; each is exactly a wire at its neutral setting, which is
 //! checked, so the order only matters where two of them are on at once.
 
+use super::amp::{Valve, ValveKind};
 use super::bbd::Compander;
 use super::digital::{Decimator, Quantiser};
 use super::soft_knee;
 use super::tape::Hysteresis;
-use super::valve::{Valve, ValveKind};
 
 /// Below this the drive stage is bypassed outright rather than run at unity.
 const DRIVE_FLOOR: f32 = 1e-4;

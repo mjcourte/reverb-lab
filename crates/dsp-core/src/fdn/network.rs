@@ -24,8 +24,8 @@
 use crate::fdn::mixer::{Mixer, Topology, MAX_LINES};
 use crate::primitives::allpass::SchroederAllpass;
 use crate::primitives::delay::DelayLine;
-use crate::primitives::filter::{DcBlocker, LowShelf, OnePoleLp};
 use crate::primitives::lfo::Lfo;
+use crate::primitives::magnitude::{DcBlocker, LowShelf, OnePoleLp};
 use crate::util::{feedback_gain, is_prime, prime_avoiding};
 use crate::Reverb;
 

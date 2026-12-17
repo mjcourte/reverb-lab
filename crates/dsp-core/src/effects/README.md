@@ -1,6 +1,8 @@
 # effects
 
-Complete effects assembled from the primitives, each independent and each a block a front end can stand on: a micropitch pair, a tremolo, a ring modulator, a phaser cascade and a spring tank. The stereo delay is the sixth and is large enough to own a folder, `stereo_delay/README.md`.
+Components assembled from the primitives: a micropitch pair, a tremolo, a ring modulator, a phaser cascade and a dispersive delay line. The stereo delay is the sixth and is large enough to own a folder, `stereo_delay/README.md`.
+
+**What puts a thing here rather than in `instrument/` is that it would serve a different instrument unchanged, and knows nothing about the order of the stages.** Not how complete it is: `instrument/`'s two tanks are as self-contained as anything here, and they are up there because each is an arrangement that names a particular amplifier. `spring.rs` is the case to watch, because `Spring` is one operator and `instrument::spring_tank::SpringTank` is three of them inside a pair of amplifier stages, and both get called a spring tank.
 
 Three of these exist because something in the network could not reach them, and each of those is the structural obstruction ADR-0029 demands before a second signal path is allowed. "The network cannot do it" is exactly the claim that gets asserted rather than shown, so each obstruction is stated below as arithmetic and measured in a bin.
 
@@ -102,7 +104,7 @@ It runs at control rate, one update per `MOD_STRIDE` samples. The detune is two 
 
 ### A phaser needs a second kind of allpass
 
-`LatticeAllpass` sits beside the Schroeder one and `phaser` is the cascade. The obstruction is in the mathematics above: a comb and an allpass cascade do not reach each other, which is what ADR-0029 requires. **Putting the first-order allpass in `primitives::filter`** was rejected because the property it shares with the Schroeder section, unity magnitude at every frequency, is the one that classifies it, and nothing in `filter` has it.
+`LatticeAllpass` sits beside the Schroeder one and `phaser` is the cascade. The obstruction is in the mathematics above: a comb and an allpass cascade do not reach each other, which is what ADR-0029 requires. **Putting the first-order allpass in `primitives::magnitude`** was rejected because the property it shares with the Schroeder section, unity magnitude at every frequency, is the one that classifies it, and nothing in `magnitude` has it. That module is named for the property it does not share.
 
 **The sweep's mix is a crossfade and the cascade's depth is not.** Vibrato is the sweep at full wet, so that control has to reach a place with no dry in it; a cascade at full wet has no notches at all, the notches being the interference. Two controls that look alike and are not.
 

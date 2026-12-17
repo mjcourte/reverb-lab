@@ -76,8 +76,8 @@ pub use instrument::tank::TankAmps;
 pub use primitives::allpass::{LatticeAllpass, SchroederAllpass};
 pub use primitives::delay::{swept_position, DelayLine, ModMapping};
 pub use primitives::envelope::Envelope;
-pub use primitives::filter::{Biquad, DcBlocker, LowShelf, OnePoleLp};
 pub use primitives::lfo::{Lfo, LfoShape};
+pub use primitives::magnitude::{Biquad, DcBlocker, LowShelf, OnePoleLp};
 pub use primitives::multitap::{Tap, TapSpine, MAX_TAPS};
 
 /// A stereo reverb processor.

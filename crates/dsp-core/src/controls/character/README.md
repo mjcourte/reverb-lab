@@ -1,6 +1,6 @@
 # character
 
-One discrete choice of medium and one continuous amount of it. `mod.rs` is the spine, `block.rs` is the in-loop chain and its order, and the rest is one file per device: `tape`, `valve`, `bbd`, `digital`.
+One discrete choice of medium and one continuous amount of it. `mod.rs` is the spine, `block.rs` is the in-loop chain and its order, and the rest is one file per device: `tape`, `bbd`, `digital`, `tube` and `solid_state`. The last two share their drive stage, which is `amp.rs`; what is in their own files is the five constants each, and the physics those come from.
 
 Everything here is a nonlinear or lo-fi stage placed **inside** the feedback path, which is the decision the whole folder rests on.
 

@@ -3,8 +3,8 @@
 use crate::controls::character::{bbd_cutoff_hz, Character};
 use crate::primitives::allpass::{SchroederAllpass, MIN_INTERPOLATED_DELAY};
 use crate::primitives::delay::{swept_position, DelayLine, ModMapping};
-use crate::primitives::filter::OnePoleLp;
 use crate::primitives::lfo::{Lfo, LfoShape};
+use crate::primitives::magnitude::OnePoleLp;
 use crate::primitives::multitap::{pan_gains, Tap, MAX_TAPS};
 
 /// Schroeder diffusers in each line's feedback path.

@@ -62,7 +62,7 @@ impl LatticeAllpass {
     /// for the chain rather than once for each of up to a dozen.
     ///
     /// The clamp is the one
-    /// [`OnePoleLp::set_cutoff`](crate::primitives::filter::OnePoleLp::set_cutoff) uses, and
+    /// [`OnePoleLp::set_cutoff`](crate::primitives::magnitude::OnePoleLp::set_cutoff) uses, and
     /// here it holds off both ends rather than one: the pole sits at `-a`, so a break at DC
     /// drives it to `z = 1` and a break at Nyquist to `z = -1`.
     pub fn coefficient_for(break_hz: f32, sample_rate: f32) -> f32 {

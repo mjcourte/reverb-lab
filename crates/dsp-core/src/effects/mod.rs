@@ -1,10 +1,20 @@
-//! Whole effects, each one usable without the network in front of it.
+//! Components: whole effects that know nothing about the chain they are put in.
 //!
-//! [`stereo_delay::StereoDelay`] is a complete stereo delay and has a folder of its own;
-//! the modulators are complete on their own terms too, so turning the late level to zero
-//! still leaves an instrument here. Built from [`primitives`](crate::primitives), and
-//! still blind to the chain. `README.md` is the folder's reasoning, including what the
-//! network could not reach.
+//! This tier and [`instrument`](crate::instrument) divide on one question, and it is not
+//! how complete a thing is. **A component here would serve a different instrument
+//! unchanged; nothing here knows the order of the stages.** That is what puts the assembled
+//! chains one tier up, even though several of them are as self-contained as these are.
+//!
+//! Built from [`primitives`](crate::primitives). [`stereo_delay::StereoDelay`] is large
+//! enough to own a folder. `README.md` is the folder's reasoning, including what the
+//! network could not reach and why each of those obstructions is arithmetic rather than
+//! taste.
+//!
+//! [`spring::Spring`] is a dispersive delay line, one operator. The tank built from three
+//! of them, with the amplifier stages around it, is
+//! [`instrument::spring_tank::SpringTank`](crate::instrument::spring_tank::SpringTank),
+//! which is an arrangement and so lives a tier up. Both get called a spring tank in
+//! conversation; only one of them is one.
 
 pub mod micropitch;
 pub mod phaser;

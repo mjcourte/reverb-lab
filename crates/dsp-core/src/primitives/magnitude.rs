@@ -1,4 +1,9 @@
-//! Damping and analysis filters.
+//! The filters that change a magnitude: damping, DC removal, and analysis.
+//!
+//! [`OnePoleLp`] is the damping element in a feedback loop, [`DcBlocker`] keeps a standing
+//! offset out of one, [`Biquad`] and [`LowShelf`] are the general forms. What they have in
+//! common is the thing [`allpass`](super::allpass) does not do: each one has a magnitude
+//! response that is not flat, and that response is the reason to reach for it.
 
 use core::f32::consts::TAU;
 

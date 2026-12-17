@@ -25,7 +25,7 @@
 //! not, and never will be — `README.md`, and the whistle it was added to kill.
 
 use super::Rng;
-use crate::primitives::filter::Biquad;
+use crate::primitives::magnitude::Biquad;
 
 /// Full resolution. Above this a quantiser's step is below a 32-bit float's own noise.
 pub const MAX_BITS: f32 = 24.0;
