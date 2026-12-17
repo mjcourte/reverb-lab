@@ -2,7 +2,7 @@
 //!
 //! `TapEngine` is the Multitap's and the Mega nests it twice, so one entry answers for
 //! both grids. `Taps`, `Tap Spacing` and `Tap Decay` are the spine the grid replaced; they
-//! stay in `params.rs` and no panel offers them.
+//! stay in `params/early.rs` and no panel offers them.
 
 pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {

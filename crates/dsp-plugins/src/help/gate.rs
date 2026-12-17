@@ -1,4 +1,4 @@
-//! The gate and downward expander, which is `GateGroup` in `params.rs`.
+//! The gate and downward expander, which is `GateGroup` in `params/dynamics.rs`.
 //!
 //! No panel offers it. The text is here because the group is, and because the hysteresis
 //! margin and the range ceiling are the sort of fact that has to be rediscovered

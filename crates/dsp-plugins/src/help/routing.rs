@@ -1,7 +1,7 @@
 //! The feed matrix: what reaches what, and the two mutes.
 //!
 //! The Lab is the only panel that offers any of it. The tremolo's four sends stay in
-//! `params.rs` with the rest of `TremGroup` and no panel offers them.
+//! `params/early.rs` with the rest of `TremGroup` and no panel offers them.
 
 pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {
