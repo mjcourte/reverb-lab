@@ -40,7 +40,7 @@ pub use metrics::WINDOW;
 pub(crate) use metrics::{
     cell_width, cells, PRESET_MENU_WIDTH, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH, SHAPE_KNOBS,
 };
-pub(crate) use scope::{lfo_cycle, scope, Trace, SCOPE_POINTS};
+pub(crate) use scope::{lfo_cycle, scope, Scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_picture, SweepVoice};
 pub(crate) use userbank::user_bank_row;
 pub(crate) use widgets::{

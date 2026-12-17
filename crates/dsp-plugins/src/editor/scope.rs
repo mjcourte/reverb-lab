@@ -23,6 +23,26 @@ pub(crate) struct Trace<'a> {
     pub weight: f32,
 }
 
+/// The box a [`scope`] draws its traces in: how big, what the axes span, and what the y
+/// values are called.
+///
+/// One argument rather than five positional floats and a string. Ten call sites pass these
+/// and three of them differ only in the unit, which is where a transposed pair of bounds
+/// would go unnoticed.
+pub(crate) struct Scope<'a> {
+    pub size: egui::Vec2,
+    /// The y window, low then high. The caller's, never fitted to the traces: a box that
+    /// auto-ranged would hide the one thing a depth control is for.
+    pub y_range: (f32, f32),
+    /// A reference line drawn across the box where it falls inside `y_range`.
+    pub baseline: f32,
+    /// How long the window is, in milliseconds, written in the corner.
+    pub x_span: f32,
+    /// Written after both y ends. What it means is the caller's: a delay in milliseconds,
+    /// a gain, a detune in cents.
+    pub y_unit: &'a str,
+}
+
 /// A trace of a value against time, with the ends of both axes written beside it.
 ///
 /// The curve is given rather than computed, because what makes this honest is that the
@@ -33,19 +53,17 @@ pub(crate) struct Trace<'a> {
 /// The window is the caller's too. A box that auto-ranged to its own contents would hide
 /// the one thing a depth control is for, since every depth would fill it equally.
 ///
-/// `y_unit` is written after both of the y ends, and `baseline` is a reference line drawn
-/// across the box when it falls inside them. What either means is the caller's: one panel
-/// here draws a delay in milliseconds against the time it rests at, another a gain against
-/// the average of its own cycle. Both are a value against time, which is all this knows.
-pub(crate) fn scope(
-    ui: &mut egui::Ui,
-    size: egui::Vec2,
-    traces: &[Trace<'_>],
-    y_range: (f32, f32),
-    baseline: f32,
-    x_span: f32,
-    y_unit: &str,
-) {
+/// One panel here draws a delay in milliseconds against the time it rests at, another a
+/// gain against the average of its own cycle. Both are a value against time, which is all
+/// this knows; [`Scope`] is where a caller says which.
+pub(crate) fn scope(ui: &mut egui::Ui, traces: &[Trace<'_>], spec: &Scope<'_>) {
+    let &Scope {
+        size,
+        y_range,
+        baseline,
+        x_span,
+        y_unit,
+    } = spec;
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
     let visuals = ui.visuals();

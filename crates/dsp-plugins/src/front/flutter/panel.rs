@@ -5,7 +5,7 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, centred, chrome, group, knob, knobs, lfo_cycle, meter, scope, section, section_row,
-    title, user_bank_row, MeterOrigin, Trace, UserBank, SCOPE_KNOB_GAP,
+    title, user_bank_row, MeterOrigin, Scope, Trace, UserBank, SCOPE_KNOB_GAP,
 };
 use crate::meters::{METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
@@ -151,15 +151,17 @@ pub fn panel(
             centred(ui, cell_width(4), SCOPE_WIDTH, |ui| {
                 scope(
                     ui,
-                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                     &[Trace {
                         points: &points,
                         weight: 1.0,
                     }],
-                    (rest - reach, rest + reach),
-                    rest,
-                    window_ms,
-                    " dB",
+                    &Scope {
+                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                        y_range: (rest - reach, rest + reach),
+                        baseline: rest,
+                        x_span: window_ms,
+                        y_unit: " dB",
+                    },
                 );
             });
             ui.add_space(SCOPE_KNOB_GAP);
@@ -191,15 +193,17 @@ pub fn panel(
                 let (wave, window_ms) = wave(p);
                 scope(
                     ui,
-                    egui::vec2(WAVE_WIDTH, WAVE_HEIGHT),
                     &[Trace {
                         points: &wave,
                         weight: 1.0,
                     }],
-                    (-1.0, 1.0),
-                    0.0,
-                    window_ms,
-                    "",
+                    &Scope {
+                        size: egui::vec2(WAVE_WIDTH, WAVE_HEIGHT),
+                        y_range: (-1.0, 1.0),
+                        baseline: 0.0,
+                        x_span: window_ms,
+                        y_unit: "",
+                    },
                 );
             });
         });

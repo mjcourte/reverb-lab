@@ -4,8 +4,8 @@ use super::params::{carrier_hz, configure, region, RingParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_switched, knobs, scope, section_row, title, user_bank_row, Trace, UserBank,
-    SCOPE_KNOB_GAP, SCOPE_POINTS,
+    chrome, knob, knob_switched, knobs, scope, section_row, title, user_bank_row, Scope, Trace,
+    UserBank, SCOPE_KNOB_GAP, SCOPE_POINTS,
 };
 use dsp_core::RingMod;
 use nice_plug::context::gui::GuiContext;
@@ -147,7 +147,6 @@ pub fn panel(
                 let (left, right, window_ms) = carrier_trace(p);
                 scope(
                     ui,
-                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                     &[
                         Trace {
                             points: &right,
@@ -158,10 +157,13 @@ pub fn panel(
                             weight: 1.0,
                         },
                     ],
-                    (-1.0, 1.0),
-                    1.0 - p.depth.value(),
-                    window_ms,
-                    "",
+                    &Scope {
+                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                        y_range: (-1.0, 1.0),
+                        baseline: 1.0 - p.depth.value(),
+                        x_span: window_ms,
+                        y_unit: "",
+                    },
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
                 knobs(ui, |ui| {

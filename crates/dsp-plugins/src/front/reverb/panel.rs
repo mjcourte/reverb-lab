@@ -5,8 +5,8 @@ use super::plugin::TITLE;
 use super::presets;
 use crate::editor::{
     cell_width, centred, choice_row, chrome, group, knob, knobs, late_mod_traces, picker, scope,
-    section_row, title, toggle, user_bank_row, Trace, UserBank, SCOPE_HEIGHT, SCOPE_KNOB_GAP,
-    SCOPE_WIDTH,
+    section_row, title, toggle, user_bank_row, Scope, Trace, UserBank, SCOPE_HEIGHT,
+    SCOPE_KNOB_GAP, SCOPE_WIDTH,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -250,12 +250,14 @@ pub fn panel(
                 centred(ui, cell_width(4), SCOPE_WIDTH, |ui| {
                     scope(
                         ui,
-                        egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                         &traces,
-                        (-1.0, 1.0),
-                        0.0,
-                        window_ms,
-                        "",
+                        &Scope {
+                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                            y_range: (-1.0, 1.0),
+                            baseline: 0.0,
+                            x_span: window_ms,
+                            y_unit: "",
+                        },
                     );
                 });
                 ui.add_space(SCOPE_KNOB_GAP);

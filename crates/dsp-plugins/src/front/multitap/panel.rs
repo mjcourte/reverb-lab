@@ -8,7 +8,7 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs,
-    picker, pills, scope, section, sweep_picture, title, user_bank_row, SweepVoice, Trace,
+    picker, pills, scope, section, sweep_picture, title, user_bank_row, Scope, SweepVoice, Trace,
     UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
@@ -367,12 +367,14 @@ fn sweep_view(ui: &mut egui::Ui, e: &TapEngine, s: &TapSweep, bpm: f32) {
 
     scope(
         ui,
-        SCOPE_SIZE,
         &traces,
-        (-picture.half_ms, picture.half_ms),
-        0.0,
-        picture.cycle_ms,
-        " ms",
+        &Scope {
+            size: SCOPE_SIZE,
+            y_range: (-picture.half_ms, picture.half_ms),
+            baseline: 0.0,
+            x_span: picture.cycle_ms,
+            y_unit: " ms",
+        },
     );
 }
 

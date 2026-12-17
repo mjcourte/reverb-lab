@@ -6,7 +6,7 @@ use super::presets::PRESETS;
 use super::voices::{detune_trace, voice_setting, VOICES};
 use crate::editor::{
     cell_width, centred, chrome, group, knob, knobs, scope, section, section_row, title,
-    user_bank_row, Trace, UserBank, SCOPE_KNOB_GAP,
+    user_bank_row, Scope, Trace, UserBank, SCOPE_KNOB_GAP,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -149,13 +149,15 @@ pub fn panel(
                     .collect();
                 scope(
                     ui,
-                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                     &traces,
-                    (trace.low_cents, trace.high_cents),
-                    // Zero, which is where a voice that is not detuned sits.
-                    0.0,
-                    trace.cycle_ms,
-                    " \u{a2}",
+                    &Scope {
+                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                        y_range: (trace.low_cents, trace.high_cents),
+                        // Zero, which is where a voice that is not detuned sits.
+                        baseline: 0.0,
+                        x_span: trace.cycle_ms,
+                        y_unit: " \u{a2}",
+                    },
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
                 centred(ui, SCOPE_WIDTH, cell_width(5), |ui| {

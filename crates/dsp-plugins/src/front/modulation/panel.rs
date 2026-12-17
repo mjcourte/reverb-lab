@@ -6,7 +6,8 @@ use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
     cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, scope,
-    section_row, title, user_bank_row, Trace, UserBank, KNOB_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    section_row, title, user_bank_row, Scope, Trace, UserBank, KNOB_WIDTH, SCOPE_KNOB_GAP,
+    SHAPE_KNOBS,
 };
 use crate::units::Medium;
 use nice_plug::context::gui::GuiContext;
@@ -186,12 +187,14 @@ pub fn panel(
                         .collect();
                     scope(
                         ui,
-                        egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                         &traces,
-                        (trace.low_ms, trace.high_ms),
-                        trace.centre_ms,
-                        trace.cycle_ms,
-                        " ms",
+                        &Scope {
+                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                            y_range: (trace.low_ms, trace.high_ms),
+                            baseline: trace.centre_ms,
+                            x_span: trace.cycle_ms,
+                            y_unit: " ms",
+                        },
                     );
                     // The picture is a box with a border; the knobs need to be clear of
                     // it rather than hard against its bottom edge.

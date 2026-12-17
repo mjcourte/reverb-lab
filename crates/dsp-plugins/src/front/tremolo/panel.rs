@@ -7,7 +7,7 @@ use super::presets::PRESETS;
 
 use crate::editor::{
     cell_width, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, scope, section,
-    section_row, title, user_bank_row, Trace, UserBank, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    section_row, title, user_bank_row, Scope, Trace, UserBank, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -167,16 +167,18 @@ pub fn panel(
                     .collect();
                 scope(
                     ui,
-                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                     &traces,
-                    // Fixed at the whole of the gain's range rather than fitted to the
-                    // trace. A box that auto-ranged would make every depth fill it
-                    // equally, which is to say the Depth knob would change the numbers
-                    // beside the picture and nothing inside it.
-                    (0.0, 1.0),
-                    trace.mean,
-                    trace.cycle_ms * cycle::SCOPE_CYCLES as f32,
-                    "",
+                    &Scope {
+                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                        // Fixed at the whole of the gain's range rather than fitted to the
+                        // trace. A box that auto-ranged would make every depth fill it
+                        // equally, which is to say the Depth knob would change the numbers
+                        // beside the picture and nothing inside it.
+                        y_range: (0.0, 1.0),
+                        baseline: trace.mean,
+                        x_span: trace.cycle_ms * cycle::SCOPE_CYCLES as f32,
+                        y_unit: "",
+                    },
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
                 centred(ui, SCOPE_WIDTH, cell_width(SHAPE_KNOBS), |ui| {

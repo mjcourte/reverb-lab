@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use super::chrome::{chrome, column, panel, section};
 use super::metrics::*;
-use super::scope::{scope, Trace, SCOPE_POINTS};
+use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
     dropdown, dropdown_compact, group, knob, knob_linked, knob_switched, knobs, secondary, toggle,
@@ -352,12 +352,14 @@ pub(crate) fn layout(
                             |ui| {
                                 scope(
                                     ui,
-                                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                                     &traces,
-                                    (-1.0, 1.0),
-                                    0.0,
-                                    window_ms,
-                                    "",
+                                    &Scope {
+                                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                                        y_range: (-1.0, 1.0),
+                                        baseline: 0.0,
+                                        x_span: window_ms,
+                                        y_unit: "",
+                                    },
                                 );
                             },
                         );

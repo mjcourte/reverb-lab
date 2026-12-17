@@ -6,7 +6,7 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, centred, chrome, knob, knob_switched, knobs, scope, section_row, steps, title,
-    user_bank_row, Trace, UserBank, SCOPE_KNOB_GAP,
+    user_bank_row, Scope, Trace, UserBank, SCOPE_KNOB_GAP,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -145,12 +145,14 @@ pub fn panel(
                     .collect();
                 scope(
                     ui,
-                    egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                     &traces,
-                    (trace.low_hz, trace.high_hz),
-                    trace.centre_hz,
-                    trace.cycle_ms,
-                    " Hz",
+                    &Scope {
+                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                        y_range: (trace.low_hz, trace.high_hz),
+                        baseline: trace.centre_hz,
+                        x_span: trace.cycle_ms,
+                        y_unit: " Hz",
+                    },
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
                 // Centred beneath the picture, as the tremolo's four are.
