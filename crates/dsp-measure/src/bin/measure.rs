@@ -244,10 +244,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let with_flush = bench(true);
     let without_flush = bench(false);
+    // Named for what it does rather than for the bits that do it, because those differ by
+    // architecture: FTZ and DAZ in MXCSR, FZ in FPCR.
     println!("\ndecaying into silence, ns/sample:");
-    println!("  FTZ+DAZ on   {with_flush:6.2}");
+    println!("  flush on   {with_flush:6.2}");
     println!(
-        "  FTZ+DAZ off  {without_flush:6.2}   ({:.1}x)",
+        "  flush off  {without_flush:6.2}   ({:.1}x)",
         without_flush / with_flush
     );
 

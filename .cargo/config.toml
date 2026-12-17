@@ -1,16 +1,22 @@
-# The one build target: 64-bit x86 with AVX2 and FMA, which is what x86-64-v3 means.
-# Anything built here can be handed to someone else.
+# Two build targets: 64-bit x86 and aarch64.
 #
-# Not `target-cpu=native`, which does not travel. Native on an AVX-512 host emits AVX-512,
-# and a Comet Lake CPU without it died on `vcvtusi2ss` inside half a minute of loading the
-# plugin. ADR-0025.
+# The level is named per architecture and not in `[build]`, which would apply it to every
+# target at once. On aarch64 that was not merely ignored: rustc dropped to a default CPU
+# with NEON off, which is not a valid AArch64 float ABI, so every f32 crossing a call
+# boundary came back wrong and the suite failed in the shape of zeroes and failed fits
+# rather than in the shape of a bug. Building here no longer needs `RUSTFLAGS=""`.
 #
-# On an ARM host this flag is not merely ignored. rustc drops to a default CPU with NEON
-# off, which is not a valid AArch64 float ABI, so every f32 crossing a call boundary comes
-# back wrong and the suite fails in the shape of zeroes and failed fits rather than in the
-# shape of a bug. Build and test there with `RUSTFLAGS=""` to override this line.
-[build]
+# `x86-64-v3` is AVX2 and FMA, which any CPU from about 2015 carries, and is explicit
+# rather than `target-cpu=native`: native does not travel. A native build on an AVX-512
+# host emits AVX-512, and a Comet Lake CPU without it died on `vcvtusi2ss` inside half a
+# minute of loading the plugin. ADR-0025.
+[target.'cfg(target_arch = "x86_64")']
 rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+# Nothing to name. The AArch64 baseline already carries NEON and FMA, so the floor this
+# project needs is the floor every arm64 CPU has, and a level here would only narrow it.
+[target.'cfg(target_arch = "aarch64")']
+rustflags = []
 
 [alias]
 # `cargo xtask bundle dsp-plugins --release` produces out-of-the-box VST3/CLAP bundles.

@@ -42,6 +42,16 @@ preset does can be measured through the path it describes instead of inferred fr
 `tank` is here for the same reason: a pair of amplifier stages arranged around the network is
 an arrangement rather than a part, and it names a guitar amplifier.
 
+## Denormals, per architecture
+
+A tail decaying toward zero enters the subnormal range and stays there. `DenormalGuard` sets flush-to-zero for the span of a callback and puts the caller's control word back after: FTZ and DAZ in MXCSR on x86-64, FZ and FZ16 in FPCR on AArch64, where one bit does what two do on x86. Holding the guard is the caller's job at the boundary, which is the contract in `src/lib.rs`.
+
+What it buys is not the same on both, which is why the figure is here and not in a doc comment. From `cargo run --release -p dsp-measure -- --t60 2.0 --damping 6000`, decaying into silence at 48 kHz, three runs on an Apple M-series host: 399, 399 and 403 ns/sample with flushing on, against 398, 396 and 399 with it off.
+
+**Flushing buys no speed on arm64.** 1.0x, repeatably, because the hardware handles subnormals at full rate rather than handing them to microcode. On x86-64 the same benchmark reads 1.39x to 1.54x, and `primitives/allpass/README.md` records the between-build bias that figure carries. Nobody should reach for flush-to-zero on arm64 expecting the x86 win.
+
+It is still set on both, for a reason that is not speed: with FZ off, an arm64 build and an x86-64 build disagree once the tail is subnormal, and a figure measured on one host stops meaning anything on the other. Correctness of comparison is what the guard buys here.
+
 ## Tests
 
 In the module they test, in a `#[cfg(test)] mod tests`, and there is no `tests/` directory.

@@ -39,7 +39,13 @@ cargo xtask bundle dsp-plugins --release
 
 That writes `target/bundled/BitShop.vst3` and `.clap`. The package is `dsp-plugins` and the bundle is `BitShop`, which `bundler.toml` decides ([ADR-0055](docs/adr/0055-the-plugin-crate-is-named-for-the-collection-it-is-and-the-bundle-for-the-product.md)). VST3 goes in `%COMMONPROGRAMFILES%\VST3` on Windows or `~/.vst3` on Linux; CLAP goes in `%COMMONPROGRAMFILES%\CLAP` or `~/.clap`. The CLAP build is the one with no licensing restriction, see [Licensing](#licensing).
 
-The build targets `x86-64-v3`, and only that: 64-bit x86 with AVX2 and FMA, which any CPU from about 2015 carries. The level is explicit rather than `target-cpu=native` because native does not travel. A bundle built with it on an AVX-512 machine dies on `vcvtusi2ss` within half a minute of loading on a CPU without it, which is how [ADR-0025](docs/adr/0025-name-the-instruction-set-in-the-artifact.md) came to exist. To check what an artifact actually contains:
+On macOS, one bundle can carry both architectures, which is what a DAW there expects:
+
+```
+cargo xtask bundle-universal dsp-plugins --release
+```
+
+The build targets two architectures and no others: 64-bit x86 at `x86-64-v3`, which is AVX2 and FMA and which any CPU from about 2015 carries, and arm64 at its own baseline, since AArch64 already carries NEON and FMA and naming a level there could only narrow it. `.cargo/config.toml` sets the level per architecture rather than globally, so neither build needs a `RUSTFLAGS` override. The x86 level is explicit rather than `target-cpu=native` because native does not travel. A bundle built with it on an AVX-512 machine dies on `vcvtusi2ss` within half a minute of loading on a CPU without it, which is how [ADR-0025](docs/adr/0025-name-the-instruction-set-in-the-artifact.md) came to exist. To check what an artifact actually contains:
 
 ```
 objdump -d target/bundled/BitShop.vst3 | grep -c zmm

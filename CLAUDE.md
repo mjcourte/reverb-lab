@@ -25,6 +25,7 @@ Bundling the plugin:
 
 ```powershell
 cargo xtask bundle dsp-plugins --release   # target/bundled/BitShop.{vst3,clap}
+cargo xtask bundle-universal dsp-plugins --release   # one macOS bundle, both architectures
 cargo xtask render [reverb] [1672x1080]     # editor.png for any of the Lab's columns
 cargo xtask render delay [1120x1140]        # <name>.png for a front end's own panel (size optional)
 cargo xtask background [1672x1080] [seed]   # regenerate the 2-bit background at any size
@@ -144,9 +145,13 @@ are the caller's responsibility at the boundary (`DenormalGuard` for the duratio
 callback). `panic = "unwind"` in the release profile is deliberate: aborting would take the DAW
 down.
 
-The only build target is `x86-64-v3`, set explicitly in `.cargo/config.toml`, **never**
+Two build targets, 64-bit x86 and arm64, each given its level by its own
+`[target.'cfg(target_arch = ...)']` block in `.cargo/config.toml` rather than by `[build]`,
+which would apply one architecture's level to both. x86 is `x86-64-v3` and **never**
 `target-cpu=native` — a native build on an AVX-512 host crashed a Comet Lake machine on
-`vcvtusi2ss`. ADR-0025.
+`vcvtusi2ss`. ADR-0025. arm64 names no level, because the AArch64 baseline already has NEON
+and FMA. `DenormalGuard` reaches both: FTZ and DAZ in MXCSR, FZ in FPCR. It buys 1.39-1.54x
+on x86 and nothing at all on arm64, which `crates/dsp-core/README.md` measures.
 
 ## Conventions that are enforced socially, not by tooling
 
