@@ -22,7 +22,7 @@
 //!
 //! # Why this is on the flavour axis
 //!
-//! ADR-0058. It is the same shape of thing as the other three: a choice of which medium,
+//! `README.md`. It is the same shape of thing as the other three: a choice of which medium,
 //! and one amount. The amount drives the drive, the kind decides the knee, the asymmetry
 //! and the recovery, and at amount zero it is clean like all the others — so no second
 //! control appears and no second signal path exists (ADR-0029).
@@ -30,7 +30,7 @@
 //! # What this deliberately is not
 //!
 //! An input gain into a fixed curve, which is how an amplifier is actually built. That
-//! shape has a ceiling of `1/gain`, and ADR-0022 records what that did here: at a drive of
+//! shape has a ceiling of `1/gain`, and `README.md` records what that did here: at a drive of
 //! 12 nothing in the loop could exceed 0.083 and the measurement showed a crushed echo
 //! rather than a bounded one. Drive is a threshold coming down to meet the signal, as it
 //! is in the plain drive stage, so the ceiling stays at full scale and the loop keeps the
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn neither_kind_can_exceed_full_scale_however_hard_it_is_hit() {
         // A loop with this in it is allowed past unity feedback only because the stage
-        // bounds it, so the bound has to be real. This is the measurement ADR-0022's
+        // bounds it, so the bound has to be real. This is the measurement the README's
         // crushed-echo retraction turns on: bounded, and bounded *at* full scale.
         for kind in [ValveKind::Tube, ValveKind::SolidState] {
             for drive in [0.2f32, 1.0] {

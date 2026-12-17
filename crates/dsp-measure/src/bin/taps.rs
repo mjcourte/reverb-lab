@@ -113,7 +113,8 @@ fn side(balance: f32) -> &'static str {
 ///
 /// This is the part of R72 that the zero-feedback capture cannot speak to. The PCM70
 /// sums its first two taps into the feedback bus; this engine recirculates the base tap
-/// only, because a tap is by definition not recirculated (ADR-0039). Both land their
+/// only, because a tap is by definition not recirculated
+/// (`dsp-core/src/primitives/README.md`). Both land their
 /// arrivals on multiples of the base time, so the difference is not where the echoes are
 /// but how loud each one is and which way it is panned.
 fn report_fb(title: &str, base_ms: f32, taps: &[Tap], spread: f32, secs: f32, fb: f32) {

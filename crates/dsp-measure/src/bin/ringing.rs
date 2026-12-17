@@ -13,7 +13,8 @@
 //! no change in setting. This tool used to print single draws. That is how asynchronous
 //! per-line modulation rates appeared to win six points at one operating point when they
 //! do nothing at all: averaged, the win was 1.6 points against a scatter of 3.4. A
-//! difference smaller than the scatter printed beside it is not an effect. ADR-0027.
+//! difference smaller than the scatter printed beside it is not an effect.
+//! `dsp-core/src/controls/README.md`.
 //!
 //! Ringing is a few modes standing out from their neighbours in the late tail, so:
 //! narrow filters (Q 30, cascaded, roughly a thirtieth of an octave), late-tail energy

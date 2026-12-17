@@ -45,7 +45,7 @@ pub struct Coord {
     ///
     /// The *effective* brightness: the lower of the in-loop damping cutoff and the post
     /// low-pass, because the darker of the two decides what is still audible. Build it
-    /// with [`Coord::new`] rather than by hand. See ADR-0024.
+    /// with [`Coord::new`] rather than by hand. See `../controls/README.md`.
     pub brightness_hz: f32,
 }
 
@@ -93,7 +93,8 @@ impl Extent {
 
 /// What a region's brightness asks of the two filters that set it.
 ///
-/// Brightness is the lower of the two (ADR-0024), so the mapping back to controls has a
+/// Brightness is the lower of the two (`../controls/README.md`), so the mapping back to
+/// controls has a
 /// degree of freedom: many pairs give the same answer. This picks the pair that disturbs
 /// least.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -177,7 +178,7 @@ impl Region {
     /// `Fdn` cannot hold a region's brightness on its own: the loop will not darken below
     /// [`DAMPING_WARM_HZ`](crate::controls::tone::DAMPING_WARM_HZ), so the rest has to happen after
     /// it. Dropping the return value leaves every dark landmark too bright, which is the
-    /// bug ADR-0024 is about, so it is `must_use`.
+    /// bug `../controls/README.md`'s brightness axis is about, so it is `must_use`.
     #[must_use]
     pub fn apply_to(&self, fdn: &mut Fdn) -> f32 {
         let c = self.centre;

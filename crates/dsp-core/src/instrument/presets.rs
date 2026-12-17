@@ -53,7 +53,7 @@ pub enum Family {
 /// The name is display text and may be reworded; this is what other crates key off, so a
 /// rewording cannot quietly change which controls a preset arrives with. `dsp-plugins`
 /// matches on it **exhaustively** to decide the range, divisions and link flags a resolved
-/// [`Settings`] cannot carry (ADR-0045), which is the point: adding a preset here stops that
+/// [`Settings`] cannot carry (`README.md`), which is the point: adding a preset here stops that
 /// crate compiling until somebody says what it should look like. The same mapping was once
 /// a match on `name` with a `_` arm, where a rename dropped a preset to the default surface
 /// with no failure of any kind (ADR-0053).
@@ -393,7 +393,8 @@ pub fn all() -> Vec<Preset> {
         },
         // The PCM70's Circular Delays. The figure is the lap rather than the first step:
         // the base read is the *end* of the pattern and the taps fill the time before it,
-        // so each repeat plays the figure again instead of smearing it (ADR-0046). Three
+        // so each repeat plays the figure again instead of smearing it
+        // (`../primitives/README.md`). Three
         // arrivals 292 ms apart on an 876 ms loop, hard right, hard left, centre.
         //
         // The even cluster rather than the machine, which puts its third arrival at
@@ -1341,7 +1342,8 @@ mod tests {
         //
         // 14 ms, not the 12 it was: the lap's fourth voice landed at 11.96 ms, two samples
         // inside the window, and the eight samples the diffuser floor added to every loop
-        // (ADR-0049) carried it to 12.12 ms and out. Nothing about the preset changed —
+        // (`../primitives/allpass/README.md`) carried it to 12.12 ms and out. Nothing about
+        // the preset changed —
         // every voice moved by the same eight samples and no balance moved at all — so the
         // window wanted margin rather than the figure it was balanced on. The second lap
         // starts at 15.4 ms, which is what this must stay clear of.

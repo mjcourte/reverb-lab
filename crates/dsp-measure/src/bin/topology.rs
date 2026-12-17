@@ -156,7 +156,8 @@ fn ring_tap_structure() {
     };
 
     // Loop lengths, not bare delays: a hop round the ring costs the line's delay and its
-    // diffuser chain, and the chain is travelled even at zero diffusion (ADR-0049). The
+    // diffuser chain, and the chain is travelled even at zero diffusion
+    // (`dsp-core/src/primitives/allpass/README.md`). The
     // two were the same number while a zero-gain chain was bypassed, so this printed a
     // prediction that agreed with the measurement for a reason that has since changed.
     let delays: Vec<f32> = build(0.0).loop_lengths().to_vec();

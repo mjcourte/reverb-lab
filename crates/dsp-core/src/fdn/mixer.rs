@@ -2,109 +2,15 @@
 //!
 //! The only part of the network where unconstrained control costs the losslessness
 //! guarantee, so it is generated from two parameters rather than exposed element-wise.
-//! See ADR-0001 through 0004 for the reasoning trimmed from this header.
+//! `README.md` carries the reasoning, the three constructions that were rejected, and
+//! what scatter measures.
 //!
-//! # Why a dense matrix
-//!
-//! A butterfly is the cheap way to build a Hadamard mix but covers only power-of-two
-//! counts, and `Mixer::new` takes any count up to [`MAX_LINES`] — 6, 10, 12 and 14 are
-//! tested. R11 narrowed what the *plugin* offers to powers of two, so a butterfly would
-//! now cover every count a user can select, but not the API. The deciding reason is
-//! anyway that scatter is continuous: a butterfly gives one fixed mix, not a path from
-//! the identity to a uniform one.
-//!
-//! # What scatter does
-//!
-//! Measured, in the terms the other continuum controls use: normalised echo density over
-//! the three windows, mixing time, and decay per octave band. 16 lines, 48 kHz, size 1.0,
-//! damping 9 kHz, a 2.0 s request, modulation off.
-//!
-//! **It is the delay-to-reverb axis, and that is its whole job.** With the diffusers off,
-//! scatter alone carries the tail from a row of taps to noise:
-//!
-//! ```text
-//!  scatter    0.00   0.20   0.30   0.50   0.70   1.00
-//!  NED late   0.18   0.30   0.63   0.90   0.95   0.97
-//!  mix time      -      -  528ms  468ms  398ms  412ms
-//! ```
-//!
-//! Below about 0.2 there is no mixing time to measure: the tail never becomes diffuse.
-//! From 0.7 up the mixing time is flat, to the resolution of the measurement.
-//!
-//! **Two things the geodesic picture does not tell you.**
-//!
-//! *Echo density still reverses when lines are scarce.* `BEST_ANGLE` puts the matrix's
-//! own mixing at its maximum at full scatter for every line count (ADR-0026), and at 16
-//! lines echo density follows it all the way up, as the table above shows. At 4 lines it
-//! does not: it peaks at 0.44 near 0.70 and falls to 0.31. The matrix is most mixed at
-//! the top and the tail is not, because echo density depends on the delay lengths as
-//! well as on the matrix, and those two objectives part company once the lines are few
-//! — which is why `BEST_ANGLE` is measured against the matrix, the thing it controls.
-//!
-//! The cost is much smaller than it was. Full scatter at 4 lines read 0.09 against a
-//! 0.44 peak before ADR-0026 and reads 0.31 now, with an identity at 0.06. And no
-//! setting makes four lines diffuse: the peak itself is 0.44. The spine never asks for
-//! this corner, being at 16 lines by the time scatter is full, but the line count is a
-//! user parameter and capping it at 4 reaches it.
-//!
-//! *Decay is not independent of scatter.* With the spine's diffusion, every band shortens
-//! as scatter rises, by 12 % to 21 %:
-//!
-//! ```text
-//!  scatter     125Hz  500Hz  1kHz   4kHz   8kHz
-//!  0.00         2.61   2.41   2.50   2.03   1.62
-//!  1.00         2.07   2.13   2.05   1.74   1.33
-//! ```
-//!
-//! Losslessness is a property of the matrix, and it does not carry the conclusion the
-//! `Topology::Scatter` doc used to draw from it. The per-line gains are calibrated per
-//! unit time from each loop's own length, diffusers included, so a single isolated line
-//! decays at the requested time; what changes with mixing is which lines the energy
-//! actually occupies. Why that lands 20 % long at the identity is not established here.
-//!
-//! Both figures survived the two checks that would have made them artefacts: the fall is
-//! present in every octave band and not only broadband, so it is not the bend ADR-0023
-//! warns about, and the fits are good throughout, r-squared 0.993 to 0.999, so it is not
-//! a sparse tail defeating the fit at the unmixed end.
-//!
-//! Regenerate any of this with `--density-sweep` for the spine's own path, or by sweeping
-//! `set_scatter` directly with the rest of the structure held still.
-//!
-//! # Why a matrix exponential
-//!
-//! Three simpler constructions were tried and rejected. Their figures cannot be
-//! reproduced — the code is gone — so they are recorded here or lost:
-//!
-//! * **All pairs rotated by one shared angle.** Lexicographic order puts line 0 through
-//!   `n-1` consecutive rotations before line 1 is touched, so early lines dominate. At 8
-//!   lines the strongest path carried 57x the weakest.
-//! * **All pairs rotated by fixed pseudo-random angles.** One sweep cannot reach a
-//!   uniform orthogonal matrix however the angles are chosen, because the last rotations
-//!   applied dominate. Measured 21x at 4 lines, one entry at 0.94 — nearly a permutation.
-//! * **Gram-Schmidt of `(1-s)I + sT`** toward a uniform `T`. Singular near `s = 0.5`
-//!   whenever `T` has an eigenvalue near -1, which a uniform `T` generally does.
-//!
-//! A fourth was measured rather than lost: **a sparse generator**, coupling each line to
-//! only a few others. The ring case is the extreme, and it mixes better than this one by
-//! fan-out while measuring worse in the tail — a circulant gives every line the same
-//! spreading pattern one shift along, so the arrivals keep coinciding however wide each
-//! row is. R33, and the log entry on why fan-out does not transfer between generator
-//! families. Sparsity would save nothing either: `exp(sK)` is dense however sparse `K` is.
-//!
-//! Geodesic interpolation works: for skew-symmetric `K`, `exp(sK)` is orthogonal for
-//! every `s`, is the identity at `s = 0`, keeps determinant +1, and passes no
-//! singularity. A Gram-Schmidt pass afterwards makes orthogonality exact regardless of
-//! series truncation.
-//!
-//! Determinant +1 throughout is why ping-pong is a separate topology rather than a point
-//! on the scatter axis: the cyclic permutation is a single `n`-cycle with determinant
-//! `(-1)^(n-1)`, and for even `n` that is in the other component of `O(n)`, which no
-//! continuous energy-preserving path reaches.
-//!
-//! Narrower than it looks, though: a shift-by-`k` permutation has `gcd(k, n)` cycles and
-//! determinant `(-1)^(n - gcd(k, n))`, so half are reachable — on 16 lines, shifts by 2,
-//! 4, 6, 8, 10, 12 and 14. Negating one row of the single-cycle ring also gives +1. See
-//! the `topology` bin for the computed table.
+//! Two properties are load-bearing and easy to break by tidying. `exp(sK)` keeps
+//! determinant +1 for every `s`, which is why a ping-pong is a separate topology rather
+//! than a point on the scatter axis: an even cycle sits in the other component of `O(n)`,
+//! and no continuous energy-preserving path reaches it. And `scatter = 1` is the best
+//! mixing a given line count can do only because `BEST_ANGLE` is tabled per count; one
+//! shared angle made full scatter mix *worse* than two thirds of it.
 
 use std::f32::consts::FRAC_PI_4;
 
@@ -114,10 +20,9 @@ pub const MAX_LINES: usize = 16;
 /// Mean rotation angle applied at `scatter = 1.0`, indexed by line count.
 ///
 /// The angle that mixes best is not the same for every line count, so one constant
-/// cannot serve. This was `FRAC_PI_2` for all of them, and the comment beside it claimed
-/// a test had tuned it; no such test existed. A rotation of pi/2 in a plane is a signed
-/// permutation — it moves energy from one line to another instead of spreading it — so
-/// full scatter mixed *worse* than two thirds of it, badly at small counts. ADR-0026.
+/// cannot serve. A rotation of pi/2 in a plane is a signed permutation — it moves energy
+/// from one line to another instead of spreading it — so one shared angle makes full
+/// scatter mix *worse* than two thirds of it, badly at small counts. `README.md`.
 ///
 /// Measured, not derived: each entry is the angle maximising mean effective fan-out,
 /// `1/sum(a^4)` per row, which is 1 for a permutation and `n` for all-to-all. Owned by
@@ -1037,10 +942,10 @@ mod tests {
 
     /// Scatter mixes more the further you turn it, and most at the top.
     ///
-    /// What `Topology::Scatter` claims — identity at 0, full mixing at 1 — and what was
-    /// false before ADR-0026: at pi/2 the rotation is a signed permutation, so the matrix
-    /// came back towards unmixed as the control approached 1. At four lines the peak sat
-    /// at 0.57 and full scatter gave 1.21 against 2.73 there.
+    /// What `Topology::Scatter` claims — identity at 0, full mixing at 1 — and what a
+    /// single shared angle cannot deliver: at pi/2 the rotation is a signed permutation,
+    /// so the matrix comes back towards unmixed as the control approaches 1. At four
+    /// lines that puts the peak at 0.57, and full scatter reads 1.21 against 2.73.
     ///
     /// This owns `BEST_ANGLE` by testing the property, not the figures: no entry can be
     /// raised without breaking the maximum, or lowered without breaking it too.

@@ -3,9 +3,10 @@
 //! A spring reverb in a guitar amp is not reached directly. One stage drives the input
 //! transducer, and a second reads the output pickup, whose signal is small enough that the
 //! stage reading it runs hot. Both are ordinary amplifier stages, and the character axis
-//! already has one: [`Valve`], from the two devices ADR-0058 added. So this module holds
+//! already has one: [`Valve`], from the two devices the character axis added. So this
+//! module holds
 //! no new nonlinearity. What it holds is the *arrangement*, which is the part that is not
-//! obvious and which ADR-0060 records.
+//! obvious and which `README.md` records.
 //!
 //! **The pair is one block in two placements, and the placement is the whole of the
 //! difference.** Both stages are the same device at the same drive seeing roughly the same
@@ -17,7 +18,8 @@
 //!   network as signal and decay with everything else, so their level relative to the
 //!   fundamental is flat all the way down the tail.
 //! - The **recovery** stage distorts the tail itself. A compressive shaper makes
-//!   distortion in proportion to level (the ADR-0022 retraction), so as the tail falls the
+//!   distortion in proportion to level (`../controls/character/README.md`'s retraction), so
+//!   as the tail falls the
 //!   stage linearises and the ratio falls with it.
 //!
 //! Flat against falling is a signature neither placement can imitate, which is why one
@@ -26,13 +28,15 @@
 //! **Neither stage is inside the network's feedback.** The driver is the last thing before
 //! it and the recovery stage the first thing after it, so both are in series with the tank
 //! rather than circulating in it. That is what makes a compressing stage safe here: the
-//! bound ADR-0022 had to defend in the delay's loop — a ceiling that shortens the decay —
+//! bound the character axis had to defend in the delay's loop — a ceiling that shortens the
+//! decay —
 //! cannot arise when nothing recirculates through the ceiling. The decay is the network's
 //! and these only colour what enters and leaves it.
 //!
 //! **One drive for both**, because one gain control in the amplifier raises the whole
 //! reverb circuit's working level; the two stages do not come into circuit one after the
-//! other, so the staged knees the other macros use (ADR-0005) would describe nothing. The
+//! other, so the staged knees the other macros use (`../controls/README.md`) would describe
+//! nothing. The
 //! per-stage setters exist for the bench, which has to drive one alone to show the claim
 //! above.
 
@@ -41,7 +45,8 @@ use crate::controls::character::valve::{Valve, ValveKind};
 /// The driver and the recovery stage, with the tank between them.
 ///
 /// Zero drive is exactly a wire on both sides, as every point on the character axis is at
-/// zero (ADR-0022), so a session that never touches this is bit-identical to one from
+/// zero (`../controls/character/README.md`), so a session that never touches this is
+/// bit-identical to one from
 /// before it existed.
 #[derive(Clone, Debug)]
 pub struct TankAmps {
@@ -167,7 +172,7 @@ mod tests {
 
     /// The chain drives both from one figure; the bench drives one at a time. If those
     /// setters reached the same stage the bench would be measuring one thing twice, and
-    /// the whole of ADR-0060 rests on the two being measurable apart.
+    /// the whole of the bookending argument rests on the two being measurable apart.
     #[test]
     fn the_two_stages_are_driven_separately_and_together() {
         let mut amps = TankAmps::new(SR);
@@ -196,7 +201,7 @@ mod tests {
     /// cannot shorten the decay — but it is still the last thing before the limiter, and a
     /// stage that passed more than full scale would hand the limiter work belonging to the
     /// ceiling. The `peak > 0.3` half is the other side of it: a bound met by crushing the
-    /// signal is not a bound but a fault, which is the ADR-0022 retraction.
+    /// signal is not a bound but a fault, which is the character axis's own retraction.
     #[test]
     fn neither_stage_can_pass_more_than_full_scale_however_hard_it_is_hit() {
         for kind in [ValveKind::Tube, ValveKind::SolidState] {

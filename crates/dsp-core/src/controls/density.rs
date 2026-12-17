@@ -6,7 +6,7 @@
 //! The network has six structural controls — line count, scatter, per-line diffusion,
 //! input diffusion, pan spread and modulation depth — and they are not independent in any
 //! useful way. The settings that sound good form a one-dimensional curve through that
-//! space. This module is that curve; `density` is the arc length along it. ADR-0005.
+//! space. This module is that curve; `density` is the arc length along it. `README.md`.
 //!
 //! # The curves are staged, not parallel
 //!
@@ -83,7 +83,7 @@ const MAX_INPUT_DIFFUSION: f32 = 0.7;
 /// The 29.9 % recorded here before was a single capture. That metric moves about four
 /// points on mode luck alone, so the `ringing` tool now averages over several sizes and
 /// prints the scatter beside every figure. The conclusion is unchanged; the evidence for
-/// it is no longer a single draw. ADR-0027.
+/// it is no longer a single draw. `README.md`.
 ///
 /// What the averaging also showed is that depth buys more than lowering peakiness: at
 /// this value the scatter across mode layouts collapses to about a point, where the
@@ -92,7 +92,7 @@ const MAX_INPUT_DIFFUSION: f32 = 0.7;
 /// Higher is not monotonically better: 1.5 ms measures worse on both figures, so this
 /// value sits at the best of those probed rather than at the top of a range that kept
 /// improving. Its cost is its own row in the table, well inside the budget that
-/// table's own reasoning allows, and a listening check agreed. ADR-0027; R65 for the
+/// table's own reasoning allows, and a listening check agreed. `README.md`; R65 for the
 /// ramp-start question the same measurement left open.
 const MAX_MOD_DEPTH_MS: f32 = 0.7;
 
@@ -157,7 +157,7 @@ impl DensitySpine {
     /// The crossings are **absolute**: the span is [`MAX_LINES`] and not the ceiling, so a
     /// lower ceiling truncates the top of this journey rather than stretching the sparse
     /// end across the whole knob. Only that makes the ceiling a CPU budget rather than a
-    /// voicing control, which is what ADR-0005 claims for it. The span was the ceiling
+    /// voicing control, which is what `README.md` claims for it. The span was the ceiling
     /// until R19 measured what that did to the delay end.
     pub fn lines(&self) -> usize {
         let span = MAX_LINES as f32 - 1.0;
@@ -214,7 +214,7 @@ impl DensitySpine {
     /// `scatter_leads_diffusion_all_the_way_along` asserts, and mixing narrows the spread,
     /// so the one combination that measures badly — deep diffusion with an unmixed matrix
     /// — is not reachable from this control. Measured along the spine every band lands
-    /// within a few per cent of the request at every density. R51, ADR-0042, and
+    /// within a few per cent of the request at every density. R51, `../fdn/README.md`, and
     /// `decayspread` has the tables.
     pub fn apply_to(&self, fdn: &mut Fdn) {
         fdn.set_lines(self.lines());

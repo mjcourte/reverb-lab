@@ -10,7 +10,8 @@
 //! implementation. [`crate::Settings::apply_to`] held this inline while the only way to play
 //! a delay was to build the whole instrument; the Delay plugin is a chain over
 //! [`StereoDelay`] with no [`crate::Engine`] under it and needs the same mapping. Two copies
-//! of what a delay time means is the drift ADR-0044 exists to prevent, so the block moved
+//! of what a delay time means is the drift `../instrument/README.md` exists to prevent, so
+//! the block moved
 //! here and both callers ask for it.
 //!
 //! # The taps are a grid, not a spine
@@ -55,19 +56,20 @@ pub struct DelaySetting {
     ///
     /// A pair rather than a scalar because the sides need not agree: at `(0, 1)` the left
     /// keeps its own train and the right carries that same train a lap behind it, with none
-    /// of its own. No symmetric setting reaches that (ADR-0064).
+    /// of its own. No symmetric setting reaches that (`../effects/README.md`).
     pub crossfeed: (f32, f32),
     pub damping_hz: f32,
     /// Allpass diffusion in the feedback path, 0 to 1.
     ///
     /// Beside damping and not inside `character`, because a diffuser is the geometry of
-    /// the medium and the character axis is a choice of device (ADR-0058, ADR-0067). A
+    /// the medium and the character axis is a choice of device (`character/README.md`,
+    /// `../effects/README.md`). A
     /// tape machine in a stairwell is two facts.
     pub diffusion: f32,
     pub flavour: Flavour,
     pub character: f32,
     /// In the loop every repeat passes the blocks again, so grain accumulates as the echo
-    /// dies rather than being printed once on the way out (ADR-0007, ADR-0022).
+    /// dies rather than being printed once on the way out (`character/README.md`).
     pub character_in_loop: bool,
     /// The whole array, of which the first `tap_count` are used. Held at full width rather
     /// than as a slice so this stays `Copy` and allocation-free; `apply_to` does the

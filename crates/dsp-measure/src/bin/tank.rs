@@ -7,7 +7,8 @@
 //! harmonics were made before the network and are reverberated along with everything else,
 //! so their level relative to the fundamental tracks whatever a reverberated harmonic does;
 //! the recovery stage's are made from the tail itself, and a compressive stage makes
-//! distortion in proportion to level, so they fall away as the tail does. ADR-0060.
+//! distortion in proportion to level, so they fall away as the tail does.
+//! `dsp-core/src/instrument/README.md`.
 //!
 //! **One capture is not a measurement here.** The driver's third harmonic reaches a probe
 //! through the network's response at 1200 Hz while its fundamental arrives through the

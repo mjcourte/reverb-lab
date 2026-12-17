@@ -27,7 +27,7 @@
 //! The `FDN` box has two stages of its own that the art has no room for: a driver on the
 //! way in and a recovery stage on the way out, so the reverb path is `predelay ─► driver
 //! ─► FDN ─► recovery ─► × Late Level`. They are one block in two positions and that is
-//! the whole of the difference between them; ADR-0060 says why it makes two effects.
+//! the whole of the difference between them; `README.md` says why it makes two effects.
 //!
 //! **Three inserts in a fixed order, and the feeds between them are a triangle.** Each may
 //! be fed from the input and from any insert before it, never after, and each has an
@@ -76,7 +76,8 @@ pub const BUTTERWORTH_Q: f32 = core::f32::consts::FRAC_1_SQRT_2;
 /// Two positions and not one, because they are different effects. Ahead of the effects it
 /// is a dynamic feed: quiet playing never reaches the delay or the network, and the dry
 /// path the listener hears underneath is untouched. On the wet output, keyed on the dry,
-/// it chops the tail when the source stops, which is the gated-reverb sound. ADR-0037.
+/// it chops the tail when the source stops, which is the gated-reverb sound.
+/// `../dynamics/README.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum GateAt {
     #[default]
@@ -232,7 +233,7 @@ pub struct Engine {
     delay: StereoDelay,
     predelay: [DelayLine; 2],
     late: Fdn,
-    /// The driver and recovery stages the network sits between (ADR-0060).
+    /// The driver and recovery stages the network sits between (`README.md`).
     tank: TankAmps,
     micropitch: Micropitch,
     tremolo: Tremolo,
@@ -407,7 +408,7 @@ impl Engine {
     }
 
     /// The amplifier stages around the network. The chain drives both from one setting;
-    /// the per-stage setters are the bench's (ADR-0060).
+    /// the per-stage setters are the bench's (`README.md`).
     pub fn tank(&self) -> &TankAmps {
         &self.tank
     }
@@ -640,7 +641,7 @@ impl Engine {
                 self.predelay[ch].write(source);
                 // The driver: the last thing before the network, so what the springs are
                 // given is already clipped and what comes back is a reverb of a
-                // distortion rather than a distortion of the reverb (ADR-0060).
+                // distortion rather than a distortion of the reverb (`README.md`).
                 let tapped = self.predelay[ch].tap(predelay_samples);
                 self.send[ch][k] = self.tank.drive_in(ch, tapped);
             }
@@ -1221,7 +1222,7 @@ mod tests {
     /// at half a period the repeats oppose each other, and no feed setting rescues it.
     ///
     /// Measured twice, because the first two things asserted here were both wrong — see
-    /// the engineering log and `--bin trem`.
+    /// `README.md` and `--bin trem`.
     #[test]
     fn the_pulse_nulls_where_the_delay_is_half_a_tremolo_period() {
         let len = (SR * 1.0) as usize;

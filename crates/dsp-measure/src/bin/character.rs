@@ -514,7 +514,7 @@ fn every_device_measures_differently_from_every_other() {
 
 /// Tape's claim, and the one it had to replace.
 ///
-/// ADR-0007 said tape hysteresis was left out rather than faked, on the argument that the
+/// Tape hysteresis was once left out rather than faked, on the argument that the
 /// usual shortcut — frequency-dependent saturation — is a waveshaper in costume with no
 /// measurable claim the drive block does not already make. That argument is still right
 /// about that shortcut. What makes this one different is that it has a claim no
@@ -564,7 +564,7 @@ fn only_tapes_transfer_loop_is_rate_independent() {
     println!("  self-similar: a decaying tail keeps the same loop shape all the way down");
     println!("  instead of walking into a gate. A fixed-width hysteron would read large at");
     println!("  0.8 and swallow 0.02 whole, which is the quantiser's deadband again and");
-    println!("  worse, because the width would scale with the Character knob. ADR-0057.");
+    println!("  worse, because the width would scale with the Character knob.");
 }
 
 /// What separates two amplifiers, measured rather than described.
@@ -651,7 +651,7 @@ fn the_two_amplifiers_differ_in_order_and_in_recovery() {
     println!("  probe never leaves the straight part of the curve at all, and its own");
     println!("  0.5 ms recovery is inside the first window either way. In the feedback");
     println!("  loop the valve's shift accumulates across repeats, which is the point of");
-    println!("  it. ADR-0058.");
+    println!("  it.");
 }
 
 /// Why a bucket brigade has a compander, and what that does to its noise.

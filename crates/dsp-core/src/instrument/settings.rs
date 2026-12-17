@@ -6,7 +6,7 @@
 //! the figures below, and **everything downstream reads only the resolved form** — the
 //! plugin's `process` builds one of these per block and applies it, and `dsp-measure`
 //! builds one and applies it, so a measured preset goes through the path the plugin plays
-//! (ADR-0044, R53).
+//! (`README.md`, R53).
 //!
 //! What is deliberately *not* here: anything that only the control surface needs. Which
 //! range a time was typed into, whether a side was linked, which division a synced time
@@ -76,7 +76,8 @@ impl Default for GateSettings {
     }
 }
 
-/// Ducking and swell, which are one detector with two destinations (ADR-0038).
+/// Ducking and swell, which are one detector with two destinations
+/// (`../dynamics/README.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DuckSettings {
     pub amount_db: f32,
@@ -151,7 +152,8 @@ pub struct Settings {
     /// How many output pickups the delay has, tap zero included.
     pub taps: usize,
     /// Where the pickups sit, as a fraction of the base time, signed: forwards they fill
-    /// the time after the first repeat, backwards the time before it (ADR-0046).
+    /// the time after the first repeat, backwards the time before it
+    /// (`../primitives/README.md`).
     pub tap_spacing: f32,
     /// How far each pickup falls below the one before it.
     pub tap_decay_db: f32,
@@ -208,7 +210,7 @@ pub struct Settings {
     /// Which amplifier the tank's two stages are, since they are stages of one amp.
     pub tank_amp: ValveKind,
     /// How hard the reverb circuit is run. Drives the stage ahead of the network and the
-    /// one behind it together: one gain control raises the whole circuit (ADR-0060).
+    /// one behind it together: one gain control raises the whole circuit (`README.md`).
     pub tank_drive: f32,
 
     // ---- the shared output stage ----
@@ -333,7 +335,7 @@ impl Settings {
         // The whole delay stage, through the one implementation of it. Character, taps and
         // the modulation sum live in `DelaySetting::apply_to` rather than here, because the
         // Delay plugin is a chain over `StereoDelay` with no engine under it and needs the
-        // same mapping — two copies of what a delay time means is the drift ADR-0044 is
+        // same mapping — two copies of what a delay time means is the drift `README.md` is
         // about. Isolation is resolved on this side: a delay has no opinion about channel
         // modes, so it is told a crossfeed rather than a mode.
         DelaySetting {
@@ -344,7 +346,8 @@ impl Settings {
                 (0.0, 0.0)
             } else {
                 // The instrument keeps one cross-feed: an asymmetric pair is a control the
-                // Dual Delay offers and `Settings` has never had an axis for (ADR-0064).
+                // Dual Delay offers and `Settings` has never had an axis for
+                // (`../effects/README.md`).
                 (self.crossfeed, self.crossfeed)
             },
             damping_hz: self.delay_damping_hz,
@@ -403,7 +406,7 @@ impl Settings {
         }
         {
             // Both stages from one figure, because one gain control in an amplifier raises
-            // the whole reverb circuit. Zero is a wire on both sides (ADR-0060).
+            // the whole reverb circuit. Zero is a wire on both sides (`README.md`).
             let tank = engine.tank_mut();
             tank.set_kind(self.tank_amp);
             tank.set_drive(self.tank_drive);

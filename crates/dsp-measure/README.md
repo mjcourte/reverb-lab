@@ -9,6 +9,46 @@ This is a tool, not a library anything ships. It depends on `dsp-core` and on no
 plugin, which is what lets it drive the instrument the way a host would rather than the way
 the editor does.
 
+## The default run, and what it prints
+
+```powershell
+cargo run --release -p dsp-measure -- --t60 2.0 --damping 6000
+```
+
+Captures the impulse response, runs Schroeder backward integration, and fits T60 per octave band
+against the requested value. Writes `out/ir.wav` and `out/edc.csv`.
+
+**The bands are the measurement; broadband is not a decay time.** A damped tail is a sum of bands
+decaying at different rates, so its curve bends and a single fitted exponential depends on how
+much spectrum there is to integrate, which makes it a function of the sample rate. It stays
+printed below the table, with that caveat, because it is still valid for comparing two settings at
+one rate (ADR-0023).
+
+Reference output, 48 kHz, 16 lines, scatter 1.0, line diffusion 0.6, T60 3.0 s, damping 6 kHz:
+
+```text
+  total delay      1342.4 ms (Jot wants >= 450.0 ms for this T60)
+
+  band        T60      vs req    r^2
+    125 Hz   2.880 s    -4.0 %  0.9984
+    250 Hz   3.004 s    +0.1 %  0.9986
+    500 Hz   2.997 s    -0.1 %  0.9990
+   1000 Hz   2.813 s    -6.2 %  0.9998
+   2000 Hz   2.408 s   -19.7 %  0.9997
+   4000 Hz   1.784 s   -40.5 %  0.9995
+   8000 Hz   1.091 s   -63.6 %  0.9990
+
+  broadband   2.598 s   -13.4 %  0.9974
+  Not comparable across sample rates: one exponential fitted to bands that
+  decay at different rates. The same request reads 10-20 % shorter at
+  192 kHz than at 44.1 kHz, by an amount that depends on the request.
+  Quote the bands.
+
+decaying into silence, ns/sample:
+  FTZ+DAZ on   231.05
+  FTZ+DAZ off  349.38   (1.5x)
+```
+
 ## The layout separates figures from the instrument they are taken from
 
 | Module | Holds | Knows about |

@@ -13,7 +13,8 @@ responsibility at the boundary.
 
 `src/` is six folders and three files, and the order below is the direction a `use` is
 allowed to point. Downwards is expected. Upwards is a design question, and ADR-0054 says
-what to do with one.
+what to do with one. **Each folder carries its own `README.md`**, which is where the
+decisions about it live; this page is the map and does not repeat them.
 
 | Tier | Holds | Knows about |
 | --- | --- | --- |
@@ -36,10 +37,10 @@ allowed to reach sideways into several components at once, which is the whole po
 
 **`instrument/` is the only tier that names a particular instrument.** Everything below it
 would serve a different one unchanged. `engine` is the single module permitted to know the
-order of the stages (ADR-0044), and it is here rather than in the plugin so that what a
+order of the stages (`src/instrument/README.md`), and it is here rather than in the plugin so that what a
 preset does can be measured through the path it describes instead of inferred from its parts.
 `tank` is here for the same reason: a pair of amplifier stages arranged around the network is
-an arrangement rather than a part, and it names a guitar amplifier (ADR-0060).
+an arrangement rather than a part, and it names a guitar amplifier.
 
 ## Tests
 

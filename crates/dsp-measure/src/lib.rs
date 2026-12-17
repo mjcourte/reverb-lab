@@ -7,7 +7,7 @@
 //!
 //! [`analysis`] takes buffers and returns figures, knowing nothing about what produced the
 //! signal; [`instrument`] is the part that knows which instrument is being measured, and a
-//! bin measuring a component reaches past it. See `README.md`.
+//! bin measuring a component reaches past it. See `../README.md`.
 
 pub mod analysis;
 pub mod instrument;

@@ -1,4 +1,4 @@
-//! Micropitch: a few cents of detune, opposite on each side. ADR-0008.
+//! Micropitch: a few cents of detune, opposite on each side. `README.md`.
 //!
 //! # Why this is cheap when pitch shifting is not
 //!

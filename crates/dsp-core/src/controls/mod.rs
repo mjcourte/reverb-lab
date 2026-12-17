@@ -4,7 +4,8 @@
 //! character's flavour and amount, tone's decay colour. This is the only tier allowed to
 //! reach sideways into several components at once, which is the whole point of it. There is
 //! deliberately no `Macro` trait; what they share is testing, and that lives in the
-//! test-only `checks` module.
+//! test-only `checks` module. `README.md` is the folder's reasoning, and `character/` has
+//! its own.
 
 pub mod character;
 #[cfg(test)]

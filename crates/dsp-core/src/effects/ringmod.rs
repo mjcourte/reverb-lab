@@ -16,7 +16,7 @@
 //! the carrier starts crossing zero**: `1 - 2 depth` changes sign at exactly
 //! [`SIGN_CHANGE_DEPTH`], so below that the gain is an envelope and above it the signal
 //! inverts for part of every cycle. One axis, two boundaries that fall out of the
-//! expression, and no mode switch (ADR-0029, ADR-0073).
+//! expression, and no mode switch (ADR-0029, `README.md`).
 //!
 //! Which of the three names a setting has earned is [`region`], and it takes the rate as
 //! well, because the first boundary is a rate and not a depth: an envelope moving below
@@ -24,7 +24,7 @@
 //! heard as new partials. `--bin sidebands` is where that is measured rather than asserted.
 //!
 //! **The carrier is read once per sample, and that is why this is a second block rather
-//! than a wider range on [`crate::Tremolo`].** ADR-0073 carries the argument; the short
+//! than a wider range on [`crate::Tremolo`].** `README.md` carries the argument; the short
 //! form is that the tremolo reads its oscillator four times a block and interpolates
 //! between, which is right for a rate whose cycle is hundreds of blocks long and nonsense
 //! for one whose cycle is shorter than a block, and that its shipped `set_depth` promises
@@ -466,7 +466,7 @@ mod tests {
 
     /// The carrier moves within the block rather than across it.
     ///
-    /// The whole reason this is not the tremolo with a wider range (ADR-0073): a carrier
+    /// The whole reason this is not the tremolo with a wider range (`README.md`): a carrier
     /// whose cycle is shorter than a buffer has to be read per sample, and a block-rate
     /// read would alias it down to whatever the block length makes of it. At 1 kHz a
     /// 256-sample block holds five cycles, so the gain has to change sign inside one

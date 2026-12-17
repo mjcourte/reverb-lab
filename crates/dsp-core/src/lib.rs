@@ -7,13 +7,14 @@
 //! * A component knows nothing about the signal chain, with one exception:
 //!   [`instrument::engine`] is the chain. It is here rather than in the plugin so that
 //!   what a preset does can be measured through the path it describes rather than
-//!   inferred from its parts (ADR-0044, R53). Nothing outside [`instrument`] may refer
+//!   inferred from its parts (`instrument/README.md`, R53). Nothing outside [`instrument`]
+//!   may refer
 //!   to the order of the stages.
 //! * The layout is that distinction made visible. [`primitives`] knows nothing above it,
 //!   [`effects`], [`dynamics`] and [`fdn`] are whole processors built from primitives,
 //!   [`controls`] drives many settings from one axis, and [`instrument`] is the only tier
 //!   that names a particular instrument. A dependency pointing down the list is expected;
-//!   one pointing up wants an ADR. See `README.md`.
+//!   one pointing up wants an ADR. See `../README.md`.
 //! * Block-oriented APIs are the primary ones. Per-sample APIs exist for clarity and
 //!   for reference implementations, not for the fast path.
 //! * Denormals are the caller's responsibility at the boundary: install a
@@ -32,8 +33,9 @@
 //!
 //!   Measured figures are the opposite case: they belong in `dsp-measure` and the
 //!   README, which regenerate them. A table pasted into a doc comment is a number with
-//!   nothing keeping it honest. Trimmed reasoning goes to `docs/adr/`, so a comment that
-//!   would have been a paragraph becomes a sentence and an ADR number. See ADR-0011.
+//!   nothing keeping it honest. Trimmed reasoning goes to the folder's own `README.md`,
+//!   so a comment that would have been a paragraph becomes a sentence and a path. Only a
+//!   decision governing more than one crate is an ADR. See ADR-0011.
 
 pub mod controls;
 pub mod denormal;

@@ -15,7 +15,7 @@
 //! Feedback value however many taps send and whatever they are set to: the stability
 //! criterion is the one the delay always had. That is what separates this from R75 —
 //! not the number of taps in the bus, but that nobody can ask the bus for more than it
-//! has. The reasoning is ADR-0043, the sound it exists for is R72, and the price is
+//! has. The reasoning is `README.md`, the sound it exists for is R72, and the price is
 //! that the base read gives up part of its share, so a sending pattern has a quieter
 //! first repeat.
 //!
@@ -24,7 +24,7 @@
 //! a Range change and follows tempo sync without knowing either exists.
 //!
 //! **Spacing is signed, and the negative half is where the loop is the whole pattern**
-//! (ADR-0046). Forwards, the taps fill the time after the first repeat and the loop is
+//! (`README.md`). Forwards, the taps fill the time after the first repeat and the loop is
 //! the step between repeats. Backwards, they fill the time before it: the base read is
 //! the end of the pattern rather than its start, so the lap is the pattern and repeating
 //! the lap repeats the figure instead of averaging it into a wash. That is the PCM70's
@@ -49,7 +49,7 @@
 //! The sweep is an output-side property. A tap's **send** reads at the base sweep however
 //! this tap is set, because the feedback bus carries what circulates, and what circulates
 //! must not depend on how deep a voice happens to be swinging. That boundary is what lets
-//! a voice be added without reopening ADR-0043's stability argument.
+//! a voice be added without reopening the bus's stability argument.
 //!
 //! Taps are not level-normalised, and the FDN's lines are. The difference is what the
 //! sum means: the network's lines overlap into one wash, so adding a line and keeping
@@ -93,7 +93,7 @@ pub struct Tap {
     /// from what circulates here and gives it to whoever reads the cross bus. That is the
     /// whole of why two delays wired to each other's cross bus cannot run away where two
     /// wired output-to-input can — the column sums of the pair's feedback matrix are still
-    /// the Feedback value, so the round trip is too (ADR-0043, ADR-0070).
+    /// the Feedback value, so the round trip is too (`README.md`).
     ///
     /// Zero, and the delay is exactly the one it was before this field existed.
     pub cross: f32,
@@ -156,7 +156,7 @@ impl Default for TapSpine {
 
 impl TapSpine {
     /// `spacing` is signed: positive fills the time after the first repeat, negative
-    /// fills the time before it, and the pattern is the lap (ADR-0046).
+    /// fills the time before it, and the pattern is the lap (`README.md`).
     pub fn new(count: usize, spacing: f32, decay_db: f32) -> Self {
         Self {
             count: count.clamp(1, MAX_TAPS),

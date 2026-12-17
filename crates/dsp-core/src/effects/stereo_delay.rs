@@ -18,13 +18,14 @@
 //! ```
 //!
 //! D is [`DIFFUSERS_PER_LINE`]. The taps are read from the line and never from the loop,
-//! which is ADR-0039 and also what lets the diffusers be corrected for without moving
+//! which is a tap's rule in `../primitives/README.md`, and also what lets the diffusers
+//! be corrected for without moving
 //! them: see [`StereoDelay::feedback_lead`].
 //!
 //! The order of the loop's four stages is read off what each one stands for rather than
 //! chosen. The diffusers are the geometry of the medium, so they come first; damping is
 //! the loss coming off it; the character blocks are the electronics after it; the gain is
-//! the level going back on. ADR-0067.
+//! the level going back on. `README.md`.
 
 use crate::controls::character::{bbd_cutoff_hz, Character};
 use crate::primitives::allpass::{SchroederAllpass, MIN_INTERPOLATED_DELAY};
@@ -67,7 +68,7 @@ pub const DIFFUSER_MS: [f32; DIFFUSERS_PER_LINE] = [10.93, 7.31, 19.27, 4.79];
 /// flat from a coefficient of about 0.16 upward — so the entire top half of the network's
 /// range buys a delay nothing and costs it the one thing a delay is for. This lands the
 /// precursor near -23 dB with the density within noise of the best figure anywhere in the
-/// sweep. ADR-0067; `--bin diffusers` prints the trade.
+/// sweep. `README.md`; `--bin diffusers` prints the trade.
 const MAX_DIFFUSION: f32 = 0.25;
 
 /// The most of the delay time the diffuser chain may occupy, summed.
@@ -137,7 +138,7 @@ pub struct StereoDelay {
     /// other while the other stays independent is a figure a single scalar cannot state, and
     /// nothing about the loop needed it to be symmetric: each side's own written gain is
     /// still `(1 - cf) + cf == 1` times its feedback, so the stability criterion is per side
-    /// and unchanged (ADR-0064).
+    /// and unchanged (`README.md`).
     crossfeed: [f32; 2],
     max_delay_samples: f32,
     /// Shared LFO; the right channel reads it at `stereo_phase_turns` offset so
@@ -419,7 +420,8 @@ impl StereoDelay {
             1.0
         };
         // The amount scales the lengths from the interpolation floor rather than from
-        // zero, for ADR-0049's reason: below two samples the stage rounds its read and
+        // zero, for the reason in `../primitives/allpass/README.md`: below two samples
+        // the stage rounds its read and
         // the bottom of the sweep quantises however well the rest of it interpolates.
         ms.map(|m| {
             let full = m * 1e-3 * self.sample_rate * fit;
@@ -434,7 +436,8 @@ impl StereoDelay {
             // Skipped entirely at zero, and the lead goes with it, so the loop is `T`
             // either way and the two paths agree on the timing exactly.
             //
-            // ADR-0049 forbids bypassing a chain whose stages are at their full length,
+            // `../primitives/allpass/README.md` forbids bypassing a chain whose stages
+            // are at their full length,
             // because the chain then appears and disappears as the amount leaves zero.
             // That is the same arithmetic reaching the opposite answer here: the lengths
             // above scale from the interpolation floor, so by the time the amount is zero
@@ -557,11 +560,12 @@ impl StereoDelay {
     /// The sends are **shares, not gains**. The base read is pinned at one and the sends
     /// are weighed against it, so a round trip sums to the Feedback value however many
     /// taps send and however hard — the stability criterion is the one the delay always
-    /// had, and nothing here can be asked to exceed it (ADR-0043). Two consequences
+    /// had, and nothing here can be asked to exceed it
+    /// (`../primitives/README.md`). Two consequences
     /// follow and neither is a bug: a sending pattern has a quieter first repeat, because
     /// the base read gave up part of its share; and a train with two loop lengths in it no
     /// longer decays as one exponential, so Decay sets the sum of the rates rather than
-    /// any single one, which is the same thing ADR-0042 says about the network.
+    /// any single one, which is the same thing `../fdn/README.md` says about the network.
     ///
     /// A send reads the tap's own position measured from the **feedback** tap, never from
     /// the output offset. The loop length is the one thing a tap may not change.
@@ -644,7 +648,8 @@ impl StereoDelay {
     /// `cross_in` joins this delay's feedback write; `cross_out` receives what this
     /// delay's taps routed away through [`Tap::cross`]. Two delays each handed the
     /// other's buffer are one two-line network, and the shares are normalised so that
-    /// network's column sums are still Feedback — see [`Tap::cross`] and ADR-0070.
+    /// network's column sums are still Feedback — see [`Tap::cross`] and
+    /// `../primitives/README.md`.
     ///
     /// The caller owns the buffers because this crate's `process` must not allocate and
     /// nothing here knows a maximum block size. They must be as long as the input.
@@ -726,7 +731,8 @@ impl StereoDelay {
         // Shares of the feedback bus. The base read is pinned at one and the sending
         // taps are weighed against it, so the shares sum to one and the round trip is
         // the Feedback value whatever the sends are. The criterion is the delay's
-        // original one: a loop whose single gain is below unity. ADR-0043.
+        // original one: a loop whose single gain is below unity.
+        // `../primitives/README.md`.
         //
         // The base read keeps its place at the modulated base position whatever tap
         // zero's spacing says. Moving it would move the loop length, which is the one
@@ -737,7 +743,7 @@ impl StereoDelay {
         // out of this delay takes from what stays rather than adding to it. That is what
         // lets two delays read each other's cross bus without the pair being able to run
         // away: the column sums of the two-line matrix are still one, so the round trip is
-        // still Feedback (ADR-0070).
+        // still Feedback (`../primitives/README.md`).
         let mut crosses = [0.0f32; MAX_TAPS];
         for ((share, cross), tap) in shares
             .iter_mut()
@@ -881,7 +887,7 @@ impl StereoDelay {
             // off it: the chain goes between the read and the damping, which is where the
             // network puts its own. The character blocks are the electronics after the
             // medium and stay after both. One ordering, read off what each stage is
-            // standing for rather than chosen (ADR-0067).
+            // standing for rather than chosen (`README.md`).
             let (mut f0, mut f1) = (f0, f1);
             if diffusing {
                 for ch in 0..2 {
@@ -908,7 +914,7 @@ impl StereoDelay {
             // through its gain, so putting it in the input would let it round the loop at
             // full Feedback a second time and the pair could grow without bound. Into the
             // write it goes once, which is what makes the two delays one matrix whose
-            // column sums are still Feedback (ADR-0070).
+            // column sums are still Feedback (`../primitives/README.md`).
             let (xl, xr) = match cross_in {
                 Some((l, r)) => (l[k], r[k]),
                 None => (0.0, 0.0),
@@ -1560,7 +1566,8 @@ mod tests {
 
     #[test]
     fn grain_in_the_loop_cannot_be_faked_outside_it() {
-        // ADR-0007 claims quantisation inside the loop is what gives an early digital rack
+        // `../controls/character/README.md` claims quantisation inside the loop is what
+        // gives an early digital rack
         // its grainy decaying tail, and that an output quantiser cannot imitate it. This
         // is that claim as a measurement.
         //
@@ -1938,7 +1945,8 @@ mod tests {
         );
     }
     /// Balance of the arrivals at multiples of `base_ms`, +1 right and -1 left, by the
-    /// signed area over a window around each — the reasoning is in `taps` and ADR-0039.
+    /// signed area over a window around each — the reasoning is in `taps` and
+    /// `../primitives/README.md`.
     fn arrival_balances(d: &mut StereoDelay, base_ms: f32, sr: f32, count: usize) -> Vec<f32> {
         let step = (base_ms * 1e-3 * sr) as usize;
         let (l, r) = run(d, step * (count + 2));
@@ -1995,7 +2003,8 @@ mod tests {
     }
 
     /// Sends are shares of the feedback gain, not additions to it, so no pattern of them
-    /// can make the loop grow. This is the whole stability argument (ADR-0043).
+    /// can make the loop grow. This is the whole stability argument
+    /// (`../primitives/README.md`).
     #[test]
     fn the_sends_share_the_feedback_gain_rather_than_adding_to_it() {
         let sr = 48_000.0;
@@ -2422,7 +2431,8 @@ mod tests {
     /// Zero amount takes the chain out, and the bypass has to agree with the path it
     /// stands in for or it is itself the artefact.
     ///
-    /// ADR-0049 forbids bypassing a diffuser chain whose stages are at full length. The
+    /// `../primitives/allpass/README.md` forbids bypassing a diffuser chain whose stages
+    /// are at full length. The
     /// same arithmetic permits it here: the lengths scale from the interpolation floor, so
     /// at zero the chain has already shrunk to four two-sample stages, and what the bypass
     /// skips is a tenth of a millisecond rather than the thirty the input chain would
@@ -2474,7 +2484,7 @@ mod tests {
         let faint = run(0.02);
         assert!(
             (peak_near(&faint, 500.0) - 500.0).abs() < 1.0,
-            "the loop steps as the amount leaves zero, which is the boundary ADR-0049 is \
+            "the loop steps as the amount leaves zero, which is the boundary the allpass \
              about and the one the floor-scaled lengths were supposed to remove"
         );
     }

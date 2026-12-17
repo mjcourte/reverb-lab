@@ -10,7 +10,8 @@
 //! 6 dB as the depth doubles and vanish at one.
 //!
 //! **Do the three names measure apart?** Tremolo, AM and ring modulation are regions of one
-//! control (ADR-0073), and a region is only worth naming if it measures differently from its
+//! control (`dsp-core/src/effects/README.md`), and a region is only worth naming if it
+//! measures differently from its
 //! neighbours — the same bar `--bin regions` holds the network's rooms to.
 //!
 //! **What folds?** Multiplying puts energy at the sum of every pair of partials, and a sum

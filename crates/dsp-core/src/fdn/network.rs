@@ -18,7 +18,7 @@
 //! and never returned to the loop. They put energy in the early window that a network
 //! with few lines leaves empty — though not density, for the reason
 //! [`Fdn::set_interior_taps`] gives, and that distinction is most of what R27 came to.
-//! ADR-0039 is the rule a tap follows.
+//! `../primitives/README.md` is the rule a tap follows.
 //!
 //! Sources: Stautner and Puckette, "Designing Multi-Channel Reverberators", Computer
 //! Music Journal, 1982, for the feedback-matrix formulation; Jot and Chaigne, "Digital
@@ -49,7 +49,7 @@
 //! length, and a Schroeder fit follows the slow end of that spread rather than its
 //! middle. So a correctly calibrated line still measures long, the error is not a bug in
 //! this arithmetic, and compensating here would trade a right mean for a right fit.
-//! ADR-0042; `decayspread` is the measurement.
+//! `README.md`; `decayspread` is the measurement.
 
 use crate::fdn::mixer::{Mixer, Topology, MAX_LINES};
 use crate::primitives::allpass::SchroederAllpass;
@@ -83,7 +83,7 @@ const MAX_DIFFUSION: f32 = 0.8;
 /// Taken from [`SchroederAllpass`]'s own bound rather than chosen here: it is the shortest delay
 /// the stage reads fractionally, and a floor below it leaves the bottom of the sweep
 /// quantised however well the rest of it interpolates. Both diffuser chains use it, so
-/// `zero diffusion` means the same length in each. ADR-0049.
+/// `zero diffusion` means the same length in each. `../primitives/allpass/README.md`.
 const DIFFUSER_FLOOR: f32 = crate::primitives::allpass::MIN_INTERPOLATED_DELAY;
 
 /// Default crossover between the damped band and the bass-multiply band.
@@ -126,7 +126,8 @@ pub const INTERIOR_TAPS_PER_LINE: usize = 6;
 /// Where the interior taps sit, as fractions of their own line's delay.
 ///
 /// Fractions rather than milliseconds, so a tap keeps its place in the loop when `size`
-/// moves — the same reasoning ADR-0039 gives for stating the delay's taps in multiples of
+/// moves — the same reasoning `../primitives/README.md` gives for stating the delay's
+/// taps in multiples of
 /// the base time. Mutually coprime-ish and none of them a ratio of a `DIFFUSER_FRACTION`,
 /// so a tap does not land where a diffuser has just put a copy of the same transient.
 const INTERIOR_TAP_FRACTION: [f32; INTERIOR_TAPS_PER_LINE] =
@@ -136,7 +137,7 @@ const INTERIOR_TAP_FRACTION: [f32; INTERIOR_TAPS_PER_LINE] =
 ///
 /// Decoupling the spread from the line count is what lets three sweeps sit on four lines:
 /// `i/3` reaches 120 degrees, which no power-of-two line count can, because `i/n = 1/3`
-/// needs `3 | n`. The engineering log settled that as a null result against changing the
+/// needs `3 | n`. `README.md` settles that as a null result against changing the
 /// *line* count; this changes the other number, and leaves `DensitySpine`, the ring
 /// arithmetic and R11 where they were.
 ///
@@ -643,8 +644,9 @@ impl Fdn {
             let full = (self.input_diffuser_full[i] as f32).max(DIFFUSER_FLOOR);
             // Down to the floor, not to zero: an allpass still needs a delay to be one,
             // and the floor is where the fractional read starts working rather than one
-            // sample (ADR-0049). Kept fractional: rounding here re-landed every stage as
-            // the macro swept and was most of the input chain's share of the zipper (R19).
+            // sample (`../primitives/allpass/README.md`). Kept fractional: rounding here
+            // re-landed every stage as the macro swept and was most of the input chain's
+            // share of the zipper (R19).
             let scaled = DIFFUSER_FLOOR + (full - DIFFUSER_FLOOR) * smear;
             self.input_diffusers[i].set_delay(scaled);
             self.input_diffusers[i].set_gain(g);
@@ -676,7 +678,7 @@ impl Fdn {
     /// or threaten stability however it is set — unlike the feedback matrix, which is
     /// applied as `A^k` and has to stay orthogonal. Stable is not the same as harmless:
     /// it shares the pan values with the output vector and its shape with the topology,
-    /// so a setting that cancels or starves is reachable. ADR-0001.
+    /// so a setting that cancels or starves is reachable. `README.md`.
     pub fn set_input_focus(&mut self, focus: f32) {
         self.input_focus_base = focus.clamp(0.0, 1.0);
         self.input_focus = self.input_focus_base;
@@ -712,7 +714,8 @@ impl Fdn {
     /// with the late density of sixteen and almost nothing in the first 100 ms. These are
     /// extra read positions part way along the same delay, summed to the output and never
     /// returned to the loop, so the loop length, the decay calibration and the
-    /// losslessness argument are all untouched — ADR-0039's rule, applied to the network
+    /// losslessness argument are all untouched — a tap's rule in
+    /// `../primitives/README.md`, applied to the network
     /// instead of the delay. At 0 the output is bit-exact what it was, and nothing is
     /// switched, so this is a position and not a mode.
     ///
@@ -728,7 +731,7 @@ impl Fdn {
     /// four it **costs** early density, an aperiodic early field already existing there
     /// and loud correlated copies making it bursty. At eight it is a wash and at sixteen
     /// a slight gain. The mid and late windows and the mixing time improve at every count.
-    /// `plate` has the numbers and the engineering log has the three experiments.
+    /// `plate` has the numbers and `README.md` has the three experiments.
     ///
     /// **The density macro does not drive this.** At the cloud end it measures as a wash
     /// for twice the engine, and in the middle of the axis the same density costs less as
@@ -1012,7 +1015,7 @@ impl Fdn {
     /// Shape the line sweep: waveform, skew, bias and jitter, as [`Lfo`] takes them.
     ///
     /// Safe at any setting, and the reason is the mixer's rather than this method's: the
-    /// matrix is orthogonal at every scatter value (ADR-0001..0004), so no path through
+    /// matrix is orthogonal at every scatter value (`README.md`), so no path through
     /// scatter space can cost losslessness whatever waveform walks it. The same holds
     /// here for a different reason — a line sweep moves a read position and never touches
     /// the matrix at all.
@@ -1051,8 +1054,8 @@ impl Fdn {
     /// A chorus is the case where the number is a fact about the device rather than about
     /// the structure. A tri-stereo chorus is three sweeps at 120 degrees, and
     /// `i/n = 1/3` needs `3 | n`, which no power-of-two line count satisfies — so under
-    /// the old rule the relationship was unreachable at every setting, which the
-    /// engineering log settled as a null result against *changing the line count*. This
+    /// the power-of-two rule the relationship is unreachable at every setting, which
+    /// `README.md` settles as a null result against *changing the line count*. This
     /// changes the other number instead. Four lines, three voices, and the fourth line
     /// doubles the first until [`Self::set_line_level`] takes it out of the mix.
     ///
@@ -1162,7 +1165,8 @@ impl Fdn {
                 line.diffusers[d].set_delay(scaled);
                 line.diffusers[d].set_gain(g);
                 // Counted at every amount, zero included: a stage at g = 0 is a pure
-                // delay of `scaled` and the signal travels it either way (ADR-0049).
+                // delay of `scaled` and the signal travels it either way
+                // (`../primitives/allpass/README.md`).
                 // The true fractional length, so the decay calibration is reading the
                 // loop the signal actually travels rather than a rounded one.
                 diffuser_total += line.diffusers[d].delay();
@@ -1361,7 +1365,7 @@ impl Reverb for Fdn {
                 // Interior pickups, before diffusion and before the loop's losses: a
                 // shorter read is a point further back along the same delay, so it is an
                 // arrival that has travelled less and lands earlier. Cubic because `size`
-                // sweeps these positions, which is ADR-0041's rule.
+                // sweeps these positions, which is the rule in `../primitives/allpass/README.md`.
                 //
                 // All at one sign. Alternating them, so that successive pickups could not
                 // sum coherently with the line end on a transient, was measured and
@@ -1544,8 +1548,9 @@ mod tests {
     /// Owns the `reads` term in the output normalisation. The taps are incoherent with
     /// the line ends, so six at full weight carry sqrt(7) times the amplitude of the ends
     /// alone, about 8 dB, and without the term the control would read as a volume knob
-    /// with a texture side effect. This is the deliberate difference from ADR-0039, where
-    /// a delay's taps are not normalised because there an added tap should add an echo.
+    /// with a texture side effect. This is the deliberate difference from a tap's rule
+    /// in `../primitives/README.md`, where a delay's taps are not normalised because
+    /// there an added tap should add an echo.
     ///
     /// The reads are not fully incoherent, so the term under-compensates: measured across
     /// line counts, diffusion and decay, the whole response rises by 0.7 to 2.4 dB rather
@@ -1584,7 +1589,8 @@ mod tests {
 
     /// A tap is heard and never recirculated, so the loop is untouched.
     ///
-    /// ADR-0039's rule, which is the reason no stability question arises here and the
+    /// a tap's rule in `../primitives/README.md`, which is the reason no stability
+    /// question arises here and the
     /// reason this is not R75. The loop length is what the decay gain is calibrated
     /// from, so if a tap ever lengthened a loop the calibration would silently drift.
     #[test]
@@ -1754,7 +1760,7 @@ mod tests {
         let mut rev = Fdn::new(48_000.0);
         rev.set_lines(8);
 
-        // An allpass with g = 0 is a pure delay, and since ADR-0049 it is run as one
+        // An allpass with g = 0 is a pure delay, and it is run as one
         // instead of bypassed, so a diffuser at zero costs the loop its floor rather than
         // nothing — exactly `DIFFUSERS_PER_LINE * DIFFUSER_FLOOR` and not a sample more.
         // This asserted "nothing" until the floor arrived, and that is what let the whole
@@ -1810,7 +1816,8 @@ mod tests {
     /// is read with a rounded tap, and that happens *silently* — with the floor at one
     /// sample the whole suite passed while the bottom of the sweep stepped by a whole
     /// sample per stage. Nothing short of asserting the bound catches it, so this asserts
-    /// the bound, in both chains, across the whole amount. ADR-0049.
+    /// the bound, in both chains, across the whole amount.
+    /// `../primitives/allpass/README.md`.
     #[test]
     fn no_diffuser_delay_ever_drops_below_the_interpolating_bound() {
         use crate::primitives::allpass::MIN_INTERPOLATED_DELAY;
@@ -2232,7 +2239,8 @@ mod tests {
         // the difference is now eight samples a hop, which compounds: by the fourth lap
         // the bare-delay prediction misses by more than the window below is wide. The
         // test read the right positions for the wrong reason, which is the sort of thing
-        // that only shows up when the reason changes. ADR-0049.
+        // that only shows up when the reason changes.
+        // `../primitives/allpass/README.md`.
         let hops: Vec<f32> = rev.loop_lengths().to_vec();
         let ir = impulse_response(&mut rev, sr as usize);
         let peak = ir.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
@@ -2775,7 +2783,7 @@ mod tests {
         // about that mean, and a Schroeder fit reads the slow end of it. Compensating
         // here would move a mean that is right in order to flatter a fit that was never
         // measuring the mean, and it would make the early decay too fast to make the late
-        // decay correct. ADR-0042; `decayspread` has the pole radii and the bands.
+        // decay correct. `README.md`; `decayspread` has the pole radii and the bands.
         //
         // So: the gain is `feedback_gain` of the loop length and nothing else. Bit-exact,
         // because any compensation factor worth adding would be larger than an ulp.
@@ -2818,9 +2826,10 @@ mod tests {
         // behind it.
         //
         // At zero the chain is its floor, one `DIFFUSER_FLOOR` per stage, and it is
-        // travelled rather than bypassed (ADR-0049). An earlier version of this comment
-        // said a bypassed chain costs nothing, which was true of `SchroederAllpass::process` then
-        // and is the assumption the zipper measurement eventually contradicted.
+        // travelled rather than bypassed (`../primitives/allpass/README.md`). An earlier
+        // version of this comment said a bypassed chain costs nothing, which was true of
+        // `SchroederAllpass::process` then and is the assumption the zipper measurement
+        // eventually contradicted.
         let floor = INPUT_DIFFUSERS as f32 * DIFFUSER_FLOOR;
         rev.set_input_diffusion(0.0);
         assert!(

@@ -4,7 +4,7 @@
 //! not cover on their own.
 //!
 //! **How the quantiser rounds.** Truncation and rounding are not a detail, they are the
-//! difference between a converter with a deadband and one with a limit cycle. ADR-0022
+//! difference between a converter with a deadband and one with a limit cycle. `README.md`
 //! records the limit cycle: one step fed back at any gain above 0.5 rounds straight back
 //! to a whole step and circulates for ever. The deadband truncation gives instead costs a
 //! gate — at 4 bits it is at −18 dBFS, so quiet material stops. [`Quantiser`] walks
@@ -22,7 +22,7 @@
 //! fourth-order Butterworth removes it. A device that filtered that well would not sound
 //! like the thing anyone means by "digital character", so the filter's *presence* is on
 //! the axis: see [`Decimator::set_antialias`]. The reconstruction filter after the hold is
-//! not, and never will be — ADR-0014, and the whistle it was added to kill.
+//! not, and never will be — `README.md`, and the whistle it was added to kill.
 
 use super::Rng;
 use crate::primitives::filter::Biquad;
@@ -203,7 +203,7 @@ impl Decimator {
     /// Blended rather than switched, and the filter runs whatever the setting, so its
     /// state stays coherent and the control cannot click. The reconstruction filter after
     /// the hold is deliberately not on this axis: its images do not exist in the input at
-    /// all, so removing it is a defect rather than a character (ADR-0014).
+    /// all, so removing it is a defect rather than a character (`README.md`).
     pub fn set_antialias(&mut self, amount: f32) {
         self.antialias = amount.clamp(0.0, 1.0);
     }

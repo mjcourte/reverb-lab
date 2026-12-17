@@ -1,11 +1,11 @@
 //! Character: the nonlinear and lo-fi stages that separate analog, tape, digital, valve
-//! and transistor from a clean path. ADR-0007, ADR-0022.
+//! and transistor from a clean path. `README.md`.
 //!
 //! # The shape of the control
 //!
 //! A discrete [`Flavour`] and a continuous amount. The amount is the spine; the flavour
 //! decides what the spine drives. At amount 0 every flavour is clean, which is the one
-//! point they all genuinely share. ADR-0022 argues why a single axis through the media
+//! point they all genuinely share. `README.md` argues why a single axis through the media
 //! cannot work and that argument is not repeated here.
 //!
 //! # Placement is the other whole design decision
@@ -17,7 +17,7 @@
 //! back and re-quantised, so grain rises to meet the decaying tail. Measured by
 //! `grain_in_the_loop_cannot_be_faked_outside_it`.
 //!
-//! In-loop saturation does *not* make distortion grow as the echo dies — ADR-0022 retracts
+//! In-loop saturation does *not* make distortion grow as the echo dies — `README.md` retracts
 //! that. What the placement buys for the saturating stages is a bounded loop, which is what
 //! lets the delay's feedback go past unity at all.
 //!
@@ -122,7 +122,7 @@ impl Rng {
 /// genuinely share.
 ///
 /// [`Flavour::Tube`] and [`Flavour::SolidState`] join the same axis rather than becoming a
-/// second control, for the reasons in ADR-0058: an amplifier is a medium in exactly the
+/// second control, for the reasons in `README.md`: an amplifier is a medium in exactly the
 /// sense the other three are, and a second drive control would be a second signal path to
 /// maintain and a second thing to automate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -639,7 +639,8 @@ mod tests {
 
     #[test]
     fn the_digital_knees_are_staged_rather_than_simultaneous() {
-        // ADR-0005's shape, applied here: a macro whose legs all move at once reads as a
+        // The density spine's shape, applied here: a macro whose legs all move at once
+        // reads as a
         // mix control. Each of the three converter economies has to finish before the
         // next is fully under way, or the axis has one event on it instead of three.
         let s = |t: f32| CharacterSpine::new(Flavour::Digital, t).settings();

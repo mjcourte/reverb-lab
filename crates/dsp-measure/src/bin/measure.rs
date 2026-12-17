@@ -368,7 +368,8 @@ struct Signature {
 /// in the band being measured moves several of these metrics by more than the difference
 /// between two neighbouring regions. Nudging Size re-rolls the layout without leaving the
 /// region — the nudges are a few per cent against region extents of 0.6 octaves — which
-/// is the same trick `ringing.rs` uses and the lesson of ADR-0012 and ADR-0027.
+/// is the same trick `ringing.rs` uses, the lesson of ADR-0012 and of the null result in
+/// `dsp-core/src/controls/README.md`.
 const LAYOUT_SPREAD: [f32; 5] = [-0.06, -0.03, 0.0, 0.03, 0.06];
 
 /// Mean and half-spread of a set of readings.
@@ -415,7 +416,7 @@ fn signature_at(region: &dsp_core::Region, args: &Args, size_scale: f32) -> Sign
 /// Are these two close enough to be one region with two names?
 ///
 /// Brightness counts as a difference. Without it Hall and Cathedral read as one region:
-/// what separated them was in-loop damping, and ADR-0024 moved the dark end of that axis
+/// what separated them was in-loop damping, and the brightness axis moved the dark end of it
 /// outside the loop, where neither echo density nor mixing time can see it. The 0.05
 /// there is load-bearing — Hall and Cathedral differ by 0.076, so at 0.08 they would
 /// merge. Mixing time replaces decay: it is the structural measure of how fast a region

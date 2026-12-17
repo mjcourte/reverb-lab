@@ -193,7 +193,7 @@ fn main() {
     println!("  field there being aperiodic already. Only the line count buys incommensurate");
     println!("  periods, and the early window is the one window that can tell. The mid and");
     println!("  late windows and the mixing time improve at every count. The loop is");
-    println!("  untouched throughout: a tap is heard and never recirculated (ADR-0039).");
+    println!("  untouched throughout: a tap is heard and never recirculated.");
 }
 
 /// What the interior taps do to the level, which is what their normalisation is for.
@@ -236,7 +236,8 @@ fn level_shift(sr: f32) {
 /// low line counts, and the reads are scattered through a buffer much larger than the
 /// cache, so the figure is dominated by misses rather than by multiplies. Linear
 /// interpolation costs about half as much and was measured too; cubic is kept because
-/// `size` sweeps these positions, which is ADR-0041's rule.
+/// `size` sweeps these positions, which is the rule in
+/// `dsp-core/src/primitives/allpass/README.md`.
 fn cost(sr: f32) {
     use std::time::Instant;
     let _guard = dsp_core::DenormalGuard::new();
@@ -282,7 +283,7 @@ fn cost(sr: f32) {
 /// Only one of them does anything, and not enough: extra pickups. Input diffusion moves
 /// the early window at four lines and not at all at two, which is the clue — the input
 /// chain smears what arrives, and at two lines almost nothing arrives in that window to
-/// smear. See the engineering log for the conclusion the three rows together force.
+/// smear. `dsp-core/src/fdn/README.md` has the conclusion the three rows together force.
 fn what_fills_it(sr: f32) {
     println!("\n  what fills the early window, ring topology, in-loop diffusion 0.8:");
     println!("  lines  input diff  taps   30-100ms  100-300ms      mix");

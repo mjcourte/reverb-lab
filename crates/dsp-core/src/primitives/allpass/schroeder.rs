@@ -10,9 +10,9 @@ use crate::primitives::delay::DelayLine;
 /// [`DelayLine::tap_cubic`] needs a tap either side of the pair it interpolates between,
 /// so below two samples the read falls back to a rounded tap. It does so *silently* —
 /// nothing errors and no test notices — which is how the bottom of the diffusion sweep
-/// stayed quantised after ADR-0041 had unrounded the rest of it, and the bottom is where
-/// the density macro starts. A caller that sweeps a delay down towards zero must floor it
-/// here rather than at the one sample an allpass needs to be one. ADR-0049.
+/// stayed quantised while the rest of it was unrounded, and the bottom is where the
+/// density macro starts. A caller that sweeps a delay down towards zero must floor it
+/// here rather than at the one sample an allpass needs to be one. `README.md`.
 pub const MIN_INTERPOLATED_DELAY: f32 = 2.0;
 
 /// A single allpass section with an owned delay line.
@@ -102,7 +102,7 @@ impl SchroederAllpass {
         // when the callers began scaling the delay with the amount: a stage at g = 0 is
         // now at its floor of a sample or two, so there is no full delay to avoid, and
         // returning the input instead made the whole chain switch between absent and
-        // present as the amount left zero. ADR-0049.
+        // present as the amount left zero. `README.md`.
         //
         // Read before write, exactly as the general path does. Writing first and then
         // reading is the same filter one sample shorter, which would put the branch a
@@ -136,9 +136,9 @@ impl SchroederAllpass {
 mod tests {
     use super::*;
 
-    /// The property ADR-0049 rests on, and the one nothing guarded while the zero-gain
-    /// branch returned its input: at `g = 0` the stage is `z^-M`, so it must put out the
-    /// input delayed by its own length. A stage that returns the input instead is a
+    /// The property the folder's zero-gain rule rests on, and the one nothing guarded
+    /// while the branch returned its input: at `g = 0` the stage is `z^-M`, so it must put out
+    /// the input delayed by its own length. A stage that returns the input instead is a
     /// different filter, and a chain of them appears and disappears as the gain leaves
     /// zero — which no amount of scaling the delay or smoothing the control can hide.
     #[test]

@@ -1,5 +1,6 @@
 //! A first-order allpass whose unit delay is `k` samples long: the section a spring's
-//! main chirp is made of (ADR-0061).
+//! main chirp is made of. `../../effects/README.md` is why a spring needs its own
+//! structure, and `README.md` is what distinguishes the three forms.
 //!
 //! ```text
 //!           a + z^-k

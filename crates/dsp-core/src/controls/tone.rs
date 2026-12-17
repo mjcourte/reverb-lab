@@ -3,7 +3,7 @@
 //! The three settings it replaces — loop damping, bass multiply and its crossover — are
 //! not independent in practice and answer one question between them: does the tail darken,
 //! and does the bottom hang over? One axis, warm at 0 to even at 1, as [`DensitySpine`]
-//! is one axis of the six that decide density. ADR-0006.
+//! is one axis of the six that decide density. `README.md`.
 //!
 //! [`DensitySpine`]: crate::DensitySpine
 //!
@@ -34,7 +34,7 @@ use crate::Fdn;
 /// Loop damping at the warm end. Not lower, for the reason in the module docs.
 ///
 /// Public because `regions` has to know where the loop stops being able to darken, so it
-/// can put the rest of a landmark's darkness outside the loop. See ADR-0024.
+/// can put the rest of a landmark's darkness outside the loop. See `README.md`.
 pub const DAMPING_WARM_HZ: f32 = 7_000.0;
 pub const DAMPING_EVEN_HZ: f32 = 18_000.0;
 /// Bass decays nearly twice as long as the rest at the warm end, slightly less at the
@@ -56,7 +56,7 @@ fn geometric(a: f32, b: f32, t: f32) -> f32 {
 /// The inverse of `geometric` on the damping leg, for going from a region's centre back
 /// to a control value (R44). Below [`DAMPING_WARM_HZ`] every tone gives the same answer,
 /// 0, because the loop stops there — a caller wanting a darker result than that has to
-/// use the post filter, which is what ADR-0024 is about.
+/// use the post filter, which is what `README.md`'s brightness axis is about.
 pub fn tone_for_damping_hz(hz: f32) -> f32 {
     let (warm, even) = (DAMPING_WARM_HZ, DAMPING_EVEN_HZ);
     ((hz / warm).ln() / (even / warm).ln()).clamp(0.0, 1.0)

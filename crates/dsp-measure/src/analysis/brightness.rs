@@ -9,7 +9,7 @@
 /// above [`DAMPING_WARM_HZ`](dsp_core::controls::tone::DAMPING_WARM_HZ), so measuring a dark
 /// landmark means applying the rest here. Without it the dark landmarks measure as
 /// though they were bright, which is how they came to be unreachable in the first place.
-/// See ADR-0024.
+/// See `dsp-core/src/controls/README.md`.
 pub fn post_lowpass(signal: &[f32], sr: f32, hz: f32) -> Vec<f32> {
     let a = (-2.0 * std::f32::consts::PI * hz / sr).exp();
     let mut y = 0.0f32;
@@ -28,7 +28,8 @@ pub fn post_lowpass(signal: &[f32], sr: f32, hz: f32) -> Vec<f32> {
 /// It is one subtraction and two sums, which is enough to say whether two tails are
 /// equally dark, and that is all it is ever asked.
 ///
-/// The regions check needs it because brightness became an axis of the space (ADR-0024).
+/// The regions check needs it because brightness became an axis of the space
+/// (`dsp-core/src/controls/README.md`).
 /// Echo density and mixing time are both blind to a post filter, so without this two
 /// landmarks that differ only in brightness read as one region with two names.
 ///

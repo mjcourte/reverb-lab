@@ -178,7 +178,8 @@ fn main() {
 
 /// The delay's own chain, which is a different question from the network's.
 ///
-/// `StereoDelay` diffuses in the feedback path (ADR-0067), so the thing to ask is not how
+/// `StereoDelay` diffuses in the feedback path (`dsp-core/src/effects/README.md`), so the
+/// thing to ask is not how
 /// much density it buys — the network's four lines already answer that — but whether a
 /// diffused delay becomes a reverb. ADR-0028's founding table makes diffusion one of four
 /// coordinates and puts the delay in the two rows where it reads "none"; filling that

@@ -7,7 +7,7 @@
 //! every tape paper cites and it is the one this started out aiming at. It needs a
 //! Newton or fourth-order Runge-Kutta step per sample to stay stable at audio rates,
 //! and this block runs inside a per-sample feedback loop, twice per frame, under a
-//! contract that forbids an unbounded iteration count in `process` (ADR-0057).
+//! contract that forbids an unbounded iteration count in `process` (`README.md`).
 //!
 //! The model here is the other standard one. A **Prandtl-Ishlinskii** operator is a
 //! weighted sum of elementary hysterons — backlash, or *play* — and it is what control
@@ -35,7 +35,7 @@ use crate::primitives::envelope::Envelope;
 ///
 /// Three, because that is where the loop stops changing shape: two gives a visible
 /// corner where the wider operator breaks away, and four measures the same loop area as
-/// three to within the figure the `character` bin prints. ADR-0057.
+/// three to within the figure the `character` bin prints. `README.md`.
 const PLAY: usize = 3;
 
 /// The widest band, as a fraction of the local excursion.
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn the_transfer_curve_encloses_an_area_which_no_waveshaper_can() {
-        // The claim that makes this hysteresis and not another saturator. ADR-0057.
+        // The claim that makes this hysteresis and not another saturator. `README.md`.
         let mut off = Hysteresis::new(SR);
         off.set_amount(0.0);
         let bypassed = loop_area(&mut off, 0.5, 100.0);
