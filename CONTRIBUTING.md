@@ -172,7 +172,9 @@ Commit messages are prose, present tense, stating what is now true, with the tic
 The input chain no longer steps as diffusion leaves zero (R24)
 ```
 
-The body explains what was wrong, what was measured with figures, what was tried and reverted, and what the ticket now says. It closes with a state line: `175 tests, 0 warnings, cargo doc clean, fmt clean`.
+The subject stands on its own, in one clause, under 72 characters. A pull request inherits it and GitHub truncates it, so two statements joined by `and` or `, so` arrive as half a sentence that finishes in the body. The second statement goes in the body, or it is a second commit.
+
+The body is short: what was wrong, what the figures say, what was tried and reverted, in a few lines each and bullets over paragraphs. Reasoning that wants more room than that belongs in the module README or the ADR, and the body cites it. It closes with a state line: `175 tests, 0 warnings, cargo doc clean, fmt clean`.
 
 **Null results get committed with their reasoning**, so nobody reaches for the same obvious improvement again. A measurement that says no is a result.
 
