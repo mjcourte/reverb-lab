@@ -117,8 +117,9 @@ to justify it.
 
 ### Core modules worth knowing
 
-- `fdn/network.rs` (the largest) — the feedback delay network: input diffusers, per-line delay →
-  allpass chain → damping → gain, mixing matrix, per-line pan.
+- `fdn/network/` — the feedback delay network: input diffusers, per-line delay →
+  allpass chain → damping → gain, mixing matrix, per-line pan. `fdn.rs` is the network,
+  `pan.rs` places each line in the image.
 - `fdn/mixer.rs` — the feedback matrix `A`, generated from two parameters (scatter, rings) and never
   exposed element-wise, because element-wise control costs the losslessness guarantee
   (`fdn/README.md`, which also carries the matvec dispatch and the angle table). Orthogonal at
