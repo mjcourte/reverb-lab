@@ -157,21 +157,23 @@ A fenced block carries a language tag, `sh` for a command and `text` for anythin
 
 ## Issues
 
-A ticket's `R##`, `D##`, `S##` or `P##` prefix is its **identifier**, carried in the issue title, because the code, the module READMEs, the ADRs and the commit messages all cite it. The issue *number* is not the identifier and the two do not line up:
+**A ticket is its GitHub issue number.** There is no prefix in front of it, so never invent an `R##`, `D##`, `S##` or `P##` for a new issue, a README, an ADR or a commit. A title says what the work is, and everything that cites the ticket writes the reference out in full, `mjcourte/reverb-lab#77`. Older prose carries a prefix from when that was the identifier; leave it where it stands as a record, and write the number when you add a citation.
 
 ```sh
-gh issue list --search "R22 in:title" --state all
+gh issue list --search "zippering" --state all
 ```
 
-**Labels are GitHub's defaults**, so `enhancement`, `bug`, `question`, `documentation`, `accessibility` and the rest of the stock set. Do not invent one. What kind of work an item is, and how settled it is, belong in the title and the body where they can be read; a bespoke label set is a second taxonomy to keep true, and the identifier above is already the thing everything else cites.
+**Labels are GitHub's defaults**, so `enhancement`, `bug`, `question`, `documentation`, `accessibility` and the rest of the stock set. Do not invent one. What kind of work an item is, and how settled it is, belong in the title and the body where they can be read; a bespoke label set is a second taxonomy to keep true, and the issue number above is already the thing everything else cites.
 
 ## Commits and pull requests
 
-Commit messages are prose, present tense, stating what is now true, with the ticket in parentheses:
+Commit messages are prose, present tense, stating what is now true, with the issue number in parentheses:
 
 ```text
-The input chain no longer steps as diffusion leaves zero (R24)
+The input chain no longer steps as diffusion leaves zero (#77)
 ```
+
+The bare form is right here and nowhere else: a commit belongs to the repository it lands in, so GitHub resolves `#77` against that repository. An issue or pull request body is read from elsewhere and writes the reference in full.
 
 The subject stands on its own, in one clause, under 72 characters. A pull request inherits it and GitHub truncates it, so two statements joined by `and` or `, so` arrive as half a sentence that finishes in the body. The second statement goes in the body, or it is a second commit.
 
