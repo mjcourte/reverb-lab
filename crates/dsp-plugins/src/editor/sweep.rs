@@ -22,7 +22,7 @@
 
 use dsp_core::{swept_position, Lfo, ModMapping};
 
-use super::SCOPE_POINTS;
+use super::scope::SCOPE_POINTS;
 
 /// One thing that sweeps: a line, or a tap on one.
 pub(crate) struct SweepVoice {

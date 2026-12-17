@@ -1,6 +1,6 @@
 # editor
 
-The panels, and the widgets they are drawn from. `mod.rs` is layout, what the panels are, how wide a column is, and the height model that has to agree with both. `knob`, `meter`, `scope`, `sweep` and `userbank` are the widgets, each with its own geometry and no stake in the layout.
+The panels, and the widgets they are drawn from. `lab.rs` is the Lab's layout, what the panels are and what goes in them; `metrics.rs` is every size and the height model that has to agree with it; `widgets.rs` is the primitives each panel is built from. `knob`, `meter`, `scope`, `sweep` and `userbank` are the widgets with geometry of their own and no stake in the layout.
 
 Four primitives, and which one a parameter gets is a rule nothing enforces:
 
@@ -65,7 +65,7 @@ Three things follow from the knob being small, and each is a rule rather than a 
 
 **A target is named once.** Six knobs reading Delay Depth, Delay Rate, Reverb Depth, Reverb Rate, Matrix Depth and Matrix Rate repeat the target three times and the quantity twice, and at 78 points it is the repeated half that survives truncation. Captioned, they read Depth and Rate under a heading that says what they modulate. A caption costs a line and saves more, because a group wraps as a unit: three pairs fit two per row where six loose knobs wrapped four-and-two.
 
-`the_layout_fits_the_artwork` asserts that the tallest column fits in what the chrome, the band and the region map leave, so a section moved between columns cannot quietly push a row behind the map. The height model carries a third count, captioned rows being taller than plain ones, and `the_column_counts_match_the_layout` reads all three back out of `mod.rs`. **That test caught a miscount on every single layout change in that work**, which is the argument for counting from the source rather than by hand.
+`the_layout_fits_the_artwork` asserts that the tallest column fits in what the chrome, the band and the region map leave, so a section moved between columns cannot quietly push a row behind the map. The height model carries a third count, captioned rows being taller than plain ones, and `the_column_counts_match_the_layout` reads all three back out of `lab.rs`. **That test caught a miscount on every single layout change in that work**, which is the argument for counting from the source rather than by hand.
 
 Hiding an inert control is one answer and does not generalise. It works here because there is another control to show in the same place. Where a control is inert with nothing to replace it, the right-hand side in mono or Ring Separation at one ring, the choice is still disable or hide, and that is still open.
 

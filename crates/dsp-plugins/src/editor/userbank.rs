@@ -120,7 +120,7 @@ pub(crate) fn user_bank_row(
             ui.set_min_width(POPUP_WIDTH);
 
             if bank.names.is_empty() {
-                ui.label(super::secondary(ui, "nothing saved yet"));
+                ui.label(super::widgets::secondary(ui, "nothing saved yet"));
             }
             let mut picked: Option<String> = None;
             for name in &bank.names {
@@ -246,7 +246,7 @@ pub(crate) fn user_bank_row(
             });
 
             if let Some(trouble) = bank.trouble.clone() {
-                ui.label(super::secondary(ui, &trouble));
+                ui.label(super::widgets::secondary(ui, &trouble));
             }
         });
 

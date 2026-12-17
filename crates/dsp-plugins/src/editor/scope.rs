@@ -4,7 +4,7 @@
 //! no parameter behind it, and is handed what it draws, so there is nothing here but
 //! drawing, and tuning how it looks touches nothing else.
 
-use super::END_SIZE;
+use super::metrics::END_SIZE;
 
 /// How many points a caller draws per cycle of whatever it is tracing.
 ///

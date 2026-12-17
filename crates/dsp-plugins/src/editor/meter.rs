@@ -11,7 +11,8 @@
 //! width and nothing else.
 
 use super::knob::{KNOB_CELL_HEIGHT, KNOB_DIAMETER, KNOB_TEXT_HEIGHT, KNOB_WIDTH};
-use super::{secondary, END_SIZE};
+use super::metrics::END_SIZE;
+use super::widgets::secondary;
 
 /// How wide the bar itself is.
 ///

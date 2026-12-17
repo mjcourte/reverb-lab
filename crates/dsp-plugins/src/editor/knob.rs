@@ -8,7 +8,8 @@
 
 use nice_plug::prelude::*;
 
-use super::{explain, secondary, tertiary, ROW_SPACING};
+use super::metrics::ROW_SPACING;
+use super::widgets::{explain, secondary, tertiary};
 
 /// Close to `KNOB_WIDTH` on purpose. The end labels sit at the two ends of the arc, so a
 /// dial much narrower than its cell puts them out past the dial where they read as the
