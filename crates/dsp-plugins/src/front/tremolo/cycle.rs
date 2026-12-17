@@ -121,8 +121,8 @@ pub struct GainTrace {
 
 /// Walk the cycle and report the gain, one row per channel.
 ///
-/// Built from the component's own two halves — [`Tremolo::lfo`] for the oscillator and
-/// [`Tremolo::gain_for`] for the law that turns its reading into a gain — rather than from
+/// Built from the component's own two halves, [`Tremolo::lfo`] for the oscillator and
+/// [`Tremolo::gain_for`] for the law that turns its reading into a gain, rather than from
 /// a formula written out again here. `a_copy_of_the_oscillator_through_the_gain_law_is_what_the_audio_gets`
 /// in `dsp-core` is the measurement that this is the same arithmetic the audio takes.
 ///
@@ -133,7 +133,7 @@ pub struct GainTrace {
 ///
 /// The oscillator runs at `SCOPE_POINTS` samples per cycle rather than at audio rate,
 /// which keeps the jitter's corner the same number of wobbles per cycle it has when heard,
-/// since the corner and the rate scale together — down to where one cycle holds more
+/// since the corner and the rate scale together, down to where one cycle holds more
 /// wobbles than the box holds points. The delay's scope says the same thing about itself.
 pub fn gain_trace(s: &CycleSetting) -> GainTrace {
     let rate = s.rate_hz.max(1e-4);

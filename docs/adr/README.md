@@ -62,3 +62,4 @@ A title should say the decision without needing the project's vocabulary first.
 | [`dsp-plugins/README.md`](../../crates/dsp-plugins/README.md) | the control surface's tiers, the density limiter, user presets |
 | [`dsp-plugins/src/editor/README.md`](../../crates/dsp-plugins/src/editor/README.md) | the knob, the panel, the window size, the meters |
 | [`dsp-plugins/src/front/README.md`](../../crates/dsp-plugins/src/front/README.md) | which front end exists and why, plus a page for each |
+| [`dsp-plugins/src/front/flutter/README.md`](../../crates/dsp-plugins/src/front/flutter/README.md) | an oscillator inside a compressor's detector |

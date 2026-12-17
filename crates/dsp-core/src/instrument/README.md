@@ -43,7 +43,20 @@ And a fractional read is an interpolation, which is a mild low-pass applied on *
 
 **The low-pass-per-interpolation fact is general and not about freeze:** any interpolating read in a feedback path darkens what passes through it, every pass.
 
+### The emphasis pair cancels at DC and not at the top
+
+Pre-emphasis lifts the top before the tank and de-emphasis cuts it back after, from one control, so the two shelves carry reciprocal gains. At DC the one-pole sits at unity and the pair cancels outright, and at zero tilt the chain is a wire. It is **not** flat at the top: a one-pole still passes a few per cent at Nyquist, so the two shelves go on interacting and the round trip measures about a tenth of a decibel out at full tilt. A decibel of tilt above a tank that stops at 4.5 kHz is not what anyone hears, so the control stays single and the cost is stated.
+
+Where the lift sits is the second half of the control. It lands *before* the driver, so a bright transient hits the nonlinearity harder than its level alone would suggest, and the knob buries the tank's own hiss under the matching cut on the way out, which is the reason real circuits do it.
+
 ## Decisions
+
+### A spring tank's lengths do not line up, and its decay is not a control
+
+A real tank has two or three springs cut to lengths that are not simple ratios, so their mode series do not coincide and the tank does not ring on a pitch of its own. Three, Accutronics-style long-decay, scaled together by Size, which is the whole of what a bigger tank is.
+
+There is no decay control. Decay here is a consequence of the lengths, the feedback and the damping, so a knob for it would be a control over something the tank already decides; a test says so, because the temptation to add one is real.
+
 
 ### The chain lives with the components, not with the plugin
 

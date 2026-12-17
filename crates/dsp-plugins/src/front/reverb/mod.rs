@@ -8,14 +8,14 @@
 //!
 //! Thirty-five of the seventy-eight parameters: the continuum's seven, the tail's five,
 //! the network's six, the gate's seven, the dynamics' four and the output's six. The other
-//! forty-three are held — the delay's own controls, the early stage and its mix, the
+//! forty-three are held, the delay's own controls, the early stage and its mix, the
 //! tremolo, the feed matrix and the detuner.
 //!
 //! **There are no early reflections here, and that is the whole shape of this front end.**
 //! Not "no controls for them": none at all. The early stage is held at a default that is
 //! silent, so what reaches the output is the network and only the network. A room's early
-//! pattern is the network walked *down* the density axis — the same structure at a lower
-//! density is a pattern of discrete reflections rather than a wash — which is why a
+//! pattern is the network walked *down* the density axis, the same structure at a lower
+//! density is a pattern of discrete reflections rather than a wash, which is why a
 //! separate early stage would be a second way to make the same sound, and ADR-0029 is
 //! about exactly that.
 //!
@@ -56,7 +56,7 @@ use crate::{
 };
 use dsp_core::DenormalGuard;
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Reverb";
 
 /// How small the window may be dragged: below this the columns clip.
@@ -94,7 +94,7 @@ pub struct ReverbParams {
     // through the setter would fault rather than be ignored: see the Delay's module header.
     // No limiter on this panel: a ceiling is a mastering control and a reverb is a
     // send. Held at its default, which is -0.3 dB, so the tail is still caught before it
-    // clips — the limiter runs, it just is not a knob here.
+    // clips, the limiter runs, it just is not a knob here.
     // No reverb level on this panel: with no early stage to balance against it is Mix in
     // series with Mix, and all seven presets set it to full. Held there.
     // No reverb mute on this panel: it is one side of the Lab's A/B pair, the other side
@@ -138,12 +138,12 @@ impl ReverbParams {
     /// Bring the held groups' smoothers to their parameters' values.
     ///
     /// A wrapper walks `param_map` to do this at `activate`, and a held group is not in
-    /// `param_map` — that is what holding one means. A smoother that is never woken
+    /// `param_map`, which is what holding one means. A smoother that is never woken
     /// reads zero for ever, however the parameter itself reads, and the engine reads
     /// several of these smoothed rather than plain: `input_to_reverb` and `input_to_out`
     /// among them, so the panel was silent at every Mix setting, wet and dry alike.
     ///
-    /// Held is still the right answer for these groups — the alternative is a parameter
+    /// Held is still the right answer for these groups, the alternative is a parameter
     /// the host can automate and the player cannot see. Holding one simply has a second
     /// obligation attached, and this is it.
     fn wake_held_smoothers(&self, sample_rate: f32) {
@@ -212,9 +212,8 @@ impl Default for ReverbParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    // While a panel is being measured the window size is the number being computed, so it
-    // cannot be asked for here. Any size will do then: the editor state does not move a
-    // control.
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
     let (w, h) = if crate::editor::measuring() {
         (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
     } else {
@@ -326,8 +325,7 @@ pub struct ReverbApp {
     /// Which preset the picker is showing, which is editor state and not a parameter:
     /// the host saves where the controls stand, and the name is only how they got there.
     preset: Showing,
-    /// The player's own presets, which are files rather than a table in the source and
-    /// so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -366,13 +364,13 @@ impl NiceEguiApp for ReverbApp {
 /// Taken from the parameter set rather than from a list written out beside it, so it
 /// covers exactly what this front end exposes and cannot fall behind it when a group is
 /// held or shown. It is what lets the preset name clear itself the moment a knob moves,
-/// which the other front ends get from a `still_applies` written per preset — these
+/// which the other front ends get from a `still_applies` written per preset, these
 /// presets are shared with the Lab and carry a whole `Settings`, so there is no such
 /// list here to compare against.
 fn shown_values(p: &ReverbParams) -> Vec<f32> {
     p.param_map()
         .into_iter()
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         .map(|(_, ptr, _)| unsafe { ptr.modulated_normalized_value() })
         .collect()
 }
@@ -445,13 +443,13 @@ pub fn panel(
             // "Input" as the four delays label it: the menu says what arrives, and what
             // leaves is decided by the pans and the width (`../README.md`). It is set once when
             // the patch goes together and then left alone, which is what the header is
-            // for — and it grows the header sideways rather than the Output box taller.
+            // for, and it grows the header sideways rather than the Output box taller.
             picker(ui, "Input", &p.output.channel_mode, setter);
         });
 
         // One row across the top, as the four delays have it: the controls that are about
         // the plugin's output rather than about its tail, where the eye expects them.
-        // No Ceiling — a limiter is a mastering control and a reverb is a send. It still
+        // No Ceiling, a limiter is a mastering control and a reverb is a send. It still
         // runs, held at its default; see `ReverbParams`.
         ui.horizontal_top(|ui| {
             section(ui, "Ducking", None, |ui| {
@@ -463,7 +461,7 @@ pub fn panel(
                 });
             });
 
-            // Last in the row, which is what puts it top right — the four delays pack
+            // Last in the row, which is what puts it top right, the four delays pack
             // their top row the same way. Not a right-aligned layout: the panel sizes
             // itself from its contents, so a layout that fills the available width
             // measures four thousand points wide and the window opens at it.
@@ -496,7 +494,7 @@ pub fn panel(
                 // sixteen lines they move nothing an ear is given to notice: density,
                 // mixing time and T60 are flat across every ring count, and the first
                 // three only do anything once the fourth is up. Focus itself measures as
-                // close to a level trade — 4.6 dB down at full, almost nothing at a
+                // close to a level trade, 4.6 dB down at full, almost nothing at a
                 // quarter and a half. The Lab keeps all four; here Scatter is the reverb
                 // and the injection pattern is a thing to sweep rather than to set
                 // (`--bin topology`, `--bin distribution`).

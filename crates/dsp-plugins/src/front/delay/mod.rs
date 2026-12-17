@@ -2,26 +2,13 @@
 //!
 //! What it is and why it is shaped this way: `README.md`.
 //!
-//! A chain over [`StereoDelay`] rather than a view of [`dsp_core::Engine`]. It was an engine
-//! view, and the argument for that was one preset: `Circulating Delay` ran entirely on the
-//! FDN with the stereo delay silent, so a front end built on `StereoDelay` alone could not
-//! play it. Issue #25 then measured the thing properly and found the layout was reachable on
-//! one line all along. With that, nothing a delay is asked to do needs a network, and
-//! carrying one it could never use cost this front end forty parameters it held at their
-//! defaults and never showed. See `../README.md`.
+//! A chain over [`StereoDelay`] rather than a view of [`dsp_core::Engine`], with no tap grid
+//! and no Range picker. `../DEAD-ENDS.md` is why each of the three went.
 //!
-//! **The taps left too, and they took half the plugin with them.** A tap is a read on each
-//! line, so every tap already existed twice — and at full Spread the two channels put tap
-//! `k` in the same place in the image while still reading it at their own times. Two lines
-//! and a tap grid are therefore not two features sharing a panel; they are one mechanism
-//! asked to mean two things, and the moment the times differ the grid smears. The taps are
-//! now the Multitap Delay, over a single line where the layout is unambiguous, and what is
-//! left here is the thing two lines are for. Both moves are in `../README.md`.
-//!
-//! So this front end has no Range either. One logarithmic sweep from a flange to two seconds
-//! replaces the four-position picker, which means a time is a number of milliseconds rather
-//! than a fraction of whichever range was loaded — and a preset can state the figure it
-//! means. `MAX_TIME_MS` is the one fact the allocation, the taper and the presets share.
+//! One logarithmic sweep from a flange to two seconds means a time is a number of
+//! milliseconds rather than a fraction of whichever range was loaded, so a preset can state
+//! the figure it means. `MAX_TIME_MS` is the one fact the allocation, the taper and the
+//! presets share.
 //!
 //! The resolve is [`delay_setting`], and the mapping it builds lives in `dsp-core` rather
 //! than here: [`DelaySetting`] is what [`dsp_core::Settings::apply_to`] uses too, so what a
@@ -60,7 +47,7 @@ use dsp_core::dynamics::follower::Dynamics;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 use dsp_core::{Biquad, DenormalGuard, ModMapping, StereoDelay};
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Dual Delay";
 
 /// How small the window may be dragged.
@@ -81,10 +68,9 @@ pub(crate) const MIN_TIME_MS: f32 = 0.1;
 /// How much of the knob's travel the short end gets.
 ///
 /// Negative widens the start of the range. At this value the knob's midpoint lands near
-/// forty milliseconds — between a chorus and a slap, which is where a delay control spends
-/// most of its life — and the flange times sit in the first third rather than in the first
-/// percent. The cost of one knob covering four decades is that the short end is tighter than
-/// a dedicated Flange range was; that was the trade removing the range picker bought.
+/// forty milliseconds, between a chorus and a slap, and the flange times sit in the first
+/// third of the travel rather than in the first percent. The cost of one knob covering four
+/// decades is a tighter short end, which is the trade `../DEAD-ENDS.md` records.
 const TIME_SKEW: f32 = -2.5;
 
 /// Delay-line allocation bound, in seconds.
@@ -92,8 +78,8 @@ const TIME_SKEW: f32 = -2.5;
 /// Not the crate's [`crate::MAX_DELAY_SECS`], which sizes the Lab's line: here the output tap
 /// sits at the time *plus* the offset, and the offset is a share of the time reaching one, so
 /// the longest read is twice [`MAX_TIME_MS`] with the sweep's own excursion on top. The delay
-/// clamps a read it cannot serve rather than failing, so getting this wrong is silent — the
-/// offset would simply stop moving once it reached the end of the line.
+/// clamps a read it cannot serve rather than failing, so getting this wrong is silent: the
+/// offset stops moving once it reaches the end of the line.
 const MAX_DELAY_SECS: f32 = 2.0 * MAX_TIME_MS / 1000.0 + 0.5;
 
 /// The widest sweep the Depth control will ask for, whatever the times are.
@@ -111,16 +97,15 @@ const SWEEP_SHARE: f32 = 0.5;
 
 /// How the sweep reaches the delay time.
 ///
-/// Linear, which is what [`StereoDelay`] defaults to and therefore what is actually played.
-/// The clock mapping is the bucket-brigade one and it belongs with the Analog device —
-/// a BBD sweeps by its clock and the reciprocal is the whole difference — but wiring the
-/// device to the mapping changes what an existing patch sounds like, so it wants a
-/// measurement before it happens rather than after. Named here so the picture and the audio
-/// cannot drift apart; `the_picture_draws_the_mapping_the_delay_plays` holds them together.
+/// Linear, which is what [`StereoDelay`] defaults to and therefore what is played. The clock
+/// mapping belongs with the Analog device, a BBD sweeping by its clock, but wiring the device
+/// to the mapping changes what an existing patch sounds like and so wants a measurement
+/// first. Named here so the picture and the audio cannot drift apart, which
+/// `the_picture_draws_the_mapping_the_delay_plays` holds them to.
 const SWEEP_MAPPING: ModMapping = ModMapping::Linear;
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Delay.measured_size()
 }
@@ -235,7 +220,7 @@ pub struct DelayParams {
     ///
     /// An offset is a share of its own line's time, and a share is not a number anyone can
     /// act on: "thirty percent" says nothing about whether the two sides interleave. The
-    /// readout therefore prints the milliseconds it comes to — and a formatter is a closure
+    /// readout therefore prints the milliseconds it comes to, and a formatter is a closure
     /// with no parameters to read, so the resolved time has to reach it some other way.
     ///
     /// Written by the panel and by `process`, read by nothing else. The resolve takes its
@@ -248,9 +233,8 @@ pub struct DelayParams {
 
 /// A time control: milliseconds on a logarithmic taper.
 ///
-/// Milliseconds rather than a normalised position the Range picker used to map. A preset can
-/// then state the figure it means, a host shows the figure a musician would say out loud,
-/// and `norm_from_ms` — a conversion that existed only to undo this one — is gone with it.
+/// Milliseconds rather than a normalised position mapped through a Range, so a preset states
+/// the figure it means and a host shows the figure a musician would say out loud.
 fn time_param(name: &'static str, default_ms: f32) -> FloatParam {
     FloatParam::new(
         name,
@@ -270,8 +254,8 @@ fn offset_param(name: &'static str, time: Arc<AtomicU32>) -> FloatParam {
     FloatParam::new(name, 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_value_to_string(
         Arc::new(move |share| {
             let ms = f32::from_bits(time.load(Ordering::Relaxed));
-            // A percentage alone. The field is narrow and the milliseconds it used to carry
-            // beside it were the one number already shown on the knob above.
+            // A percentage alone: the field is narrow, and the milliseconds are already on
+            // the knob above.
             let _ = ms;
             format!("{:.0} %", share * 100.0)
         }),
@@ -538,10 +522,9 @@ pub(crate) fn shape_name(axis: f32) -> String {
 /// control over both. The ceiling is capped outright as well, so a two-second delay does not
 /// offer a sweep that would drag it half a second either way.
 ///
-/// This is what the Range picker used to answer with a table of four numbers. One rule
-/// instead, and a rule that follows the times actually set rather than the band they were
-/// chosen from — which is the difference that made the table wrong in the first place, since
-/// two lines inside one range can be an order of magnitude apart.
+/// One rule rather than a table of four numbers per range, and one that follows the times
+/// actually set rather than the band they were chosen from: two lines inside one range can be
+/// an order of magnitude apart.
 pub(crate) fn sweep_ceiling_ms(time_l: f32, time_r: f32) -> f32 {
     (time_l.min(time_r) * SWEEP_SHARE).min(MAX_SWEEP_MS)
 }
@@ -549,7 +532,7 @@ pub(crate) fn sweep_ceiling_ms(time_l: f32, time_r: f32) -> f32 {
 /// The right side's feedback, computed so both sides decay at the same rate in time.
 ///
 /// A repeat train at gain `g` and time `t` falls to `g^(T/t)` after `T` seconds, so the two
-/// sides share an envelope exactly when `ln(g_l)/t_l == ln(g_r)/t_r` — which is this. The
+/// sides share an envelope exactly when `ln(g_l)/t_l == ln(g_r)/t_r`, which is this. The
 /// consequence is the part worth knowing: **the longer line needs the lower feedback**, since
 /// it gets fewer repeats per second and so has to lose more in each one. That is the opposite
 /// of what a linked pair of knobs suggests, and the reason this is computed rather than
@@ -571,7 +554,7 @@ pub(crate) fn linked_feedback(g_l: f32, time_l: f32, time_r: f32, max: f32) -> f
 ///
 /// The two sides become two values, the two links become two more, and the sweep's share
 /// becomes the milliseconds the live times allow. What it returns is applied by `dsp-core`,
-/// not here — see the module header.
+/// not here. See the module header.
 pub fn delay_setting(p: &DelayParams) -> DelaySetting {
     let (time_l, time_r) = resolved_times(p, host_tempo(&p.tempo));
 
@@ -609,9 +592,8 @@ pub fn delay_setting(p: &DelayParams) -> DelaySetting {
             Some(_) => p.character.value(),
             None => 0.0,
         },
-        // Always inside the loop. Outside it the blocks colour the summed output once, so
-        // every repeat is coloured identically — which is not what a medium does to a train
-        // of repeats, and not what anyone reached for this plugin to hear.
+        // Always inside the loop: outside it a medium colours the summed output once and
+        // every repeat identically, which is not what a medium does to a train of repeats.
         character_in_loop: true,
         mod_depth_ms: p.mod_depth.value() * sweep_ceiling_ms(time_l, time_r),
         mod_rate_hz: p.mod_rate.value(),
@@ -654,9 +636,8 @@ impl Default for DelayParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    // While a panel is being measured the window size is the number being computed, so it
-    // cannot be asked for here. Any size will do then: the editor state does not move a
-    // control.
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
     let (w, h) = if crate::editor::measuring() {
         (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
     } else {
@@ -788,7 +769,7 @@ impl Plugin for BitShopDelay {
         // Retuned only on a change, because a biquad recomputes five coefficients and a
         // control that is not moving should not pay for that every block. At the ends of
         // their ranges both are stepped over outright, so "off" is off rather than nearly
-        // off — `Engine::run` does the same and for the same reason.
+        // off, as `Engine::run` does and for the same reason.
         let (hp_hz, lp_hz) = (p.post_highpass.value(), p.post_lowpass.value());
         if hp_hz != self.post_hp_hz {
             self.post_hp_hz = hp_hz;
@@ -883,7 +864,7 @@ impl ClapPlugin for BitShopDelay {
 impl Vst3Plugin for BitShopDelay {
     /// Permanent, and never reused: a host keys a saved session on this, so a collision loads
     /// the wrong plugin's state into this one. Unchanged across two reworks, because this is
-    /// still the Delay — the taps left for a plugin of their own and the name gained a word,
+    /// still the Delay, the taps left for a plugin of their own and the name gained a word,
     /// and neither of those is an identity. A host matches parameters by id, so the controls
     /// that survived keep their values and the rest arrive at their defaults.
     const VST3_CLASS_ID: [u8; 16] = *b"BitShopDelay0001";
@@ -900,8 +881,7 @@ pub struct DelayApp {
     /// the host should save or automate, and a reloaded session that shows no name is telling
     /// the truth about a patch it cannot know the origin of.
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source and
-    /// so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -935,7 +915,7 @@ impl NiceEguiApp for DelayApp {
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
-/// See `tremolo::panel` for why `ui` cannot be that entry point.
+/// `tremolo::panel` is why `ui` cannot be that entry point.
 pub fn panel(
     ui: &mut egui::Ui,
     p: &DelayParams,
@@ -956,13 +936,13 @@ pub fn panel(
 
         ui.vertical(|ui| {
             // Three short sections over two tall ones. The tall pair are the two halves of
-            // what this plugin is — the lines, and what sweeps them — and giving them the
+            // what this plugin is, the lines, and what sweeps them, and giving them the
             // full height is what lets the picture be big enough to read.
             ui.horizontal_top(|ui| {
                 section(ui, "Ducking", None, |ui| {
                     knobs(ui, |ui| {
                         knob(ui, "Duck", &p.duck_amount, setter);
-                        // Zero is off, which is why there is no separate switch — and why
+                        // Zero is off, which is why there is no separate switch, and why
                         // the two that serve it are greyed rather than absent.
                         let ducking = p.duck_amount.value() > 0.0;
                         knob_enabled(ui, "Threshold", &p.duck_threshold, setter, ducking);
@@ -971,7 +951,7 @@ pub fn panel(
                 });
 
                 // Damping sits here rather than with the lines, because it and Character are
-                // the two halves of one question — what dulls a repeat. Damping is the loss
+                // the two halves of one question, what dulls a repeat. Damping is the loss
                 // coming off the medium and Character is the electronics after it, and the
                 // spine already takes the one as an argument to the other, so a panel that
                 // put them in different boxes was describing two things where there is one.
@@ -1080,7 +1060,7 @@ fn centred_knobs(ui: &mut egui::Ui, n: usize, body: impl FnOnce(&mut egui::Ui)) 
 ///
 /// Deviation rather than absolute time, because the two lines may rest an order of magnitude
 /// apart and no absolute window holds both. `editor::sweep` carries the whole of that
-/// argument — it is also what makes the difference between the two mappings visible, for
+/// argument. It is also what makes the difference between the two mappings visible, for
 /// when the device is allowed to choose one.
 fn sweep_view(ui: &mut egui::Ui, p: &DelayParams) {
     let (time_l, time_r) = resolved_times(p, host_tempo(&p.tempo));
@@ -1115,7 +1095,7 @@ fn sweep_view(ui: &mut egui::Ui, p: &DelayParams) {
         .map(|(i, points)| Trace {
             points,
             // The left line is the subject and the right is context, so it fades rather than
-            // competes — which is also true of the sound, since the right side is the left
+            // competes, which is also true of the sound, since the right side is the left
             // side's relationship in every patch where the two are linked.
             weight: 1.0 - 0.35 * i as f32,
         })

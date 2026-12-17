@@ -198,7 +198,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),
@@ -283,7 +283,7 @@ fn the_scope_window_is_one_cycle_of_whatever_the_rate_is() {
 /// The waveform picture moves when the threshold trace cannot.
 ///
 /// With Sweep shut the trace above it is flat, and that is the honest picture: the
-/// threshold is not moving. The oscillator still is — it sets the release as well — and the
+/// threshold is not moving. The oscillator still is: it sets the release as well, and the
 /// four shape knobs are live controls either way. The picture beside them is the only thing
 /// on the panel that shows that, which is the whole reason it is there.
 #[test]

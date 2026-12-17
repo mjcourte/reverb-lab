@@ -219,7 +219,7 @@ fn every_voice_has_a_detune_and_a_distance() {
 ///
 /// This calls the real `apply` through [`Recorder`], so what it checks is the list the
 /// code keeps rather than a copy of that list written beside it. The failure it guards is
-/// a preset writing a control the panel does not draw — a setting nobody could get back to
+/// a preset writing a control the panel does not draw, a setting nobody could get back to
 /// by hand, with nothing to say it had moved.
 #[test]
 fn every_control_is_either_a_presets_business_or_declared_exempt() {
@@ -232,7 +232,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),

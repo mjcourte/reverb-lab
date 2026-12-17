@@ -9,7 +9,7 @@ use crate::presets::Recorder;
 ///
 /// `../README.md` closed the other route: one engine holding two times smears, because a tap
 /// reads per channel while its image is one point. Two engines each holding one time cannot
-/// hit that, and this is the property that says so — set them to different times and each
+/// hit that, and this is the property that says so: set them to different times and each
 /// resolves to its own, with both of *its* lines together.
 #[test]
 fn each_engine_holds_its_own_time_with_both_its_lines_together() {
@@ -50,7 +50,7 @@ fn the_two_grids_are_separate() {
 ///
 /// The reason this plugin exists is a figure at one time against a figure at another. A
 /// preset whose second engine is silent, or whose two engines are set alike, is a Multitap
-/// patch on a panel twice the size — it belongs on the Multitap, where its grid is
+/// patch on a panel twice the size. It belongs on the Multitap, where its grid is
 /// unambiguous for the same reason and the panel is half as tall.
 #[test]
 fn every_preset_needs_both_engines() {
@@ -156,7 +156,7 @@ fn one_medium_and_one_sweep_reach_both_engines() {
     assert_eq!(a.flavour, b.flavour);
     assert_eq!(a.mod_rate_hz, b.mod_rate_hz);
     // Depth is in milliseconds of the engine's own base time, so one Depth knob gives two
-    // figures — which is the point: a sweep is a fraction of the line it sits on.
+    // figures, which is the point: a sweep is a fraction of the line it sits on.
     assert!(a.mod_depth_ms > 0.0 && b.mod_depth_ms > a.mod_depth_ms);
 
     // One of each in the parameter list, not two.
@@ -179,9 +179,8 @@ fn one_medium_and_one_sweep_reach_both_engines() {
 
 /// `Near and Far` is still near against far, now that the medium is shared.
 ///
-/// It used to buy the distinction twice: two characters and two dampings. One of those
-/// is gone, so this checks the one that remains actually carries it — a bright figure in
-/// front of a dark one is a damping cutoff, not a device.
+/// The distinction is bought once, by the per-engine damping, so this checks that it
+/// carries: a bright figure in front of a dark one is a damping cutoff, not a device.
 #[test]
 fn near_and_far_keeps_its_distance_through_one_medium() {
     let preset = PRESETS
@@ -301,7 +300,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),

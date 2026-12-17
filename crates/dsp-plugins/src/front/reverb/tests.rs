@@ -43,8 +43,8 @@ fn the_reverb_front_end_shows_the_six_groups_it_owns() {
 /// Every parameter the Lab has is either shown by this panel or in a held group.
 ///
 /// `held_groups` is a hand-written list, and a hand-written list of groups is a list
-/// that falls behind the struct. It has to be one — a held group is by definition not
-/// in `param_map`, so there is nothing to derive it from — but the Lab's own parameter
+/// that falls behind the struct. It has to be one, a held group is by definition not
+/// in `param_map`, so there is nothing to derive it from, but the Lab's own parameter
 /// set is the full set, so shown plus held has to come back to it exactly.
 ///
 /// Without this, a group added to the struct and forgotten here is a group whose
@@ -125,7 +125,7 @@ fn waking_a_held_group_brings_its_smoothers_to_its_values() {
 /// The two guards above check the mechanism; this one checks the symptom, because the
 /// fault that prompted them was reported as "no sound at any Mix" and neither the
 /// parameter count nor the measure crate's bins could see it. Those bins drive
-/// `dsp_core` directly, so they never touch a smoother a wrapper was meant to wake —
+/// `dsp_core` directly, so they never touch a smoother a wrapper was meant to wake,
 /// the whole class of fault lived in the gap between the two crates' tests.
 #[test]
 fn the_reverb_passes_audio_at_its_default_setting() {
@@ -187,11 +187,9 @@ fn the_reverb_passes_audio_at_its_default_setting() {
 
 /// The Reverb opens at the dense end, and the axis still runs the whole way down.
 ///
-/// This used to read the Delay's own defaults as the other end — one axis, two plugins,
-/// which was ADR-0028 expressed as two starting points. The Delay is a chain over
-/// `StereoDelay` now and carries no continuum at all (`../README.md`), so the pair is gone and
-/// what is left to check is the part that still holds: this front end starts at the
-/// cloud, and the identity end is a control away rather than a second signal path.
+/// The Delay is a chain over `StereoDelay` and carries no continuum (`../README.md`), so what
+/// is checked here is the half that still holds: this front end starts at the cloud, and the
+/// identity end is a control away rather than a second signal path.
 /// `engine::tests::every_region_is_reachable_with_the_controls` is where the walk down
 /// that axis is checked.
 #[test]

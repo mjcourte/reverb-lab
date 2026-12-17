@@ -23,9 +23,9 @@ use nice_plug::prelude::*;
 
 /// The band of delay times the Lab's time controls span, which is one band.
 ///
-/// It was a four-way selector — flange, chorus, short, long — because a single control
-/// covering 0.1 ms to 2 s is four decades on one slider and the flanger end of it is
-/// unusable in a host's generic UI. The selector bought resolution at the short end for
+/// One band rather than the four-way selector flange, chorus, short and long were, which
+/// bought resolution at the short end because a single control covering 0.1 ms to 2 s is
+/// four decades on one slider. The selector bought resolution at the short end for
 /// the presets that lived there, and those presets are a plugin's own subject now: the
 /// Modulation front end sweeps in clock space, the Delay holds two times, and what is
 /// left here is a delay into a reverb, whose times start at a few tens of milliseconds
@@ -56,8 +56,8 @@ pub fn delay_norm_from_ms(ms: f32) -> f32 {
 ///
 /// REAPER has no mono tracks, so a mono source arrives as two identical channels and the
 /// plugin cannot tell that from genuinely stereo material. This says which it is, and that
-/// is **all** it says. The output's width is the patch's business — pans, spread, two
-/// times, a cross-feed — rather than a fourth entry in a menu (`front/README.md`).
+/// is **all** it says. The output's width is the patch's business, pans, spread, two
+/// times, a cross-feed, rather than a fourth entry in a menu (`front/README.md`).
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputMode {
     /// Sum the two channels and feed one signal in. The usual choice for a mono source,
@@ -72,10 +72,10 @@ pub enum InputMode {
 impl InputMode {
     /// The same choice as the engine understands it.
     ///
-    /// The engine's [`Channels`] still answers three questions — sum the input, sum the
-    /// output, keep the sides apart — because `dsp-measure` reaches all four of its
-    /// combinations and a measurement of one is not a measurement of another. What
-    /// narrowed is what a *panel* offers, which is this crate's business.
+    /// The engine's [`Channels`] answers three questions, whether to sum the input, whether
+    /// to sum the output and whether to keep the sides apart, because `dsp-measure` reaches
+    /// all four combinations and a measurement of one is not a measurement of another. What
+    /// a *panel* offers is narrower, which is this crate's business.
     pub(crate) fn from_core(channels: Channels) -> Self {
         if channels.stereo_in() {
             Self::Stereo
@@ -281,7 +281,7 @@ impl TempoDivision {
     /// only ceiling on its rate is whatever its own Rate control already states.
     ///
     /// So the clamp is the caller's, and it has to be: the three sweeps do not share a
-    /// range — a 1/32 at 200 bpm is 26.7 Hz, past the top of all of them. Clamping here
+    /// range, a 1/32 at 200 bpm is 26.7 Hz, past the top of all of them. Clamping here
     /// to any one of their ranges would quietly impose it on the others.
     ///
     /// The tempo is clamped, as it is there, because a host that reports zero would
@@ -295,13 +295,13 @@ impl TempoDivision {
 /// How fast a sweep runs: its own Rate knob, or the host's tempo through a division.
 ///
 /// Shared by the three sweeps because all three ask it the same way, and because each
-/// one's panel asks it too — the scope draws whatever this returns, so a synced sweep is
+/// one's panel asks it too, the scope draws whatever this returns, so a synced sweep is
 /// drawn synced and the picture cannot disagree with what is played.
 ///
 /// The range is the caller's to pass. [`TempoDivision::rate_hz`] does not clamp, and the
 /// three do not share a range; a 1/32 at 200 bpm is 26.7 Hz and lands on whichever
-/// ceiling the caller has. That is the honest outcome — the division is faster than that
-/// effect goes — and it is why the clamp cannot live one level down.
+/// ceiling the caller has. That is the honest outcome, the division is faster than that
+/// effect goes, and it is why the clamp cannot live one level down.
 pub(crate) fn swept_rate_hz(
     free_hz: f32,
     div: TempoDivision,
@@ -341,9 +341,9 @@ pub(crate) fn set_host_tempo(cell: &AtomicU32, bpm: f32) {
 /// Host-facing mirror of [`LfoShape`], so `dsp-core` stays free of plugin deps.
 ///
 /// Three landmarks on a continuous axis, offered here as a menu because the panels that
-/// use it — the Lab's matrix modulation and the Tremolo — want one of the three and have
-/// no use for the places between them. The front end that does wants a knob instead, and
-/// takes [`LfoShape::position`] rather than this.
+/// use it, the Lab's matrix modulation and the Tremolo, want one of the three and have no
+/// use for the places between them. The front end that does wants a knob instead, and takes
+/// [`LfoShape::position`] rather than this.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModShape {
     #[name = "Sine"]
@@ -414,7 +414,7 @@ impl LineCount {
     }
 }
 
-/// Where the gate sits in the chain (the R18 item).
+/// Where the gate sits in the chain.
 ///
 /// Two useful positions and they are different devices. Across the wet output it is the
 /// gated-reverb sound: the tail is cut off rather than allowed to decay. Ahead of the
@@ -540,8 +540,8 @@ mod tests {
         }
     }
 
-    /// The band has to hold the sounds this front end is for — a delay into a reverb,
-    /// whose times run from a slap to a couple of seconds — and must not ask the lines
+    /// The band has to hold the sounds this front end is for, a delay into a reverb,
+    /// whose times run from a slap to a couple of seconds, and must not ask the lines
     /// for more than they were allocated.
     #[test]
     fn the_range_is_musically_and_physically_sane() {
@@ -567,9 +567,9 @@ mod tests {
         use InputMode::*;
         assert!(!Mono.to_core().stereo_in());
         assert!(Stereo.to_core().stereo_in());
-        // Neither touches the output. Width is the patch's business — pans, spread, two
-        // times, a cross-feed — and a menu that also decided it was a second place to set
-        // the same thing. See `front/README.md`.
+        // Neither touches the output. Width is the patch's business: pans, spread, two
+        // times and a cross-feed, so a menu that also decided it would be a second place to
+        // set the same thing. See `front/README.md`.
         assert!(!Mono.to_core().mono_out());
         assert!(!Stereo.to_core().mono_out());
         assert!(!Mono.to_core().isolate_sides());

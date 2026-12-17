@@ -1,6 +1,6 @@
 //! What a delay's sweep does, as points a [`scope`](super::scope) can draw.
 //!
-//! Built from [`Lfo`] and [`swept_position`] — the same two pieces `StereoDelay` runs —
+//! Built from [`Lfo`] and [`swept_position`], the same two pieces `StereoDelay` runs,
 //! rather than from a formula written out again here. A picture drawn from its own idea of
 //! the waveform is a second implementation of it, and the first time the two disagree the
 //! picture is the one that convinces.
@@ -10,15 +10,15 @@
 //! and the reason is a delay with two lines: a left side at 40 ms and a right at 900 ms
 //! share no useful absolute window, so a box that held both would show two flat lines at
 //! opposite edges. Deviation puts them on one axis about a zero baseline, where the question
-//! a stereo sweep actually raises — do the two sides swing together or against each other,
-//! and by the same amount — is the thing the picture answers.
+//! a stereo sweep actually raises, whether the two sides swing together or against each
+//! other and by the same amount, is the thing the picture answers.
 //!
 //! It also makes the mapping visible. Under [`ModMapping::Linear`] two voices at different
 //! resting times draw the same curve, offset only by phase, because the depth is in
 //! milliseconds and milliseconds is what is added. Under [`ModMapping::Clock`] they do not:
 //! the reciprocal reaches further out than in, and further still from a longer resting time,
-//! so the curves separate. That is a real difference between a digital chorus and a
-//! bucket-brigade one, and before this it was not visible anywhere.
+//! so the curves separate, which is a real difference between a digital chorus and a
+//! bucket-brigade one.
 
 use dsp_core::{swept_position, Lfo, ModMapping};
 
@@ -154,7 +154,7 @@ mod tests {
     ///
     /// Not that one line swings further: `base / (1 - delta * m)` with `delta = depth / base`
     /// gives both lines very nearly the stated depth, because `delta * base` is the depth by
-    /// construction. What the reciprocal changes is the *shape* — the rise away from the
+    /// construction. What the reciprocal changes is the *shape*, the rise away from the
     /// resting time is longer than the fall towards it, and by a margin that grows with the
     /// depth as a fraction of the time. A 3 ms depth is a fifteenth of 40 ms and a three
     /// hundredth of 900 ms, so the short line is visibly asymmetric where the long one is

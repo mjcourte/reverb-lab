@@ -1,7 +1,7 @@
 //! The player's own presets, as a row every panel can draw.
 //!
 //! One widget rather than eleven, because the factory picker already taught that lesson:
-//! each front end grew its own and they drifted — one of them compared the patch against a
+//! each front end grew its own and they drifted, one of them compared the patch against a
 //! snapshot taken a frame too early and showed nothing at all for weeks. There is no
 //! per-plugin behaviour here to justify a second copy, only a different set of parameters,
 //! and that is an argument.
@@ -71,7 +71,7 @@ impl UserBank {
 /// window is sized to its controls here, so a header that does not fit the smallest panel
 /// is a header that resizes it.
 ///
-/// `groups` is every group the front end owns, held ones included — see
+/// `groups` is every group the front end owns, held ones included. See
 /// [`crate::userpresets`] for why a preset that skipped them would not be one.
 pub(crate) fn user_bank_row(
     ui: &mut egui::Ui,

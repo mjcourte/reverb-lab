@@ -253,8 +253,8 @@ pub const PRESETS: &[Preset] = &[
                beat; what changes is their edges.",
         // The simplest panel in the set is the best place to hear what diffusion does:
         // one line, one tap, no grid and no cross-feed, so the smear is the only thing
-        // happening. Feedback is high enough for the laps to accumulate — the smearing is
-        // in the loop, so it compounds — and still well short of where a diffused delay
+        // happening. Feedback is high enough for the laps to accumulate, the smearing is
+        // in the loop, so it compounds, and still well short of where a diffused delay
         // stops being a delay (`dsp-core/src/effects/stereo_delay/README.md`).
         sync: true,
         div: TempoDivision::Quarter,

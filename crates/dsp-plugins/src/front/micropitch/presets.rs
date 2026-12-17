@@ -1,8 +1,7 @@
 //! The named settings, arranged by how far apart the two sides sit.
 //!
-//! Local figures rather than a `dsp_core::Settings`, for the reason issue #74 gives: a
-//! resolved preset carries what a component needs and not what a control offers, and a
-//! front end's preset is a position for every one of its controls.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
 //! The machines these borrow from are set in ratios where this is set in cents, and the
 //! two scales are one statement: a ratio of `r` is `1200 * log2(r)` cents. So a hair

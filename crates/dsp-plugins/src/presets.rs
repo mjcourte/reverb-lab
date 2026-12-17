@@ -7,14 +7,12 @@
 //!
 //! **Two parameters are deliberately exempt: the two mutes.** They are monitoring rather
 //! than sound, and the workflow they exist for is auditioning one half while moving
-//! through presets — which a preset that cleared them would break on every click. The risk
+//! through presets, which a preset that cleared them would break on every click. The risk
 //! the rule guards against is a preset that sounds wrong for an invisible reason, and these
 //! two are not invisible: the editor lights them, and leaving a preset silent is a state
 //! the user can see they caused. If that ever stops being true, the exemption is the thing
 //! to revisit.
 //!
-//! There were four, until the feed matrix made a solo redundant (R90).
-
 use dsp_core::instrument::presets::PresetId;
 use dsp_core::{Family, Settings};
 use nice_plug::prelude::*;
@@ -76,7 +74,7 @@ impl Surface {
     ///
     /// **Exhaustive, and keyed on [`PresetId`] rather than on the display name.** It was a
     /// match on `name` with a `_` arm, which meant a preset renamed in the core silently
-    /// arrived with the default link flags — wrong controls, no failure anywhere. Ten of
+    /// arrived with the default link flags. Wrong controls, no failure anywhere. Ten of
     /// the twenty-two depended on that match. Keying on the id makes a rewording harmless
     /// and, because there is no catch-all, makes adding a preset a compile error here until
     /// somebody decides what it should look like (ADR-0053).
@@ -168,8 +166,8 @@ impl Preset {
     /// Split per group because a front end may only write what the host knows about.
     /// `GuiContext::raw_set_parameter_normalized` matches the pointer against the
     /// registered set and its `None` arm is a debug assertion, so a front end that holds a
-    /// group it does not expose — which is how the engine-backed front ends keep one chain
-    /// without one panel (ADR-0053) — must not write that group here. Calling only the
+    /// group it does not expose, which is how the engine-backed front ends keep one chain
+    /// without one panel (ADR-0053), must not write that group here. Calling only the
     /// writers for the groups it composes is what makes that structural rather than a rule
     /// somebody remembers.
     pub fn apply(&self, p: &LabParams, setter: &ParamSetter) {
@@ -393,7 +391,7 @@ pub fn all() -> Vec<Preset> {
 /// this nothing could see that list: a test that re-declares the writes by hand proves its
 /// own table and not the code, which is how three front ends came to state a rate in hertz
 /// and leave Sync alone. The write lands on the parameter as a host's would, and the
-/// parameter's own `name()` goes on the list — keyed on the parameter for the reason
+/// parameter's own `name()` goes on the list, keyed on the parameter for the reason
 /// `every_parameter_explains_itself` is (ADR-0018): it is the only thing that knows, so a
 /// gap is a failing test rather than an omission nobody sees.
 #[cfg(test)]

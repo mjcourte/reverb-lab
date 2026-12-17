@@ -1,9 +1,10 @@
 //! The named tanks, arranged by how big they are.
 //!
-//! Local figures rather than a `dsp_core::Settings`, for the reason issue #74 gives.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
 //! There are few of them and they are close together on purpose. A spring reverb is not a
-//! versatile effect — the whole of it is one tank in one box — so a long list of presets
+//! versatile effect, the whole of it is one tank in one box, so a long list of presets
 //! would be claiming a range the structure does not have.
 
 use super::SpringParams;

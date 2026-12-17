@@ -18,8 +18,8 @@ const BLOCK: usize = 64;
 /// A tone, long enough to hold several cycles of the slowest preset worth testing.
 ///
 /// Loud on purpose. Every stage in a `Character` block is normalised to pass a quiet
-/// signal unchanged, so how much a medium does — and how far apart two of them measure —
-/// is a fact about the level reaching them as much as about the drive. At a peak of 0.2
+/// signal unchanged, so how much a medium does, and how far apart two of them measure, is a
+/// fact about the level reaching them as much as about the drive. At a peak of 0.2
 /// the transistor amplifier is within 0.004 of a wire, which would make
 /// `every_medium_measures_apart_from_the_others_without_a_line` a test of the test
 /// signal. `--bin trem` has the table across three levels.
@@ -33,7 +33,7 @@ fn tone(len: usize) -> Vec<f32> {
 ///
 /// Deliberately the same three steps `process` takes, in the same order, written once
 /// here: a test that assembled a different chain would be measuring a plugin that does
-/// not ship. The smoothers are not run — a preset's mix is a constant, and the ramp is
+/// not ship. The smoothers are not run, a preset's mix is a constant, and the ramp is
 /// `nice_plug`'s business rather than this chain's.
 fn run(s: &CycleSetting, mix: f32, len: usize) -> (Vec<f32>, Vec<f32>) {
     run_on(s, mix, &tone(len))
@@ -118,7 +118,7 @@ fn two_tones(n: usize) -> Vec<f32> {
 
 /// How far the level swings, as a fraction of its peak.
 ///
-/// RMS over a window that is a whole number of cycles of both tones — 640 samples is two
+/// RMS over a window that is a whole number of cycles of both tones, 640 samples is two
 /// of the 150 Hz and forty of the 3 kHz at this rate. A window that is not makes the low
 /// tone's RMS ripple by a few per cent as its phase walks through, which is the same
 /// order as the effect being looked for.
@@ -167,7 +167,7 @@ fn the_tremolo_front_end_owns_only_what_it_uses() {
 
 /// Mix is Depth while the path is linear, to the last bit.
 ///
-/// The blend is `dry(1-m) + dry*g*m`, which is `dry` times `(1-m) + g*m` — an affine map
+/// The blend is `dry(1-m) + dry*g*m`, which is `dry` times `(1-m) + g*m`, an affine map
 /// of the gain, and the gain law is itself affine in the oscillator, so the composition is
 /// the same law at depth `d*m`. Both channels take the same map, so a stereo offset does
 /// not rescue it either: an auto-pan blended halfway is a shallower auto-pan and not a
@@ -226,7 +226,7 @@ fn the_amplifier_is_what_makes_mix_a_control_of_its_own() {
 /// Clean at any character is a wire around the oscillator, bit for bit.
 ///
 /// Clean is the absence of a medium rather than a medium of its own, so the knob beside it
-/// has nothing to drive — which is why the panel greys it out, and why that is honest
+/// has nothing to drive, which is why the panel greys it out, and why that is honest
 /// rather than decorative.
 #[test]
 fn character_moves_a_medium_and_does_nothing_at_all_on_clean() {
@@ -256,14 +256,14 @@ fn character_moves_a_medium_and_does_nothing_at_all_on_clean() {
 /// Every medium still measures apart from the others with no delay line under it.
 ///
 /// The reason this is a test and not a comment: a bucket brigade's clock coupling and its
-/// register's wobble both live on the line, and there is no line here — so the Analog
+/// register's wobble both live on the line, and there is no line here, so the Analog
 /// flavour arrives with two of its four facts missing, and the question of whether what is
 /// left is still a sound of its own is a measurement. `dsp-core`'s own
 /// `no_two_flavours_sound_the_same_at_full_amount` makes the same check with a line under
 /// it; this is the one that covers the panel actually shipped.
 ///
 /// The claim names a level, and has to. A clipper with nothing to clip is a wire, which
-/// is true of every saturator and is not a flavour collapsing — so this asks the question
+/// is true of every saturator and is not a flavour collapsing, so this asks the question
 /// at a level a player would actually send, which is what `tone` is loud for.
 ///
 /// If this ever fails at that level, the honest fix is to stop offering the medium that
@@ -340,7 +340,7 @@ fn the_picture_is_the_gain_the_audio_gets() {
     cycle::configure(&mut trem, &s);
     for (k, (want_l, want_r)) in trace.rows[0].iter().zip(&trace.rows[1]).enumerate() {
         // One sample at a time, so each block's first sample is the one the oscillator is
-        // read at — which is the point the trace records.
+        // read at, which is the point the trace records.
         let (mut l, mut r) = (vec![1.0f32], vec![1.0f32]);
         trem.process_in_place(&mut l, &mut r);
         assert_eq!((l[0], r[0]), (*want_l, *want_r), "point {k}");
@@ -399,7 +399,7 @@ fn the_crossover_decides_nothing_while_there_is_one_band() {
 /// The bands in opposition steady the level, through the chain the panel ships.
 ///
 /// `dsp-core` measures the balance swinging; what matters here is the half a listener
-/// notices first — that a harmonic tremolo at full depth does not pulse the way a plain
+/// notices first. That a harmonic tremolo at full depth does not pulse the way a plain
 /// one does, which is why it is a different effect and not a deeper setting of this one.
 #[test]
 fn a_harmonic_tremolo_pulses_far_less_than_the_plain_one() {
@@ -443,7 +443,7 @@ fn zero_depth_is_a_flat_trace_at_unity() {
 /// Written first as "the three shape controls move it", and the measurement said no: a
 /// square costs exactly what a sine does, to six figures. Every shape on the axis is odd
 /// about its zero crossings and the skew warp is odd about the same two points, so the
-/// oscillator's average over a cycle is zero at any shape and any skew — and the gain law
+/// oscillator's average over a cycle is zero at any shape and any skew, and the gain law
 /// is affine in it, so the average gain is `1 - depth/2` whatever those two are set to.
 /// Bias is the one control that is *not* an odd operation, which is why it is the one that
 /// moves the line.
@@ -578,7 +578,7 @@ fn every_preset_pulses_and_the_panner_pans() {
 ///
 /// The Shape panel is as wide as its picture, and the row above it is as wide as four
 /// sections of knobs; nothing makes those agree except choosing [`SCOPE_WIDTH`] so they
-/// do. Ragged panel edges read as a mistake — `every_section_panel_is_the_same_width`
+/// do. Ragged panel edges read as a mistake, and `every_section_panel_is_the_same_width`
 /// exists for the same reason, one tier up.
 ///
 /// Measured rather than modelled. `editor::section`'s own comment is the warning: hand
@@ -618,7 +618,7 @@ fn the_scope_is_as_wide_as_the_row_of_sections_above_it() {
 /// A preset states its rate in hertz, so loading one takes the Rate knob back from Sync.
 ///
 /// Left on, `TempoDivision` decides the rate and the preset's own figure reaches nothing,
-/// while `knob_switched` draws the division in that cell — so the control holding the
+/// while `knob_switched` draws the division in that cell, so the control holding the
 /// figure is not even on the panel to disagree with. A patch that loaded that way would be
 /// a speed nobody wrote, under a name that claims one.
 ///
@@ -665,7 +665,7 @@ fn every_preset_takes_the_rate_knob_back_from_sync() {
 /// that are not the patch: Out Gain is the track's level, and Trem Div is read only by a
 /// synced patch, which the test above establishes no preset here loads.
 ///
-/// The failure this guards is a preset writing a control the panel does not draw — a
+/// The failure this guards is a preset writing a control the panel does not draw, a
 /// setting nobody could get back to by hand, and nothing would say it had moved.
 #[test]
 fn every_control_is_either_a_presets_business_or_declared_exempt() {
@@ -676,7 +676,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),
@@ -688,7 +688,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 /// Split is the tremolo's other greyed knob, and a preset may not move it unseen.
 ///
 /// With Bands at zero there is one band, the crossover decides nothing and the panel greys
-/// the knob. A preset landing there may still write it — every one of them does — but only
+/// the knob. A preset landing there may still write it, every one of them does, but only
 /// to the figure the knob already holds, so nothing changes behind the grey. The sibling
 /// claim for Character is in `every_preset_is_a_patch_of_its_own`.
 #[test]

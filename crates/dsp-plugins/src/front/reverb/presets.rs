@@ -1,8 +1,8 @@
 //! Which presets this front end offers, and what loading one writes.
 //!
 //! Unlike the other front ends' preset modules, there is no table here. These presets are
-//! the core's own — a [`Preset`] carries a whole [`Settings`](dsp_core::Settings), and the
-//! Lab plays the same ones — so what this module owns is the two decisions the Reverb makes
+//! the core's own, a [`Preset`] carries a whole [`Settings`](dsp_core::Settings), and the
+//! Lab plays the same ones, so what this module owns is the two decisions the Reverb makes
 //! about them: which of them are its, and which of its parameter groups a load may write.
 //!
 //! Both were written out twice before this module existed, once in the picker and once in

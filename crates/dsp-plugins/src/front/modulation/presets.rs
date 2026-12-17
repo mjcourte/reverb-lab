@@ -1,10 +1,7 @@
 //! The named starting points this front end offers.
 //!
-//! Figures rather than a `dsp_core::Settings`: a front end that is a chain over components
-//! has no engine for one to resolve against, which is issue #74 and why `README.md` calls
-//! these re-cut rather than re-tagged. Every field is a control on the
-//! panel, deliberately — a preset that set something the panel does not show would be a
-//! patch nobody could get back to by hand.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 
 use nice_plug::prelude::*;
 
@@ -37,7 +34,7 @@ const OFF: Voice = Voice {
 ///
 /// Its own type, holding figures rather than a `dsp_core::Settings`: see the module header
 /// for why a front end that is a chain over components has nothing for one to resolve
-/// against. Every field is a control on the panel, deliberately — a preset that set
+/// against. Every field is a control on the panel, deliberately, a preset that set
 /// something the panel does not show would be a patch nobody could get back to by hand.
 pub struct Preset {
     pub name: &'static str,
@@ -109,7 +106,7 @@ impl Preset {
         setter.end_set_parameter(&p.flavour);
 
         // Left on, the division would decide the rate and `rate_hz` above would reach
-        // nothing — and `knob_switched` draws the division in that cell instead, so the
+        // nothing, and `knob_switched` draws the division in that cell instead, so the
         // knob holding the figure is not even on the panel to disagree with.
         setter.begin_set_parameter(&p.sync);
         setter.set_parameter(&p.sync, false);
@@ -193,8 +190,8 @@ pub const PRESETS: &[Preset] = &[
             OFF,
         ],
     },
-    // The SDD-320's four push-buttons. They differ in exactly two numbers — how far the
-    // sweep goes and how fast — so they are written out as four rather than built by a
+    // The SDD-320's four push-buttons. They differ in exactly two numbers, how far the
+    // sweep goes and how fast, so they are written out as four rather than built by a
     // constructor only because every other preset here is a table entry, and a table with
     // one generated row in it reads as though that row were the odd one. The pair of
     // voices in opposition is what makes any of them a Dimension rather than a chorus:
@@ -545,7 +542,7 @@ impl Preset {
     ///
     /// The comparison is against the preset's own declared values rather than a snapshot
     /// taken when it was applied, because a parameter set through the host does not
-    /// necessarily read back inside the same frame — a snapshot would capture the values
+    /// necessarily read back inside the same frame, a snapshot would capture the values
     /// that were on their way out and clear the name immediately.
     ///
     /// The tolerance covers the round trip through normalisation and nothing else. A

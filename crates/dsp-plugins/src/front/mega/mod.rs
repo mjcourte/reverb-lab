@@ -3,7 +3,7 @@
 //! What it is and why it is shaped this way: `README.md`.
 //!
 //! **Two of the Multitap, not one widened.** The obvious way to a bigger delay is to open
-//! the one engine up — two times and eight taps on the structure that already has two
+//! the one engine up, two times and eight taps on the structure that already has two
 //! lines. That route is closed, and `../README.md` is why: a tap reads on each of the stereo
 //! delay's lines while its image is one point, so the moment the two times differ every tap
 //! arrives twice from one place and the layout smears. Widening the engine makes the grid
@@ -450,7 +450,7 @@ impl Plugin for BitShopMega {
         // (`dsp-core/src/primitives/multitap/README.md`).
         //
         // The buses are a block old. A sample-accurate exchange would need the two engines
-        // to be one object, and that object is the network this project already has — which
+        // to be one object, and that object is the network this project already has, which
         // is the generalisation, not this.
         // Double-buffered because each engine reads what the *other* wrote last block, so
         // the first engine's write must not land on the buffer the second has yet to read.
@@ -525,8 +525,7 @@ pub struct MegaApp {
     params: Arc<MegaParams>,
     gui: Option<GuiContext>,
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source
-    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -690,8 +689,8 @@ fn preset_row(
         });
 }
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Mega.measured_size()
 }
@@ -699,12 +698,11 @@ pub fn size() -> (u32, u32) {
 /// The editor state this front end opens with.
 ///
 /// Its own, not `crate::editor::default_state`, which is the Lab's window: this panel
-/// was opening at 1672 by 1080 when it wanted 1192 by 1404 — wider than it needs and
+/// was opening at 1672 by 1080 when it wanted 1192 by 1404. Wider than it needs and
 /// shorter, so the bottom of the tap grids was cut off and the frame fought the content.
 pub fn default_state() -> Arc<EguiEditorState> {
-    // While a panel is being measured the window size is the number being computed, so it
-    // cannot be asked for here. Any size will do then: the editor state does not move a
-    // control.
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
     let (w, h) = if crate::editor::measuring() {
         (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
     } else {

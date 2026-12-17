@@ -2,7 +2,7 @@
 //!
 //! Two numbers, both in decibels: the level leaving the plugin, and the gain reduction its
 //! dynamics are applying. Neither is a parameter. Nothing sets them, no host automates
-//! them, and a saved patch does not carry them — so they travel beside the parameters in
+//! them, and a saved patch does not carry them, so they travel beside the parameters in
 //! an `Arc` of their own rather than inside them, the way the editor's own state does.
 //!
 //! `editor/README.md` is why this is not a parameter, and why the ballistics are here.
@@ -55,7 +55,7 @@ fn db(amplitude: f32) -> f32 {
 
 /// The two readings a panel draws, written by the audio thread and read by the editor.
 ///
-/// Relaxed ordering throughout. Each number stands alone — nothing is published *with*
+/// Relaxed ordering throughout: each number stands alone, and nothing is published *with*
 /// them, and a panel that drew a level from one block and a reduction from the next would
 /// be showing what it would have shown a frame later anyway.
 #[derive(Debug)]

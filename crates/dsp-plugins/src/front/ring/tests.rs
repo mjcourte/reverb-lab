@@ -39,7 +39,7 @@ fn the_carrier_knob_covers_exactly_the_components_own_ceiling() {
 /// There is no Mix on this panel, and there must not be one.
 ///
 /// Blending the dry against the wet at `m` is the gain law again at depth `m * depth`, so
-/// a Mix knob here would be a second copy of Depth under another name — two controls that
+/// a Mix knob here would be a second copy of Depth under another name, two controls that
 /// cannot disagree, and a patch reachable two ways. The component's
 /// `a_blend_against_the_dry_is_this_control_again` is the arithmetic; this is the promise
 /// that nobody adds the knob anyway, and it walks `param_map` rather than a list written
@@ -196,7 +196,7 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
 /// A preset's stereo offset converts to the turns the component takes.
 ///
 /// The control reads in degrees and the component takes turns, and the conversion lives in
-/// two places — `process` and [`Preset::stereo_turns`]. A preset at a quarter turn that
+/// two places: `process` and [`Preset::stereo_turns`]. A preset at a quarter turn that
 /// reached the component as something else would be a width nobody chose.
 #[test]
 fn a_quarter_turn_of_stereo_reads_as_a_quarter_turn() {
@@ -211,7 +211,7 @@ fn a_quarter_turn_of_stereo_reads_as_a_quarter_turn() {
 ///
 /// What `process` does to audio, through the one function that hands the panel's settings
 /// to the carrier. At full depth the input tone is suppressed and the two sidebands are
-/// what is left, so the output is loud and shares almost nothing with what went in — which
+/// what is left, so the output is loud and shares almost nothing with what went in, which
 /// is the check that would fail if a control reached the component wrong, or did not reach
 /// it at all. The equivalent of the Reverb's own default-setting test, which exists
 /// because that plugin once shipped silent.
@@ -243,7 +243,7 @@ fn the_plugin_modulates_at_the_setting_it_opens_on() {
 ///
 /// Degrees on the panel, turns in the component, and one conversion between them. At the
 /// top of the knob's travel the two carriers are in opposition, which is the setting whose
-/// cost the component's own test states — so a conversion that was out by a factor would
+/// cost the component's own test states, so a conversion that was out by a factor would
 /// put that cost somewhere other than where the panel says it is.
 #[test]
 fn the_top_of_the_stereo_knob_reaches_half_a_turn() {
@@ -273,7 +273,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),
@@ -284,8 +284,8 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
 /// The picture is the gain law, not a drawing of the oscillator.
 ///
-/// The module header makes two arithmetic claims about that law — the gain averages
-/// `1 - depth` over a cycle and bottoms out at `1 - 2 depth` — and the trace is the place a
+/// The module header makes two arithmetic claims about that law, the gain averages
+/// `1 - depth` over a cycle and bottoms out at `1 - 2 depth`, and the trace is the place a
 /// reader meets them. If the picture and the claims ever disagree, one of them is wrong and
 /// the picture is the one people will believe.
 #[test]

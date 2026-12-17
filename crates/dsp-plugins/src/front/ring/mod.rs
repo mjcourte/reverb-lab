@@ -1,6 +1,6 @@
 //! The Ring front end: one carrier, and the three effects it reaches.
 //!
-//! A chain over [`dsp_core::RingMod`] and nothing else — no network, no delay line, no
+//! A chain over [`dsp_core::RingMod`] and nothing else, no network, no delay line, no
 //! second stage. The shortest signal path in the suite: multiply, then the output level.
 //!
 //! **Tremolo, amplitude modulation and ring modulation are one control here, not three
@@ -23,8 +23,8 @@
 //! **Sync reaches one of the three regions and not the others**, which is the honest shape
 //! of it: the fastest division a host offers is still near the bottom of hearing, so a
 //! synced carrier is a tremolo in time with the track and cannot be anything else. That is
-//! worth having — the slow end of this axis *is* a tremolo, and a tremolo wants to be in
-//! time — and it is why the division sits in the Rate knob's own cell rather than on a row
+//! worth having, the slow end of this axis *is* a tremolo, and a tremolo wants to be in
+//! time, and it is why the division sits in the Rate knob's own cell rather than on a row
 //! that would speak for the whole panel.
 //!
 //! **The shape axis is a timbre control at audio rate, and it is what folds.** A sine
@@ -63,7 +63,7 @@ use crate::units::{
 use crate::VENDOR_NAME;
 use dsp_core::{ring_region, DenormalGuard, LfoShape, RingMod, RingRegion, MAX_CARRIER_HZ};
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Ring";
 
 /// How small the window may be dragged. Below this the knob rows start to wrap.
@@ -76,8 +76,8 @@ pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(560.0, 200.0);
 /// it is where one of the three names lives.
 const MIN_CARRIER_HZ: f32 = 0.05;
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Ring.measured_size()
 }
@@ -226,9 +226,8 @@ impl Default for RingParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    // While a panel is being measured the window size is the number being computed, so
-    // it cannot be asked for here. Any size will do then: the editor state does not move
-    // a control.
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
     let (w, h) = if crate::editor::measuring() {
         (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
     } else {
@@ -241,7 +240,7 @@ pub fn default_state() -> Arc<EguiEditorState> {
 ///
 /// One derivation, so the region the readout names is the region being played. Two would be
 /// two chances to decide what Sync means, and the label would then describe a plugin that
-/// does not exist — `tremolo::cycle` is the same argument on the gain side.
+/// does not exist; `tremolo::cycle` is the same argument on the gain side.
 pub fn carrier_hz(p: &RingParams) -> f32 {
     swept_rate_hz(
         p.carrier.value(),
@@ -422,8 +421,7 @@ pub struct RingApp {
     gui: Option<GuiContext>,
     /// Which preset the picker is showing, which is editor state and not a parameter.
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source and
-    /// so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -457,7 +455,7 @@ impl NiceEguiApp for RingApp {
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
-/// See `tremolo::panel` for why `ui` cannot be that entry point.
+/// `tremolo::panel` is why `ui` cannot be that entry point.
 pub fn panel(
     ui: &mut egui::Ui,
     p: &RingParams,

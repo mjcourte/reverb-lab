@@ -1,9 +1,7 @@
 //! The named starting points this front end offers.
 //!
-//! Figures rather than a `dsp_core::Settings`: a front end that is a chain over components
-//! has no engine for one to resolve against, which is issue #74. Every field is a control
-//! on the panel, deliberately — a preset that set something the panel does not show would
-//! be a patch nobody could get back to by hand.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
 //! Out Gain is the one control a preset never writes. A preset is a sound, and one that
 //! reached the output level would undo a level set for the track rather than for the patch.
@@ -78,7 +76,7 @@ impl Preset {
         setter.end_set_parameter(&p.medium);
 
         // Left on, the division would decide the rate and `rate_hz` above would reach
-        // nothing — and `knob_switched` draws the division in that cell instead, so the
+        // nothing, and `knob_switched` draws the division in that cell instead, so the
         // knob holding the figure is not even on the panel to disagree with.
         setter.begin_set_parameter(&p.sync);
         setter.set_parameter(&p.sync, false);

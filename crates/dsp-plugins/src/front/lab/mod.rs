@@ -1,9 +1,8 @@
 //! The Lab: every column and every preset family at once (ADR-0053).
 //!
 //! The one front end that registers all of [`crate::LabParams`] rather than a cut of it.
-//! It used to carry an `Application` selector that showed one slice of its columns at a
-//! time; the slices are plugins of their own now (ADR-0053), so the selector was a menu
-//! whose every entry led somewhere the host already lists.
+//! There is no slice selector: the slices are plugins of their own (ADR-0053), so a menu of
+//! them would lead only where the host already lists.
 
 pub(crate) mod presets;
 

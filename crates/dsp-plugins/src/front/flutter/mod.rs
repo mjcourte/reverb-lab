@@ -17,13 +17,13 @@
 //! **Two depths, one oscillator.** The sweep reaches two places and they do very
 //! different amounts of work. Release Flutter walks the release time; Sweep walks the
 //! threshold. One oscillator drives both, with a depth each, which is the arrangement the
-//! reverb's network already uses for its three modulators — one gesture, several
+//! reverb's network already uses for its three modulators, one gesture, several
 //! destinations, and no mode deciding which is live.
 //!
 //! **Release Flutter measures as almost nothing, and is here anyway.** `--bin flutter` has
 //! the table: sweeping the release across two octaves earns between -0.40 and +0.05 dB of
 //! extra envelope movement on every program measured, which is to say none. The reason is
-//! structural rather than a tuning problem — release governs how fast gain reduction
+//! structural rather than a tuning problem, release governs how fast gain reduction
 //! recovers and not where it is recovering *to*, so on material that recovers fully
 //! between events it changes the journey and not the destination. It is kept because it
 //! does shift the mean reduction by around half a decibel and because removing it would
@@ -54,14 +54,14 @@ use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
 use dsp_core::{Compressor, DenormalGuard};
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Flutter";
 
 /// How small the window may be dragged. Below this the knobs start to clip.
 pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(520.0, 300.0);
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Flutter.measured_size()
 }
@@ -279,9 +279,8 @@ impl Default for FlutterParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    // While a panel is being measured the window size is the number being computed, so it
-    // cannot be asked for here. Any size will do then: the editor state does not move a
-    // control.
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
     let (w, h) = if crate::editor::measuring() {
         (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
     } else {
@@ -438,8 +437,7 @@ pub struct FlutterApp {
     gui: Option<GuiContext>,
     /// Which preset the picker is showing, which is editor state and not a parameter.
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source and
-    /// so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -468,7 +466,7 @@ impl NiceEguiApp for FlutterApp {
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
-/// See `tremolo::panel` for why `ui` cannot be that entry point.
+/// `tremolo::panel` is why `ui` cannot be that entry point.
 pub fn panel(
     ui: &mut egui::Ui,
     p: &FlutterParams,
@@ -503,7 +501,7 @@ pub fn panel(
             section(ui, "Output", None, |ui| {
                 // The two bars in the row with the two knobs that move them: Out Gain
                 // raises the level bar directly, and Mix decides how much of the
-                // compressed signal — and so how much of the reduction — reaches it. A
+                // compressed signal, and so how much of the reduction, reaches the bar. A
                 // meter section of its own would have put the readings a panel away from
                 // the controls they answer to.
                 knobs(ui, |ui| {
@@ -576,8 +574,8 @@ pub fn panel(
             });
             // The bare cycle beside the four knobs that shape it, because the trace
             // above is the threshold and the threshold stops moving when Sweep is shut.
-            // These four still do something there — the oscillator drives Release
-            // Flutter as well — and this is the only picture that shows it. Minus one
+            // These four still do something there, the oscillator drives Release
+            // Flutter as well, and this is the only picture that shows it. Minus one
             // to one, which is the oscillator's own range: what the two destinations
             // make of it is their scale, not this one.
             ui.horizontal(|ui| {

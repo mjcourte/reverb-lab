@@ -8,7 +8,7 @@ use crate::presets::Recorder;
 /// The front end carries two lines and neither a network nor a tap grid.
 ///
 /// Listed rather than counted, because a count cannot tell a control that moved from one
-/// swapped for another — and this front end has now lost controls twice for different
+/// swapped for another, and this front end has now lost controls twice for different
 /// reasons, which is exactly the case a count would wave through.
 #[test]
 fn the_dual_delay_owns_only_what_it_uses() {
@@ -122,7 +122,7 @@ fn the_sweep_ceiling_follows_the_shorter_line() {
     assert!(sweep_ceiling_ms(4.0, 900.0) < sweep_ceiling_ms(40.0, 900.0));
 
     // At most half the resting time, so the deepest swing still leaves the read pointer at
-    // half the time rather than near zero — the excursion stays bounded by the depth
+    // half the time rather than near zero, the excursion stays bounded by the depth
     // whatever the bias does with it, so this is the floor and not a hope.
     for ms in [0.1f32, 1.0, 10.0, 100.0, 2_000.0] {
         let ceiling = sweep_ceiling_ms(ms, ms);
@@ -140,7 +140,7 @@ fn the_sweep_ceiling_follows_the_shorter_line() {
 
 /// The line is long enough for the longest read the panel can ask for.
 ///
-/// The output tap sits at the time plus the offset, and the offset reaches a whole time —
+/// The output tap sits at the time plus the offset, and the offset reaches a whole time,
 /// so the longest read is twice the longest time, plus the sweep. The delay clamps a read it
 /// cannot serve rather than failing, so getting this wrong is silent: the offset would stop
 /// moving at the end of the line and nothing would say so.
@@ -158,7 +158,7 @@ fn the_line_is_long_enough_for_the_longest_read_the_panel_allows() {
 ///
 /// Two statements of one fact: `SWEEP_MAPPING` is what the picture is drawn with, and the
 /// delay's own mapping is what is heard. They agree today because neither is set and the
-/// default is Linear — the moment the device is allowed to choose one, this is what notices
+/// default is Linear, the moment the device is allowed to choose one, this is what notices
 /// that only half of it was wired.
 #[test]
 fn the_picture_draws_the_mapping_the_delay_plays() {
@@ -256,7 +256,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),
@@ -288,7 +288,7 @@ fn every_preset_has_a_name_and_a_note_of_its_own() {
 /// A synced preset states both divisions, and an unsynced one states its times.
 ///
 /// For a delay the time *source* is part of the patch, which is the opposite of the rule the
-/// sweep front ends follow — there a preset turns Sync off because it states a rate in
+/// sweep front ends follow: there a preset turns Sync off because it states a rate in
 /// hertz, here `Dotted 8th` is named for being locked to the host.
 #[test]
 fn a_preset_decides_its_own_time_source() {
@@ -315,10 +315,9 @@ fn a_preset_decides_its_own_time_source() {
 
 /// Nothing overrules the cross-feed. Independence is a patch, not a mode.
 ///
-/// Dual Mono used to force the pair to zero, which made the menu a second place to set a
-/// control the panel already carries — and a mode that silently moves a knob is the thing
-/// the preset audit kept finding. The two presets that wanted it now say zero in their own
-/// figures (`../README.md`).
+/// A mode that forced the cross-feed pair to zero would be a second place to set a control
+/// the panel already carries, and a mode that silently moves a knob is the fault
+/// `../DEAD-ENDS.md` is about. The two presets that want zero say so in their own figures.
 #[test]
 fn the_input_mode_leaves_the_crossfeed_alone() {
     let p = DelayParams::default();
@@ -335,7 +334,7 @@ fn the_input_mode_leaves_the_crossfeed_alone() {
         );
     }
 
-    // The two presets that used to ask for the mode now ask for the figures.
+    // Both ask for the figures rather than for a mode.
     for name in ["Dual Mono Delay", "Dual Digital"] {
         let preset = super::presets::PRESETS
             .iter()
@@ -366,7 +365,7 @@ fn the_shape_axis_names_its_landmarks() {
 /// feeds **both** lines the same signal unless the source is genuinely stereo, so two lines
 /// at the same time, the same feedback and the same cross-feed hold the same samples for
 /// ever: the output is dead centre and nothing the cross-feed does can part them. `Ping
-/// Pong` shipped like that and measured L == R on every arrival — a centred mono delay
+/// Pong` shipped like that and measured L == R on every arrival, a centred mono delay
 /// wearing a stereo name.
 ///
 /// A preset is dual if any of its four pairs differ, and that is the whole list of ways two
@@ -398,7 +397,7 @@ fn every_preset_actually_uses_both_lines() {
 /// cannot actually tell.
 ///
 /// `every_preset_actually_uses_both_lines` compares the four pairs and calls a preset dual
-/// if any differ. `One Way Cross` differed in its cross-feeds — 0 and 1 — and was still
+/// if any differ. `One Way Cross` differed in its cross-feeds, 0 and 1, and was still
 /// mono, because the two lines' *writes* coincide:
 ///
 /// ```text

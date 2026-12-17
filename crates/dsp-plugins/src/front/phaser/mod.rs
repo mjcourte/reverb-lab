@@ -10,7 +10,7 @@
 //!
 //! The parameters keep the ids, ranges and defaults Modulation's Phase section had, so a
 //! patch written there reads back identically here. The class id does not, so a saved
-//! session reaching for Modulation does not find this — the cost of the split, recorded.
+//! session reaching for Modulation does not find this, the cost of the split, recorded.
 //!
 //! `dsp-core/src/effects/README.md` for why this is its own plugin rather than a position
 //! on Modulation's axis, ADR-0029 for why the sweep is knobs and not a mode switch, and
@@ -47,7 +47,7 @@ use dsp_core::effects::phaser::{MAX_BREAK_HZ, MIN_BREAK_HZ};
 use dsp_core::{DenormalGuard, LfoShape, Phaser};
 use std::sync::atomic::AtomicU32;
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Phaser";
 
 /// How small the window may be dragged. Below this the sections start to clip.
@@ -67,8 +67,8 @@ const SCOPE_HEIGHT: f32 = 190.0;
 /// The box has a border, and the controls hard against it read as part of the drawing.
 const SCOPE_KNOB_GAP: f32 = 10.0;
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Phaser.measured_size()
 }
@@ -132,15 +132,15 @@ impl Default for PhaserParams {
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
             // Eighths at the default tempo is 4 Hz, which is a phaser that moves rather
-            // than one that crawls — the free Rate defaults slower because a knob invites
+            // than one that crawls, the free Rate defaults slower because a knob invites
             // being turned and a division does not.
             sync: BoolParam::new("Notch Sync", false),
             rate_div: EnumParam::new("Notch Div", TempoDivision::Eighth),
 
             // The axis, with the three named shapes as places to stand on it: -1
             // triangle, 0 sine, +1 square. A knob and not a menu, because the places
-            // between them are the point — ADR-0029 and R78, which is why the tremolo's
-            // and the chorus's shapes are knobs too. The readout names a landmark when it
+            // between them are the point (ADR-0029), which is why the tremolo's and the
+            // chorus's shapes are knobs too. The readout names a landmark when it
             // is standing on one, so the panel can still say "Triangle".
             //
             // Triangle rather than the tremolo's sine, because that is where the menu
@@ -373,8 +373,7 @@ pub struct PhaserApp {
     /// automate, and a reloaded session showing no name is telling the truth about a patch
     /// it cannot know the origin of.
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source
-    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -408,7 +407,7 @@ impl NiceEguiApp for PhaserApp {
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
-/// See `tremolo::panel` for why `ui` cannot be that entry point.
+/// `tremolo::panel` is why `ui` cannot be that entry point.
 pub fn panel(
     ui: &mut egui::Ui,
     p: &PhaserParams,
@@ -419,8 +418,7 @@ pub fn panel(
     chrome(ui, "bitshop-phaser", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            // Beside the factory picker, not under it: they answer the same question,
-            // and a player looking for "where are my presets" looks where presets are.
+            // Beside the factory picker, not under it: they answer one question.
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 

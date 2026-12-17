@@ -1,8 +1,7 @@
 //! The named starting points this front end offers.
 //!
-//! Figures rather than a `dsp_core::Settings`, for the reason the other chain front ends
-//! give: a chain over components has no engine for one to resolve against, which is issue
-//! #74. Every field is a control on the panel, deliberately.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
 //! What a preset here is *for* is the pair. A sound that one engine can make belongs on the
 //! [Multitap](../multitap/index.html); these are the ones that need two times at once, which
@@ -290,7 +289,7 @@ const PLAIN: Preset = Preset {
 /// Every named starting point, in the order the list shows them.
 ///
 /// Each one needs both engines. A patch whose second engine is silent, or whose two engines
-/// are set alike, is a Multitap patch on a bigger panel —
+/// are set alike, is a Multitap patch on a bigger panel, and
 /// `every_preset_needs_both_engines` is what keeps one out of this list.
 pub const PRESETS: &[Preset] = &[
     Preset {
@@ -327,7 +326,7 @@ pub const PRESETS: &[Preset] = &[
         },
         // One medium across both. A bucket brigade couples brightness to delay time, so
         // the straight figure and the triplet come out at different brightnesses from one
-        // setting — which is the distinction the two engines used to buy with two.
+        // setting.
         character: 0.4,
         device: Medium::Bbd,
         level_b: 0.7,
@@ -365,9 +364,9 @@ pub const PRESETS: &[Preset] = &[
             ],
             ..PLAIN_ENGINE
         },
-        // One tape machine for both figures, at less character than the far one alone
-        // used to carry, since the near one is now running through it too. Near against
-        // far survives as the thing it was always mostly made of: 11 kHz against 2.8.
+        // One tape machine for both figures, at less character than the far one alone would
+        // take, the near one running through it too. Near against far is mostly the damping:
+        // 11 kHz against 2.8.
         character: 0.45,
         device: Medium::Tape,
         mod_depth: 0.1,

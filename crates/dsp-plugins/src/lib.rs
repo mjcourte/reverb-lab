@@ -26,13 +26,13 @@
 //!
 //! The chain itself is [`dsp_core::Engine`], whose header carries the diagram and the
 //! table of what the feeds reach. It lives there rather than here so that a preset can be
-//! measured through the path it describes (R53); this crate decides what the parameters
+//! measured through the path it describes (ADR-0053); this crate decides what the parameters
 //! are, what the panel shows, and how a host's smoothed values become the engine's level
 //! ramps.
 //!
 //! Five controls decide what you hear: the two input feeds, the send between the halves,
 //! and the two output levels. Series and parallel are positions on them rather than a
-//! routing mode (ADR-0029, R21), and the positions worth knowing are in the engine's
+//! routing mode (ADR-0029), and the positions worth knowing are in the engine's
 //! header.
 //!
 //! A feed and a level are not the same control seen twice: a feed decides what a half is
@@ -86,9 +86,8 @@ pub(crate) const MAX_PREDELAY_MS: f32 = 500.0;
 /// The size the Lab opens at.
 ///
 /// Public because `cargo xtask render` draws at this size by default, and a build tool
-/// guessing the editor size is a build tool that goes stale. It used to be the size of the
-/// background artwork, because the ground was a bitmap the window was built to fit; with
-/// the ground painted it is the size the columns want, and `editor` owns that claim.
+/// guessing the editor size is a build tool that goes stale. The size the columns want,
+/// which `editor` owns.
 pub const DEFAULT_EDITOR_SIZE: (u32, u32) = editor::WINDOW;
 
 use nice_plug::prelude::*;
@@ -144,7 +143,7 @@ mod tests {
     /// which is sound because the platform form is the same bytes permuted within the
     /// GUID's fields, and a permutation is injective. Searching a built bundle for one of
     /// these as text finds nothing for that same reason, which is not a sign the plugin is
-    /// missing — the factory carries the names.
+    /// missing, the factory carries the names.
     #[test]
     fn every_exported_plugin_has_an_identity_of_its_own() {
         use crate::front::delay::BitShopDelay;
@@ -209,7 +208,7 @@ mod tests {
         // nothing could notice a front end exported but missing from these lists because
         // the macro exposes no list to compare against. True of the macro, false of the
         // crate: `FrontEnd::ALL` is that list, since a front end has to be in it to be
-        // drawn, rendered, or scanned for glyphs. The spring is why this changed — it was
+        // drawn, rendered, or scanned for glyphs. The spring is why this changed: it was
         // written, tested and documented, then left out of `nice_export_clap!`, and the
         // whole suite passed, because the one place that counts plugins was counting a
         // literal. Lab is the `+ 1`: it is the whole parameter set rather than a view of
@@ -239,14 +238,14 @@ mod export_tests {
     /// Both export macros name every front end, once each.
     ///
     /// The test above this one hand-writes the list it checks, so it cannot see the macro
-    /// at all — and the macro is where the failure lives. It shipped twice. The spring was
+    /// at all, and the macro is where the failure lives. It shipped twice. The spring was
     /// written, tested and documented and left out of `nice_export_clap!`; then the Mega
     /// was listed **twice** in the CLAP list and left out of the VST3 one entirely, so it
     /// had no VST3 at all while every test passed, including the one whose comment says it
     /// exists to stop exactly this.
     ///
     /// The only thing that sees a macro invocation is its text, so this reads the source.
-    /// Unusual, and the alternative is another hand-written list — which is the thing that
+    /// Unusual, and the alternative is another hand-written list, which is the thing that
     /// has now failed twice for the same reason.
     #[test]
     fn both_export_macros_name_every_front_end_exactly_once() {

@@ -12,13 +12,12 @@
 //! ## Sizing
 //!
 //! Labels are added with `add_sized` at a fixed `LABEL_WIDTH` and every column is the same
-//! computed `COLUMN_WIDTH`. Both rules exist because the first version picked widths by
-//! eye and clipped the Tone column's sliders: `set_min_width` on an inner column cannot
-//! widen the window, so content is cut off rather than the window growing to suit.
+//! computed `COLUMN_WIDTH`. `set_min_width` on an inner column cannot widen the window, so
+//! a width picked by eye clips its contents rather than growing the frame.
 
 // No `use egui`: the extern prelude already resolves `egui::`. The crate stays a direct
-// dependency for its `default_fonts` feature, which nothing else in the graph turns on —
-// see the note in Cargo.toml, and ADR-0021 for what its absence looks like.
+// dependency for its `default_fonts` feature, which nothing else in the graph turns on.
+// See the note in Cargo.toml, and ADR-0021 for what its absence looks like.
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -31,12 +30,10 @@ use std::sync::Arc;
 use crate::front::lab;
 use crate::{presets, LabParams};
 
-/// The knob and the scope, each in its own file.
+/// The knob and the scope, each in its own file; what is left here is layout.
 ///
-/// What is left here is layout: what the panels are, how wide a column is, and the height
-/// model that has to agree with both. Those two are *drawing* — their own geometry, no
-/// stake in any of that — and they are what gets tuned by hand, so they are where a hand
-/// can find them.
+/// Those two are drawing, with their own geometry and no stake in the height model, and
+/// they are what gets tuned by hand.
 mod knob;
 mod meter;
 mod scope;
@@ -67,25 +64,20 @@ const SLIDER_WIDTH: f32 = 150.0;
 
 /// How wide a captioned button group may grow before it wraps.
 ///
-/// The same width as the slider a selector stands in place of, so moving the caption above
-/// the buttons took a whole `LABEL_WIDTH` off the column and changed nothing about how the
-/// names themselves lay out. Narrowing it as well looked tidier on a panel of four short
-/// words and turned the Lab's "Scatter (continuous)" into three stacked lines.
+/// The slider width a selector stands in place of. Narrower stacks the Lab's
+/// "Scatter (continuous)" into three lines.
 pub(crate) const CHOICE_WIDTH: f32 = SLIDER_WIDTH;
 /// The switch pill. Narrow, because its whole job is to not look like a slider.
 const TOGGLE_WIDTH: f32 = 36.0;
 /// Explanatory text: the notes, the subtitle, the map axis labels.
 ///
-/// egui's own `.small().weak()` was the obvious thing to reach for and is wrong here on
-/// both counts. `.weak()` is roughly 45 % of the text colour, which on this dark
-/// background is grey on grey; `.small()` is about 9 pt. Those defaults suit a desktop
-/// app read up close, not a plugin window across a desk on a second monitor. Secondary
-/// text keeps the full text colour and separates itself by size alone.
+/// Full text colour, separated by size alone. egui's `.weak()` is about 45 % of the text
+/// colour, which on this ground is grey on grey, and `.small()` is about 9 pt: both suit a
+/// desktop app read up close rather than a plugin window across a desk.
 const SECONDARY_SIZE: f32 = 11.5;
 /// Inset between the window frame and anything drawn in it.
 ///
-/// There was none, which is why the "R" of the title and every left-most character sat
-/// against the edge. `i8` because that is what `egui::Margin` takes.
+/// `i8` because that is what `egui::Margin` takes.
 const WINDOW_MARGIN: i8 = 10;
 const ROW_HEIGHT: f32 = 20.0;
 pub(crate) const ROW_SPACING: f32 = 6.0;
@@ -99,19 +91,19 @@ pub(crate) const PANEL_GAP: f32 = 10.0;
 
 /// Between a panel title and whatever shares its row.
 ///
-/// Enough that the heading and a control beside it read as two things rather than one run
-/// of text, and not so much that a narrow front end's header stretches past its widest
-/// section.
+/// Enough to read as two things, and not so much that a narrow front end's header
+/// stretches past its widest section.
 const TITLE_GAP: f32 = 14.0;
 const PANEL_STROKE: f32 = 1.0;
 
 /// The caption over a group of knobs inside a panel.
 const GROUP_CAPTION_HEIGHT: f32 = 13.0;
 
-/// Size of the end labels under a knob and of the scope's axis figures. Smaller than
-/// `SECONDARY_SIZE`, because two numbers under every knob is a lot of text and they are a
-/// scale rather than a value. Here rather than in `knob`, where the rest of that geometry
-/// went: the scope wants it too, and it is a typeface decision rather than a dimension.
+/// Size of the end labels under a knob and of the scope's axis figures.
+///
+/// Smaller than `SECONDARY_SIZE`: two numbers under every knob is a lot of text, and they
+/// are a scale rather than a value. Here rather than in `knob` because the scope wants it
+/// too.
 const END_SIZE: f32 = 9.5;
 
 /// What a panel costs a column beyond the rows inside it.
@@ -176,7 +168,7 @@ pub(crate) const GROUND: egui::Color32 = egui::Color32::from_gray(32);
 /// panels with them, and the tap train a row. 780 is the first height that fits, so
 /// this keeps a row of headroom rather than sitting on the limit.
 ///
-/// `every_computed_window_is_a_fixed_point` is what holds it to that — the layout's own
+/// `every_computed_window_is_a_fixed_point` is what holds it to that, the layout's own
 /// measurement has to come back to these two numbers.
 pub(crate) const WINDOW: (u32, u32) = (1260, 940);
 const WIDTH: u32 = WINDOW.0;
@@ -184,8 +176,8 @@ const HEIGHT: u32 = WINDOW.1;
 
 /// One section heading: a label plus its spacing.
 const HEADING_HEIGHT: f32 = 26.0;
-/// The Notes block, which is one wrapped paragraph since R14 moved the other two onto
-/// the controls they describe. At SECONDARY_SIZE rather than egui's
+/// The Notes block, one wrapped paragraph, the other two sitting on the controls they
+/// describe. At SECONDARY_SIZE rather than egui's
 /// 9 pt small, which makes them taller as well as legible.
 const NOTES_HEIGHT: f32 = 88.0;
 
@@ -216,24 +208,15 @@ const fn taller(a: f32, b: f32) -> f32 {
     }
 }
 
-/// Every column is modelled, and the window takes the tallest.
+/// Every column is modelled and the window takes the tallest, so a row moving between
+/// columns cannot silently pick the wrong one. `README.md` is why all three.
 ///
-/// It used to model only the column believed to be tallest, and that figure was wrong
-/// three times — tempo sync put the Modulation heading off the bottom, micropitch left
-/// the window 52 pixels short, and the region row below moved the lead from the third
-/// column to the second, which is what prompted this. Modelling all three means a row
-/// moving between columns cannot silently pick the wrong one.
-///
-/// The counts are not reasoned about and no longer need re-running by hand:
 /// `the_column_counts_match_the_layout` reads this file and recounts them, so a row added
 /// without updating these fails the suite rather than quietly resizing the window.
 ///
-/// Knob rows are counted as rows of up to `KNOBS_PER_ROW`, one group at a time, because
-/// each `knobs` block wraps on its own: two groups of two are two rows, not one.
-///
-/// Only the last column carries the Notes block. Every multi-row selector is one row
-/// now that the enums are drop-downs, which is where the space for the delay rows came
-/// from: Range was four rows, Channel Mode four, Mix Topology three.
+/// Knob rows count as rows of up to `KNOBS_PER_ROW`, one group at a time, because each
+/// `knobs` block wraps on its own: two groups of two are two rows, not one. Only the last
+/// column carries the Notes block, and every selector is one row.
 const COLUMN_ROWS: [f32; 3] = [1.0, 4.0, 0.0];
 const COLUMN_KNOB_ROWS: [f32; 3] = [3.0, 2.0, 0.0];
 const COLUMN_GROUP_ROWS: [f32; 3] = [2.0, 1.0, 4.0];
@@ -242,8 +225,7 @@ const COLUMN_HEADINGS: [f32; 3] = [2.0, 3.0, 1.0];
 #[cfg(test)]
 const BAND_HEADINGS: f32 = 2.0;
 /// The band: a heading, its knob rows, and the panel around them. One row, because the
-/// feed matrix is drawn as a single run of knobs; it was briefly three, one per
-/// destination, and the columns could not afford the height (R90).
+/// feed matrix is drawn as a single run of knobs.
 #[cfg(test)]
 const SIGNAL_PATH_ROWS: f32 = 1.0;
 #[cfg(test)]
@@ -263,20 +245,13 @@ const COLUMN_2: f32 = modelled(1, NOTES_HEIGHT);
 // drawn straight into the panel between the early sweep and the three late pairs.
 const COLUMN_3: f32 = modelled(2, SCOPE_HEIGHT + SCOPE_KNOB_GAP);
 const TALLEST_COLUMN: f32 = taller(taller(COLUMN_1, COLUMN_2), COLUMN_3);
-/// The preset row and its separator. The title row is not
-/// counted here and never was; `SLACK` absorbs it.
+/// The title row and the three pickers that share it: one row and no rule.
 ///
-/// The presets were a wrapped grid of fixed-width buttons, eighteen of them at
-/// 118 pixels each, which ran to three rows inside this width — the 96 this held
-/// before. One dropdown is one row: 20 for the row and 10 for the separator.
-///
-/// It also used to carry about 17 pixels for a margin that was never applied. That is
-/// real now and counted in `CONTENT_HEIGHT` instead, so this no longer claims it.
-/// The title shares this row with the three pickers since the separator came out, so it
-/// is one row and no rule: 22 rather than the 32 that counted both.
+/// The window margin is counted in `CONTENT_HEIGHT` rather than here, and `SLACK` absorbs
+/// what the title row itself comes to.
 const CHROME_HEIGHT: f32 = 22.0 + PANEL_CHROME;
-/// Slack, because these are estimates of what egui will lay out and the cost of being a
-/// little too tall is nothing while the cost of being short is a hidden section.
+/// Slack, these being estimates of what egui will lay out. Too tall costs nothing and too
+/// short hides a section.
 const SLACK: f32 = 40.0;
 #[allow(dead_code)]
 const CONTENT_HEIGHT: u32 =
@@ -290,19 +265,13 @@ pub fn default_state() -> Arc<EguiEditorState> {
 
 /// A caption over a run of knobs that share a target, so the target is named once.
 ///
-/// Modulation is the case that asks for it: Delay Depth, Delay Rate, Reverb Depth,
-/// Reverb Rate, Matrix Depth and Matrix Rate repeat the target three times and the
-/// quantity twice, and at `KNOB_WIDTH` the repeated half is what gets truncated away.
-/// Captioned, the knobs read Depth and Rate under a heading that says what they modulate.
-///
-/// It saves height rather than costing it, which is not obvious. A caption is one line,
-/// but a group is also a unit that wraps whole: three pairs fit two-per-row where six
-/// loose knobs wrapped four-and-two, so Modulation loses a knob row and gains two
-/// captions.
+/// It saves height rather than costing it, which is not obvious: a group wraps whole, so
+/// three pairs fit two per row where six loose knobs wrapped four and two. `README.md` has
+/// the case that asks for it.
 ///
 /// `wide` is the group's width in knobs, stated rather than measured because
-/// `horizontal_wrapped` has to know how much room the group needs before its contents
-/// are drawn — the same reason `knob` allocates an exact cell.
+/// `horizontal_wrapped` has to know how much room the group needs before its contents are
+/// drawn, which is also why `knob` allocates an exact cell.
 pub(crate) fn group(ui: &mut egui::Ui, title: &str, wide: usize, body: impl FnOnce(&mut egui::Ui)) {
     let width = wide as f32 * KNOB_WIDTH + (wide as f32 - 1.0) * ROW_SPACING;
     let cell = egui::vec2(width, KNOB_CELL_HEIGHT + GROUP_CAPTION_HEIGHT);
@@ -329,29 +298,24 @@ fn tertiary(ui: &egui::Ui, text: &str) -> egui::RichText {
 
 /// A group of segmented buttons for an enum parameter.
 ///
-/// `nice_plug_egui` ships only `ParamSlider`, and a slider is a poor fit for a handful of
-/// named choices: you cannot see the options without dragging through them. These are
-/// ordinary egui selectable labels driven through `ParamSetter`, with the begin/set/end
-/// gesture calls the host needs in order to record the change as automation.
-/// `Enum::variants` supplies the names and `from_index` the values, so this works for any
-/// enum parameter without naming its variants here.
+/// egui selectable labels driven through `ParamSetter`, with the begin/set/end gesture
+/// calls the host needs in order to record the change as automation. `Enum::variants`
+/// supplies the names and `from_index` the values, so this works for any enum parameter
+/// without naming its variants here.
 ///
-/// The caption sits **above** the buttons rather than in a column beside them. A reserved
-/// label column costs `LABEL_WIDTH` whether the word is "Mode" or "Interpolation", and on
-/// a panel holding one selector and one knob that was most of the panel. Knobs have
-/// captioned their own cell since they arrived; this is the same rule applied one widget
-/// across, and it is why a selector no longer widens the panel it sits in.
+/// The caption sits **above** the buttons rather than in a column beside them, so a
+/// selector does not widen the panel it sits in by a whole `LABEL_WIDTH`.
 ///
-/// Used where seeing every option at once beats opening a list to pick between them. Long
-/// lists still go to `dropdown`: these buttons wrap, and a wrapped selector is what pushed
-/// a section off the bottom of the window once already.
+/// Used where seeing every option at once beats opening a list. Long lists go to
+/// `dropdown`, because these buttons wrap and a wrapped selector can push a section off
+/// the bottom of the window.
 pub(crate) fn choice<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, setter: &ParamSetter)
 where
     T: Enum + PartialEq + Copy + 'static,
 {
     let group = ui.vertical(|ui| {
         // Bounded so a long variant name wraps instead of widening the panel, and narrow
-        // enough that four short names stack two by two rather than running out in a line.
+        // enough that four short names stack two by two.
         ui.set_max_width(CHOICE_WIDTH);
         ui.label(secondary(ui, label));
         ui.horizontal_wrapped(|ui| {
@@ -372,9 +336,8 @@ where
 
 /// The same buttons as [`choice`], on one line with the caption, and never wrapped.
 ///
-/// `choice` caps its width so that four long variant names stack two by two, which is
-/// what a column of knobs wants. A two-variant switch in that form spends a whole row on
-/// the wrap and buys nothing by it, so this is the form for those.
+/// A two-variant switch under `choice`'s width cap spends a whole row on the wrap and buys
+/// nothing by it.
 pub(crate) fn choice_row<T>(
     ui: &mut egui::Ui,
     label: &str,
@@ -404,17 +367,15 @@ pub(crate) fn choice_row<T>(
 /// Caption above rather than beside, unlike [`dropdown`], which is the Lab's row form and
 /// wants a column of labels to line up with.
 ///
-/// For a chooser whose variants are a *mode* rather than a voicing: the panel reads it once
-/// when setting the patch up and then leaves it alone, so it is worth one line of height
-/// rather than four. `choice` stays for the ones a hand moves about while listening — the
-/// device list, where seeing all five at once is the point.
+/// For a chooser whose variants are a *mode* rather than a voicing: read once when setting
+/// the patch up, so one line of height rather than four. `choice` stays for the ones a hand
+/// moves about while listening.
 pub(crate) fn picker<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, setter: &ParamSetter)
 where
     T: Enum + PartialEq + Copy + 'static,
 {
-    // Horizontal, so a header grows sideways to take it rather than growing taller. A
-    // caption stacked above its own control is a second row, and in a title bar that row
-    // pushes every panel below it down the window.
+    // Horizontal, so a header grows sideways rather than taller: a caption stacked above
+    // its own control is a second row, and in a title bar that pushes every panel down.
     let group = ui.horizontal(|ui| {
         ui.label(secondary(ui, label));
         let current = param.value();
@@ -443,21 +404,17 @@ where
 
 /// A group of segmented buttons for a small integer parameter.
 ///
-/// A count is a choice and not a quantity you aim at, and `knob` cannot tell the
-/// difference: it maps the whole travel onto the range, so four values sit a third of a
-/// travel apart and reaching the next one takes a deliberate pull. That reads as a knob
-/// that sticks, which is what Voices was before this.
+/// A count is a choice and not a quantity you aim at, and `knob` maps the whole travel onto
+/// the range, so four values sit a third of a travel apart and reading the next one takes a
+/// deliberate pull: a knob that sticks.
 ///
-/// Captioned above like `choice`, bounded like it, and for the same reasons. A handful of
-/// values, not a range.
+/// Captioned above like `choice`, for the same reason.
 pub(crate) fn steps(ui: &mut egui::Ui, label: &str, param: &IntParam, setter: &ParamSetter) {
     let group = ui.vertical(|ui| {
         ui.label(secondary(ui, label));
-        // One row, and no `CHOICE_WIDTH` cap on it. A count is a ruler: read along it and
-        // the gap between two values is the distance between two marks, so a wrap puts the
-        // last mark under the first and says the scale restarts there. Named choices are
-        // the opposite — they wrap into a tidy grid, which is why `choice` keeps the cap
-        // and this does not. The two shared one width because they looked alike.
+        // One row, and no `CHOICE_WIDTH` cap on it. A count is a ruler, so the gap between
+        // two values is a distance and a wrap puts the last mark under the first, saying
+        // the scale restarts there. Named choices wrap into a tidy grid instead.
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::new(4.0, 3.0);
             let current = param.value();
@@ -477,12 +434,9 @@ pub(crate) fn steps(ui: &mut egui::Ui, label: &str, param: &IntParam, setter: &P
 
 /// A row of controls that does not wrap, with blank space before the first.
 ///
-/// [`knobs`] wraps at four, which is what a panel of knobs wants and what two callers
-/// cannot have: the voice grid's rows are five columns wide and every column has to stay
-/// under its own heading, and a row centred beneath a scope has exactly four with no way
-/// to say where it should start. `lead` is that blank space, in points — it puts a row
-/// under the voices rather than under the dry, and centres a row beneath a box wider than
-/// itself.
+/// [`knobs`] wraps at four, which two callers cannot have: the voice grid is five columns
+/// wide and every column has to stay under its own heading, and a row centred beneath a
+/// scope has no way to say where it should start. `lead` is that blank space, in points.
 pub(crate) fn grid_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -493,16 +447,12 @@ pub(crate) fn grid_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui
     });
 }
 
-/// A bool parameter as a switch.
+/// A bool parameter as a switch: a pill with a knob that slides, so a glance tells it from
+/// the continuous controls around it.
 ///
-/// Bools were going through `row`, which meant a `ParamSlider`: a full-width track with
-/// "On" or "Off" written in it, draggable, and looking exactly like the twenty continuous
-/// controls around it. Nothing about it said *two states*. This is a switch — a pill with
-/// a knob that slides — so a glance tells them apart.
-///
-/// Painted rather than assembled from widgets because egui has no switch, but the
-/// gesture plumbing is the same as everywhere else: begin, set, end, so the host records
-/// the change as automation.
+/// Painted rather than assembled from widgets, egui having no switch, but the gesture
+/// plumbing is begin, set, end as everywhere else, so the host records the change as
+/// automation.
 pub(crate) fn toggle(ui: &mut egui::Ui, label: &str, param: &BoolParam, setter: &ParamSetter) {
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
@@ -550,12 +500,9 @@ fn toggle_switch(ui: &mut egui::Ui, param: &BoolParam, setter: &ParamSetter) {
 
 /// An enum parameter as a drop-down.
 ///
-/// The segmented buttons below are fine for two options and bad for more. Range has four
-/// and took four rows; Channel Mode four and took four; Mix Topology five and took three;
-/// the tempo divisions have thirteen and were left as sliders precisely because thirteen
-/// buttons wrapped into five rows and pushed a whole section off the bottom of the
-/// window. A drop-down is one row whatever the count, and unlike a slider it shows the
-/// options without dragging through them.
+/// One row whatever the count, and unlike a slider it shows the options without dragging
+/// through them. The segmented buttons below are fine for two options and bad for more;
+/// `README.md` has the row counts that decided it.
 fn dropdown<T>(ui: &mut egui::Ui, label: &str, param: &EnumParam<T>, setter: &ParamSetter)
 where
     T: Enum + PartialEq + Copy + 'static,
@@ -584,26 +531,16 @@ where
 
 /// A titled group of rows, on a panel of its own.
 ///
-/// The panel is not decoration. The background has a lot of local contrast, and a label
-/// drawn straight onto it loses wherever it crosses a bright patch — which is R68, found
-/// by looking at the first render. A translucent panel puts a known, even tone behind the
-/// text while still letting the ground read through it, and a shadow separates the two so
-/// the panel looks like it is in front rather than painted on.
+/// The panel is not decoration: the ground has a lot of local contrast and a label drawn
+/// straight onto it loses wherever it crosses a bright patch. Translucent rather than
+/// opaque, so at `PANEL_ALPHA` the ground still reads through and a panel is a recess in it
+/// rather than a rectangle laid on top; a shadow separates the two. `README.md` is the
+/// record.
 ///
-/// The ground was a photograph when that was found and is generated noise now
-/// (`README.md`), which changes nothing here: four grey levels scattered pixel by pixel give a label just
-/// as much to lose itself against as a photograph did.
-///
-/// Translucent rather than opaque on purpose: at `PANEL_ALPHA` the ground still shows
-/// through, so a panel reads as a recess in it rather than a rectangle laid on top.
-/// Raising it to 255 would buy legibility by flattening that away.
-/// `width` is the panel's inner width, or `None` to shrink-wrap its contents.
-///
-/// Every section in a column passes `PANEL_WIDTH`, which is what keeps a column's edges
-/// straight. The band across the top passes `None`: its panels sit side by side, so a
-/// common width there would be padding rather than alignment — and a stated width would
-/// mean hand-adding the widths of five knobs, two gaps and a monitor pair, which is a sum
-/// that was wrong by 92 points the first time and would go wrong again on the next edit.
+/// `width` is the panel's inner width, or `None` to shrink-wrap its contents. Every section
+/// in a column passes `PANEL_WIDTH`, which is what keeps a column's edges straight. The
+/// band across the top passes `None`, its panels sitting side by side, so a stated width
+/// there would be hand-added from five knobs, two gaps and a monitor pair.
 pub(crate) fn section(
     ui: &mut egui::Ui,
     title: &str,
@@ -611,15 +548,12 @@ pub(crate) fn section(
     body: impl FnOnce(&mut egui::Ui),
 ) {
     let drawn = panel().show(ui, |ui| {
-        // Top-down explicitly, because a frame's contents inherit the layout around it and
-        // a section is a heading over a stack whatever it has been dropped into. Without
-        // this, a section placed in a `horizontal_top` row puts its own heading to the
-        // left of its contents and lays every row of them out side by side. Every other
-        // caller is already in a vertical, where this changes nothing.
+        // Top-down explicitly: a frame's contents inherit the layout around it, so without
+        // this a section placed in a `horizontal_top` row puts its heading to the left of
+        // its contents and lays every row out side by side.
         ui.vertical(|ui| {
             // Both bounds, so a short section's panel is as wide as a tall one's rather
-            // than shrinking to its widest row. Ragged panel edges down a column read as
-            // a mistake.
+            // than shrinking to its widest row.
             if let Some(width) = width {
                 ui.set_min_width(width);
                 ui.set_max_width(width);
@@ -635,10 +569,7 @@ pub(crate) fn section(
 }
 
 /// Remember how wide a section's panel came out, for the test that checks they match.
-///
-/// A test cannot ask egui what a past frame laid out, and reading panel edges back out of
-/// the rendered picture breaks the first time the finish changes. Compiled out entirely
-/// when not testing.
+/// Compiled out entirely when not testing.
 #[cfg(test)]
 fn record_panel(title: &str, asked: Option<f32>, got: f32) {
     PANEL_WIDTHS.with(|w| w.borrow_mut().push((title.to_string(), asked, got)));
@@ -662,9 +593,8 @@ pub(crate) fn clear_panel_widths() {
 /// How wide each section's panel came out, in the order they were laid out.
 ///
 /// A test cannot ask egui what a past frame laid out, and reading panel edges back out of
-/// the rendered picture breaks the first time the finish changes. This is how a panel that
-/// has to line up with another one is held to it — measured rather than modelled, which is
-/// the rule `the_layout_fits_the_window` was rewritten to follow.
+/// the rendered picture breaks the first time the finish changes. Measured rather than
+/// modelled, which is the rule `the_layout_fits_the_window` follows.
 #[cfg(test)]
 pub(crate) fn panel_widths() -> Vec<(String, Option<f32>, f32)> {
     PANEL_WIDTHS.with(|w| w.borrow().clone())
@@ -672,18 +602,16 @@ pub(crate) fn panel_widths() -> Vec<(String, Option<f32>, f32)> {
 
 /// The frame every section sits in.
 ///
-/// Darker than the ground it sits on, by an alpha rather than by a colour, so the panel
-/// reads as a recess in the ground instead of as a rectangle painted over it. This used
-/// to branch on `dark_mode` to serve a light finish too; there is one finish now, and
-/// `chrome` pins the visuals to match it.
+/// Darker than the ground by an alpha rather than by a colour, so the panel reads as a
+/// recess in it. One finish, which `chrome` pins the visuals to.
 fn panel() -> egui::Frame {
     let fill = egui::Color32::from_black_alpha(PANEL_ALPHA);
     egui::Frame::new()
         .fill(fill)
         .inner_margin(PANEL_MARGIN)
         .corner_radius(PANEL_RADIUS)
-        // A hairline of the opposite tone, which is what stops two stacked panels from
-        // reading as one tall one where their shadows overlap.
+        // A hairline of the opposite tone, which stops two stacked panels reading as one
+        // tall one where their shadows overlap.
         .stroke(egui::Stroke::new(
             PANEL_STROKE,
             egui::Color32::from_white_alpha(18),
@@ -698,9 +626,8 @@ fn panel() -> egui::Frame {
 
 /// An enum drop-down without the fixed-width label a column row gives it.
 ///
-/// `dropdown` pairs a `LABEL_WIDTH` label with the selector so that every row in a column
-/// starts at the same offset. In the title row there is no column to line up with, and
-/// that label width would be a gap rather than an alignment.
+/// In the title row there is no column to line up with, so `dropdown`'s `LABEL_WIDTH`
+/// would be a gap rather than an alignment.
 fn dropdown_compact<T>(ui: &mut egui::Ui, param: &EnumParam<T>, setter: &ParamSetter)
 where
     T: Enum + PartialEq + Copy + 'static,
@@ -726,14 +653,12 @@ where
 /// One of the four equal-width columns.
 /// One column of sections, drawn only when the application on screen has it.
 ///
-/// The flag is a parameter rather than an `if` around the call so that the layout
-/// scanner in this file's tests still sees one `column(` per column: the height model is
-/// per column and counted from this source, and an application that hides one does not
-/// change what the others need.
+/// The flag is a parameter rather than an `if` around the call so that the layout scanner
+/// in this file's tests still sees one `column(` per column.
 fn column(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     ui.vertical(|ui| {
-        // Both bounds, not just the minimum: the maximum is what stops a wrapped
-        // paragraph from pushing a column wider than its share and clipping a neighbour.
+        // Both bounds: the maximum stops a wrapped paragraph pushing a column wider than
+        // its share and clipping a neighbour.
         ui.set_min_width(COLUMN_WIDTH);
         ui.set_max_width(COLUMN_WIDTH);
         body(ui);
@@ -749,8 +674,8 @@ pub struct LabApp {
     presets: Vec<presets::Preset>,
     /// Index of the preset last applied, for the dropdown's label only.
     last_preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source and
-    /// so keep their own listing. Editor state for the same reason `last_preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as
+    /// `last_preset` is.
     bank: UserBank,
     gui: Option<GuiContext>,
 }
@@ -758,12 +683,11 @@ pub struct LabApp {
 thread_local! {
     /// Set while a panel is being laid out only so that it can be measured.
     ///
-    /// Two things consult it, both to break the same circle. A front end's window size is
-    /// now *computed* by laying its panel out, and the parameters a layout needs carry the
-    /// window size with them — so without this, measuring a panel would ask for the number
-    /// the measurement is producing. The editor state does not affect layout, so while
-    /// this is set any size will do for it. The ground is skipped for the same reason plus
-    /// a cheaper one: generating a noise field costs real time and cannot move a control.
+    /// A front end's window size is computed by laying its panel out, and the parameters a
+    /// layout needs carry the window size with them, so without this a measurement would
+    /// ask for the number it is producing. The editor state does not affect layout, so any
+    /// size will do while this is set, and the ground is skipped because generating a noise
+    /// field costs real time and cannot move a control.
     static MEASURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -774,10 +698,10 @@ pub(crate) fn measuring() -> bool {
 
 /// Lay something out as a measurement. Not re-entrant, and does not need to be.
 ///
-/// The flag is cleared by a guard rather than after the call. A panic in the layout would
-/// otherwise leave it set for the life of the thread, and every panel drawn on that thread
-/// afterwards would report its minimum size instead of the size it wants — a working
-/// layout at the wrong dimensions, which nothing downstream can tell from the real thing.
+/// The flag is cleared by a guard rather than after the call: a panic in the layout would
+/// otherwise leave it set for the life of the thread, and every panel drawn afterwards
+/// would report its minimum size instead of the size it wants, which is a working layout at
+/// the wrong dimensions and indistinguishable downstream from the real thing.
 pub(crate) fn while_measuring<R>(f: impl FnOnce() -> R) -> R {
     struct Clear;
     impl Drop for Clear {
@@ -794,11 +718,7 @@ pub(crate) fn while_measuring<R>(f: impl FnOnce() -> R) -> R {
 /// The window, the ground it is painted on, and the inset inside it.
 ///
 /// Everything a panel *sits in* and nothing a panel *draws*, which is the line that lets
-/// the Lab and the three front ends share it. Before this existed the front ends had none
-/// of it: ADR-0053 gave them panels of their own and each one drew straight onto the raw
-/// `ui`, so they shipped with no ground, no frame and no inset, flush against the corner.
-/// Nothing could see that either, for the same reason the clipped windows survived — the
-/// first render of one is what showed it.
+/// the Lab and the twelve front ends share it.
 ///
 /// Returns what the contents came to, inset included, which is what a window has to cover.
 /// Measured rather than modelled, for the reason [`layout`]'s own measurement gives.
@@ -815,10 +735,9 @@ pub(crate) fn chrome(
         // `CentralPanel` and a central panel fills its rect with `panel_fill` before the
         // closure runs. Painted before any widget, so everything lands on top.
         //
-        // Dark, whatever the host asked for: the panels, their hairlines and the text are
+        // Dark whatever the host asked for: the panels, their hairlines and the text are
         // all built for a dark ground, and a host reporting a light theme would otherwise
-        // get light panels and dark text over this, which is the one combination that
-        // cannot be read.
+        // put light panels and dark text over this.
         ui.visuals_mut().dark_mode = true;
         ui.painter()
             .rect_filled(ui.ctx().content_rect(), 0.0, GROUND);
@@ -844,19 +763,17 @@ pub(crate) fn chrome(
 /// `egui-baseview` asks `egui_wants_keyboard_input()` whether the editor handled a key and
 /// reports it to the backend as an `EventStatus`. egui answers yes whenever **any** widget
 /// holds focus, and a clicked button or knob keeps focus after the click, so one click
-/// anywhere took the spacebar from the transport until the editor closed.
+/// anywhere takes the spacebar from the transport until the editor closes.
 ///
-/// **This works where the backend reads that status, which on baseview 0.4.2 means macOS
-/// and not Windows.** The Windows backend hooks keyboard messages addressed to its own
-/// windows, calls the window procedure, discards what it returns and blanks the message,
-/// so no answer given here reaches the host — `set_key_capture` is dropped by the same
-/// line. Kept because it is correct and costs nothing, not because it closes the Reaper
-/// report, which it does not; `README.md` has the trace and what is left to decide.
+/// **This works only where the backend reads that status, which on baseview 0.4.2 means
+/// macOS and not Windows**, whose backend blanks the message after discarding what the
+/// window procedure returns. Kept because it is correct and costs nothing.
+/// `DEAD-ENDS.md` has the trace.
 ///
 /// The only widget here with a real claim on the keyboard is the knob's value field while
-/// it is being typed into, and `TextEdit::load_state` is how that is recognised without
-/// the panels having to report it: a focused id with text-edit state behind it is a text
-/// field, and anything else is a control that merely happens to have been clicked.
+/// it is being typed into, which `TextEdit::load_state` recognises without the panels
+/// having to report it: a focused id with text-edit state behind it is a text field, and
+/// anything else is a control that happens to have been clicked.
 ///
 /// Called from [`chrome`] so it covers every panel, including any added later.
 fn release_the_keyboard(ctx: &egui::Context) {
@@ -871,11 +788,9 @@ fn release_the_keyboard(ctx: &egui::Context) {
 
 /// A front end's name, on a panel, with room beside it.
 ///
-/// On a panel because the ground is a noise field: on the bare ground the title was the
-/// least readable text in the editor, and anything standing next to it on the bare ground
-/// has the same trouble — which is why `body` draws *inside* this panel rather than
-/// alongside it. The Lab's own heading has shared a panel with its preset picker from the
-/// start, for exactly this reason; this is that arrangement made available to the rest.
+/// On a panel because the ground is a noise field, against which bare title text is the
+/// least readable in the editor. `body` draws *inside* this panel for the same reason,
+/// which is the arrangement the Lab's heading and preset picker have always had.
 pub(crate) fn title(ui: &mut egui::Ui, text: &str, body: impl FnOnce(&mut egui::Ui)) {
     panel().show(ui, |ui| {
         ui.horizontal(|ui| {
@@ -888,12 +803,11 @@ pub(crate) fn title(ui: &mut egui::Ui, text: &str, body: impl FnOnce(&mut egui::
 
 /// The whole panel, as a function of the parameters and nothing else.
 ///
-/// Split out of `LabApp::ui` so it can be drawn without a window. `ui` is handed
-/// a `baseview::Frame` the layout never uses, and that signature was the only thing tying
-/// the editor to a real window: with the frame gone, an `egui::Context` and a stub
-/// `GuiContext` are enough, which is what `headless` provides and what lets a test check
-/// the glyphs and `cargo xtask render` produce a picture. R48, and ADR-0021 for the tofu
-/// bug that went unnoticed because nothing here could draw text outside a host.
+/// Separate from `LabApp::ui` so it can be drawn without a window: `ui` takes a
+/// `baseview::Frame` the layout never uses, and with the frame gone an `egui::Context` and
+/// a stub `GuiContext` are enough. That is what `headless` provides, what lets a test check
+/// the glyphs, and what `cargo xtask render` draws. ADR-0021 is the tofu bug that went
+/// unnoticed while nothing here could draw text outside a host.
 pub(crate) fn layout(
     ui: &mut egui::Ui,
     params: &LabParams,
@@ -903,29 +817,22 @@ pub(crate) fn layout(
     setter: &ParamSetter,
 ) -> egui::Vec2 {
     // What the columns actually came to, measured rather than modelled. The arithmetic
-    // model below still exists and still catches a row added without updating it, but it
-    // was optimistic by about a row and said the layout fitted while the render clipped:
-    // a guard that fails permissively is worse than none. A `Cell` because the scroll
-    // area is several closures deep and cannot return through them.
+    // model below still catches a row added without updating it, but it is optimistic by
+    // about a row, and a guard that fails permissively is worse than none. A `Cell`
+    // because the scroll area is several closures deep and cannot return through them.
     let content = std::cell::Cell::new(egui::Vec2::ZERO);
 
-    // The Lab draws its own heading rather than calling `title`, because here it
-    // shares a panel with the preset picker: on this editor the chrome bar is the
-    // title *and* the way in, and the three front ends have no picker to share with.
+    // The Lab draws its own heading rather than calling `title`: here it shares a panel
+    // with the preset picker, which no other front end has.
     chrome(ui, "bitshop-lab", egui::Vec2::new(420.0, 320.0), |ui| {
         let p: &LabParams = params;
 
-        // The title and the preset picker share one panel: they are the
-        // chrome above the controls, and on the bare ground the title was
-        // the least readable text in the editor.
+        // The title and the preset picker share one panel, the chrome above
+        // the controls.
         panel().show(ui, |ui| {
-            // Title and the three pickers on one row. The rule under the title
-            // was separating a heading from the controls it heads, which the
-            // type size already says, and the second row cost the window more
-            // height than the three drop-downs on it are worth.
-            //
-            // Starting points. The parameter space is continuous and mostly
-            // unnamed, so without these the only way in is to guess.
+            // Title and the three pickers on one row. Starting points: the
+            // parameter space is continuous and mostly unnamed, so without
+            // these the only way in is to guess.
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = ROW_SPACING;
                 ui.heading(crate::TITLE);
@@ -933,11 +840,10 @@ pub(crate) fn layout(
                 let start = secondary(ui, "Start from");
                 ui.label(start);
                 // Names the preset last applied, which is not a claim that the
-                // parameters still match it: every control stays live afterwards,
-                // and a preset here is a starting point rather than a mode. Hence
-                // "Start from". Empty until one is chosen, including after
-                // reopening the editor, because the plugin's state holds
-                // parameter values and not where they came from.
+                // parameters still match it: every control stays live, and a
+                // preset here is a starting point rather than a mode. Empty
+                // until one is chosen, reopening included, because the plugin's
+                // state holds parameter values and not where they came from.
                 egui::ComboBox::from_id_salt("preset")
                     .selected_text(last_preset.map_or("", |i| presets[i].name))
                     .width(SLIDER_WIDTH)
@@ -954,17 +860,15 @@ pub(crate) fn layout(
                         }
                     });
 
-                // The player's own presets, beside the ones that ship. The Lab's
-                // whole parameter set is nested, so unlike the Reverb it has no
-                // held groups to add here.
+                // The player's own presets, beside the ones that ship. The
+                // Lab's whole parameter set is nested, so it has no held
+                // groups to add here.
                 ui.add_space(24.0);
                 user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
 
-                // Channel Mode lives here rather than in a panel of its
-                // own: it is one drop-down, it is set once for a session
-                // rather than played, and the title row had the width
-                // spare. A section heading for a single row was the most
-                // chrome in the editor per control it carried.
+                // Channel Mode lives here rather than in a panel of its own:
+                // one drop-down, set once for a session, and the title row
+                // had the width spare.
                 ui.add_space(24.0);
                 ui.label(secondary(ui, "Channels"));
                 dropdown_compact(ui, &p.output.channel_mode, setter);
@@ -972,37 +876,20 @@ pub(crate) fn layout(
         });
         ui.add_space(PANEL_GAP);
 
-        // The five controls that say what the plugin is doing, given the
-        // weight to match (R40). Dogfooding put these above the three macros,
-        // which is worth taking seriously because it came from using the
-        // thing: the levels and the send are what tell you what is actually
-        // happening, and R21's two feeds joined them because they are what
-        // say whether the halves are in series or parallel.
-        //
-        // They are here *instead of* in their sections, not as well as. A
-        // control in two places is a control whose value has to be checked
-        // twice, and the sections keep the parameters these five subsume.
         // The band across the top: what the signal does on the way through,
         // and what happens to it on the way out. Both are set while listening
-        // to the whole plugin rather than while working on one half, which is
-        // the argument for them being above the columns instead of inside
-        // one. Each panel is sized to its contents, since they sit side by
-        // side (R40).
+        // to the whole plugin rather than to one half of it, which is why they
+        // sit above the columns. Here *instead of* in their sections, never as
+        // well as, a control in two places being a value to check twice. Each
+        // panel is sized to its contents, since they sit side by side.
         ui.horizontal_top(|ui| {
             section(ui, "Signal path", None, |ui| {
                 // The feed matrix, in one row, in signal order: the dry first
                 // at the corner the signal enters, then each insert's feeds
-                // followed by its own output level. Drawn as a triangle of
-                // one row per destination it read better — the empty space
-                // below the diagonal is the claim that no feed runs backwards
-                // — but it cost three knob rows of band height, and the four
-                // columns under it do not have that to give (R90).
-                //
-                // What the shape was saying is still true and still enforced:
-                // a feed backwards would close a loop between two modules
-                // that each hold delay, and nobody can guarantee the
-                // stability of that. `no_feed_runs_backwards_through_the_chain`
-                // is where that now lives, rather than in the arrangement.
+                // followed by its own output level. No feed runs backwards,
+                // which would close a loop between two modules that each hold
+                // delay and whose stability nobody can guarantee;
+                // `no_feed_runs_backwards_through_the_chain` enforces it.
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = ROW_SPACING;
                     knob(ui, "In -> Early", &p.routing.input_to_delay, setter);
@@ -1013,21 +900,17 @@ pub(crate) fn layout(
                     knob(ui, "Early -> Late", &p.early_mix.delay_send, setter);
                     knob(ui, "Early -> Out", &p.early_mix.delay_level, setter);
                     knob(ui, "Late -> Out", &p.late_mix.late_level, setter);
-                    // The dry path, last because it is the one feed that touches
-                    // neither stage, and named for where it goes rather than for
-                    // being "dry": on this panel everything is a feed.
+                    // The dry path, last because it is the one feed that
+                    // touches neither stage, and named for where it goes.
                     knob(ui, "In -> Out", &p.routing.input_to_out, setter);
 
-                    // The two mutes were here, beside the levels they duplicate:
-                    // a feed turned to zero is the same silence, and the row they
-                    // cost is worth more than the one click they saved. They are
-                    // still parameters, and the host can still automate them.
+                    // No mutes: a feed turned to zero is the same silence, and
+                    // the row costs more than the click saves. They are still
+                    // parameters and the host can still automate them.
                 });
             });
             // One panel, because both are the same stage: everything here
-            // happens after the wet sum, on the way out. They were two
-            // headings for one row each, which spent a panel's chrome on
-            // saying that a filter is not a gain.
+            // happens after the wet sum, on the way out.
             section(ui, "Output", None, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = ROW_SPACING;
@@ -1059,11 +942,8 @@ pub(crate) fn layout(
                     section(ui, "Early Reflections (Delay)", Some(PANEL_WIDTH), |ui| {
                         // Every switch in the corner of the knob it governs,
                         // which is how the Delay front end draws the same
-                        // three. Each one was a row of its own here, and a row
-                        // spent on a toggle puts the cause a column away from
-                        // the effect as well as costing the height: the dial is
-                        // a circle in a square cell, so its corners are space
-                        // the layout has already paid for.
+                        // three. The dial is a circle in a square cell, so its
+                        // corners are space the layout has already paid for.
                         knobs(ui, |ui| {
                             // The caption carries the mode, so the knobs stay
                             // L and R in both: Time or Division is a fact
@@ -1124,10 +1004,9 @@ pub(crate) fn layout(
                             knob(ui, "Character", &p.early.delay_character, setter);
                             knob(ui, "Sweep Phase", &p.early.mod_stereo_phase, setter);
                         });
-                        // No tap train: one tap a side is what a dual delay is, and
-                        // the trains are the Multitap's and the Mega's subject rather
-                        // than a row of four knobs under a delay
-                        // (`../front/README.md`).
+                        // No tap train: one tap a side is what a dual delay is,
+                        // and the trains are the Multitap's and the Mega's
+                        // subject (`../front/README.md`).
                         dropdown(ui, "Device", &p.early.delay_device, setter);
                     });
                 });
@@ -1147,19 +1026,15 @@ pub(crate) fn layout(
                         go_to_row(ui, p, setter);
                     });
 
-                    // Under the reverb it shapes. Every control on it is a late_*
-                    // one, and in a column of its own it read as though it governed
-                    // the delay as well, which it never did.
+                    // Under the reverb it shapes: every control on it is a
+                    // late_* one.
                     section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
                         dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
-                        // No topology menu, and no ring controls under it. The rings and the
-                        // ping-pong walk were asked for by three presets — Ping Pong Delay,
-                        // Dual Mono Delay and Tri-Stereo — and those are the Delay's and the
-                        // Modulation's subject now, each re-cut against the panel that owns
-                        // it. What is left here is a delay into a reverb, and a reverb on
-                        // this panel scatters, as the Reverb front end's already does. The
-                        // core keeps both walks: `dsp-measure --bin topology` is what they
-                        // are measured by, and nothing here decides that.
+                        // No topology menu and no ring controls: what this panel
+                        // is is a delay into a reverb, and a reverb here
+                        // scatters, as the Reverb front end's does. The core
+                        // keeps both walks and `dsp-measure --bin topology`
+                        // measures them.
                         knobs(ui, |ui| {
                             group(ui, "Input", 1, |ui| {
                                 knob(ui, "Focus", &p.network_shape.late_input_focus, setter);
@@ -1183,33 +1058,26 @@ pub(crate) fn layout(
                     });
 
                     // Every control here is a `late_*` one: this shapes the
-                    // FDN and nothing else. Under its own generic heading in
-                    // a column of its own it read as though it governed the
-                    // delay as well, which it never did.
+                    // FDN and nothing else.
                 });
 
                 column(ui, |ui| {
                     // Here rather than beside the rest of the network: these
-                    // four are the group the Reverb front end holds, so the
-                    // Lab is the only panel that draws them, and the column
-                    // they came from has to carry the three modulators.
-                    // Both modulators under one heading, which is the shape the
-                    // dogfooding asked for: the delay's sweep and the reverb's
-                    // are the same kind of control over two different stages,
-                    // and reading them side by side is how you set one against
-                    // the other. Each keeps the stage's name, because "Depth"
-                    // alone would be four knobs with one word between them.
+                    // four are the group the Reverb front end holds, so the Lab
+                    // is the only panel that draws them. Both modulators under
+                    // one heading, the delay's sweep and the reverb's being the
+                    // same kind of control over two stages, and each keeps its
+                    // stage's name because "Depth" alone would be four knobs
+                    // with one word between them.
                     section(ui, "Modulation", Some(PANEL_WIDTH), |ui| {
                         knobs(ui, |ui| {
                             group(ui, "Early Sweep", 2, |ui| {
                                 knob(ui, "Depth", &p.early.mod_depth, setter);
                                 knob(ui, "Rate", &p.early.mod_rate, setter);
                             });
-                            // Shape beside Skew, as the late sweep draws its own wave: the
-                            // shape is an axis now rather than a menu of three landmarks,
-                            // and what the cycle looks like is one caption. The sweep's
-                            // stereo phase sits with the delay's own stereo controls, which
-                            // is where there was a row for it.
+                            // Shape beside Skew, as the late sweep draws its own
+                            // wave. The sweep's stereo phase sits with the delay's
+                            // own stereo controls.
                             group(ui, "Early Wave", 2, |ui| {
                                 knob(ui, "Shape", &p.early.mod_shape, setter);
                                 knob(ui, "Skew", &p.early.mod_skew, setter);
@@ -1217,10 +1085,8 @@ pub(crate) fn layout(
                         });
                         // The picture of the three late modulators, above the
                         // three pairs that set them and below the early sweep
-                        // that it does not show. Without it the pairs are six
-                        // knobs with one word between them: nothing else says
-                        // that line length, matrix and spread are the same kind
-                        // of thing, or what any of them is doing.
+                        // it does not show. Without it nothing says that line
+                        // length, matrix and spread are the same kind of thing.
                         let (rows, window_ms) = late_mod_traces(&p.tail, &p.late);
                         let traces: Vec<Trace<'_>> = rows
                             .iter()
@@ -1266,10 +1132,10 @@ pub(crate) fn layout(
                                 knob(ui, "Rate", &p.late.late_dist_rate, setter);
                             });
                         });
-                        // Two captions rather than one repeated: these four shape
-                        // one oscillator, but Wave is what the cycle looks like and
-                        // Drift is where it sits and how steadily it keeps time, so
-                        // the split says something rather than filling a row.
+                        // Two captions rather than one repeated: these four
+                        // shape one oscillator, but Wave is what the cycle
+                        // looks like and Drift is where it sits and how
+                        // steadily it keeps time.
                         knobs(ui, |ui| {
                             group(ui, "Late Wave", 2, |ui| {
                                 knob(ui, "Shape", &p.tail.late_mod_shape, setter);
@@ -1329,8 +1195,7 @@ impl NiceEguiApp for LabApp {
 ///
 /// The brightness axis needs both filters: the tone macro sets the in-loop cutoff, the
 /// post low-pass is its own parameter, and the darker of the two is what the space
-/// measures. Shared by the map and the region row rather than built twice, because two
-/// copies of this would disagree the first time tone changed shape.
+/// measures. Shared by the map and the region row rather than built twice.
 fn late_coord(p: &LabParams) -> dsp_core::instrument::regions::Coord {
     dsp_core::instrument::regions::Coord::new(
         p.continuum.late_density.value(),
@@ -1340,15 +1205,6 @@ fn late_coord(p: &LabParams) -> dsp_core::instrument::regions::Coord {
     )
 }
 
-/// Names the region the late settings land in, as the last row of the section that sets
-/// them.
-///
-/// At the end of "Late Reflections (Reverb)" rather than beside Density, because the
-/// function of four controls — density, size, the tone macro and the post low-pass — and
-/// three are in that section. Beside Density it would read as though density decided it.
-///
-/// The map below says the same thing and more, including how far outside every landmark
-/// you are. This row exists so that the answer is next to the controls that move it.
 /// Jump the late section to a landmark's centre.
 ///
 /// Beside the region row rather than beside Density, for the reason the row is there: the
@@ -1356,15 +1212,15 @@ fn late_coord(p: &LabParams) -> dsp_core::instrument::regions::Coord {
 ///
 /// Sets the three axes a region names and nothing else, which is the restraint
 /// `Region::apply_to` already shows about decay. One of the three reaches outside this
-/// section — the post low-pass is in Output — so the hover text says so, since a
+/// section, the post low-pass is in Output, so the hover text says so, since a
 /// control that silently moves another column's slider is worse than no control.
 fn go_to_row(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_SPACING;
         ui.add_sized([LABEL_WIDTH, ROW_HEIGHT], egui::Label::new("Go to"));
         // Nothing selected, ever. Going to a landmark is an action, and the row above
-        // already says where you are — a box claiming the same thing could contradict it
-        // the moment a slider moved. Same argument as the preset dropdown's "Start from".
+        // already says where you are, so a box claiming the same thing could contradict
+        // it the moment a slider moved.
         egui::ComboBox::from_id_salt("region-go-to")
             .selected_text("")
             .width(SLIDER_WIDTH)
@@ -1403,6 +1259,14 @@ fn jump_to(region: &dsp_core::instrument::regions::Region, p: &LabParams, setter
     }
 }
 
+/// Names the region the late settings land in, as the last row of the section that sets
+/// them.
+///
+/// At the end of "Late Reflections (Reverb)" rather than beside Density: the position is a
+/// function of four controls, density, size, the tone macro and the post low-pass, and
+/// three of them are in that section. Beside Density it would read as though density
+/// decided it. The map below says the same and more; this row exists so that the answer is
+/// next to the controls that move it.
 fn region_row(ui: &mut egui::Ui, p: &LabParams) {
     let at = late_coord(p);
     let row = ui.horizontal(|ui| {
@@ -1442,7 +1306,7 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
         // Resizability has to be asked for now. The adapter defaults to
         // `ResizeHint::NON_RESIZABLE` to match the old fixed-size behaviour, which was
         // carried over unexamined during the nice-plug migration and left the window
-        // unresizable — so a default size that is slightly wrong becomes a default size
+        // unresizable, so a default size that is slightly wrong becomes a default size
         // nobody can correct. The `ResizableWindow` in `ui` only lays the contents out;
         // it is this hint that tells the host it may drag the frame.
         EguiNiceSettings::default().with_resize_hint(
@@ -1459,9 +1323,9 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
     )
 }
 
-/// Attach a parameter's explanation to a whole control row (the R14 item).
+/// Attach a parameter's explanation to a whole control row.
 ///
-/// On the row rather than on the label, so hovering the control explains it too — the
+/// On the row rather than on the label, so hovering the control explains it too, the
 /// label is the smaller target and not the one the hand is already heading for.
 ///
 /// Silent when a parameter has no entry. The test that would otherwise belong here lives
@@ -1546,10 +1410,8 @@ mod tests {
 
     /// Counts the rows and headings each column actually lays out, by reading this file.
     ///
-    /// The window height is derived from hand-written counts, and that figure has been
-    /// wrong three times — each time because rows were added without re-counting, and
-    /// once because the extra row moved which column was tallest. Nothing reads the
-    /// columns at run time, so this reads the source instead.
+    /// The window height is derived from hand-written counts, and nothing reads the columns
+    /// at run time, so this reads the source instead.
     fn counted() -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
         let source = include_str!("mod.rs");
         let (mut rows, mut headings) = (Vec::new(), Vec::new());
@@ -1559,10 +1421,9 @@ mod tests {
         let mut captioned = false;
         for line in source.lines() {
             let body = line.trim_start();
-            // The call name and nothing more. Matching `row(ui, "` instead looks safer and
-            // is not: rustfmt wraps a call that runs past `max_width`, and at this nesting
-            // depth two of them do, so the fuller pattern counted one row fewer in two
-            // columns and failed pointing at the layout when the formatting had moved.
+            // The call name and nothing more. `row(ui, "` looks safer and is not: rustfmt
+            // wraps a call that runs past `max_width`, so the fuller pattern counts one
+            // row fewer and fails pointing at the layout when the formatting moved.
             //
             // Definitions start with `fn ` and so cannot match. Doc comments are skipped
             // because they describe these very patterns.
@@ -1709,13 +1570,11 @@ mod tests {
 
     /// Every section's panel comes out the same width.
     ///
-    /// Two failures in one check. A panel narrower than the rest means a section whose
-    /// widest row is narrower than `PANEL_WIDTH` and which did not get stretched to match
-    /// — ragged edges down a column, which is how this looked when the panels first went
-    /// in and the dropdown-only sections came out 100 points short. A panel *wider* than
-    /// the rest means a row outgrew `PANEL_WIDTH`: `ParamSlider` sizes its value box to
-    /// the text in it, so a reworded unit or a longer number is all it takes, and nothing
-    /// else in the project would notice.
+    /// Two failures in one check. Narrower than the rest is a section whose widest row is
+    /// under `PANEL_WIDTH` and which did not get stretched to match, which reads as ragged
+    /// edges down a column. *Wider* is a row that outgrew `PANEL_WIDTH`: `ParamSlider`
+    /// sizes its value box to the text in it, so a reworded unit or a longer number is all
+    /// it takes, and nothing else in the project would notice.
     #[test]
     fn every_section_panel_is_the_same_width() {
         super::PANEL_WIDTHS.with(|w| w.borrow_mut().clear());
@@ -1753,17 +1612,10 @@ mod tests {
 
     /// The layout fits the window, across and down, measured rather than modelled.
     ///
-    /// It used to assert `TALLEST_COLUMN`, the arithmetic model's figure, and that is how
-    /// it came to pass at 1672x1020 while the render clipped a toggle row off the delay
-    /// column. The model said 774 where the columns actually lay out at 808.75 — short by
-    /// 34.75, a little under one knob row. The model was not the whole of the mistake:
-    /// `SLACK` exists because these are estimates and its own comment says the cost of
-    /// being short is a hidden section, and this test compared the unslacked figure. A
-    /// guard that fails permissively is worse than no guard, because it gets trusted.
-    ///
-    /// So the question is put to egui instead. `headless::frame` runs the real layout and
-    /// reports what the scroll area's contents came to, which is not an estimate of
-    /// anything. The model is still checked, by the test below, against this measurement.
+    /// The question is put to egui: `headless::frame` runs the real layout and reports what
+    /// the scroll area's contents came to, which is not an estimate of anything. The model
+    /// is checked against this measurement by the test below, never the other way round,
+    /// for the reason in `DEAD-ENDS.md`.
     #[test]
     fn the_layout_fits_the_window() {
         let params = crate::LabParams::default();
@@ -1794,17 +1646,15 @@ mod tests {
 
     /// The model is a lower bound on the measurement, and within `SLACK` of it.
     ///
-    /// `TALLEST_COLUMN` no longer decides anything — nothing outside these tests reads it
-    /// — but the counts that feed it are still the thing that notices a section added
-    /// without updating the layout, so it is worth keeping honest. Two claims, and
-    /// `SLACK`'s comment is what both of them are:
+    /// Nothing outside these tests reads `TALLEST_COLUMN`, but the counts that feed it are
+    /// what notice a section added without updating the layout. Two claims:
     ///
     /// * It never *over*-states what the columns need, or a layout that fits would be
     ///   reported as too tall.
     /// * It is short by no more than `SLACK`, which is the whole of what that constant
-    ///   promises. The gap is 34.75 as this is written, against a slack of 40 — closer to
-    ///   the limit than is comfortable, and if a layout change pushes it over, the answer
-    ///   is to find what row type the model is undercounting and not to raise `SLACK`.
+    ///   promises. The gap is 34.75 against a slack of 40, so if a layout change pushes it
+    ///   over, the answer is to find the row type the model undercounts rather than to
+    ///   raise `SLACK`.
     #[test]
     fn the_height_model_stays_within_its_own_slack_of_the_measurement() {
         let params = crate::LabParams::default();
@@ -1844,10 +1694,10 @@ mod tests {
     /// Every section heading fits its column on one line.
     ///
     /// `ui.label` wraps rather than clips, so a heading a pixel too wide becomes two
-    /// lines, the column grows, and `HEADING_HEIGHT` is quietly wrong — the same silent
+    /// lines, the column grows, and `HEADING_HEIGHT` is quietly wrong, the same silent
     /// height error `COLUMN_ROWS` guards, arriving by a route that counting rows cannot
-    /// see. R42 took two headings to 25 characters, which is what made this worth
-    /// measuring rather than estimating.
+    /// see. Two headings at 25 characters is what makes this worth measuring rather than
+    /// estimating.
     ///
     /// Measured with egui's own font stack, so it is the width that will actually be laid
     /// out. `strong()` sets a colour and not a font, so Body is the right style.
@@ -1928,7 +1778,7 @@ mod tests {
     /// The editor keeps a key only when `egui_wants_keyboard_input` says so, and egui
     /// answers that from whether *any* widget holds focus. A clicked button or knob keeps
     /// focus in egui, so before this one click anywhere took the transport's spacebar
-    /// until the window closed — reported from Reaper, where other plugins pass it on.
+    /// until the window closed, reported from Reaper, where other plugins pass it on.
     #[test]
     fn a_clicked_control_hands_the_keyboard_back_to_the_host() {
         let left = focus_after_chrome(|ui| {
@@ -1963,7 +1813,7 @@ mod tests {
     /// Modifiers do not depend on any of this.
     ///
     /// Recorded because it is the question the fix invites: if the editor stops keeping
-    /// keys, does shift-drag still work? It does, and not by luck —
+    /// keys, does shift-drag still work? It does, and not by luck:
     /// `egui-baseview` calls `update_modifiers` at the top of its keyboard arm, before it
     /// decides whether the key was captured, so modifier state is tracked either way.
     /// A test cannot reach that code from here, so this one pins the part that is ours.

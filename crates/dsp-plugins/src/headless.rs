@@ -1,7 +1,7 @@
 //! Drawing the editor without a host, a window, or a GPU.
 //!
 //! Nothing in this project could render a glyph, so every layout change was checked by
-//! arithmetic and by eye in a DAW — and the tofu-box bug in ADR-0021 is what that cost: a
+//! arithmetic and by eye in a DAW, and the tofu-box bug in ADR-0021 is what that cost: a
 //! correct layout with no text in it, found by dogfooding because no test could see it.
 //! This module closes that gap. [`frame()`] runs one real frame of the real layout against a
 //! bare [`egui::Context`], which is enough to ask what the editor would draw and whether
@@ -109,7 +109,7 @@ pub fn frame(
 /// with panels of their own, and a panel no test can draw is exactly the gap this module was
 /// written to close. So the two-pass dance lives here once and every panel runs through it.
 ///
-/// `draw` is `FnMut` because it runs twice and may carry state between the passes — the
+/// `draw` is `FnMut` because it runs twice and may carry state between the passes, the
 /// Lab's does, which is how its background and preset selection survive the first pass.
 pub fn frame_with(
     size: (f32, f32),
@@ -140,7 +140,7 @@ pub fn frame_with(
 
     // The frame runs twice, and both outputs matter. egui is a two-pass layout for
     // anything that sizes itself from its contents, and `ResizableWindow` does, so one
-    // pass returns a window still settling — a picture with the columns in the wrong
+    // pass returns a window still settling, a picture with the columns in the wrong
     // places. The font atlas, meanwhile, arrives as a texture delta on the *first* pass
     // and is not repeated on the second, so the two deltas are merged rather than the
     // first discarded. epaint panics on a dropped unapplied delta, which is how a
@@ -242,9 +242,9 @@ impl FrontEnd {
     /// The smallest this front end may be dragged to.
     ///
     /// One number per front end, reported here so a test can hold it against the size the
-    /// panel actually opens at. It used to be two — a `MIN_SIZE` for the layout and a
-    /// separate figure written into `with_min_logical_size` for the host — and three front
-    /// ends drifted into declaring a minimum *larger* than the window they open at.
+    /// panel actually opens at. One, because two, a `MIN_SIZE` for the layout and a separate
+    /// figure for the host, let three front ends declare a minimum *larger* than the window
+    /// they open at.
     pub fn min_size(self) -> (u32, u32) {
         let v = match self {
             FrontEnd::Delay => crate::front::delay::MIN_SIZE,
@@ -290,7 +290,7 @@ impl FrontEnd {
     /// itself. The Lab can count: it turned its multi-row selectors into drop-downs, so
     /// "every multi-row selector is one row" holds and a column is a sum. These panels keep
     /// theirs as wrapped grids of `selectable_label`, and those wrap on the width of each
-    /// variant's *text* — thirteen note divisions come to five rows, six topologies to
+    /// variant's *text*. Thirteen note divisions come to five rows, six topologies to
     /// four, and no constant in this crate knows that. It is the same thing the Lab's own
     /// `PANEL_WIDTH` gives up on, in the same words: measured rather than added up.
     ///
@@ -670,7 +670,7 @@ fn literals(source: &str) -> Vec<String> {
 /// Assembled rather than listed, because a hand-written list of labels is a list that
 /// rots: it would be correct on the day it was written and silently incomplete after the
 /// next control was added. The literals come out of `editor.rs` itself, which is the same
-/// trick the column-count test uses — nothing enumerates the labels at run time, so the
+/// trick the column-count test uses: nothing enumerates the labels at run time, so the
 /// source is the only honest enumeration.
 pub fn drawable_text(params: &LabParams) -> Vec<String> {
     let mut out = vec![
@@ -702,7 +702,8 @@ pub fn drawable_text(params: &LabParams) -> Vec<String> {
 /// value cannot be judged from a panel render, which shows one state per picture, and a
 /// panel costs a rebuild of the front end that holds it. This draws the states together
 /// and belongs to no plugin, so placing a switch inside a knob is a loop of seconds
-/// rather than minutes (R48, which made the same argument for panels).
+/// rather than minutes, which is the argument `cargo xtask render` already makes for
+/// panels.
 ///
 /// Add a row here when a shared widget grows a state worth looking at. Nothing reads this
 /// but the eye, so it has no test beyond compiling.
@@ -713,7 +714,7 @@ pub fn render_swatch_png(size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String
     let free = crate::front::phaser::PhaserParams::default();
     let synced = crate::front::phaser::PhaserParams::default();
     // SAFETY: there is no host here and nothing is listening, which is the whole of what
-    // the unsafety is about — a parameter moved without telling one.
+    // the unsafety is about, a parameter moved without telling one.
     unsafe {
         synced.sync._internal_set_plain_value(true);
     }
@@ -759,7 +760,7 @@ mod tests {
     ///
     /// This is the test ADR-0021 did not have. `default_fonts` is not a default feature of
     /// egui, nothing else in the graph turns it on, and without it the whole panel renders
-    /// as tofu boxes — a correct layout with no text in it, which dogfooding found and no
+    /// as tofu boxes, a correct layout with no text in it, which dogfooding found and no
     /// test could see.
     ///
     /// Vertex counts cannot see it either, and that is worth recording: without the fonts
@@ -863,8 +864,8 @@ mod tests {
 
         // The bar was 1000 while the background was a photograph. It is generated now,
         // and two bits deep by design, so it contributes four colours instead of
-        // thousands and the whole render came to 774. The claim has not changed — a
-        // dropped texture or an empty primitive list gives one colour, or a handful —
+        // thousands and the whole render came to 774. The claim has not changed, a
+        // dropped texture or an empty primitive list gives one colour, or a handful,
         // so the bar is set well above that and well below what the UI alone draws.
         let distinct: std::collections::HashSet<&[u8]> =
             buf[..info.buffer_size()].chunks_exact(4).collect();
@@ -877,9 +878,9 @@ mod tests {
 
     /// Every front end's panel can actually draw its text.
     ///
-    /// The Lab's panel has been checked since R48; these three never had been. ADR-0053
-    /// gave them panels of their own and `cargo xtask render` only walked
-    /// `Application::ALL`, so nothing in the project had ever drawn them — the same shape
+    /// ADR-0053 gave the front ends panels of their own and `cargo xtask render` only
+    /// walked
+    /// `Application::ALL`, so nothing in the project had ever drawn them, the same shape
     /// of gap as ADR-0021, reopened by the split rather than by a dependency.
     #[test]
     fn every_character_every_front_end_draws_has_a_glyph() {
@@ -925,7 +926,7 @@ mod tests {
     /// Every front end opens at the size its own layout asks for.
     ///
     /// The Mega did not. It imported `crate::editor::default_state`, which is the *Lab's*
-    /// window — 1672 by 1080 against the 1192 by 1404 its own panel wants — so it opened
+    /// window, 1672 by 1080 against the 1192 by 1404 its own panel wants, so it opened
     /// wider than it needed and shorter, with the bottom of the tap grids cut off. Nothing
     /// caught it, because every other front end happened to write its own and the shared
     /// one is a perfectly good function with the wrong number in it.
@@ -1024,8 +1025,8 @@ mod tests {
     /// Not the tautology it looks like. `measure` lays the panel out in four thousand
     /// points of room so that nothing wraps for want of space, and then the window is cut
     /// down to what the panel came to. If any part of the panel wraps differently in the
-    /// smaller window — a selector that had room for four variants across taking five rows
-    /// at the tighter width — the number is a measurement of a layout that no longer
+    /// smaller window, a selector that had room for four variants across taking five rows
+    /// at the tighter width, the number is a measurement of a layout that no longer
     /// exists, and the shipped window would clip.
     ///
     /// This is what replaced the test that caught Tremolo's 420x260: that one compared a
@@ -1072,8 +1073,8 @@ mod tests {
     /// When the second exceeds the first the two instructions contradict, and what a host
     /// does with that is its own business rather than something this crate can rely on.
     ///
-    /// Three front ends had drifted into it — micropitch opening 584 wide against a
-    /// declared 620, modulation 886 against 900, spring 206 tall against 240 — because the
+    /// Three front ends had drifted into it, micropitch opening 584 wide against a
+    /// declared 620, modulation 886 against 900, spring 206 tall against 240, because the
     /// layout minimum and the host minimum were two separate numbers written in two
     /// places. They are one number now, and this is what keeps them one: a panel that
     /// grows a row, or a minimum typed a little too generously, fails here.

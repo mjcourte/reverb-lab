@@ -1,7 +1,7 @@
 //! The meter: a bar for a number the audio thread is moving.
 //!
 //! Its own file for the knob's reason and the scope's. It is painted rather than assembled,
-//! has no parameter behind it, and is handed what it draws — so there is nothing here but
+//! has no parameter behind it, and is handed what it draws, so there is nothing here but
 //! drawing, and the ballistics that decide how it moves are in [`crate::meters`], where the
 //! thread that knows how much time has passed can run them.
 //!
@@ -23,7 +23,7 @@ const BAR_WIDTH: f32 = 22.0;
 /// Which end of the bar the fill grows from.
 ///
 /// A level fills upwards from silence, which is the bottom. A gain reduction hangs
-/// downwards from nothing, which is the top — that is the convention every compressor
+/// downwards from nothing, which is the top: that is the convention every compressor
 /// draws, and it is the honest one: reduction is what is being taken away, so it should
 /// eat into the bar rather than build it up.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,7 +34,7 @@ pub(crate) enum MeterOrigin {
 
 /// One bar: a value in decibels inside a window of them, with its scale and its label.
 ///
-/// The window is the caller's, as the scope's is, and for the same reason — a bar that
+/// The window is the caller's, as the scope's is, and for the same reason, a bar that
 /// ranged itself to its own contents would make every reading look the same, which is the
 /// one thing a meter must not do.
 pub(crate) fn meter(

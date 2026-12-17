@@ -22,8 +22,8 @@ const DEFAULT_MAX_BLOCK: usize = 1 << 14;
 ///
 /// Density is the exception to the rule above: applied straight from `.value()` once a
 /// block it steps audibly, because it moves six structural settings at once and the
-/// per-line diffusion among them is read every sample. R19 and the stretched allpass
-/// removed the two quantisations underneath it, which is what makes the rate limit work —
+/// per-line diffusion among them is read every sample. With the two quantisations
+/// underneath it removed, the rate limit works:
 /// before that the step was the same height however slowly the control approached it.
 ///
 /// A limit on the **rate**, not nice-plug's `SmoothingStyle::Linear`, which ramps over a
@@ -33,7 +33,7 @@ const DEFAULT_MAX_BLOCK: usize = 1 << 14;
 /// zipper` has the table it was chosen from, and `../README.md` the rest of the reasoning.
 ///
 /// What a rate limit cannot reach is a jump across a line-count boundary, which restarts
-/// lines from zero state. That is R80, and it is an order of magnitude larger.
+/// lines from zero state and is an order of magnitude larger.
 const DENSITY_SLEW_PER_SEC: f32 = 1.0;
 
 /// Everything an engine-backed front end needs besides its parameters.
@@ -45,7 +45,7 @@ pub(crate) struct EngineState {
     pub sample_rate: f32,
 
     /// The chain itself, which lives in `dsp-core` so that what a preset does can be
-    /// measured rather than assembled by hand from its components (R53). This crate's
+    /// measured rather than assembled by hand from its components (ADR-0053). This crate's
     /// job is the parameters, the panel and the host contract; the order of the stages
     /// is not its business.
     pub engine: Engine,
@@ -55,7 +55,7 @@ pub(crate) struct EngineState {
     pub gate_was: GatePosition,
     /// A mute as a smoothed gain rather than a branch. A `BoolParam` carries no
     /// smoother, and switching a level between 0 and 1 in one sample is a click on
-    /// anything already sounding — which a tail always is, since that is when the button
+    /// anything already sounding, which a tail always is, since that is when the button
     /// gets used. Same ramp as the levels, so a mute and a level drag sound alike.
     pub delay_gate: Smoother<f32>,
     pub late_gate: Smoother<f32>,
@@ -111,8 +111,8 @@ impl EngineState {
     /// Density, moved towards `target` by at most this block's share of
     /// [`DENSITY_SLEW_PER_SEC`], and returned.
     ///
-    /// A non-finite stored value means "nothing to glide from" — the first block, and
-    /// every `reset` — and snaps instead, so loading a session or starting the transport
+    /// A non-finite stored value means "nothing to glide from", the first block, and
+    /// every `reset`, and snaps instead, so loading a session or starting the transport
     /// does not sweep the whole axis before the reverb is what the preset says. That also
     /// makes a zero sample rate safe, which is the state before `activate`: the step
     /// comes out infinite, the clamp is a no-op and the target is taken whole.
@@ -201,7 +201,7 @@ impl EngineState {
         // Everything the engine needs, resolved: normalised times become milliseconds,
         // divisions become milliseconds, links become two values, and the channel mode
         // becomes what it promises. Resolving here and applying there is what lets a
-        // preset be measured through the path the plugin plays — there is one
+        // preset be measured through the path the plugin plays: there is one
         // implementation of "settings to components" and both callers use it.
         //
         // Offsets stay a percentage of whatever time is active, synced or not. That was
@@ -212,8 +212,8 @@ impl EngineState {
         // Density is the one setting here that is not read straight from its parameter:
         // see `density_towards` and DENSITY_SLEW_PER_SEC. It is limited on this side of
         // the spine because `DensitySpine` is a pure function of one number and should
-        // stay one — a smoother in `dsp-core` would make what a preset means depend on
-        // what was playing before it (R19).
+        // stay one: a smoother in `dsp-core` would make what a preset means depend on
+        // what was playing before it.
         let density = self.density_towards(ep.continuum.late_density.value(), n);
         let settings = Settings {
             channels: ep.output.channel_mode.value().to_core(),
@@ -304,7 +304,7 @@ impl EngineState {
         // and a block-linear approximation of that is audibly not the same on a moving
         // fader. The mutes ride on the two output levels: both act on what reaches the
         // output and neither touches the send, which is taken from the delay ahead of its
-        // level and so is pre-fader already — muting the delay to listen to the tail must
+        // level and so is pre-fader already: muting the delay to listen to the tail must
         // not also stop feeding the tail.
         {
             let Self {
@@ -457,7 +457,7 @@ mod tests {
         let step = one_block_step();
         let mut previous = 0.0;
         // The whole axis asked for at once, which is what a preset recall does. The
-        // guarantee is per block and does not depend on the size of the jump — which is
+        // guarantee is per block and does not depend on the size of the jump, which is
         // the reason this is a rate limit and not `SmoothingStyle::Linear`, whose step
         // grows with the distance.
         for block in 0..1_200 {
@@ -514,7 +514,7 @@ mod tests {
         }
     }
 
-    /// The four routing positions R21 names, as a table.
+    /// The four routing positions the five controls name, as a table.
     ///
     /// The point of the ticket is that series and parallel stop being a mode and become
     /// places you can stand on two continuous controls, so the thing worth pinning is

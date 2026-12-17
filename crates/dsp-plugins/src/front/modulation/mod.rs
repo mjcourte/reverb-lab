@@ -44,7 +44,7 @@ use dsp_core::primitives::multitap::{pan_gains, MAX_TAPS};
 use dsp_core::{Biquad, DenormalGuard, LfoShape, OnePoleLp, StereoDelay};
 use std::sync::atomic::AtomicU32;
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Modulation";
 
 /// How small the window may be dragged. Below this the voice grid starts to clip.
@@ -99,8 +99,8 @@ const SCOPE_KNOB_GAP: f32 = 10.0;
 
 const SHAPE_KNOBS: usize = 4;
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Modulation.measured_size()
 }
@@ -235,7 +235,7 @@ fn voice_params(
         .with_string_to_value(formatters::s2v_f32_percentage()),
         // Degrees, because that is what every other unit with this control prints and
         // what a player means by "a quarter of the way round". Turns are the internal
-        // unit — `Tap::phase_turns` — and the conversion happens once, where the taps are
+        // unit, `Tap::phase_turns`, and the conversion happens once, where the taps are
         // built.
         FloatParam::new(
             format!("Voice {n} Phase"),
@@ -622,7 +622,7 @@ impl Plugin for BitShopModulation {
         // Retuned only on a change, because a biquad recomputes five coefficients and a
         // control that is not moving should not pay for that every block. At the ends of
         // their ranges both are stepped over outright, so "off" is off rather than nearly
-        // off — `Engine::run` does the same and for the same reason.
+        // off, as `Engine::run` does and for the same reason.
         let (hp_hz, lp_hz) = (p.wet_hp.value(), p.wet_lp.value());
         if hp_hz != self.wet_hp_hz {
             self.wet_hp_hz = hp_hz;
@@ -716,8 +716,7 @@ pub struct ModulationApp {
     /// something the host should save or automate, and a reloaded session that shows no
     /// name is telling the truth about a patch it cannot know the origin of.
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source
-    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -766,7 +765,7 @@ fn configure(sweep: &mut StereoDelay, s: &SweepSetting, feedback: f32) {
     // right where the repeats are the point: each pass takes the medium again. Here they
     // are not. A chorus runs at no
     // feedback at all, and `in_loop_character_is_silent_when_nothing_circulates` in
-    // `stereo_delay` is the measurement — with nothing going back on the line an in-loop
+    // `stereo_delay` is the measurement, with nothing going back on the line an in-loop
     // block changes the output by exactly zero. Flavour and Character moved nothing a
     // listener could hear on every preset but the two flanges.
     sweep.set_placement(Placement::Post);
@@ -790,7 +789,7 @@ fn configure(sweep: &mut StereoDelay, s: &SweepSetting, feedback: f32) {
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
-/// See `tremolo::panel` for why `ui` cannot be that entry point.
+/// `tremolo::panel` is why `ui` cannot be that entry point.
 pub fn panel(
     ui: &mut egui::Ui,
     p: &ModulationParams,
@@ -801,8 +800,7 @@ pub fn panel(
     chrome(ui, "bitshop-modulation", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            // Beside the factory picker, not under it: they answer the same question,
-            // and a player looking for "where are my presets" looks where presets are.
+            // Beside the factory picker, not under it: they answer one question.
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 
@@ -873,8 +871,8 @@ pub fn panel(
             // the knobs say what the sweep's shape is and the picture says what that
             // looks like, and a frame between them made the picture read as a readout
             // belonging to nothing in particular. It sits here rather than beside the
-            // controls that feed it because every section on this panel feeds it — the
-            // depths and phases to the left, the mapping from Medium — so under any one
+            // controls that feed it because every section on this panel feeds it, the
+            // depths and phases to the left, the mapping from Medium, so under any one
             // of them it would read as that section's own.
             section(ui, "Sweep Shape", None, |ui| {
                 ui.vertical(|ui| {

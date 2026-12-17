@@ -1,6 +1,6 @@
 //! The front end's tests, in their own file so the module stays readable.
 //!
-//! Still `#[cfg(test)] mod tests` inside the module they test, which is the convention —
+//! Still `#[cfg(test)] mod tests` inside the module they test, which is the convention,
 //! a separate file is not a separate `tests/` directory.
 
 use crate::editor::SCOPE_POINTS;
@@ -43,7 +43,7 @@ fn excursion(trace: &SweepTrace, voice: usize) -> (f32, f32) {
 }
 
 /// The front end carries the sweep's parameters and none of the cascade's: the phaser
-/// took those with it, ids and all. The crossfade is gone too — a Mix knob beside a
+/// took those with it, ids and all. The crossfade is gone too, a Mix knob beside a
 /// dry level would be two answers to one question.
 #[test]
 fn the_modulation_front_end_owns_only_what_it_uses() {
@@ -87,7 +87,7 @@ fn the_deepest_voice_still_leaves_the_delay_a_delay() {
 }
 
 /// What goes round the loop sweeps at the deepest voice's depth, so no voice reaches
-/// somewhere the feedback never went — and each voice's share is taken against that,
+/// somewhere the feedback never went, and each voice's share is taken against that,
 /// so every one of them still lands where its own knob says.
 #[test]
 fn the_loop_sweeps_at_the_deepest_voice_and_the_rest_are_shares_of_it() {
@@ -360,7 +360,7 @@ fn every_preset_makes_a_sound() {
 /// The same rule `--regions` holds the landmarks to: a name is only worth having if
 /// what it names measures differently from its neighbours. Read off the trace rather
 /// than off the fields, so two presets differing only in something inaudible would
-/// still fail — which is the point.
+/// still fail, which is the point.
 #[test]
 fn no_two_presets_draw_the_same_sweep() {
     let traces: Vec<(&str, SweepTrace)> = PRESETS
@@ -602,7 +602,7 @@ fn every_medium_is_audible_with_the_feedback_at_zero() {
 
 /// Turning Character up changes the sound, and Clean is the one flavour it cannot.
 ///
-/// Clean is no medium at all, so its Character knob has nothing to drive — which is why
+/// Clean is no medium at all, so its Character knob has nothing to drive, which is why
 /// the panel greys it out. The two ends of the knob have to agree, or the grey-out would
 /// be hiding a control that still did something.
 #[test]
@@ -663,7 +663,7 @@ fn the_amplifier_flavours_sweep_the_way_a_clean_path_does() {
 /// A preset states its rate in hertz, so loading one takes the Rate knob back from Sync.
 ///
 /// Left on, the division decides the rate and the preset's own figure reaches nothing,
-/// while `knob_switched` draws the division in that cell — so the control holding the
+/// while `knob_switched` draws the division in that cell, so the control holding the
 /// figure is not even on the panel to disagree with. A chorus and a flange are told apart
 /// by their speed, so this is not a detail of presentation.
 ///
@@ -716,7 +716,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),
@@ -749,7 +749,7 @@ fn a_preset_on_clean_leaves_character_alone() {
 /// source, and `Split Ensemble` is the preset where that is audible as a balance.
 ///
 /// A voice is one read of one line summed from **both** input channels and then placed by
-/// hand — `set_tap_spread(1.0)`, which is what lets a mono source hear a panned voice at
+/// hand, `set_tap_spread(1.0)`, which is what lets a mono source hear a panned voice at
 /// all. The dry is panned by the same law but carries one channel. So a voice and a dry
 /// sent to opposite corners at the same level are 6 dB apart, and the voice is the loud
 /// one. Every other preset spreads its voices against a centred dry, where the doubling
@@ -810,7 +810,7 @@ fn a_hard_panned_voice_arrives_at_twice_a_hard_panned_dry() {
 /// No preset can run away, and none has a gain its own controls cannot explain.
 ///
 /// This exists because a bench harness said the BBD character stage grew without bound on
-/// broadband input — 76x, then 99x, then 170x as the harness was corrected — and the
+/// broadband input, 76x, then 99x, then 170x as the harness was corrected, and the
 /// figure was wrong every time. The chain was being rebuilt by hand outside `configure`,
 /// and the first version handed the whole two-second buffer to `process` as one block,
 /// which ramps a clock-space sweep linearly across a full second. Nothing in the component
@@ -820,7 +820,7 @@ fn a_hard_panned_voice_arrives_at_twice_a_hard_panned_dry() {
 /// decades apart and three block sizes. Growth between the halves is the runaway check and
 /// is the tight one. The peak bound is loose on purpose: `Jet Flange` legitimately reaches
 /// six times its input, which is a resonant flanger doing what a resonant flanger does, and
-/// it holds that gain rather than building on it — the figures scale with the input to
+/// it holds that gain rather than building on it, the figures scale with the input to
 /// three figures across two decades.
 #[test]
 fn no_preset_runs_away_or_finds_a_gain_its_controls_cannot_explain() {

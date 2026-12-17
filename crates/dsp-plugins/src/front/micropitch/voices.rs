@@ -87,7 +87,7 @@ pub fn configure(m: &mut Micropitch, s: &VoiceSetting) {
 /// the one that convinces.
 ///
 /// Signed cents, not magnitudes, so a pair at +8 and -8 is drawn as two curves on opposite
-/// sides of zero — which is what the setting is — rather than as one curve twice.
+/// sides of zero, which is what the setting is, rather than as one curve twice.
 pub struct DetuneTrace {
     /// Signed cents, one row per voice, `SCOPE_POINTS + 1` points covering a whole cycle
     /// so the curve closes where it started.

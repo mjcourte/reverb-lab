@@ -15,13 +15,13 @@ use nice_plug::params::Param;
 ///
 /// One, for the reason the delay's scope draws one: a sweep is a shape, and nobody taps
 /// along to it. The tremolo draws two because a skewed cycle drawn once is a curve that
-/// happens to lean, and drawn twice it is a pulse with a gap after it — a rhythm, which is
+/// happens to lean, and drawn twice it is a pulse with a gap after it, a rhythm, which is
 /// what that control is for. Nothing here is a rhythm.
 pub const SCOPE_CYCLES: usize = 1;
 
 /// The narrowest window the scope will draw, in octaves either side of the centre.
 ///
-/// Without a floor the box would auto-range, and then every span would fill it equally —
+/// Without a floor the box would auto-range, and then every span would fill it equally,
 /// which is to say a span knob would change the numbers beside the picture and nothing in
 /// the picture itself. With one, a shallow sweep looks shallow and no span at all is a
 /// straight line through the middle rather than a box with no height.
@@ -116,8 +116,8 @@ pub struct NotchTrace {
 
 /// Walk the sweep for one cycle and report where the break goes.
 ///
-/// Built from the component's own two halves — [`Phaser::lfo`] for the oscillator and
-/// [`swept_break_hz`] for the mapping that turns its reading into a frequency — rather
+/// Built from the component's own two halves, [`Phaser::lfo`] for the oscillator and
+/// [`swept_break_hz`] for the mapping that turns its reading into a frequency, rather
 /// than from a formula written out again here.
 ///
 /// **Hertz on a linear axis, and the asymmetry is the point.** The sweep is geometric, so

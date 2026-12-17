@@ -1,9 +1,7 @@
 //! The named starting points this front end offers.
 //!
-//! Figures rather than a `dsp_core::Settings`, for the reason `modulation::presets` gives:
-//! a front end that is a chain over components has no engine for one to resolve against,
-//! which is issue #74. Every field is a control on the panel, deliberately — a preset that
-//! set something the panel does not show would be a patch nobody could get back to by hand.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
 //! The names are of the machines these settle near, not claims to be them. A four-stage
 //! cascade with no feedback is the shape a Phase 90 has; what a particular unit did with
@@ -83,7 +81,7 @@ impl Preset {
         setter.end_set_parameter(&p.notches);
 
         // Left on, the division would decide the rate and `rate_hz` above would reach
-        // nothing — `a_synced_sweep_ignores_the_rate_knob` is that claim — and
+        // nothing: `a_synced_sweep_ignores_the_rate_knob` is that claim, and
         // `knob_switched` draws the division in that cell, so the knob holding the figure
         // is not even on the panel to disagree with. Three of these are named for a speed.
         setter.begin_set_parameter(&p.sync);

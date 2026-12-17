@@ -15,7 +15,7 @@ use nice_plug::params::Param;
 
 /// The smallest window the scope will draw, as a share of Delay Time either side.
 ///
-/// Without a floor the box would auto-range, and then every depth would fill it equally —
+/// Without a floor the box would auto-range, and then every depth would fill it equally,
 /// which is to say a depth knob would change the numbers beside the picture and nothing in
 /// the picture itself. With one, a shallow sweep looks like a shallow sweep.
 pub(super) const SCOPE_MIN_HALF: f32 = 0.5;
@@ -35,7 +35,7 @@ pub struct SweepSetting {
     pub jitter: f32,
     pub mapping: ModMapping,
     pub spine: CharacterSpine,
-    /// Per voice: level, pan, depth as a share of `centre_ms`, and phase in turns — the
+    /// Per voice: level, pan, depth as a share of `centre_ms`, and phase in turns, the
     /// controls read in degrees and are converted on the way in, here and nowhere else.
     pub voices: [(f32, f32, f32, f32); MAX_TAPS],
 }
@@ -45,7 +45,7 @@ impl SweepSetting {
     ///
     /// The deepest voice's figure. The voices are reads taken off the line and each may
     /// move as it likes, but the feedback is a single read written back, so it has to
-    /// pick one — and the deepest is the only choice that never has a voice reaching
+    /// pick one, and the deepest is the only choice that never has a voice reaching
     /// somewhere the loop never went. Zero when every voice is still, which is a delay
     /// that does not move: the right answer rather than a special case.
     pub fn base_depth_ms(&self) -> f32 {
@@ -142,7 +142,7 @@ pub struct SweepTrace {
 
 /// Walk the sweep for one cycle and report where each voice's read pointer goes.
 ///
-/// Built from `Lfo` and `swept_position` — the same two pieces `StereoDelay` uses — rather
+/// Built from `Lfo` and `swept_position`, the same two pieces `StereoDelay` uses, rather
 /// than from a formula written out again here. A picture drawn from its own idea of the
 /// waveform is a second implementation of it, and the first time the two disagree the
 /// picture is the one that convinces.
@@ -154,7 +154,7 @@ pub struct SweepTrace {
 /// what jitter does rather than a live trace of what it is doing. The oscillator's own
 /// sample rate here is `SCOPE_POINTS` per cycle, which leaves the jitter's corner the same
 /// number of wobbles per cycle as it has at audio rate, since the corner and the rate scale
-/// together — the wobble is drawn at the rate it is heard, down to where one cycle holds
+/// together, the wobble is drawn at the rate it is heard, down to where one cycle holds
 /// more wobbles than the box holds points.
 pub fn sweep_trace(s: &SweepSetting) -> SweepTrace {
     let centre = s.centre_ms;

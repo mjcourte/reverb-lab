@@ -4,11 +4,9 @@ use super::*;
 
 #[test]
 fn the_lab_offers_the_series_path_presets_and_only_those() {
-    // The Lab used to offer every preset the core named, because the views that filtered
-    // the menu had become plugins and nothing else was offering them. The plugins carry
-    // their own re-cut tables now, so the menu's job is the Reverb's: offer this front
-    // end's family, whole. The core's delay and modulation entries stay where they are —
-    // they are what `dsp-measure --bin presets` measures — and the panel that owns each
+    // The menu's job is the Reverb's: offer this front end's family, whole. The core's
+    // delay and modulation entries stay where they are, being what
+    // `dsp-measure --bin presets` measures, and the panel that owns each
     // sound is where a player reaches for it.
     let offered = presets::all();
     let core = dsp_core::instrument::presets::all();

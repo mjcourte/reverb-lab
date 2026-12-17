@@ -1,9 +1,7 @@
 //! The named starting points this front end offers.
 //!
-//! Figures rather than a `dsp_core::Settings`, for the reason the other chain front ends
-//! give: a chain over components has no engine for one to resolve against, which is issue
-//! #74. Every field is a control on the panel, deliberately — a preset that set something
-//! the panel does not show would be a patch nobody could get back to by hand.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
 //! These are the layouts, which is what a tap grid is for. Two came across from the core's
 //! Delay family, where they were reachable only by writing a `Settings` by hand; the rest
@@ -295,7 +293,7 @@ pub const PRESETS: &[Preset] = &[
         time_ms: 876.0,
         feedback: 0.5,
         damping_hz: 10_000.0,
-        // The part #76 was filed over. The taps are read from the line and the diffusers
+        // The taps are read from the line and the diffusers
         // sit in the loop, so the three arrivals stay at 292, 584 and 876 ms and each lap
         // of them is softer than the last. See `dsp-core/src/effects/stereo_delay/README.md`.
         diffusion: 0.55,
@@ -305,7 +303,7 @@ pub const PRESETS: &[Preset] = &[
         taps: [
             // 876 ms, centre.
             BASE_TAP,
-            // 292 ms, right, trimmed — the figure the original is known for.
+            // 292 ms, right, trimmed, the figure the original is known for.
             TapFigures {
                 spacing: -2.0 / 3.0,
                 level: 0.7079458,
@@ -360,7 +358,7 @@ pub const PRESETS: &[Preset] = &[
                decaying where it is.",
         // The figure the Lab used to reach through an eight-line ring at one injection
         // point, which is ADR-0028's claim: that network *is* a multi-tap delay. Here it is
-        // the multi-tap delay directly. Sparse on purpose — the arrivals stay countable,
+        // the multi-tap delay directly. Sparse on purpose, the arrivals stay countable,
         // and a density that washed them together would be a reverb.
         time_ms: 420.0,
         feedback: 0.62,
@@ -494,7 +492,7 @@ pub const PRESETS: &[Preset] = &[
         // Cross-feed cannot do this and the panel it used to sit on could not either: both
         // lines are written from the same signal unless the source is genuinely stereo, so
         // two lines at one time hold the same samples for ever and the output is centred.
-        // On one line it is the Circular Delays trick again — the line is the *round trip*
+        // On one line it is the Circular Delays trick again, the line is the *round trip*
         // and the two sides are two reads of it, so arrivals alternate from any source.
         time_ms: 600.0,
         feedback: 0.55,

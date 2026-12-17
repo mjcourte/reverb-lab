@@ -19,6 +19,31 @@ Each row sums to one, so each side's written gain is exactly its own feedback an
 
 A corollary worth knowing before reaching for an effect this cannot give: because the rows sum to one, no setting makes a signal leave the pair and vanish. **A train that crosses once and is gone is not reachable here.**
 
+### When the two lines hold the same samples
+
+Written out, the two writes are
+
+```text
+  L = in + f_L (1 - c_l) + f_R c_l
+  R = in + f_R (1 - c_r) + f_L c_r
+```
+
+whose coefficient vectors on `(f_L, f_R)` are `(1 - c_l, c_l)` and `(c_r, 1 - c_r)`. They are equal when
+
+```text
+  c_l + c_r == 1
+```
+
+and then, at equal times and equal feedback from a mono source, the two lines hold identical samples for ever. **`c_l = 0, c_r = 1` is the extreme case of that condition, not an escape from it**, which is the opposite of what the setting looks like: the symmetric case `c_l == c_r` is a different route to the same place, and a different *read* is the only thing that parts the two.
+
+That is why a guard reading a preset's cross-feed pair cannot tell a dual patch from a mono one, which cost two presets (`dsp-plugins/src/front/DEAD-ENDS.md`).
+
+### A tap's position is per channel and its image is not
+
+A tap reads at `current[ch] * (1 + tap.spacing)`, which is per channel, while at full spread its image is `pan_gains(own + (tap.pan - own) * tap_spread)`, which ignores `ch` entirely. So with two different line times every tap is heard **twice, at one point in the image, at two different times**.
+
+That is not a layout anyone would place; it is the smear a layout turns into when both ideas are set at once. The structure supports two times and a tap grid together and does not support them *well*, and the remedy is either a per-side column on the grid or two times held equal, which is a control-surface question rather than a component one (`dsp-plugins/src/front/README.md`).
+
 ### Matching two decay times across two delay times
 
 Amplitude after `k` repeats is `g^k` at time `k * tau`, so two sides decay over the same span when `tau_l / ln(g_l) = tau_r / ln(g_r)`, that is

@@ -3,7 +3,7 @@
 //! What it is and why it is shaped this way: `README.md`.
 //!
 //! **The workhorse, and the plugin the other two are specialisations of.** One time, one
-//! feedback, one read — which is every delay anybody reaches for by default, and which the
+//! feedback, one read, which is every delay anybody reaches for by default, and which the
 //! Multitap could express but only by leaving its grid at a single tap and its Spread at
 //! zero. A panel that has to be talked down to its ordinary case is the wrong panel for the
 //! ordinary case, so this is the ordinary case with nothing to talk down.
@@ -53,7 +53,7 @@ use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ
 
 use dsp_core::{Biquad, DenormalGuard, ModMapping, StereoDelay};
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Mono Delay";
 
 /// How small the window may be dragged. Below this the grid starts to clip.
@@ -181,7 +181,7 @@ pub struct MonoParams {
     pub tempo: Arc<AtomicU32>,
 
     /// The resolved base time in milliseconds, for the offset readout and the per-tap
-    /// spacing readouts — all of which are closures with no parameters to read. See the
+    /// spacing readouts, all of which are closures with no parameters to read. See the
     /// Dual Delay's own note for why the *resolve* does not touch this.
     #[persist = "timems"]
     pub time_state: Arc<AtomicU32>,
@@ -417,7 +417,7 @@ fn publish_time(p: &MonoParams) {
 /// Both lines get the same time, which is what makes this a single-line delay.
 ///
 /// `StereoDelay` always has two, and holding them together is what leaves nothing for a
-/// cross-feed to rotate — the reason there is no such control here, measured rather than
+/// cross-feed to rotate, the reason there is no such control here, measured rather than
 /// assumed. The input mode is read in `process` instead of here: it decides what feeds the
 /// pair and what comes out of it, neither of which is a figure the line is set from.
 pub fn mono_setting(p: &MonoParams) -> DelaySetting {
@@ -436,9 +436,8 @@ pub fn mono_setting(p: &MonoParams) -> DelaySetting {
             Some(_) => p.character.value(),
             None => 0.0,
         },
-        // Always inside the loop. Outside it the blocks colour the summed output once, so
-        // every repeat is coloured identically — which is not what a medium does to a train
-        // of repeats, and not what anyone reached for this plugin to hear.
+        // Always inside the loop: outside it a medium colours the summed output once and
+        // every repeat identically, which is not what a medium does to a train of repeats.
         character_in_loop: true,
         mod_depth_ms: p.mod_depth.value() * sweep_ceiling_ms(time),
         mod_rate_hz: p.mod_rate.value(),
@@ -669,7 +668,7 @@ impl ClapPlugin for BitShopMono {
 
 impl Vst3Plugin for BitShopMono {
     /// Permanent, and never reused: a host keys a saved session on this, so a collision
-    /// loads the wrong plugin's state into this one. New, because this plugin is new — the
+    /// loads the wrong plugin's state into this one. New, because this plugin is new, the
     /// Delay kept its own when the taps left, since it is the one that was there.
     const VST3_CLASS_ID: [u8; 16] = *b"BitShopMonoDelay";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
@@ -680,8 +679,7 @@ pub struct MonoApp {
     params: Arc<MonoParams>,
     gui: Option<GuiContext>,
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source
-    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -820,7 +818,7 @@ fn centred_knobs(ui: &mut egui::Ui, n: usize, body: impl FnOnce(&mut egui::Ui)) 
 /// The picture: what the sweep does to each tap, in milliseconds about where it rests.
 ///
 /// One trace per tap that is heard, because each has its own depth and its own place in the
-/// cycle — which is the whole of what the two new rows buy, and the only way to see at a
+/// cycle, which is the whole of what the two new rows buy, and the only way to see at a
 /// glance whether four voices are spread around the turn or stacked on top of each other.
 fn sweep_view(ui: &mut egui::Ui, p: &MonoParams) {
     let time = resolved_time(p, host_tempo(&p.tempo));

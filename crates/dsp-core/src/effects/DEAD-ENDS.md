@@ -70,6 +70,16 @@ The grading itself was the wrong question twice over: in the structure that does
 
 **Re-run it with** `--bin spring`, `--bin groupdelay`.
 
+### A longer dispersion cascade, or a lowpass, to fix the ringing transition
+
+**The idea.** The transition band rings about 2.3 times as long as its neighbours under a sharp cascade. More sections lengthen the chirp, and the loop filter is already in the loop, so sweep its corner.
+
+**Why it is closed.** Both reach the wrong quantity. Past 100 sections the chirp is longer than two thirds of the gap between echoes and what is bought is overlap, 128 sections adding one drip to 100's twenty-one. Sweeping the loop filter's corner from the transition to an octave above moved the drip count from 12 to 21 and moved the ring by less than half a decibel, because a lowpass changes how much is lost per trip and not how many trips happen. The coefficient is the control that reaches it, and `README.md` has the table.
+
+**The general lesson.** A per-trip measurement and a per-second measurement disagree whenever the loop time depends on frequency, and only one of them is what the ear hears.
+
+**Re-run it with** `--bin spring`.
+
 ### One spring tank, panned, because a tank has one pickup
 
 **The idea.** Sum the input to one tank and pan its three springs apart, which is what a real tank does.

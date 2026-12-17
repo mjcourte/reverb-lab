@@ -1,8 +1,8 @@
 //! Presets the player saves, as files on their own disk.
 //!
 //! The factory presets are a table in the source: named points someone chose, measured, and
-//! shipped. These are the other kind — whatever the player arrived at, under whatever name
-//! they want — and almost every decision here follows from that one difference.
+//! shipped. These are the other kind: whatever the player arrived at, under whatever name
+//! they want, and almost every decision here follows from that one difference.
 //!
 //! **Not beside the plugin.** The obvious place is next to the `.vst3`, and it is the wrong
 //! one: on Windows that is usually `C:\Program Files\Common Files\VST3`, which needs an
@@ -15,7 +15,7 @@
 //! the Tremolo, so a flat folder would offer every plugin presets it cannot load.
 //!
 //! **Plain values, not normalized ones.** A normalized value is a position on a range, so
-//! it only means what it meant while that range is unchanged — and ranges do change here:
+//! it only means what it meant while that range is unchanged, and ranges do change here:
 //! the delay times went from 1.2 s to 2 s, which would have quietly moved every saved
 //! preset that used them. A plain value is the figure itself, and 350 ms stays 350 ms. It
 //! is also what `nice-plug` stores in its own state, for the same reason.
@@ -176,7 +176,7 @@ fn data_root() -> Option<PathBuf> {
 ///
 /// * `.` and `..` would name the folder itself or its parent.
 /// * A separator anywhere would let a name reach outside the folder, so none survives the
-///   filter above — and this is the only reason that filter is a whitelist and not a list
+///   filter above, and this is the only reason that filter is a whitelist and not a list
 ///   of characters to strip.
 /// * Windows refuses to create a file named for a device, whatever the extension, and has
 ///   since DOS. A preset called `CON` would simply fail to save.
@@ -219,7 +219,7 @@ pub fn capture(groups: &[&dyn Params]) -> BTreeMap<String, f32> {
     let mut out = BTreeMap::new();
     for group in groups {
         for (id, ptr, _) in group.param_map() {
-            // Safe: the parameter set outlives this call, which is the whole requirement.
+            // Safe: the parameter set outlives this call.
             out.insert(id, unsafe { ptr.unmodulated_plain_value() });
         }
     }
@@ -263,7 +263,7 @@ pub fn apply(
 /// see. They are written straight to the parameter instead, which is sound here for the
 /// same reason the gesture is pointless: nothing outside the plugin has a handle on them.
 ///
-/// The smoother is woken by hand for the same reason `wake_held_smoothers` exists — a
+/// The smoother is woken by hand for the same reason `wake_held_smoothers` exists, a
 /// held parameter is never walked by the wrapper, so nothing else will do it.
 pub fn apply_held(values: &BTreeMap<String, f32>, held: &[&dyn Params]) {
     for group in held {

@@ -6,7 +6,7 @@ use crate::presets::Recorder;
 /// One line and a full grid: this front end carries no second time.
 ///
 /// The whole of why it is its own plugin. A second time would make every tap arrive twice
-/// from one point in the image, which is the smear `../README.md` is about — so the
+/// from one point in the image, which is the smear `../README.md` is about, so the
 /// absence is the feature and it is worth a test rather than a comment.
 #[test]
 fn the_multitap_owns_one_time_and_a_full_grid() {
@@ -75,7 +75,7 @@ fn both_lines_are_held_at_one_time() {
 /// Circular Delays lands its three arrivals on one line.
 ///
 /// The claim the plugin rests on. This layout was thought to need a feedback network until
-/// issue #25 measured it: the loop is the whole cluster, so the base read sits at the end
+/// The loop is the whole cluster, so the base read sits at the end
 /// and the earlier arrivals are negative spacings. The three have to land at the right
 /// times, from the right sides, with the first trimmed.
 #[test]
@@ -253,7 +253,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),
@@ -285,7 +285,7 @@ fn every_preset_has_a_name_and_a_note_of_its_own() {
 /// A silent grid still has a picture to draw.
 ///
 /// The sweep view takes one trace per tap that is heard, and a pattern with every level at
-/// zero has none — which would be a scope asked to draw an empty set and a section that
+/// zero has none, which would be a scope asked to draw an empty set and a section that
 /// vanished because a knob reached its end.
 #[test]
 fn a_grid_with_nothing_heard_still_has_a_picture() {
@@ -312,15 +312,14 @@ fn a_grid_with_nothing_heard_still_has_a_picture() {
 
 /// Circulating walks the field instead of decaying where it is.
 ///
-/// The figure the Lab used to reach through an eight-line ring at one injection point, and
-/// the one preset that demonstrated ADR-0028's claim in a click: that an FDN wired that way
-/// *is* a multi-tap delay. The core's preset list is the FDN's reverb sounds now, so the
-/// claim is demonstrated from the other side — here, on the taps themselves.
+/// The figure an eight-line ring at one injection point reaches, which is ADR-0028's claim
+/// in a click: an FDN wired that way *is* a multi-tap delay. The core's preset list being the
+/// FDN's reverb sounds, the claim is demonstrated from this side, on the taps themselves.
 ///
 /// What makes it circulate rather than repeat is that every tap feeds the loop. The
 /// recirculated signal is then a different mixture on every pass and is re-placed in the
 /// image, where a loop fed by the base read alone sends the same mixture round and the
-/// image stops moving after the first lap — which is exactly what #25 measured.
+/// image stops moving after the first lap.
 #[test]
 fn circulating_walks_the_field_instead_of_decaying_in_place() {
     let preset = PRESETS
@@ -426,7 +425,7 @@ fn ping_pong_alternates_because_it_is_a_layout_and_not_a_crossfeed() {
 /// arrivals keep their places with the diffusers running.
 ///
 /// Worth rendering rather than reading off the setting, because this is the one path
-/// nothing else covers — preset to setting to engine to audio.
+/// nothing else covers: preset to setting to engine to audio.
 ///
 /// The cluster is checked on **two** laps, and the second one is the one that means
 /// something. The three arrivals are taps, read from the line, so no loop length can move
@@ -497,7 +496,7 @@ fn circular_delays_keeps_its_cluster_once_the_diffusers_are_running() {
 
 /// A control nothing reaches for is a control nobody finds.
 ///
-/// Diffusion is the whole of #76 and it would be entirely possible to ship it with every
+/// It would be entirely possible to ship diffusion with every
 /// preset at zero, which is the state this table was in for one commit. The named sound
 /// that earns it is `Circular Delays`; `Circulating`'s note says sparse on purpose and is
 /// deliberately not in this count.
@@ -568,7 +567,7 @@ fn the_resolve_asks_for_no_crossfeed() {
 /// The spacing dials read in one unit at a time, and the toggle is only a view.
 ///
 /// Both bounds on one dial was the thing nobody could read. Switching the unit must not
-/// move the parameter — a view select that edited the patch would be a second way to set
+/// move the parameter, a view select that edited the patch would be a second way to set
 /// a time, which is the thing `../README.md` spent a plugin avoiding.
 #[test]
 fn the_unit_toggle_changes_the_reading_and_not_the_tap() {

@@ -110,7 +110,7 @@ const PLAIN_DIV: TempoDivision = TempoDivision::Eighth;
 /// A control nothing reaches for is a control nobody finds.
 ///
 /// Diffusion is on this panel because the simplest front end in the set is the best place
-/// to hear what it does — one line, one tap, nothing else moving. A table where every
+/// to hear what it does, one line, one tap, nothing else moving. A table where every
 /// preset left it at zero would make that argument and then not show it.
 #[test]
 fn at_least_one_preset_actually_diffuses() {
@@ -129,7 +129,7 @@ fn at_least_one_preset_actually_diffuses() {
 /// claim about the loop-length correction rather than about the time knob.
 ///
 /// Four allpasses in the feedback path lengthen the loop by their summed lengths, so
-/// without the correction a synced quarter walks later every lap — and it walks by a fixed
+/// without the correction a synced quarter walks later every lap, and it walks by a fixed
 /// number of milliseconds, which means the error is a larger share of the bar the faster
 /// the tempo. Checked at three tempos for that reason, and against the host's quarter
 /// rather than a figure written here, since a synced preset has no time of its own.

@@ -7,12 +7,12 @@
 //! network, every line of which has constant group delay; a spring's whole character is
 //! that its group delay is *not* constant, and `--bin groupdelay` has long measured the
 //! network as a flat mean with a large spread. There is no setting of that engine which
-//! disperses, so there was nothing for a view to show. Issue #11 has the argument and
+//! disperses, so there is nothing for a view to show. `README.md` has the argument and
 //! `--bin spring` has the figures.
 //!
 //! **Four controls, because a tank has about that many things you can do to it.** A real
 //! spring reverb is a box with a send level and that is most of it. Size is the one
-//! physical property worth reaching — a longer tank is a different tank — and Drive and
+//! physical property worth reaching, a longer tank is a different tank, and Drive and
 //! Emphasis are the amplifier it sits in rather than the tank itself. Decay is deliberately
 //! not here: a spring rings for as long as a spring rings, and a knob for it would be a
 //! control over a thing the structure already decides.
@@ -37,14 +37,14 @@ use crate::params::GAIN_SMOOTH_MS;
 use crate::VENDOR_NAME;
 use dsp_core::{DenormalGuard, SpringTank, SPRING_SIZE_RANGE};
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Spring";
 
 /// How small the window may be dragged. Below this the knobs start to clip.
 pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(420.0, 200.0);
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Spring.measured_size()
 }
@@ -120,9 +120,8 @@ impl Default for SpringParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    // While a panel is being measured the window size is the number being computed, so
-    // it cannot be asked for here. Any size will do then: the editor state does not move
-    // a control.
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
     let (w, h) = if crate::editor::measuring() {
         (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
     } else {
@@ -242,8 +241,7 @@ pub struct SpringApp {
     gui: Option<GuiContext>,
     /// Which preset the picker is showing, which is editor state and not a parameter.
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source
-    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -272,7 +270,7 @@ impl NiceEguiApp for SpringApp {
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
-/// See `tremolo::panel` for why `ui` cannot be that entry point.
+/// `tremolo::panel` is why `ui` cannot be that entry point.
 pub fn panel(
     ui: &mut egui::Ui,
     p: &SpringParams,
@@ -283,8 +281,7 @@ pub fn panel(
     chrome(ui, "bitshop-spring", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            // Beside the factory picker, not under it: they answer the same question,
-            // and a player looking for "where are my presets" looks where presets are.
+            // Beside the factory picker, not under it: they answer one question.
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 

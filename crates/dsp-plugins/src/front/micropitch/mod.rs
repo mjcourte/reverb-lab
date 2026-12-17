@@ -4,20 +4,16 @@
 //!
 //! The second front end that is a chain over `dsp-core` rather than a view of
 //! [`crate::BitShopLab`], and the one that could not have been a view at all. `--bin
-//! micropitch` measured why: inside `Engine` the detuner sits on the summed wet bus —
-//! `trem + delay + late` — and the dry is the one path the inserts never touch, so with
+//! micropitch` measured why: inside `Engine` the detuner sits on the summed wet bus,
+//! `trem + delay + late`, and the dry is the one path the inserts never touch, so with
 //! nothing feeding that bus it reads -232.9 dB however wide its own mix is set. A view of
 //! the engine showing only the detuner would have had no signal path. A chain over
 //! [`dsp_core::Micropitch`] has one by construction, because the component takes its
 //! input directly.
 //!
-//! **The offsets being here is a reversal.** This file used to argue that the 12 and 18 ms
-//! the Micropitch *preset* also set were a delay's flavour rather than part of the effect,
-//! and belonged to the delay front end: a level 1 ms carrier reached -7.7 dB of width
-//! against the shipped preset's -7.8, so the offset was not what made it wide. That
-//! measurement still stands and the conclusion drawn from it was too narrow. A few
-//! milliseconds of offset is indeed a delay's flavour, but a few hundred is a second take,
-//! and the detune is the only thing that stops two takes phasing.
+//! The offsets are this plugin's and not the delay's: a few milliseconds of offset is a
+//! delay's flavour, but a few hundred is a second take, and the detune is the only thing
+//! that stops two takes phasing. `../DEAD-ENDS.md` is the measurement that misled.
 
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -51,14 +47,14 @@ const SCOPE_HEIGHT: f32 = 206.0;
 const SCOPE_KNOB_GAP: f32 = 10.0;
 const SECTION_GAP: f32 = 6.0;
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Micropitch";
 
 /// How small the window may be dragged. Below this the knobs start to clip.
 pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(560.0, 320.0);
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Micropitch.measured_size()
 }
@@ -261,9 +257,8 @@ fn voice_delay(name: &'static str) -> FloatParam {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    // While a panel is being measured the window size is the number being computed, so
-    // it cannot be asked for here. Any size will do then: the editor state does not move
-    // a control.
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
     let (w, h) = if crate::editor::measuring() {
         (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
     } else {
@@ -400,8 +395,7 @@ pub struct MicropitchApp {
     /// Which preset the picker is showing, which is editor state and not a parameter:
     /// the host saves where the controls stand, and the name is only how they got there.
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source
-    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -430,7 +424,7 @@ impl NiceEguiApp for MicropitchApp {
 }
 
 /// The panel itself, taking only what it draws from, so it is reachable without a host.
-/// See `tremolo::panel` for why `ui` cannot be that entry point.
+/// `tremolo::panel` is why `ui` cannot be that entry point.
 pub fn panel(
     ui: &mut egui::Ui,
     p: &MicropitchParams,
@@ -441,8 +435,7 @@ pub fn panel(
     chrome(ui, "bitshop-micropitch", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            // Beside the factory picker, not under it: they answer the same question,
-            // and a player looking for "where are my presets" looks where presets are.
+            // Beside the factory picker, not under it: they answer one question.
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 
@@ -498,7 +491,7 @@ pub fn panel(
                     .iter()
                     .map(|points| Trace {
                         points,
-                        // Both voices are the subject here — there are two of them and
+                        // Both voices are the subject here: there are two of them and
                         // the point is what they do to each other.
                         weight: 1.0,
                     })

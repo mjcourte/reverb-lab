@@ -3,7 +3,7 @@
 //! The first front end that was *not* a view of [`crate::BitShopLab`], and still the
 //! smallest chain in the suite: a [`dsp_core::Tremolo`], a [`dsp_core::Character`] block
 //! behind it, a dry path to blend against, and an output gain. No FDN, no stereo delay, no
-//! feed matrix, and no parameters for any of them — a view of `Engine` showing only the
+//! feed matrix, and no parameters for any of them, a view of `Engine` showing only the
 //! tremolo would still carry all of it, because the tremolo is an insert in that chain
 //! rather than the whole of one (ADR-0053).
 //!
@@ -25,7 +25,7 @@
 //! **The amplifier is in series and there is no loop for it to be in.** The character
 //! blocks sit *inside* the feedback path, which is right where the repeats are the point:
 //! each pass takes the medium again (`dsp-core/src/controls/character/README.md`). Nothing circulates here, so
-//! "inside" has no meaning — the block is simply the stage after the oscillator, which is
+//! "inside" has no meaning, the block is simply the stage after the oscillator, which is
 //! also where an amplifier is in the thing being modelled. The oscillator in front of it
 //! rather than behind is what makes Character something the tremolo *does*: the cycle
 //! drives the signal into the amplifier and back out, so the loud half of the cycle is
@@ -38,8 +38,8 @@
 //! loud half of the cycle, so what comes back from the wet path is no longer a scaled copy
 //! of the dry, and blending it is no longer a depth change.
 //!
-//! `README.md` carries the reasoning at length. Issue #71 is the
-//! ticket, and ADR-0053 and issue #74 are why the presets are a local table.
+//! `README.md` carries the reasoning at length, and ADR-0053 is why the presets are a
+//! local table.
 
 mod cycle;
 pub(crate) mod help;
@@ -73,14 +73,14 @@ use dsp_core::effects::tremolo::{DEFAULT_CROSSOVER_HZ, MAX_RATE_HZ};
 use dsp_core::{Character, DenormalGuard, LfoShape, OnePoleLp, Tremolo};
 use std::sync::atomic::AtomicU32;
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Tremolo";
 
 /// How small the window may be dragged. Below this the scope starts to clip.
 pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(720.0, 500.0);
 
-/// The window this front end opens at, for `cargo xtask render` and the glyph test, which
-/// need a size without building a window to ask one.
+/// The window this front end opens at, which `cargo xtask render` and the glyph test need
+/// without building one to ask.
 pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Tremolo.measured_size()
 }
@@ -118,7 +118,7 @@ const SHAPE_KNOBS: usize = 4;
 /// Its own enumeration rather than [`crate::Device`], which has no Clean: Clean here is
 /// the absence of a medium rather than a medium of its own, so it has no core flavour to
 /// map onto. The Modulation front end keeps a list of its own for the same reason and the
-/// two differ, which is the point — nothing in `front/` is shared, and a front end that
+/// two differ, which is the point: nothing in `front/` is shared, and a front end that
 /// wants a control another one has reaches *down* for it.
 ///
 /// All five amplifiers and media are offered, including the bucket brigade, whose clock
@@ -370,9 +370,8 @@ impl Default for TremoloParams {
 }
 
 pub fn default_state() -> Arc<EguiEditorState> {
-    // While a panel is being measured the window size is the number being computed, so
-    // it cannot be asked for here. Any size will do then: the editor state does not move
-    // a control.
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
     let (w, h) = if crate::editor::measuring() {
         (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
     } else {
@@ -384,8 +383,8 @@ pub fn default_state() -> Arc<EguiEditorState> {
 pub struct BitShopTremolo {
     params: Arc<TremoloParams>,
     tremolo: Tremolo,
-    /// The amplifier the cycle drives, per channel inside one block. Stateful — a valve
-    /// blocks and recovers — so it is held rather than rebuilt, and reset with the rest.
+    /// The amplifier the cycle drives, per channel inside one block. Stateful, a valve
+    /// blocks and recovers, so it is held rather than rebuilt, and reset with the rest.
     character: Character,
     /// The medium's own loss, which a bare block has nowhere to put: `apply_to_block`
     /// hands back the scale and this is the filter it scales. One pole, matching the
@@ -565,8 +564,7 @@ pub struct TremoloApp {
     /// Which preset the picker is showing, if the patch is still that preset. Editor
     /// state rather than a parameter, for the reason `modulation::ModulationApp` gives.
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source
-    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -604,7 +602,7 @@ impl NiceEguiApp for TremoloApp {
 /// Separate from `ui` because `ui` is handed a `baseview::Frame`, which wraps a live window
 /// and cannot be built off one, so a panel that is reachable without a host has to be
 /// reachable without that argument. This is what `cargo xtask render` and the glyph test
-/// run — the panel that ships, not a copy of it.
+/// run, the panel that ships, not a copy of it.
 pub fn panel(
     ui: &mut egui::Ui,
     p: &TremoloParams,
@@ -615,8 +613,7 @@ pub fn panel(
     chrome(ui, "bitshop-tremolo", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            // Beside the factory picker, not under it: they answer the same question,
-            // and a player looking for "where are my presets" looks where presets are.
+            // Beside the factory picker, not under it: they answer one question.
             user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
         });
 

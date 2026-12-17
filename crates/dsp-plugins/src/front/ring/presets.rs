@@ -1,15 +1,14 @@
 //! The named starting points, arranged along the axis they sit on.
 //!
-//! Local figures rather than a `dsp_core::Settings`, for the reason issue #74 gives: a
-//! front end that is a chain over one component has no engine for a preset to resolve
-//! against.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
-//! The list is a tour of the axis and is meant to be read in order — the first two are
+//! The list is a tour of the axis and is meant to be read in order, the first two are
 //! tremolos, the third is where the sidebands separate from the tone, and the rest are past
 //! the sign change. That is the whole claim this plugin makes, written as settings.
 //!
 //! Out Gain is never written: a preset is a sound and the output level belongs to the
-//! track. Sync is written, and written *off*, for the reason the Tremolo's presets give —
+//! track. Sync is written, and written *off*, for the reason the Tremolo's presets give,
 //! a preset stating a rate in hertz has to put that figure back in the path, and
 //! `knob_switched` does not even draw the knob holding it while the division is on.
 

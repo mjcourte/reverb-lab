@@ -3,7 +3,7 @@
 //! What it is and why it is shaped this way: `README.md`.
 //!
 //! **One line, and that is the whole of why this is its own plugin.** A tap is a read on
-//! each of the stereo delay's lines, so every tap already exists twice — and at full Spread
+//! each of the stereo delay's lines, so every tap already exists twice, and at full Spread
 //! the two channels put tap `k` in the same place in the image while still reading it at
 //! their own times. Two independent times and a tap grid are therefore one mechanism asked
 //! to mean two things: the moment the times differ, every tap arrives twice from one point
@@ -13,18 +13,18 @@
 //!
 //! With the ambiguity gone the grid can say everything a [`Tap`] has, which is six things
 //! and not four. `depth_scale` and `phase_turns` give each pickup its own excursion and its
-//! own place in the oscillator's cycle — which is what a tri-chorus *is*, three voices at a
-//! third of a turn each with its own depth trimmer — and they have been public on `Tap`
-//! since R74 with no panel reaching them. They fit now because the two time knobs this
-//! front end does not have left room for two rows that it does.
+//! own place in the oscillator's cycle, which is what a tri-chorus *is*: three voices at a
+//! third of a turn each with its own depth trimmer. They fit here because the two time
+//! knobs this front end does not have leave room for two rows that it does.
 //!
 //! **Spacing is signed, and the negative half is the reason the grid exists at all.**
 //! Forwards the taps fill the time after the first repeat: a train. Backwards they fill the
 //! time before it, so the base read is the *end* of the figure and the lap repeats the
 //! pattern rather than averaging it into a wash. That is the PCM70's Circular Delays, which
-//! was thought to need a feedback network until issue #25 measured it and found one line
-//! with the loop as the whole cluster. [`TapSpine`]'s three axes cannot describe it — its
-//! gains fall monotonically from unity and its pans are a fixed alternation — so a layout
+//! was thought to need a feedback network until it was measured and found reachable on one
+//! line
+//! with the loop as the whole cluster. [`TapSpine`]'s three axes cannot describe it, its
+//! gains fall monotonically from unity and its pans are a fixed alternation, so a layout
 //! needs a grid, and that is what this is.
 //!
 //! [`TapSpine`]: dsp_core::primitives::multitap::TapSpine
@@ -67,7 +67,7 @@ use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ
 use dsp_core::primitives::multitap::{Tap, MAX_TAPS};
 use dsp_core::{Biquad, DenormalGuard, ModMapping, StereoDelay};
 
-/// The name on the panel and the name the host lists, which are one fact.
+/// The panel's name and the host's listing, which are one fact.
 const TITLE: &str = "BitShop Multitap Delay";
 
 /// How small the window may be dragged. Below this the grid starts to clip.
@@ -95,7 +95,7 @@ pub(crate) const MAX_SPACING: f32 = 3.0;
 /// Delay-line allocation bound, in seconds.
 ///
 /// A tap reads at the time times one plus its spacing, and the offset adds a whole time on
-/// top of that — so the longest read is `(2 + MAX_SPACING)` times [`MAX_TIME_MS`], with the
+/// top of that, so the longest read is `(2 + MAX_SPACING)` times [`MAX_TIME_MS`], with the
 /// sweep's own excursion after it. The delay clamps a read it cannot serve rather than
 /// failing, so getting this wrong is silent: the furthest tap would quietly collapse onto
 /// the end of the line and sound like a tap that had stopped moving.
@@ -134,8 +134,8 @@ const PRESET_MENU_WIDTH: f32 = 4.0 * KNOB_WIDTH;
 /// sweep over it.
 ///
 /// Split out so the Mega Delay can hold two (`../README.md`). Everything a second engine would
-/// need its own copy of is here; everything the plugin has one of — the input mode, the
-/// ducker, the output stage — stays outside.
+/// need its own copy of is here; everything the plugin has one of, the input mode and the
+/// ducker and the output stage, stays outside.
 #[derive(Params)]
 pub struct TapEngine {
     // ---- The line ----
@@ -211,7 +211,7 @@ pub struct TapEngine {
     pub t4_phase: FloatParam,
 
     /// The resolved base time in milliseconds, for the offset readout and the per-tap
-    /// spacing readouts — all of which are closures with no parameters to read. See the
+    /// spacing readouts, all of which are closures with no parameters to read. See the
     /// Dual Delay's own note for why the *resolve* does not touch this.
     #[persist = "timems"]
     pub time_state: Arc<AtomicU32>,
@@ -222,9 +222,9 @@ pub struct TapEngine {
     /// business automating which of two spellings of one number is on screen, and a
     /// `BoolParam` here would put it in every automation list and every preset.
     ///
-    /// It is read by the spacing formatters, which are closures with no parameters of
-    /// their own, exactly as `time_state` is. Both dial bounds used to be printed in both
-    /// units at once, which wrapped the readout onto two lines and truncated the value.
+    /// It is read by the spacing formatters, which are closures with no parameters of their
+    /// own, exactly as `time_state` is. One unit at a time: both at once wraps the readout
+    /// onto two lines and truncates the value.
     #[persist = "tapunit"]
     pub unit_state: Arc<AtomicU32>,
 }
@@ -233,7 +233,7 @@ pub struct TapEngine {
 ///
 /// Its own group rather than part of [`TapEngine`] because the Mega Delay has **one** of
 /// these across its two engines. The obstruction that splits the engines is about tap
-/// times — a grid needs its own time or its image smears — and says nothing about what
+/// times, a grid needs its own time or its image smears, and says nothing about what
 /// the repeats are made
 /// of. Two engines through one tape machine is a patch; two tap grids on one time is not.
 /// Damping and Diffusion deliberately stay on the line, where the two engines keep their
@@ -254,8 +254,8 @@ pub struct TapMedium {
 /// adding energy the loop has to absorb (`dsp-core/src/primitives/multitap/README.md`).
 ///
 /// Its own group, and the Multitap does not nest it: that plugin has one engine, so a
-/// control for routing a tap elsewhere would have nowhere to point. The general case — tap
-/// `j` of line `i` feeding every line — is the network's input matrix, which is the reverb
+/// control for routing a tap elsewhere would have nowhere to point. The general case, tap
+/// `j` of line `i` feeding every line, is the network's input matrix, which is the reverb
 /// work and not this; two lines is where one knob per tap still says it.
 #[derive(Params)]
 pub struct TapCross {
@@ -319,7 +319,7 @@ pub(crate) const UNIT_MS: u32 = 1;
 /// How many taps the engine is actually using.
 ///
 /// Derived rather than stored. **Level is the on switch**, so the count is wherever the
-/// last live tap is — and a tap counts as live if it is heard *or* if it feeds the loop,
+/// last live tap is, and a tap counts as live if it is heard *or* if it feeds the loop,
 /// because `send` is independent of `gain` and a tap that is silent at the output while
 /// circulating is a configuration the engine allows (`dsp-core/src/primitives/multitap/README.md`).
 ///
@@ -450,7 +450,7 @@ fn tap_params(
         .with_unit(" %")
         .with_value_to_string(formatters::v2s_f32_percentage(0))
         .with_string_to_value(formatters::s2v_f32_percentage()),
-        // One is the depth the delay was given, which is what every tap used to get.
+        // One is the depth the delay was given, which is every tap's default.
         FloatParam::new(
             format!("Tap {n} Depth"),
             1.0,
@@ -529,7 +529,7 @@ impl TapEngine {
         let unit_state = Arc::new(AtomicU32::new(UNIT_MULTIPLE));
         // Tap one is the read the delay already had: spacing zero, unity, centre. Every
         // other starts silent, so turning one up gives a tap rather than a tap that has to
-        // be dialled in from nothing — the rule `modulation::presets::OFF` follows too.
+        // be dialled in from nothing, the rule `modulation::presets::OFF` follows too.
         let (t1_spacing, t1_level, t1_pan, t1_send, t1_depth, t1_phase) = tap_params(
             1,
             0.0,
@@ -907,9 +907,8 @@ pub(crate) fn tap_engine_setting(
             Some(_) => m.character.value(),
             None => 0.0,
         },
-        // Always inside the loop. Outside it the blocks colour the summed output once, so
-        // every repeat is coloured identically — which is not what a medium does to a train
-        // of repeats, and not what anyone reached for this plugin to hear.
+        // Always inside the loop: outside it a medium colours the summed output once and
+        // every repeat identically, which is not what a medium does to a train of repeats.
         character_in_loop: true,
         taps,
         tap_count: live_taps(e),
@@ -1143,7 +1142,7 @@ impl ClapPlugin for BitShopMultitap {
 
 impl Vst3Plugin for BitShopMultitap {
     /// Permanent, and never reused: a host keys a saved session on this, so a collision
-    /// loads the wrong plugin's state into this one. New, because this plugin is new — the
+    /// loads the wrong plugin's state into this one. New, because this plugin is new, the
     /// Delay kept its own when the taps left, since it is the one that was there.
     const VST3_CLASS_ID: [u8; 16] = *b"BitShopMultitap0";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
@@ -1154,8 +1153,7 @@ pub struct MultitapApp {
     params: Arc<MultitapParams>,
     gui: Option<GuiContext>,
     preset: Option<usize>,
-    /// The player's own presets, which are files rather than a table in the source
-    /// and so keep their own listing. Editor state for the same reason `preset` is.
+    /// The player's own presets, as files rather than a table. Editor state, as `preset` is.
     bank: UserBank,
 }
 
@@ -1275,7 +1273,7 @@ pub(crate) fn engine_line(ui: &mut egui::Ui, title: &str, e: &TapEngine, setter:
         });
     });
 
-    // A column per tap, a row per thing a tap has — the Modulation front end's
+    // A column per tap, a row per thing a tap has, the Modulation front end's
     // voice grid, for the same reason: the layout is the sound here, and four
     // taps described one at a time is the only way to say what it is.
 }
@@ -1429,7 +1427,7 @@ fn centred_knobs(ui: &mut egui::Ui, n: usize, body: impl FnOnce(&mut egui::Ui)) 
 /// The picture: what the sweep does to each tap, in milliseconds about where it rests.
 ///
 /// One trace per tap that is heard, because each has its own depth and its own place in the
-/// cycle — which is the whole of what the two new rows buy, and the only way to see at a
+/// cycle, which is the whole of what the two new rows buy, and the only way to see at a
 /// glance whether four voices are spread around the turn or stacked on top of each other.
 fn sweep_view(ui: &mut egui::Ui, e: &TapEngine, s: &TapSweep, bpm: f32) {
     let time = engine_time(e, bpm);

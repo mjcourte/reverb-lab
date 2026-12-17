@@ -1,9 +1,8 @@
 //! The knob: the one continuous control this editor paints itself.
 //!
-//! Its own file because it is what gets reached for by hand. Everything the knob's size,
-//! feel and finish depend on is here — the geometry, the gesture travel, the painting — so
-//! tuning it means opening one file instead of finding seven functions spread through a
-//! two-thousand-line layout. Nothing in here knows what a panel or a column is.
+//! Its own file because it is what gets reached for by hand: the geometry, the gesture
+//! travel and the painting are all here, and nothing in here knows what a panel or a
+//! column is.
 //!
 //! What a knob answers to, and why each gesture is the way it is, is on [`knob`].
 
@@ -22,10 +21,9 @@ pub(crate) const KNOB_WIDTH: f32 = 78.0;
 
 /// How much narrower the value readout is than the cell it sits in.
 ///
-/// The readout is a filled pill, so two of them in neighbouring cells touch unless
-/// something holds them apart, and a pill that runs cell edge to cell edge reads as one
-/// long bar across a row rather than as one value per knob. Taken off the readout rather
-/// than added to the cell: widening the cell widens the pill with it and changes nothing.
+/// The readout is a filled pill, so two in neighbouring cells touch unless something holds
+/// them apart, and a row of them edge to edge reads as one long bar. Taken off the readout
+/// rather than added to the cell: widening the cell widens the pill with it.
 const KNOB_PILL_INSET: f32 = 12.0;
 
 /// The value readout's own width.
@@ -79,12 +77,11 @@ const FINE_WHEEL: f32 = 16000.0;
 ///
 /// Written out rather than computed because the height model is a `const fn` and `cos` is
 /// not available at compile time. It is `KNOB_DIAMETER / 2` less the height of an arc end
-/// above the centre, and `the_lift_is_the_arc_s_own_geometry` does that arithmetic and
-/// checks this against it — so the figure cannot drift from the shape it describes.
+/// above the centre, which `the_lift_is_the_arc_s_own_geometry` checks it against.
 ///
-/// It has to be one fact: `knob_ends` moves the labels by it and the height model takes
-/// the same amount off every knob row. Lift the labels without telling the model and it
-/// over-states each row by ten points, which is a window declared taller than it lays out.
+/// It has to be one fact: `knob_ends` moves the labels by it and the height model takes the
+/// same amount off every knob row, so lifting the labels without telling the model
+/// over-states each row by ten points.
 const END_LIFT: f32 = 10.7;
 
 /// One row of knobs: the dial, its end labels, its name and its value, plus the gap
@@ -100,9 +97,8 @@ pub(crate) const KNOB_CELL_HEIGHT: f32 =
 ///
 /// `horizontal_wrapped` rather than a hand-rolled grid: each knob allocates a fixed
 /// `KNOB_WIDTH`, so egui's own wrapping puts `KNOBS_PER_ROW` of them in a panel and the
-/// count never has to be written down twice. A section can hold several of these, and
-/// each wraps on its own — which is what keeps a group of two from being pulled onto the
-/// end of a group of four and reading as one run of six.
+/// count is never written down twice. A section can hold several of these and each wraps on
+/// its own, which keeps a group of two off the end of a group of four.
 pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(ROW_SPACING, KNOB_ROW_GAP);
@@ -118,12 +114,8 @@ pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 /// A knob, as the sixth primitive beside `row`, `toggle`, `choice`, `dropdown` and
 /// `monitor_row`.
 ///
-/// Written rather than taken from a crate, and that was measured rather than assumed:
-/// `egui_knob` 0.6.5 needs rustc 1.95 against this project's 1.80, and the version that
-/// does resolve wants egui ^0.35 while the editor is on 0.37 — a different crate with the
-/// same name, which is the trap the `egui` dependency comment in `Cargo.toml` already
-/// describes. What a crate would have saved is the arc; what it could not supply is
-/// everything below, because none of it is about drawing.
+/// Written rather than taken from a crate, for the reason in `DEAD-ENDS.md`: what a crate
+/// would have saved is the arc, and none of what follows is about drawing.
 ///
 /// The bar is `ParamSlider`, not a circle. A control that looks better and does less is a
 /// downgrade, so this carries the same gestures:
@@ -133,28 +125,23 @@ pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 ///   automation, which is a bug this project has had.
 /// * **the wheel**, on hover and without clicking first, which is what this project
 ///   asked for and what most plugin knobs do.
-/// * **drag** to change, vertically — a circular drag is harder to aim and no more
+/// * **drag** to change, vertically. A circular drag is harder to aim and no more
 ///   expressive at this size.
 /// * **shift-drag** for fine adjustment, at `FINE_DRAG`.
 /// * **double-click or ctrl-click** to reset to the default.
 /// * **click the value to type one**, which is the expensive one and the reason this is
-///   not thirty lines. The entry buffer lives in egui memory keyed by the widget's own
-///   id *and its parameter's name*, so two knobs cannot share one. See `entry_id`: the
-///   id alone was not enough and a whole row of readouts shared one buffer.
-///
-/// R39.
+///   not thirty lines. The entry buffer lives in egui memory keyed by the widget's own id
+///   *and its parameter's name*, so two knobs cannot share one. See [`entry_id`].
 pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
     knob_enabled(ui, label, param, setter, true);
 }
 
 /// A knob that is greyed out and will not move when `enabled` is false.
 ///
-/// For a control that is genuinely not in the signal path at the current setting of some
-/// other control — Character with the flavour on Clean, which has no medium for it to
-/// drive. The same argument as `dual_knob`: a control that turns and does nothing, saying
-/// nothing about why, is worse than one that visibly cannot turn. ADR-0029 is untouched by
-/// this, since nothing here changes what the signal path is; the editor is reporting a
-/// branch that the audio code already has.
+/// For a control genuinely not in the signal path at some other control's current setting,
+/// such as Character with the flavour on Clean. A control that turns and does nothing,
+/// saying nothing about why, is worse than one that visibly cannot turn. ADR-0029 is
+/// untouched: the editor is reporting a branch the audio code already has.
 pub(crate) fn knob_enabled<P: Param>(
     ui: &mut egui::Ui,
     label: &str,
@@ -168,13 +155,12 @@ pub(crate) fn knob_enabled<P: Param>(
 /// One cell holding two parameters and the switch that picks between them.
 ///
 /// [`dual_knob`] with the switch brought inside the cell it governs. The delay's Sync is a
-/// row of its own because it speaks for two knobs at once; a sweep has one rate, so the
-/// switch has exactly one knob to talk about and a row for it says otherwise — and puts
-/// the cause a column away from the effect.
+/// row of its own because it speaks for two knobs at once; a sweep has one rate, so a row
+/// would put the cause a column away from the effect.
 ///
-/// It costs no height. The dial is a circle in a square cell, so its upper corners are
-/// empty space the layout has already paid for; [`knob_ends`] takes the lower two for the
-/// same reason. Nothing here is allocated, so the height model is untouched.
+/// It costs no height: the dial is a circle in a square cell, so its upper corners are
+/// space the layout has already paid for, as [`knob_ends`] takes the lower two. Nothing
+/// here is allocated, so the height model is untouched.
 pub(crate) fn knob_switched<A: Param, B: Param>(
     ui: &mut egui::Ui,
     label: &str,
@@ -193,10 +179,9 @@ pub(crate) fn knob_switched<A: Param, B: Param>(
 /// A knob with a link in its corner, greyed out while the link holds it.
 ///
 /// For the right-hand half of a pair whose left half can drive it: the switch is on the
-/// knob it governs rather than on a row of its own, so the cause is in the same cell as the
-/// effect and the panel is two rows shorter. [`knob_switched`] is the same corner for a
-/// different job — there the switch picks which of two parameters the dial shows, here it
-/// decides whether the dial is in charge at all.
+/// knob it governs, so the cause is in the same cell as the effect and the panel is two
+/// rows shorter. [`knob_switched`] is the same corner for a different job, picking which of
+/// two parameters the dial shows rather than whether the dial is in charge at all.
 ///
 /// The dial is disabled while linked because the value it shows is then computed, and a
 /// knob that can be turned to a number the next repaint overwrites is worse than one that
@@ -220,18 +205,16 @@ fn knob_inner<P: Param>(
     enabled: bool,
     switch: Option<&BoolParam>,
 ) {
-    // A cell of exactly the size it will occupy, rather than a `vertical` that reports
-    // its width only once its contents are in. `horizontal_wrapped` decides whether the
-    // next widget fits before drawing it, so a container that cannot say how wide it is
-    // never wraps: six knobs ran a 378-point panel out to 480 before this.
+    // A cell of exactly the size it will occupy, rather than a `vertical` that reports its
+    // width only once its contents are in. `horizontal_wrapped` decides whether the next
+    // widget fits before drawing it, so a container that cannot say how wide it is never
+    // wraps: six knobs run a 378-point panel out to 480.
     let cell = egui::vec2(KNOB_WIDTH, KNOB_CELL_HEIGHT);
     let layout = egui::Layout::top_down(egui::Align::Center);
     ui.allocate_ui_with_layout(cell, layout, |ui| {
-        // Inside the cell, never around it. `add_enabled_ui` is a container that cannot
-        // say how wide it is until its contents are in, and `horizontal_wrapped` decides
-        // whether the next widget fits before drawing it — so wrapping stops happening
-        // and a four-knob row runs on to six. That is the same failure this cell was
-        // introduced to fix, and `every_section_panel_is_the_same_width` caught it again.
+        // Inside the cell, never around it: `add_enabled_ui` cannot say how wide it is
+        // until its contents are in, so wrapping stops happening and a four-knob row runs
+        // on to six. `every_section_panel_is_the_same_width` catches it.
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.set_min_width(KNOB_WIDTH);
         ui.set_max_width(KNOB_WIDTH);
@@ -247,9 +230,9 @@ fn knob_inner<P: Param>(
             rect.size(),
         );
 
-        // Before the cell is dimmed, and the reason the dimming moved down here: the switch
-        // is often the control that would *undo* the dimming, so a disabled cell that
-        // included it would be a knob greyed out by a link with no way to unlink it.
+        // Before the cell is dimmed, which is why the dimming is down here: the switch is
+        // often what would *undo* the dimming, so a disabled cell including it would be a
+        // knob greyed out by a link with no way to unlink it.
         if let Some(switch) = switch {
             corner_switch(ui, rect, switch, setter);
         }
@@ -379,9 +362,8 @@ fn corner_switch(ui: &egui::Ui, dial: egui::Rect, param: &BoolParam, setter: &Pa
 /// The unit is left off. It is on the value readout directly below, and twice in a
 /// 72-point column is noise rather than information.
 fn knob_ends<P: Param>(ui: &mut egui::Ui, param: &P) {
-    // Up into the dial's own lower corners, which the arc's gap leaves empty. Below the
-    // whole dial the scale read as detached from it and made the column taller for
-    // nothing. `end_lift` is shared with the height model, which has to agree.
+    // Up into the dial's own lower corners, which the arc's gap leaves empty. `end_lift`
+    // is shared with the height model, which has to agree.
     let lift = END_LIFT;
 
     let lo = param.normalized_value_to_string(0.0, false);
@@ -398,12 +380,11 @@ fn knob_ends<P: Param>(ui: &mut egui::Ui, param: &P) {
         ui.add_space(END_HEIGHT);
         return;
     }
-    // Each label **centred in its own half**, rather than pushed out to the half's outer
-    // edge. Flush ends look right only while both strings are the same length: "0" against
-    // "100" puts one glyph at the far left and three at the far right, and the pair reads
-    // as sitting off to one side of the knob it belongs to. Centred, the anchor is the
-    // same two points whatever the strings are — and those two points land within a point
-    // of where the arc ends, which is the place the eye expects a scale to start and stop.
+    // Each label **centred in its own half**, rather than flush with the half's outer
+    // edge. Flush looks right only while both strings are the same length: "0" against
+    // "100" puts one glyph far left and three far right, and the pair reads as off to one
+    // side of its knob. Centred, the anchor is the same two points whatever the strings
+    // are, and those land within a point of where the arc ends.
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let half = egui::vec2(KNOB_WIDTH * 0.5, END_HEIGHT);
@@ -428,22 +409,21 @@ fn knob_step(normalized: f32, delta: f32, travel: f32) -> f32 {
 
 /// Where one knob's entry buffer lives in egui memory.
 ///
-/// The scope id alone is not enough, and the comment on `knob` said for a long time that
-/// it was. Sibling knobs drawn in one row can land on the same scope id, and then every
-/// readout in the row shares one buffer: clicking one readout put all of them into entry
-/// at once, showing the same text, so a panel of cents and milliseconds and bipolar pans
-/// all read "100 %" together. The parameter's own name is what makes it one knob's,
-/// since a panel cannot hold two parameters of one name — the labels repeat ("V1" sits
-/// under Detune, Delay, Level and Pan) but the names do not.
+/// The scope id alone is not enough: sibling knobs drawn in one row can land on the same
+/// one, and then every readout in the row shares a buffer, so clicking one puts a panel of
+/// cents and milliseconds and bipolar pans all into entry reading "100 %" together. The
+/// parameter's own name is what makes it one knob's, a panel being unable to hold two
+/// parameters of one name even where the labels repeat ("V1" sits under Detune, Delay,
+/// Level and Pan).
 fn entry_id(scope: egui::Id, name: &str) -> egui::Id {
     scope.with(("entry", name))
 }
 
 /// The knob's value, as a label that becomes a text field when clicked.
 ///
-/// Separate from `knob` because the entry state machine is the whole of it: the buffer
-/// has to survive between frames, be addressed by this widget and no other, and be
-/// abandoned on Escape without writing anything.
+/// Separate from `knob` because the entry state machine is the whole of it: the buffer has
+/// to survive between frames, be addressed by this widget and no other, and be abandoned on
+/// Escape without writing anything.
 fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
     let id = entry_id(ui.scope_id(), param.name());
     let editing: Option<String> = ui.memory(|m| m.data.get_temp(id));
@@ -584,7 +564,7 @@ mod tests {
     ///
     /// `END_LIFT` is written out because the height model is a `const fn`, so nothing in
     /// the build connects it to the shape it describes. This does: change the gap or the
-    /// dial's size and the scale moves, so the constant has to move with them — and if it
+    /// dial's size and the scale moves, so the constant has to move with them, and if it
     /// does not, the height model is quietly wrong about every knob row in the editor.
     #[test]
     fn the_lift_is_the_arc_s_own_geometry() {
@@ -611,7 +591,7 @@ mod entry_tests {
     ///
     /// The failure this is written against shipped: the buffer was keyed by the scope id
     /// alone, sibling knobs in a row share one, and clicking any readout put the whole row
-    /// into entry against a single buffer — a panel of cents, milliseconds and bipolar pans
+    /// into entry against a single buffer, a panel of cents, milliseconds and bipolar pans
     /// all reading "100 %" at once. The same scope is the case that matters, since a
     /// differing scope was never the problem.
     #[test]

@@ -1,6 +1,7 @@
 //! The named settings, arranged by how hard the sweep is driven.
 //!
-//! Local figures rather than a `dsp_core::Settings`, for the reason issue #74 gives.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
 //! Every one of these sets Flutter Sweep and leaves Release Flutter at zero, which is not
 //! an oversight: `--bin flutter` measures the release sweep as earning nothing, so a

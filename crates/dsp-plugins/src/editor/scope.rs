@@ -1,7 +1,7 @@
 //! The scope: a trace of a value against time, with the ends of both axes beside it.
 //!
 //! Its own file for the reason the knob has one. It is painted rather than assembled, has
-//! no parameter behind it, and is handed what it draws — so there is nothing here but
+//! no parameter behind it, and is handed what it draws, so there is nothing here but
 //! drawing, and tuning how it looks touches nothing else.
 
 use super::END_SIZE;
@@ -90,8 +90,8 @@ pub(crate) fn scope(
             .collect();
         // The same guard `paint_knob` carries, for the same reason: epaint takes a normal
         // from every segment, and a run of identical points gives it NaN, which rasterises
-        // as a filled square over the whole widget. A flat trace is the ordinary case here
-        // — it is what zero depth looks like — so this is reached rather than merely
+        // as a filled square over the whole widget. A flat trace is the ordinary case here,
+        // it is what zero depth looks like, so this is reached rather than merely
         // possible.
         if !points.iter().all(|p| p.x.is_finite() && p.y.is_finite())
             || points.windows(2).all(|w| w[0] == w[1])
@@ -142,8 +142,8 @@ pub(crate) fn scope(
 /// One cycle of an oscillator, as the panels that draw one all want it.
 ///
 /// Beside [`SCOPE_POINTS`] and for its reason: three panels draw a cycle of the same
-/// oscillator through three different laws — a threshold in decibels, a carrier's gain, the
-/// bare wave — and the walk itself was the part they would each have written out again.
+/// oscillator through three different laws, a threshold in decibels, a carrier's gain, the
+/// bare wave, and the walk itself was the part they would each have written out again.
 /// What a caller does with the points is its own; getting the same curve the audio would
 /// run is not.
 ///

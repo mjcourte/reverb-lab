@@ -58,7 +58,18 @@ Every delay line in this design has constant group delay, and a plain first-orde
     H(z) = (a + z^-k) / (1 + a z^-k)
 ```
 
-The `k`-sample delay folds the first-order curve into `k` lobes, placing a group-delay maximum at an interior frequency, and `k = fs / 2fC` puts it at the transition. Measured one pass: arrival climbs 3.2 ms at 300 Hz to 28.4 ms at 4.2 kHz and drops to 3.8 ms at 8 kHz, with chirp length growing 4.9 ms at 25 sections to 25.2 ms at 100. Every section shares one stretch and one coefficient; the shape comes from the stretch.
+The `k`-sample delay folds the first-order curve into `k` lobes, placing a group-delay maximum at an interior frequency, and `k = fs / 2fC` puts it at the transition. Every section shares one stretch and one coefficient; the shape comes from the stretch.
+
+One pass through the cascade, arrival of each band's energy in ms (`--bin spring`):
+
+| sections | coeff | 300 Hz | 1 kHz | 2 kHz | 3 kHz | 4.2 kHz | 8 kHz |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 | 0.72 | 1.8 | 1.8 | 2.1 | 2.7 | 8.1 | 1.9 |
+| 100 | 0.40 | 6.0 | 6.4 | 7.9 | 11.7 | 21.6 | 7.1 |
+| 100 | 0.72 | 3.2 | 3.4 | 4.3 | 7.0 | 28.4 | 3.8 |
+| 100 | 0.85 | 2.4 | 2.5 | 3.0 | 4.6 | 23.2 | 2.7 |
+
+Every row climbs to the transition and drops past it, and chirp length, the latest band minus the earliest, grows 4.9 ms at 25 sections to 25.2 ms at 100 at the tuned coefficient.
 
 ## References
 
@@ -125,6 +136,37 @@ Three consequences are worth knowing. Tempo sync reaches one of the three region
 
 This is the first time the one-structure stance was answered with "no" on a measured obstruction rather than a suspected one, and the stance held: the obstruction was demonstrated before the second path was built, and the second path shares the primitive rather than forking the engine. A hundred sections per line stay out of Lab, Delay and Reverb.
 
+**Section count is the length, and a hundred is where it stops paying.** Measured at a 37 ms spring, so the gap between echoes is 37 ms:
+
+| sections | chirp length | drips | chirp ÷ gap |
+| --- | --- | --- | --- |
+| 25 | 6.3 ms | 8 | 0.17 |
+| 50 | 12.6 ms | 10 | 0.34 |
+| 100 | 25.2 ms | 21 | 0.68 |
+| 128 | 32.3 ms | 22 | 0.87 |
+
+Chirp length grows straight with sections and the drip count does not: 50 to 100 buys eleven drips, and twenty-eight more on top buys one. Past about two thirds of the gap each chirp is still sounding when the next arrives, so what is bought after that is overlap rather than drip, and a hundred is where it turns, which is also the figure the literature uses.
+
 **The loop filter sits above the transition, not on it.** The drip lives at `fC`, because that is where the group delay peaks, so a one-pole lowpass at exactly `fC` inside the feedback loop took 2.4 dB out of the chirp band on every traversal against the 1.9 dB the feedback itself costs: the drip was gone by the eighth pass while the low end rang past the twenty-fourth, and play-testing described it as only being right with everything maxed, which is what running out of drip sounds like. A second-order section above `fC` instead, because the two jobs want opposite slopes, the repeated lobes above `fC` wanting suppressing hard and the band below wanting leaving alone. 12 dB an octave starting above does both where 6 dB an octave starting at it did neither, and the bar is a tenth of a decibel a pass, under a twentieth of what the loop already costs at feedback 0.8. The filter is placed on the *achieved* transition and not the one asked for: the stretch is whole samples, so a profile asking for 4.4 kHz lands at 4.8, and placing the filter off the request put it 540 Hz low and cost four drips for nothing.
 
-**The coefficient trades the skirt against the peak.** A first-order allpass has group delay `(1-a^2)/(1+2a cos(w)+a^2)`, which tends to `(1-a)/(1+a)` at low `w` and to `(1+a)/(1-a)` at the lobe edge, so raising it *shortens* the delay away from the transition: 11.7 ms to 4.6 ms at 3 kHz under a 4.8 kHz transition, going from 0.4 to 0.85. It is how sharp the drip is, not how long. That also bounds it from above, because a loop decays per traversal and dispersion makes the traversal time frequency-dependent: at 0.72 the loop time at the transition was 2.3 times the loop time at 2 kHz, so the band rang about twice as long as its neighbours, which play-testing heard as an accumulating harshness rather than as reverb. Section count is the length and the cost; the coefficient is the shape.
+**The coefficient trades the skirt against the peak.** A first-order allpass has group delay `(1-a^2)/(1+2a cos(w)+a^2)`, which tends to `(1-a)/(1+a)` at low `w` and to `(1+a)/(1-a)` at the lobe edge, so raising it *shortens* the delay away from the transition: 11.7 ms to 4.6 ms at 3 kHz under a 4.8 kHz transition, going from 0.4 to 0.85. It is how sharp the drip is, not how long.
+
+That also bounds it from above. A loop decays per **traversal**, and dispersion makes the traversal time depend on frequency, so decay per second is decay per trip times trips per second and the loop filter reaches only the first of those:
+
+| band | loop time | trips/s | decay | per trip |
+| --- | --- | --- | --- | --- |
+| 2 kHz | 41.3 ms | 24.2 | 61.7 dB/s | 2.55 dB |
+| 4 kHz | 57.7 ms | 17.3 | 49.2 dB/s | 2.84 dB |
+| 4.8 kHz | 95.6 ms | 10.5 | 26.0 dB/s | 2.49 dB |
+
+Decay per trip is near-constant, which is the loop gain and the filter behaving; decay per second is not. At a coefficient of 0.72 the transition goes round less than half as often as 2 kHz and rings about 2.3 times as long, left exposed after its neighbours have gone, which play-testing heard as an accumulating harshness rather than as reverb. A lowpass cannot reach it, because it changes how much is lost per trip and not how many trips happen; `DEAD-ENDS.md` has that null result. The coefficient can, because it is what concentrates the group delay:
+
+| coeff | 2 kHz | 4 kHz | 4.8 kHz | spread | chirp |
+| --- | --- | --- | --- | --- | --- |
+| 0.40 | 36 | 44 | 39 | 8 | 15.6 ms |
+| **0.55** | 40 | 45 | 34 | **11** | 21.6 ms |
+| 0.72 | 62 | 49 | 26 | 36 | 25.2 ms |
+
+The shipped 0.55 cuts the imbalance from 36 to 11 dB/s for 14 % of the chirp length, and the bump goes with it: 4.8 kHz measured +1.9 dB above the band average and a local peak, and measures −9.4 dB on a curve that falls monotonically. Flattening the cascade costs drips and feedback buys them back, 0.78 to 0.86 taking 15 back to 20, a spend that was not available before: feedback multiplies whatever per-trip difference is left, so under a sharp cascade it bought a louder ring rather than a longer drip.
+
+Section count is the length and the cost; the coefficient is the shape.

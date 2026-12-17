@@ -3,8 +3,8 @@
 //! Small on purpose. egui's own renderers hand triangles to a GPU; this walks them on the
 //! CPU, which is slow and perfectly adequate for one frame written to a file. What it
 //! supports is what the editor uses: textured and untextured triangle meshes, clipped to
-//! their clip rectangle. A paint callback cannot be honoured — it is someone else's
-//! drawing code — and is skipped rather than guessed at.
+//! their clip rectangle. A paint callback cannot be honoured, being someone else's
+//! drawing code, and is skipped rather than guessed at.
 //!
 //! Blending and texture sampling are done in linear light through [`TO_LINEAR`], which is
 //! what egui's shaders do. Doing it in sRGB instead is a visibly different picture: text

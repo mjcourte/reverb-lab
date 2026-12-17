@@ -1,13 +1,10 @@
 //! The named starting points this front end offers.
 //!
-//! Figures rather than a `dsp_core::Settings`, for the reason the other chain front ends
-//! give: a chain over components has no engine for one to resolve against, which is issue
-//! #74. Every field is a control on the panel, deliberately — a preset that set something
-//! the panel does not show would be a patch nobody could get back to by hand.
+//! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
+//! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
-//! **Times are plain milliseconds.** They used to be fractions of whichever Range was
-//! loaded, with a conversion on the way in and a second one on the way back out; dropping
-//! the Range dropped both, and what is left is the figure a musician would say out loud.
+//! **Times are plain milliseconds**, which is the figure a musician would say out loud
+//! rather than a fraction of whichever range was loaded.
 //!
 //! These are re-cut from the core's Delay family rather than re-tagged. `Circular Delays`
 //! and the multi-tap trains went to the Multitap Delay, which is where a layout belongs now
@@ -19,8 +16,8 @@
 //!
 //! Out Gain is the one control no preset writes. A preset is a sound, and one that reached
 //! the output level would undo a level set for the track rather than for the patch. Sync is
-//! written, and so are both divisions: for a delay the time *source* is part of the patch —
-//! `Dotted 8th` is named for being locked to the host — so a preset states which it wants
+//! written, and so are both divisions: for a delay the time *source* is part of the patch,
+//! and `Dotted 8th` is named for being locked to the host, so a preset states which it wants
 //! rather than inheriting whatever was last used.
 
 use nice_plug::prelude::*;
@@ -286,7 +283,7 @@ pub const PRESETS: &[Preset] = &[
         // The two times must differ, and not for the usual reason. With `cross_l +
         // cross_r == 1` the two lines' writes have identical coefficients, so they hold
         // the same samples for ever and only a different *read* can part them. 0 and 1 is
-        // the extreme case of that rather than an escape from it — this preset shipped at
+        // the extreme case of that rather than an escape from it, this preset shipped at
         // one time and measured dead centre (`../README.md`).
         time_l_ms: 360.0,
         time_r_ms: 540.0,

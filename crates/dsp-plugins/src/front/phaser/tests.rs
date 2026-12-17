@@ -1,6 +1,6 @@
 //! The front end's tests, in their own file so the module stays readable.
 //!
-//! Still `#[cfg(test)] mod tests` inside the module they test, which is the convention —
+//! Still `#[cfg(test)] mod tests` inside the module they test, which is the convention,
 //! a separate file is not a separate `tests/` directory.
 
 use nice_plug::params::InternalParamMut;
@@ -381,7 +381,7 @@ fn a_synced_sweep_ignores_the_rate_knob() {
 
 /// A division faster than the sweep goes lands on its ceiling, not past it.
 ///
-/// `TempoDivision::rate_hz` does not clamp, deliberately — the three sweeps do not share
+/// `TempoDivision::rate_hz` does not clamp, deliberately, the three sweeps do not share
 /// a range. This is the one place the Phaser's own range is known, so it is the one place
 /// that can hold the line.
 #[test]
@@ -405,8 +405,8 @@ fn a_division_past_the_rate_range_stops_at_its_end() {
 
 /// A preset states its rate in hertz, so loading one takes the Rate knob back from Sync.
 ///
-/// Left on, the division decides the rate — `a_synced_sweep_ignores_the_rate_knob` is that
-/// claim — and `knob_switched` draws the division in that cell, so the control holding the
+/// Left on, the division decides the rate: `a_synced_sweep_ignores_the_rate_knob` is that
+/// claim, and `knob_switched` draws the division in that cell, so the control holding the
 /// preset's figure is not even on the panel to disagree with. Three of these are named for
 /// a speed, and under Sync none of them would be it.
 ///
@@ -459,7 +459,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
 
     for (_, ptr, _) in p.param_map() {
-        // Safe: the parameter set outlives this call, which is the whole requirement.
+        // Safe: the parameter set outlives this call.
         let name = unsafe { ptr.name() };
         assert!(
             recorder.wrote(name) || EXEMPT.contains(&name),
