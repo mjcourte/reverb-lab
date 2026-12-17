@@ -19,9 +19,9 @@ use nice_plug::prelude::*;
 
 use crate::{
     delay_norm_from_ms, ContinuumGroup, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup,
-    GateGroup, GatePosition, InputMode, LabParams, LateGroup, LateMixGroup, LimiterGroup,
-    LineCount, MicropitchGroup, MixTopology, ModShape, NetworkShapeGroup, OutputGroup,
-    RoutingGroup, TailGroup, TapsGroup, TempoDivision, TremGroup, MAX_MOD_DEPTH_MS,
+    GateGroup, GatePosition, InputMode, LateGroup, LateMixGroup, LimiterGroup, LineCount,
+    MixTopology, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TempoDivision,
+    MAX_MOD_DEPTH_MS,
 };
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
@@ -129,14 +129,24 @@ impl Surface {
             // preset added to the core arrives here as a compile error and not as a guess.
             Micropitch | Chorus | Flange | PingPongDelay | TapeEcho | Symphonic | TriStereo
             | Ambience | Room | Chamber | Plate | Hall | Cathedral | Cloud | Undertow
-            | Glassworks | Driftwood | Nebula | EventHorizon => Self::default(),
-            // The Lab's own. Every one has the two feedbacks disagreeing, which is what
-            // keeps the two sides from decaying as one voice, so the link has to be off
-            // for the panel to show what is there.
+            | Glassworks | Driftwood | Nebula | EventHorizon | Keyhole => Self::default(),
+            // The Lab's own, where the two sides hold different delays. The feedbacks
+            // disagree, which is what keeps the sides from decaying as one voice, so the
+            // link has to be off for the panel to show what is there.
             Shatter | Cascade | GravityWell | BreathingRoom | TapeCathedral => Self {
                 fb_link: false,
                 ..Self::default()
             },
+            // One time on both sides, the shuffle being the right pickup's offset rather
+            // than a second time, so the link states what is there.
+            Lilt => Self {
+                link: true,
+                fb_link: false,
+                ..Self::default()
+            },
+            // The Lab's own with no delay in them at all: a tail, a gate, a ring or the
+            // detuner, and nothing for a link to describe.
+            GatedPlate | Threshold | Carousel | Pressure => Self::default(),
         }
     }
 }
@@ -152,41 +162,20 @@ pub struct Preset {
 }
 
 impl Preset {
-    /// Write the whole preset into the parameters, as one gesture per parameter.
-    ///
-    /// Every parameter is written, not only the ones that differ, for the reason the core
-    /// table is complete: a preset that set some controls would leave the rest wherever
-    /// the last one put them.
-    /// Every parameter in every group, which is what the Lab front end wants.
-    ///
-    /// Every parameter is written, not only the ones that differ, for the reason the core
-    /// table is complete: a preset that set some controls would leave the rest wherever
-    /// the last one put them.
-    ///
-    /// Split per group because a front end may only write what the host knows about.
-    /// `GuiContext::raw_set_parameter_normalized` matches the pointer against the
-    /// registered set and its `None` arm is a debug assertion, so a front end that holds a
-    /// group it does not expose, which is how the engine-backed front ends keep one chain
-    /// without one panel (ADR-0053), must not write that group here. Calling only the
-    /// writers for the groups it composes is what makes that structural rather than a rule
-    /// somebody remembers.
-    pub fn apply(&self, p: &LabParams, setter: &ParamSetter) {
-        self.apply_early(&p.early, setter);
-        self.apply_early_mix(&p.early_mix, setter);
-        self.apply_continuum(&p.continuum, setter);
-        self.apply_network_shape(&p.network_shape, setter);
-        self.apply_taps(&p.taps, setter);
-        self.apply_tail(&p.tail, setter);
-        self.apply_late(&p.late, setter);
-        self.apply_trem(&p.trem, setter);
-        self.apply_routing(&p.routing, setter);
-        self.apply_output(&p.output, setter);
-        self.apply_late_mix(&p.late_mix, setter);
-        self.apply_limiter(&p.limiter, setter);
-        self.apply_gate(&p.gate, setter);
-        self.apply_micro(&p.micro, setter);
-        self.apply_dynamics(&p.dynamics, setter);
-    }
+    // One writer per parameter group, and a front end calls the writers for the groups it
+    // registers and no others.
+    //
+    // Every parameter in a group it does call is written, not only the ones that differ,
+    // for the reason the core table is complete: a preset that set some controls would
+    // leave the rest wherever the last one put them.
+    //
+    // Split per group because a front end may only write what the host knows about.
+    // `GuiContext::raw_set_parameter_normalized` matches the pointer against the
+    // registered set, and its `None` arm is a debug assertion with no write behind it, so
+    // a write to a group a front end holds reaches nothing: the preset loads as a patch
+    // nobody chose. Holding a group it does not draw is how the engine-backed front ends
+    // keep one chain without one panel (ADR-0053). There is no writer here for a group
+    // that no front end registers, so the omission cannot be made by forgetting.
 
     /// How loud the early stage is and how hard it drives the tail.
     ///
@@ -283,28 +272,6 @@ impl Preset {
         set!(setter, &g.late_group_separation, s.group_separation);
     }
 
-    /// The tremolo insert.
-    pub fn apply_trem(&self, g: &TremGroup, setter: &ParamSetter) {
-        let s = &self.settings;
-        set!(setter, &g.input_to_trem, s.levels.input_to_trem);
-        set!(setter, &g.trem_to_delay, s.levels.trem_to_delay);
-        set!(setter, &g.trem_to_reverb, s.levels.trem_to_reverb);
-        set!(setter, &g.trem_level, s.levels.trem_level);
-        set!(setter, &g.trem_rate, s.trem.rate_hz);
-        set!(setter, &g.trem_depth, s.trem.depth);
-        set!(setter, &g.trem_shape, ModShape::from_core(s.trem.shape));
-        set!(setter, &g.trem_stereo_phase, s.trem.stereo_phase * 360.0);
-    }
-
-    /// The tap train, which only the tap plugins draw.
-    pub fn apply_taps(&self, g: &TapsGroup, setter: &ParamSetter) {
-        let s = &self.settings;
-        set!(setter, &g.delay_taps, s.taps as i32);
-        set!(setter, &g.delay_tap_spacing, s.tap_spacing);
-        set!(setter, &g.delay_tap_decay, s.tap_decay_db);
-        set!(setter, &g.delay_tap_spread, s.tap_spread);
-    }
-
     /// The feed matrix, for as long as there is one.
     pub fn apply_routing(&self, g: &RoutingGroup, setter: &ParamSetter) {
         let s = &self.settings;
@@ -345,13 +312,6 @@ impl Preset {
         set!(setter, &g.gate_attack, s.gate.attack_ms);
         set!(setter, &g.gate_hold, s.gate.hold_ms);
         set!(setter, &g.gate_release, s.gate.release_ms);
-    }
-
-    /// The detuner.
-    pub fn apply_micro(&self, g: &MicropitchGroup, setter: &ParamSetter) {
-        let s = &self.settings;
-        set!(setter, &g.micropitch_cents, s.micropitch_cents);
-        set!(setter, &g.micropitch_mix, s.micropitch_mix);
     }
 
     /// The detector, which keys on the input and acts on the whole wet.

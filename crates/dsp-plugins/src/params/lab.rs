@@ -60,6 +60,7 @@ pub struct LabParams {
     pub monitor: MonitorGroup,
 
     // ---- Gate / expander ----
+    #[nested]
     pub gate: GateGroup,
 
     #[nested]
@@ -73,11 +74,13 @@ pub struct LabParams {
 impl LabParams {
     /// Every group this panel holds, as `Params`, for walking their parameters.
     ///
-    /// The tremolo, the micropitch and the gate still run; what they are not is controls,
-    /// here or in a host. A stage with no panel must not be left automatable from a host
-    /// where the player cannot see it.
-    fn held_groups(&self) -> [&dyn Params; 4] {
-        [&self.micro, &self.trem, &self.gate, &self.taps]
+    /// The tremolo, the micropitch and the tap spine still run; what they are not is
+    /// controls, here or in a host. A stage with no panel must not be left automatable
+    /// from a host where the player cannot see it. Each of the three is a plugin of its
+    /// own, which is the reason they can be held and the reason the gate cannot: a gate
+    /// is on no other panel in the suite (`../front/lab/README.md`).
+    fn held_groups(&self) -> [&dyn Params; 3] {
+        [&self.micro, &self.trem, &self.taps]
     }
 
     /// Bring the held groups' smoothers to their parameters' values.

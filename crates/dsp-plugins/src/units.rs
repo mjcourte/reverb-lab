@@ -340,10 +340,10 @@ pub(crate) fn set_host_tempo(cell: &AtomicU32, bpm: f32) {
 
 /// Host-facing mirror of [`LfoShape`], so `dsp-core` stays free of plugin deps.
 ///
-/// Three landmarks on a continuous axis, offered here as a menu because the panels that
-/// use it, the Lab's matrix modulation and the Tremolo, want one of the three and have no
-/// use for the places between them. The front end that does wants a knob instead, and takes
-/// [`LfoShape::position`] rather than this.
+/// Three landmarks on a continuous axis, offered as a menu because the tremolo insert in
+/// `TremGroup` wants one of the three and has no use for the places between them. A panel
+/// that wants the places between takes [`LfoShape::position`] and a knob, which is what the
+/// Tremolo's own shape control is.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModShape {
     #[name = "Sine"]
@@ -355,14 +355,6 @@ pub enum ModShape {
 }
 
 impl ModShape {
-    pub(crate) fn from_core(shape: LfoShape) -> Self {
-        match shape {
-            LfoShape::Sine => Self::Sine,
-            LfoShape::Triangle => Self::Triangle,
-            LfoShape::Square => Self::Square,
-        }
-    }
-
     pub(crate) fn to_core(self) -> LfoShape {
         match self {
             Self::Sine => LfoShape::Sine,

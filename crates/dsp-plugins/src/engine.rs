@@ -393,7 +393,7 @@ mod tests {
     use super::*;
     use crate::front::lab::BitShopLab;
     use crate::params::{LATE_SIZE_MAX, LATE_SIZE_MIN, POST_LP_MIN_HZ};
-    use crate::units::{Device, InputMode, LineCount, MixTopology, ModShape};
+    use crate::units::{Device, InputMode, LineCount, MixTopology};
     use dsp_core::instrument::engine::POST_LP_MAX_HZ;
     use dsp_core::instrument::engine::{delay_input, reverb_input};
 
@@ -414,9 +414,6 @@ mod tests {
             Device::SolidState,
         ] {
             assert_eq!(Device::from_core(flavour.to_core()), flavour, "{flavour:?}");
-        }
-        for shape in [ModShape::Sine, ModShape::Triangle, ModShape::Square] {
-            assert_eq!(ModShape::from_core(shape.to_core()), shape, "{shape:?}");
         }
         for at in [
             GatePosition::Off,

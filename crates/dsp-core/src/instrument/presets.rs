@@ -30,8 +30,8 @@
 //! gives.
 
 use crate::controls::character::Flavour;
-use crate::instrument::engine::Levels;
-use crate::instrument::settings::{Channels, DuckSettings};
+use crate::instrument::engine::{GateAt, Levels};
+use crate::instrument::settings::{Channels, DuckSettings, GateSettings};
 use crate::util::db_to_lin;
 use crate::{Settings, Topology};
 
@@ -97,11 +97,17 @@ pub enum PresetId {
     Driftwood,
     Nebula,
     EventHorizon,
+    Keyhole,
     Cascade,
     GravityWell,
     Shatter,
     BreathingRoom,
     TapeCathedral,
+    GatedPlate,
+    Threshold,
+    Carousel,
+    Lilt,
+    Pressure,
 }
 /// A named point in the space, with the sentence that says what it is for.
 #[derive(Clone, Debug)]
@@ -959,6 +965,34 @@ pub fn all() -> Vec<Preset> {
             },
         },
         Preset {
+            id: PresetId::Keyhole,
+            name: "Keyhole",
+            family: Family::Reverb,
+            note: "A room with its sides brought together. The picture collapses before \
+                   the output does, so a fold to mono costs nothing and the tail cannot \
+                   thin out against the dry.",
+            settings: Settings {
+                // Both, in this order, and the order is the point. Width at zero puts every
+                // line at the same pan, so the two sides carry one signal and summing them
+                // is exact; collapsing a wide tail sums two decorrelated signals, which
+                // reads quiet by as much as the picture was wide.
+                channels: Channels::MonoToMono,
+                decay_secs: 1.1,
+                density: 0.9,
+                levels: Levels {
+                    output_gain: db_to_lin(2.7),
+                    ..Settings::base().levels
+                },
+                post_hp_hz: 180.0,
+                post_lp_hz: 9000.0,
+                predelay_ms: 8.0,
+                size: 0.6,
+                tone: 0.55,
+                width: 0.0,
+                ..Settings::base()
+            },
+        },
+        Preset {
             id: PresetId::Cascade,
             name: "Cascade",
             family: Family::Lab,
@@ -1125,6 +1159,174 @@ pub fn all() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // The seven below are the Lab's demonstrators: each makes one control that nothing
+        // else in the list moves into the whole character of a sound, which is the only way
+        // a player finds a control that no preset ever touches.
+        Preset {
+            id: PresetId::GatedPlate,
+            name: "Gated Plate",
+            family: Family::Lab,
+            note: "A plate that does not end, it stops. The gate sits across the wet \
+                   output and holds open about as long as a small room would, then shuts \
+                   on the whole tail at once.",
+            settings: Settings {
+                decay_secs: 1.9,
+                density: 0.97,
+                gate: GateSettings {
+                    threshold_db: -30.0,
+                    range_db: 60.0,
+                    // The hard end of the one knob that is gate and expander both, because
+                    // what this imitates is a gate and nothing softer sounds like one.
+                    ratio: 20.0,
+                    attack_ms: 0.3,
+                    hold_ms: 160.0,
+                    release_ms: 35.0,
+                },
+                gate_at: GateAt::WetOutput,
+                levels: Levels {
+                    mix: 0.45,
+                    output_gain: db_to_lin(3.4),
+                    ..Settings::base().levels
+                },
+                post_hp_hz: 200.0,
+                post_lp_hz: 14000.0,
+                predelay_ms: 6.0,
+                size: 0.85,
+                tone: 0.72,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::Threshold,
+            name: "Threshold",
+            family: Family::Lab,
+            note: "Only what you play hard reaches the tail. The expander stands in front \
+                   of the effects rather than across their output, so a quiet note stays \
+                   dry and a hard one blooms behind it.",
+            settings: Settings {
+                decay_secs: 3.0,
+                density: 0.9,
+                gate: GateSettings {
+                    threshold_db: -24.0,
+                    range_db: 26.0,
+                    // The soft end of the same knob. A low ratio is an expander, which is
+                    // a dynamic send rather than a gate, and it is the half of the control
+                    // the gated plate above cannot show.
+                    ratio: 3.5,
+                    attack_ms: 2.5,
+                    hold_ms: 45.0,
+                    release_ms: 260.0,
+                },
+                gate_at: GateAt::IntoEffects,
+                levels: Levels {
+                    mix: 0.4,
+                    output_gain: db_to_lin(3.0),
+                    ..Settings::base().levels
+                },
+                post_hp_hz: 120.0,
+                predelay_ms: 18.0,
+                size: 1.1,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::Carousel,
+            name: "Carousel",
+            family: Family::Lab,
+            note: "Energy goes round rather than out. It enters at one stop and the mixing \
+                   has travelled only part of the way round the circle, so arrivals walk \
+                   the field in order and come back where they started.",
+            settings: Settings {
+                decay_secs: 5.0,
+                density: 0.45,
+                late_input_focus: 1.0,
+                levels: Levels {
+                    mix: 0.42,
+                    output_gain: db_to_lin(2.3),
+                    ..Settings::base().levels
+                },
+                // Eight stops rather than sixteen: a lap a listener can follow needs
+                // arrivals far enough apart to count, and the line count under a ring is
+                // how many there are rather than a ceiling (`settings.rs`).
+                lines: 8,
+                post_hp_hz: 90.0,
+                predelay_ms: 25.0,
+                ring_amount: 0.55,
+                tone: 0.45,
+                topology: Topology::PingPong,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::Lilt,
+            name: "Lilt",
+            family: Family::Lab,
+            note: "One time on both sides with the right pickup late, so the pair shuffles \
+                   instead of marching. The sweep over it rises faster than it falls, \
+                   leaning the same way the offset does.",
+            settings: Settings {
+                character: 0.5,
+                decay_secs: 2.4,
+                delay_ms: (300.0, 300.0),
+                delay_offset: (0.0, 0.34),
+                density: 0.8,
+                feedback: (0.52, 0.48),
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 0.0,
+                    send: 0.6,
+                    delay_level: 0.7,
+                    late_level: 0.7,
+                    mix: 0.4,
+                    output_gain: db_to_lin(3.6),
+                    ..Levels::default()
+                },
+                mod_depth_ms: 1.8,
+                mod_rate_hz: 0.4,
+                // Toward the triangle, and rising faster than it falls: the sweep leans the
+                // same way the offset does instead of sitting symmetrically across it.
+                mod_shape_axis: -0.7,
+                mod_skew: 0.55,
+                post_lp_hz: 8000.0,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            id: PresetId::Pressure,
+            name: "Pressure",
+            family: Family::Lab,
+            note: "The dry is held back and the wash is driven into the ceiling, so the \
+                   limiter is part of the sound rather than a guard on it. The tail leans \
+                   on whatever you play and lets go when you stop.",
+            settings: Settings {
+                // Low enough that the wash reaches it. Every other preset leaves the
+                // ceiling where it catches a true-peak overshoot and is never otherwise
+                // heard; here it is the effect, so the make-up this preset carries holds
+                // at the level it was measured at and not above it (`README.md`).
+                ceiling_db: -7.0,
+                decay_secs: 5.0,
+                density: 0.95,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    // The dry's own level, under the blend rather than instead of it: the
+                    // wash can be made to dominate without Mix leaving the source behind.
+                    input_to_out: 0.55,
+                    mix: 0.6,
+                    output_gain: db_to_lin(5.3),
+                    ..Levels::default()
+                },
+                post_hp_hz: 80.0,
+                post_lp_hz: 6500.0,
+                predelay_ms: 30.0,
+                size: 1.6,
+                tone: 0.35,
+                ..Settings::base()
+            },
+        },
     ]
 }
 
@@ -1133,7 +1335,7 @@ mod tests {
 
     /// No reverb preset uses the stereo delay.
     ///
-    /// True of all seven, and worth holding: it is what lets a Reverb front end carry no
+    /// True of every one, and worth holding: it is what lets a Reverb front end carry no
     /// delay controls at all rather than carrying them set to zero (ADR-0053). The
     /// converse is **not** true and no test pretends otherwise — four delay presets use a
     /// little of the tail — which is why that record says presets spanning the cut have to
@@ -1158,7 +1360,7 @@ mod tests {
     /// every id is *used once*.
     #[test]
     fn every_identity_is_spent_exactly_once() {
-        const EVERY_ID: [PresetId; 35] = [
+        const EVERY_ID: [PresetId; 41] = [
             PresetId::Micropitch,
             PresetId::BucketBrigade,
             PresetId::LoFiDigital,
@@ -1189,11 +1391,17 @@ mod tests {
             PresetId::Driftwood,
             PresetId::Nebula,
             PresetId::EventHorizon,
+            PresetId::Keyhole,
             PresetId::Cascade,
             PresetId::GravityWell,
             PresetId::Shatter,
             PresetId::BreathingRoom,
             PresetId::TapeCathedral,
+            PresetId::GatedPlate,
+            PresetId::Threshold,
+            PresetId::Carousel,
+            PresetId::Lilt,
+            PresetId::Pressure,
         ];
 
         let presets = all();
@@ -1205,6 +1413,199 @@ mod tests {
     }
     use super::*;
     use crate::fdn::mixer::MAX_LINES;
+
+    /// One setting, as the name a reader would look for and a reading of its value.
+    ///
+    /// A written list rather than a derive, because Rust has no reflection and the question
+    /// below is about the table in this file rather than about the type. What it costs is a
+    /// line per setting; what it buys is that the question can be asked at all.
+    macro_rules! probe {
+        ($($field:tt).+) => {
+            (
+                stringify!($($field).+),
+                (|s: &Settings| format!("{:?}", s.$($field).+)) as fn(&Settings) -> String,
+            )
+        };
+    }
+
+    /// A setting's name beside a reading of its value, which is what one probe is.
+    type Probe = (&'static str, fn(&Settings) -> String);
+
+    /// Every setting, in the order [`Settings`] declares them.
+    fn probes() -> Vec<Probe> {
+        vec![
+            probe!(channels),
+            probe!(delay_ms),
+            probe!(delay_offset),
+            probe!(feedback),
+            probe!(crossfeed),
+            probe!(delay_damping_hz),
+            probe!(character),
+            probe!(flavour),
+            probe!(character_in_loop),
+            probe!(delay_input_focus),
+            probe!(taps),
+            probe!(tap_spacing),
+            probe!(tap_decay_db),
+            probe!(tap_spread),
+            probe!(mod_depth_ms),
+            probe!(mod_rate_hz),
+            probe!(mod_shape_axis),
+            probe!(mod_skew),
+            probe!(mod_stereo_phase_turns),
+            probe!(predelay_ms),
+            probe!(density),
+            probe!(lines),
+            probe!(topology),
+            probe!(late_input_focus),
+            probe!(decay_secs),
+            probe!(size),
+            probe!(freeze),
+            probe!(tone),
+            probe!(late_mod_depth),
+            probe!(late_mod_rate),
+            probe!(matrix_depth),
+            probe!(matrix_rate),
+            probe!(dist_depth),
+            probe!(dist_rate),
+            probe!(late_mod_shape),
+            probe!(late_mod_skew),
+            probe!(late_mod_bias),
+            probe!(late_mod_jitter),
+            probe!(width),
+            probe!(ring_amount),
+            probe!(group_separation),
+            probe!(tank_amp),
+            probe!(tank_drive),
+            probe!(micropitch_cents),
+            probe!(micropitch_mix),
+            probe!(post_hp_hz),
+            probe!(post_lp_hz),
+            probe!(gate_at),
+            probe!(gate.threshold_db),
+            probe!(gate.range_db),
+            probe!(gate.ratio),
+            probe!(gate.attack_ms),
+            probe!(gate.hold_ms),
+            probe!(gate.release_ms),
+            probe!(trem.rate_hz),
+            probe!(trem.depth),
+            probe!(trem.stereo_phase),
+            probe!(trem.shape),
+            probe!(duck.amount_db),
+            probe!(duck.threshold_db),
+            probe!(duck.release_ms),
+            probe!(duck.swell),
+            probe!(ceiling_db),
+            probe!(levels.input_to_trem),
+            probe!(levels.input_to_delay),
+            probe!(levels.input_to_reverb),
+            probe!(levels.trem_to_delay),
+            probe!(levels.trem_to_reverb),
+            probe!(levels.send),
+            probe!(levels.trem_level),
+            probe!(levels.delay_level),
+            probe!(levels.late_level),
+            probe!(levels.input_to_out),
+            probe!(levels.mix),
+            probe!(levels.output_gain),
+        ]
+    }
+
+    /// The settings no preset is expected to move, each for a reason that is not taste.
+    ///
+    /// `freeze` holds whatever is in the tank and stops the input entering, and a preset is
+    /// recalled into an empty tank, so one arriving frozen arrives silent. It is a
+    /// performance control, as the mutes are in `dsp-plugins/src/presets.rs`.
+    ///
+    /// The next three have no control surface at all: `dsp-plugins/src/engine.rs` pins the
+    /// tank's amplifier and takes the character in the loop, so a preset moving any of them
+    /// would describe a sound no front end can play.
+    ///
+    /// The rest are the tremolo and the detuner's spread: stages the engine still runs that
+    /// the two engine-backed panels hold rather than draw, each being a plugin of its own
+    /// here. A preset asking for one loads as whatever the last preset left there, which is
+    /// why the front ends test for it too. The Micropitch plugin sets a figure per voice
+    /// rather than this one, so the detune a player hears comes from its own table.
+    const EXEMPT: [&str; 13] = [
+        "freeze",
+        "tank_amp",
+        "tank_drive",
+        "character_in_loop",
+        "trem.rate_hz",
+        "trem.depth",
+        "trem.stereo_phase",
+        "trem.shape",
+        "levels.input_to_trem",
+        "levels.trem_to_delay",
+        "levels.trem_to_reverb",
+        "levels.trem_level",
+        "micropitch_cents",
+    ];
+
+    /// The union of the presets moves every setting there is, bar the ones above.
+    ///
+    /// A control nothing demonstrates is a control nobody finds. The list is the only
+    /// documentation of the parameter space that a player reads, so a setting absent from
+    /// every entry is one whose existence has to be guessed from a knob.
+    ///
+    /// Both directions are checked. A setting no preset moves fails, and so does an
+    /// exemption some preset has started moving, which is what stops the list above
+    /// outliving its reasons.
+    #[test]
+    fn the_union_of_the_presets_leaves_no_setting_untouched() {
+        let base = Settings::base();
+        let all = all();
+        let mut untouched: Vec<&str> = Vec::new();
+        let mut stale: Vec<&str> = Vec::new();
+
+        for (name, read) in probes() {
+            let moved = all.iter().any(|p| read(&p.settings) != read(&base));
+            match (moved, EXEMPT.contains(&name)) {
+                (false, false) => untouched.push(name),
+                (true, true) => stale.push(name),
+                _ => {}
+            }
+        }
+
+        assert!(
+            untouched.is_empty(),
+            "no preset moves these off their base value:\n  {}",
+            untouched.join("\n  ")
+        );
+        assert!(
+            stale.is_empty(),
+            "these are exempt and a preset moves them anyway:\n  {}",
+            stale.join("\n  ")
+        );
+    }
+
+    /// The list above covers every field, and a new one fails here until it is added.
+    ///
+    /// Counted from `Settings::base`'s own pretty-printed form, which is one line per
+    /// setting plus an opening line per tuple and nested struct. Not a tally for its own
+    /// sake: without it a setting added to the struct is simply absent from the probes,
+    /// and the coverage question then passes by not being asked.
+    #[test]
+    fn the_probe_list_is_every_setting_the_struct_has() {
+        let printed = format!("{:#?}", Settings::base());
+        let leaves = printed
+            .lines()
+            .filter(|line| {
+                let t = line.trim();
+                // A tuple field opens with its own name; a nested struct opens with its
+                // type, and its fields are probed one by one rather than as a whole.
+                t.ends_with('(') || (t.contains(": ") && t.ends_with(','))
+            })
+            .count();
+
+        assert_eq!(
+            leaves,
+            probes().len(),
+            "`Settings` prints {leaves} settings and the probe list holds {}",
+            probes().len()
+        );
+    }
 
     #[test]
     fn every_preset_is_named_described_and_distinct() {

@@ -8,6 +8,7 @@ use super::panel::*;
 use super::params::*;
 use super::plugin::*;
 use super::*;
+use crate::presets::Recorder;
 use crate::units::DEFAULT_TEMPO;
 use std::sync::Arc;
 
@@ -394,12 +395,43 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
         );
         differs("micropitch mix", s.micropitch_mix, base.micropitch_mix);
 
+        // The network's shape, which is one chain with the Lab and one panel fewer.
+        differs(
+            "late input focus",
+            s.late_input_focus,
+            base.late_input_focus,
+        );
+        differs("ring amount", s.ring_amount, base.ring_amount);
+        differs(
+            "group separation",
+            s.group_separation,
+            base.group_separation,
+        );
+
+        // The gate.
+        differs(
+            "gate threshold",
+            s.gate.threshold_db,
+            base.gate.threshold_db,
+        );
+        differs("gate range", s.gate.range_db, base.gate.range_db);
+        differs("gate ratio", s.gate.ratio, base.gate.ratio);
+        differs("gate attack", s.gate.attack_ms, base.gate.attack_ms);
+        differs("gate hold", s.gate.hold_ms, base.gate.hold_ms);
+        differs("gate release", s.gate.release_ms, base.gate.release_ms);
+
         // After the closure, which holds `wrong` while it lives.
         if s.flavour != base.flavour {
             wrong.push(format!("{name} wants a delay flavour"));
         }
         if s.character_in_loop != base.character_in_loop {
             wrong.push(format!("{name} wants character in the loop"));
+        }
+        if s.topology != base.topology {
+            wrong.push(format!("{name} wants a mix topology"));
+        }
+        if s.gate_at != base.gate_at {
+            wrong.push(format!("{name} wants the gate somewhere"));
         }
     }
 
@@ -599,5 +631,40 @@ fn a_held_parameter_comes_back_from_a_preset_without_the_host() {
     assert!(
         (smoothed - 0.81).abs() < 1e-3,
         "the smoother still reads {smoothed} after the preset was applied"
+    );
+}
+
+/// Every control a preset load writes is one the host registered.
+///
+/// A write to a held group reaches nothing: the wrapper looks the parameter up in the map
+/// the plugin exposed, does not find it, and takes a branch that is a debug assertion and
+/// no write at all, so in a release build the preset loads as a patch nobody chose. This
+/// panel holds eight groups, which makes it the one with the most to get wrong. The real
+/// `apply` runs through [`Recorder`], which records the gesture rather than looking the
+/// parameter up, so the list is the writes themselves and not a table written here.
+///
+/// One preset is enough. `apply` calls the same writers whatever it is given, and which
+/// writers those are is the whole of what this checks.
+#[test]
+fn every_control_a_preset_writes_is_one_the_host_can_see() {
+    let p = ReverbParams::default();
+    let shown: Vec<String> = p
+        .param_map()
+        .into_iter()
+        // Safe: the parameter set outlives this call.
+        .map(|(_, ptr, _)| unsafe { ptr.name() }.to_owned())
+        .collect();
+
+    let recorder = Recorder::default();
+    presets::apply(&presets::all()[0], &p, &ParamSetter::new(&recorder));
+
+    let unseen: Vec<String> = recorder
+        .touched()
+        .into_iter()
+        .filter(|name| !shown.iter().any(|id| id == name))
+        .collect();
+    assert!(
+        unseen.is_empty(),
+        "a preset load writes controls the host never registered: {unseen:?}"
     );
 }
