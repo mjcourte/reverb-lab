@@ -1,6 +1,6 @@
 # editor
 
-The panels, and the widgets they are drawn from. `lab.rs` is the Lab's layout, what the panels are and what goes in them; `metrics.rs` is every size and the height model that has to agree with it; `widgets.rs` is the primitives each panel is built from. `knob`, `meter`, `scope`, `sweep` and `userbank` are the widgets with geometry of their own and no stake in the layout.
+The panels, and the widgets they are drawn from. `lab.rs` is the Lab's layout, what the panels are and what goes in them; `metrics.rs` is every size and the height model that has to agree with it; `chrome.rs` is the window and the box a run of rows sits in; `widgets/` is the primitives each panel is built from. `meter`, `scope`, `sweep` and `userbank` are the widgets with geometry of their own and no stake in the layout.
 
 Four primitives, and which one a parameter gets is a rule nothing enforces:
 
@@ -44,6 +44,14 @@ PNG's filters predict a pixel from its neighbours, and high-frequency noise is t
 A panel repaints at whatever rate the host and the display agree on, so a meter falling by a fixed step per frame empties faster on a 144 Hz screen than on a 60 Hz one. A fall quoted in decibels a second needs the block's duration, and the audio thread is the only place that knows it.
 
 ## Decisions
+
+### The controls are a folder, the window is a file, and one routine paints a pill
+
+`widgets.rs` said in its own header that it held "the controls a parameter gets, **and the frame they are drawn in**", which is two jobs. The frame is `chrome.rs`: the window, the ground, the section box, the column, and the measuring flag. The controls are `widgets/`, one file per kind: the dial, the switch, picking one of a set, and the text styles. A knob is a widget, so it is in there with the rest rather than beside the folder.
+
+The router is unchanged, which is the point of having one. `mod.rs` re-exports the same flat list, so no front end's imports moved and no panel knows that any of this happened.
+
+`select.rs` is where five spellings of "pick one of a set" became one. `choice`, `choice_row` and `steps` differed only in their container, and the Multitap's unit toggle was a sixth, hand-rolled over an atomic because it is not a parameter. So `pills` paints the run and reports the index clicked, the wrap stays the caller's because what a wrapped set means differs, and the gap between two pills is one named size rather than three copies of a literal. The unit toggle moved four points and is now spaced like every other set in the suite.
 
 ### A row of sections ends level by measurement, not by counting its rows
 

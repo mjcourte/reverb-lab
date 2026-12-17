@@ -55,7 +55,7 @@ fn render() -> nice_plug_xtask::Result<()> {
     // `swatch` is not a plugin: it is the shared widgets on their own, which is how a
     // change to one is looked at without rebuilding a front end that happens to use it.
     if std::env::args().skip(2).any(|a| a == "swatch") {
-        let size = size.unwrap_or((520, 420));
+        let size = size.unwrap_or((520, 470));
         let (w, h, png) = dsp_plugins::headless::render_swatch_png(size)
             .map_err(|e| anyhow::anyhow!("rendering the swatch failed: {e}"))?;
         let path = out.join("swatch.png");

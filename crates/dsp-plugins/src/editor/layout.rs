@@ -3,7 +3,7 @@
 //! Sizes live in `metrics`, controls in `widgets`; what is here is the two arrangements
 //! that every panel was writing out by hand. `README.md`.
 
-use super::widgets::section_sized;
+use super::chrome::section_sized;
 
 /// Centre content `inner` wide inside a box `outer` wide.
 ///
@@ -79,11 +79,26 @@ impl SectionRow<'_> {
     }
 }
 
+/// A row of controls that does not wrap, with blank space before the first.
+///
+/// [`knobs`] wraps at four, which two callers cannot have: the voice grid is five columns
+/// wide and every column has to stay under its own heading, and a row centred beneath a
+/// scope has no way to say where it should start. `lead` is that blank space, in points.
+pub(crate) fn grid_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        if lead > 0.0 {
+            ui.add_space(lead);
+        }
+        body(ui);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::editor::knob::{KNOBS_PER_ROW, KNOB_WIDTH};
     use crate::editor::metrics::{cell_width, ROW_SPACING};
+    use crate::editor::widgets::{KNOBS_PER_ROW, KNOB_WIDTH};
     use crate::headless::frame_with;
 
     /// One pass of a row holding three sections of deliberately different height.

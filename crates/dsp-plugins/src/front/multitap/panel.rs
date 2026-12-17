@@ -8,8 +8,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs,
-    picker, scope, section, sweep_picture, title, user_bank_row, SweepVoice, Trace, UserBank,
-    PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    picker, pills, scope, section, sweep_picture, title, user_bank_row, SweepVoice, Trace,
+    UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
@@ -181,13 +181,13 @@ pub(crate) fn engine_line(ui: &mut egui::Ui, title: &str, e: &TapEngine, setter:
 /// the cause is next to the effect, and it is drawn at the label height the grid rows
 /// already use rather than as a control of its own.
 fn tap_unit_toggle(ui: &mut egui::Ui, e: &TapEngine) {
+    let units = [UNIT_MULTIPLE, UNIT_MS];
     let unit = e.unit_state.load(Ordering::Relaxed);
+    let shown = units.iter().position(|&u| u == unit).unwrap_or(0);
     grid_row(ui, 0.0, |ui| {
         ui.horizontal(|ui| {
-            for (value, text) in [(UNIT_MULTIPLE, "multiple"), (UNIT_MS, "ms")] {
-                if ui.selectable_label(unit == value, text).clicked() {
-                    e.unit_state.store(value, Ordering::Relaxed);
-                }
+            if let Some(i) = pills(ui, shown, ["multiple", "ms"]) {
+                e.unit_state.store(units[i], Ordering::Relaxed);
             }
         });
     });

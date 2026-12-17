@@ -4,9 +4,9 @@
 //! | --- | --- |
 //! | `metrics` | every size, and the height model the window comes from |
 //! | `layout` | a row of sections ending level, and a centred run |
-//! | `widgets` | the controls a parameter gets, and the frame they are drawn in |
+//! | `chrome` | the window, the ground, and the box a run of rows sits in |
+//! | `widgets` | the controls a parameter gets |
 //! | `lab` | the Lab's panel, and the editor that opens it |
-//! | `knob` | the knob, and the rows it packs into |
 //! | `meter` | the input and output bars |
 //! | `scope` | the modulation picture |
 //! | `sweep` | the sweep picture |
@@ -18,7 +18,7 @@
 // dependency for its `default_fonts` feature, which nothing else in the graph turns on.
 // See the note in Cargo.toml, and ADR-0021 for what its absence looks like.
 
-mod knob;
+mod chrome;
 mod lab;
 mod layout;
 mod meter;
@@ -31,8 +31,9 @@ mod widgets;
 pub use lab::{create, default_state, LabApp};
 pub use userbank::UserBank;
 
-pub(crate) use knob::{knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_WIDTH};
+pub(crate) use chrome::{chrome, measuring, section, title, while_measuring};
 pub(crate) use lab::{late_mod_traces, layout};
+pub(crate) use layout::grid_row;
 pub(crate) use layout::{centred, section_row};
 pub(crate) use meter::{meter, MeterOrigin};
 pub use metrics::WINDOW;
@@ -43,12 +44,12 @@ pub(crate) use scope::{lfo_cycle, scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_picture, SweepVoice};
 pub(crate) use userbank::user_bank_row;
 pub(crate) use widgets::{
-    choice, choice_row, chrome, grid_row, group, measuring, picker, section, steps, title, toggle,
-    while_measuring,
+    choice, choice_row, group, knob, knob_enabled, knob_linked, knob_switched, knobs, picker,
+    pills, steps, toggle, KNOB_WIDTH,
 };
 
 // Reached only by a front end's own tests, which measure a layout rather than model it.
 #[cfg(test)]
-pub(crate) use metrics::PANEL_GAP;
+pub(crate) use chrome::{clear_panel_widths, panel_widths};
 #[cfg(test)]
-pub(crate) use widgets::{clear_panel_widths, panel_widths};
+pub(crate) use metrics::PANEL_GAP;

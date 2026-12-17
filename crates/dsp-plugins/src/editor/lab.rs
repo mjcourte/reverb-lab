@@ -12,12 +12,13 @@ use nice_plug_egui::{
 };
 use std::sync::Arc;
 
-use super::knob::{knob, knob_linked, knob_switched, knobs, KNOB_WIDTH};
+use super::chrome::{chrome, column, panel, section};
 use super::metrics::*;
 use super::scope::{scope, Trace, SCOPE_POINTS};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
-    chrome, column, dropdown, dropdown_compact, group, panel, secondary, section, toggle,
+    dropdown, dropdown_compact, group, knob, knob_linked, knob_switched, knobs, secondary, toggle,
+    KNOB_WIDTH,
 };
 use crate::front::lab;
 use crate::params::{LateGroup, TailGroup};

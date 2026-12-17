@@ -10,9 +10,9 @@
 //! knobs without a layout of its own, and a panel that gains one gains a knob's worth of
 //! width and nothing else.
 
-use super::knob::{KNOB_CELL_HEIGHT, KNOB_DIAMETER, KNOB_TEXT_HEIGHT, KNOB_WIDTH};
 use super::metrics::END_SIZE;
 use super::widgets::secondary;
+use super::widgets::{KNOB_CELL_HEIGHT, KNOB_DIAMETER, KNOB_TEXT_HEIGHT, KNOB_WIDTH};
 
 /// How wide the bar itself is.
 ///

@@ -8,8 +8,9 @@
 
 use nice_plug::prelude::*;
 
-use super::metrics::{cell_width, ROW_SPACING};
-use super::widgets::{explain, secondary, tertiary};
+use super::super::metrics::{cell_width, GROUP_CAPTION_HEIGHT, ROW_SPACING};
+use super::switch::corner_switch;
+use super::text::{explain, secondary, tertiary};
 
 /// Close to `KNOB_WIDTH` on purpose. The end labels sit at the two ends of the arc, so a
 /// dial much narrower than its cell puts them out past the dial where they read as the
@@ -39,14 +40,6 @@ const KNOB_TRACK: f32 = 4.0;
 
 /// The row of end labels under the dial.
 const END_HEIGHT: f32 = 12.0;
-
-/// The corner switch, and how far left of the dial it sits.
-///
-/// Small on purpose: it is a state marker that happens to be clickable, not a control
-/// competing with the dial it sits on. The lift puts most of it in the cell margin beside
-/// the dial rather than over the arc.
-const SWITCH_SIZE: f32 = 12.0;
-const SWITCH_LIFT: f32 = 9.0;
 
 /// How many knobs fit across a panel: `KNOBS_PER_ROW * KNOB_WIDTH` plus the spacing
 /// between them must stay inside `PANEL_WIDTH`, which the layout test checks.
@@ -306,50 +299,6 @@ fn knob_inner<P: Param>(
     });
 }
 
-/// The switch, in the dial's upper-left corner.
-///
-/// `interact` and not `allocate`: the cell's height is a sum of named terms that the
-/// layout tests check, and anything allocated here would add to it. The corner is empty
-/// because a circle does not reach the corners of its own square, and the cell is wider
-/// than the dial besides, so the switch sits in space that is already paid for.
-///
-/// Left rather than right. The value readout below is centred and the pointer at the top
-/// of its travel points straight up, so the right corner is the one the eye crosses when
-/// it reads the dial; the left is the quiet one.
-fn corner_switch(ui: &egui::Ui, dial: egui::Rect, param: &BoolParam, setter: &ParamSetter) {
-    let rect = egui::Rect::from_min_size(
-        dial.left_top() + egui::vec2(-SWITCH_LIFT, 0.0),
-        egui::Vec2::splat(SWITCH_SIZE),
-    );
-    let id = ui.scope_id().with(("corner-switch", param.name()));
-    let response = ui.interact(rect, id, egui::Sense::click());
-
-    if response.clicked() {
-        let on = param.value();
-        setter.begin_set_parameter(param);
-        setter.set_parameter(param, !on);
-        setter.end_set_parameter(param);
-    }
-
-    let on = param.value();
-    let visuals = ui.style().interact(&response);
-    let painter = ui.painter_at(rect.expand(2.0));
-    let fill = if on {
-        ui.style().visuals.selection.bg_fill
-    } else {
-        egui::Color32::TRANSPARENT
-    };
-    painter.rect(
-        rect,
-        egui::CornerRadius::same(3),
-        fill,
-        egui::Stroke::new(1.0, visuals.fg_stroke.color),
-        egui::StrokeKind::Inside,
-    );
-
-    explain(response, param.name());
-}
-
 /// The two end values, under the knob and flanking it.
 ///
 /// Formatted through the parameter's own `normalized_value_to_string` at 0 and 1 rather
@@ -529,6 +478,31 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
         [centre + (tip - centre) * 0.35, tip],
         egui::Stroke::new(2.0, visuals.fg_stroke.color),
     );
+}
+
+/// A caption over a run of knobs that share a target, so the target is named once.
+///
+/// It saves height rather than costing it, which is not obvious: a group wraps whole, so
+/// three pairs fit two per row where six loose knobs wrapped four and two. `README.md` has
+/// the case that asks for it.
+///
+/// `wide` is the group's width in knobs, stated rather than measured because
+/// `horizontal_wrapped` has to know how much room the group needs before its contents are
+/// drawn, which is also why `knob` allocates an exact cell.
+pub(crate) fn group(ui: &mut egui::Ui, title: &str, wide: usize, body: impl FnOnce(&mut egui::Ui)) {
+    let width = cell_width(wide);
+    let cell = egui::vec2(width, KNOB_CELL_HEIGHT + GROUP_CAPTION_HEIGHT);
+    ui.allocate_ui_with_layout(cell, egui::Layout::top_down(egui::Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.add_sized(
+            [width, GROUP_CAPTION_HEIGHT],
+            egui::Label::new(secondary(ui, title)).truncate(),
+        );
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = ROW_SPACING;
+            body(ui);
+        });
+    });
 }
 
 #[cfg(test)]

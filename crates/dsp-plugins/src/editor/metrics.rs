@@ -7,7 +7,7 @@
 //! The row counts are hand-written, and checked against `lab.rs` by the tests below
 //! because nothing reads the columns at run time.
 
-use super::knob::{KNOB_CELL_HEIGHT, KNOB_WIDTH};
+use super::widgets::{KNOB_CELL_HEIGHT, KNOB_WIDTH};
 
 /// How wide and tall the tail-modulation picture is drawn.
 pub(crate) const SCOPE_WIDTH: f32 = 300.0;
@@ -24,6 +24,12 @@ pub(super) const SLIDER_WIDTH: f32 = 150.0;
 /// The slider width a selector stands in place of. Narrower stacks the Lab's
 /// "Scatter (continuous)" into three lines.
 pub(crate) const CHOICE_WIDTH: f32 = SLIDER_WIDTH;
+/// Between two pills in a set, across and down.
+///
+/// Tighter than `ROW_SPACING`: a set is one control and its options should read as a block,
+/// where the gap between two controls says they are separate things.
+pub(crate) const PILL_GAP: egui::Vec2 = egui::Vec2::new(4.0, 3.0);
+
 /// The switch pill. Narrow, because its whole job is to not look like a slider.
 pub(super) const TOGGLE_WIDTH: f32 = 36.0;
 /// Explanatory text: the notes, the subtitle, the map axis labels.
@@ -249,7 +255,7 @@ mod tests {
         COLUMN_GROUP_ROWS, COLUMN_HEADINGS, COLUMN_KNOB_ROWS, COLUMN_ROWS, COLUMN_WIDTH,
         PANEL_CHROME_X,
     };
-    use crate::editor::knob::KNOBS_PER_ROW;
+    use crate::editor::widgets::KNOBS_PER_ROW;
     use crate::editor::{clear_panel_widths, panel_widths};
 
     /// Counts the rows and headings each column actually lays out, by reading `lab.rs`.

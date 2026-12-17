@@ -15,7 +15,7 @@ use crate::raster;
 /// Add a row here when a shared widget grows a state worth looking at. Nothing reads this
 /// but the eye, so it has no test beyond compiling.
 pub fn render_swatch_png(size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String> {
-    use crate::editor::{knob, knob_switched, knobs, section};
+    use crate::editor::{choice_row, knob, knob_switched, knobs, section, steps, toggle};
     use nice_plug::params::InternalParamMut;
 
     let free = crate::front::phaser::PhaserParams::default();
@@ -48,6 +48,19 @@ pub fn render_swatch_png(size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String
                     knob(ui, "Centre", &free.centre, setter);
                 });
             });
+            // Every pill set side by side, because one routine paints all of them and
+            // the gap between two pills is the thing that has to look the same here,
+            // in a wrapped set of names and in a run of counts.
+            section(
+                ui,
+                "pills — a count, a switch, a set of names",
+                None,
+                |ui| {
+                    steps(ui, "Notches", &free.notches, setter);
+                    choice_row(ui, "Div", &free.rate_div, setter);
+                    toggle(ui, "Sync", &free.sync, setter);
+                },
+            );
         });
     });
 
