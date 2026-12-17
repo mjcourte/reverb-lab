@@ -880,10 +880,16 @@ mod tests {
     /// A host changing sample rate re-rates the tank's two stages with everything else.
     ///
     /// Their envelopes and coupling capacitors are in seconds, so a pair left at the old
-    /// rate blocks for the wrong length of time — audible only as a slightly different
+    /// rate blocks for the wrong length of time, audible only as a slightly different
     /// amplifier, which is exactly the kind of fault that survives a listen. Compared
     /// against a freshly built pair rather than against the whole chain, so what fails is
     /// this propagation and not some other component's.
+    ///
+    /// Close rather than bit-identical, and the second assertion is what makes that safe.
+    /// Two inlined copies of one nonlinear stage are not obliged to be the same
+    /// instructions, and on aarch64 they are not: the coefficients agree to the bit and
+    /// the outputs still part after both stages. The fault this is for parts four orders
+    /// of magnitude further, so the tolerance sits in a gap nothing contests.
     #[test]
     fn preparing_the_engine_at_a_new_rate_re_rates_the_tank() {
         let input: Vec<f32> = (0..3000)
@@ -903,13 +909,30 @@ mod tests {
         fresh.set_drive(1.0);
         let want = through(&mut fresh);
 
+        let apart = |got: &[f32]| -> f32 {
+            got.iter()
+                .zip(&want)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0, f32::max)
+        };
+
         let mut engine = Engine::new(SR, 256, 1.0, 0.1);
         engine.prepare(2.0 * SR, 256, 1.0, 0.1);
         engine.tank_mut().set_drive(1.0);
-        assert_eq!(
-            through(engine.tank_mut()),
-            want,
-            "the pair kept the rate the engine was built at"
+        let prepared = apart(&through(engine.tank_mut()));
+        assert!(
+            prepared < 1e-4,
+            "the pair kept the rate the engine was built at: {prepared:.3e}"
+        );
+
+        // What the tolerance is read against, and the reason it is not a round guess: the
+        // fault itself, a pair that was never re-rated at all.
+        let mut stale = TankAmps::new(SR);
+        stale.set_drive(1.0);
+        let stale = apart(&through(&mut stale));
+        assert!(
+            stale > 1e-2,
+            "a pair left at the old rate measured the same as one at the new: {stale:.3e}"
         );
     }
 
