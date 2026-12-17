@@ -1,9 +1,13 @@
 //! The front end's tests, in their own file so the module stays readable.
 
 use nice_plug::params::InternalParamMut;
+use nice_plug::prelude::*;
 
-use super::*;
+use super::params::*;
+use super::presets::*;
 use crate::presets::Recorder;
+use crate::units::InputMode;
+use dsp_core::StereoDelay;
 
 /// The front end carries two lines and neither a network nor a tap grid.
 ///
