@@ -14,7 +14,7 @@ let centre = current[ch] * (1.0 + tap.spacing);
 
 while at full spread its image is not. So with Time L ≠ Time R every tap is heard twice, at
 one point in the image, at two different times. Holding the two times equal is the fix, and
-holding them equal is what this plugin *is*. ADR-0063 is the record.
+holding them equal is what this plugin *is*. `../README.md` is the record.
 
 Two grid rows exist only because the second time left: **Depth** and **Phase** a tap. Four
 taps a third of a turn apart at four depths is a tri-chorus, which one delay line otherwise
@@ -34,7 +34,8 @@ cannot be.
 There is no cross-feed. It only moves the output when the two sides carry different
 signals, and these two sides are one line read four times — measured dead everywhere but
 Stereo -> Stereo below full Spread, and the one preset that set it sat at full Spread
-(ADR-0068). The [Dual Delay](delay.md) keeps its own, as a pair, because its two sides
+(`../README.md`). The [Dual Delay](../delay/README.md) keeps its own, as a pair, because
+its two sides
 really are two lines.
 
 ## The grid
@@ -42,7 +43,7 @@ really are two lines.
 Four taps, six controls each. **Level is the on switch**: the grid runs as far as the last
 tap whose Level or Send is above zero, and a silent tap keeps its settings rather than
 losing them. There is no Count, because a count and four levels are two ways of saying one
-thing and they could disagree (ADR-0068).
+thing and they could disagree (`../README.md`).
 
 Above the Spacing row is a unit toggle. It switches the whole row between multiples of the
 base time and milliseconds, and it is a view select only: it is not a parameter and the
@@ -71,7 +72,8 @@ that layout, and its three arrivals land on one line with the first trimmed.
 through an eight-line ring: four taps around the field, **every one of them feeding the
 loop**, so what goes round is a different mixture on each pass and is re-placed rather than
 decaying where it is. A loop fed by the base read alone sends the same mixture round and the
-image stops moving after the first lap, which is what issue #25 measured. ADR-0065 is why it
+image stops moving after the first lap, which is what issue #25 measured.
+`dsp-core/src/instrument/README.md` is why it
 lives here and not in the core's list.
 
 **Send** is a share of the feedback rather than an addition to it, so a tap that feeds the
@@ -95,7 +97,8 @@ path, so each lap is smeared again and the cluster softens into a wash as it cir
 `Circular Delays` is the preset that earns it — the PCM70 writing behind issue #25 calls
 diffusion the thing that layout is actually known for, and it shipped without any. The
 arrivals keep their places with it running, because they are taps read from the line while
-the diffusers are in the loop, and ADR-0067's loop-length correction is what keeps those two
+the diffusers are in the loop, and the loop-length correction in
+`dsp-core/src/effects/README.md` is what keeps those two
 independent.
 
 

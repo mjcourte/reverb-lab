@@ -26,7 +26,7 @@ fn the_micropitch_front_end_owns_only_what_it_uses() {
     assert_eq!(got, expected, "the micropitch front end's parameters");
 }
 
-/// The detune starts where ADR-0008 puts it, opposite on each side.
+/// The detune starts where `dsp-core/src/effects/README.md` puts it, opposite on each side.
 #[test]
 fn the_detune_defaults_to_the_nine_cents_the_record_is_written_around() {
     let p = MicropitchParams::default();

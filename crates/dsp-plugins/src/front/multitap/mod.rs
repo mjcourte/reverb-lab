@@ -1,6 +1,6 @@
 //! The Multitap Delay front end: one line, read from four places.
 //!
-//! What it is and why it is shaped this way: `docs/applications/multitap.md`.
+//! What it is and why it is shaped this way: `README.md`.
 //!
 //! **One line, and that is the whole of why this is its own plugin.** A tap is a read on
 //! each of the stereo delay's lines, so every tap already exists twice — and at full Spread
@@ -9,7 +9,7 @@
 //! to mean two things: the moment the times differ, every tap arrives twice from one point
 //! and the layout smears. A pattern of arrivals is only a pattern if the arrivals are where
 //! they were put, so here there is one time and the grid is unambiguous. The two-time half
-//! is the Dual Delay. ADR-0063.
+//! is the Dual Delay. See `../README.md`.
 //!
 //! With the ambiguity gone the grid can say everything a [`Tap`] has, which is six things
 //! and not four. `depth_scale` and `phase_turns` give each pickup its own excursion and its
@@ -31,7 +31,7 @@
 //!
 //! The resolve is [`multitap_setting`], and the mapping it builds lives in `dsp-core` rather
 //! than here: [`DelaySetting`] is what [`dsp_core::Settings::apply_to`] uses too, so what a
-//! delay time means is one fact and not two (ADR-0044).
+//! delay time means is one fact and not two (`dsp-core/src/instrument/README.md`).
 
 mod presets;
 #[cfg(test)]
@@ -133,7 +133,7 @@ const PRESET_MENU_WIDTH: f32 = 4.0 * KNOB_WIDTH;
 /// One tap engine: a line, the grid that reads it, the medium it runs through and the
 /// sweep over it.
 ///
-/// Split out so the Mega Delay can hold two (ADR-0066). Everything a second engine would
+/// Split out so the Mega Delay can hold two (`../README.md`). Everything a second engine would
 /// need its own copy of is here; everything the plugin has one of — the input mode, the
 /// ducker, the output stage — stays outside.
 #[derive(Params)]
@@ -232,8 +232,9 @@ pub struct TapEngine {
 /// The medium an engine runs through: which device, and how much of it.
 ///
 /// Its own group rather than part of [`TapEngine`] because the Mega Delay has **one** of
-/// these across its two engines. ADR-0066's obstruction is about tap times — a grid needs
-/// its own time or its image smears — and says nothing about what the repeats are made
+/// these across its two engines. The obstruction that splits the engines is about tap
+/// times — a grid needs its own time or its image smears — and says nothing about what
+/// the repeats are made
 /// of. Two engines through one tape machine is a patch; two tap grids on one time is not.
 /// Damping and Diffusion deliberately stay on the line, where the two engines keep their
 /// own: `Near and Far` is bright against dark, and that difference is a damping cutoff.
@@ -250,7 +251,7 @@ pub struct TapMedium {
 /// A tap's Send is a share of its own line's feedback bus; this is a share of the *other*
 /// engine's, weighed in the same sum. So the pair of knobs under a tap is a feed vector
 /// over the two lines, and raising one takes from what the other carries rather than
-/// adding energy the loop has to absorb (ADR-0070).
+/// adding energy the loop has to absorb (`dsp-core/src/primitives/README.md`).
 ///
 /// Its own group, and the Multitap does not nest it: that plugin has one engine, so a
 /// control for routing a tap elsewhere would have nowhere to point. The general case — tap
@@ -320,7 +321,7 @@ pub(crate) const UNIT_MS: u32 = 1;
 /// Derived rather than stored. **Level is the on switch**, so the count is wherever the
 /// last live tap is — and a tap counts as live if it is heard *or* if it feeds the loop,
 /// because `send` is independent of `gain` and a tap that is silent at the output while
-/// circulating is a configuration the engine has always allowed (ADR-0043).
+/// circulating is a configuration the engine allows (`dsp-core/src/primitives/README.md`).
 ///
 /// It returns the index of the last live tap plus one rather than the number of live
 /// taps, so a gap keeps its place: T1 and T3 on with T2 off is three taps with the middle
@@ -344,7 +345,7 @@ pub struct MultitapParams {
     ///
     /// Nested without an id prefix, so every control keeps the id it shipped with and a
     /// saved patch still loads. The Mega Delay nests two of these *with* prefixes, which is
-    /// what makes it two of this plugin rather than a copy of its field list (ADR-0066).
+    /// what makes it two of this plugin rather than a copy of its field list (`../README.md`).
     #[nested]
     pub engine: TapEngine,
     #[nested]
@@ -440,7 +441,7 @@ fn tap_params(
         .with_value_to_string(formatters::v2s_f32_rounded(2)),
         // A share of the feedback bus rather than a gain: the base read is pinned at one and
         // the sends are weighed against it, so a round trip sums to the Feedback value
-        // however many taps send (ADR-0043).
+        // however many taps send (`dsp-core/src/primitives/README.md`).
         FloatParam::new(
             format!("Tap {n} Send"),
             0.0,
@@ -858,7 +859,7 @@ pub fn multitap_setting(p: &MultitapParams) -> DelaySetting {
 }
 
 /// Resolve one engine on its own, so a plugin holding two of them resolves each the same
-/// way this one resolves its only one (ADR-0066).
+/// way this one resolves its only one (`../README.md`).
 pub(crate) fn tap_engine_setting(
     e: &TapEngine,
     m: &TapMedium,
@@ -891,7 +892,8 @@ pub(crate) fn tap_engine_setting(
         // makes them a stereo pair rather than two delays, and a cross-feed across a pair
         // is dead in every mode this plugin is actually used in: with any mono input the
         // two lines hold identical samples for ever, and at full Spread a tap reads their
-        // sum, which a symmetric cross-feed preserves exactly (ADR-0064's null). What is
+        // sum, which a symmetric cross-feed preserves exactly: the null result is in
+        // `dsp-core/src/effects/README.md`. What is
         // left is Stereo -> Stereo below full Spread, where it is a width control that
         // `Input` states better. Cross-feed is the Dual Delay's, where there are two times
         // for it to rotate between. See `the_resolve_asks_for_no_crossfeed`.
@@ -1253,7 +1255,7 @@ pub(crate) fn engine_medium(ui: &mut egui::Ui, m: &TapMedium, setter: &ParamSett
 /// One engine's line, grid and sweep, drawn the same way wherever the engine lives.
 ///
 /// The Mega Delay draws this twice and the Multitap once, which is what makes the two
-/// plugins the same engine rather than the same code typed twice (ADR-0066).
+/// plugins the same engine rather than the same code typed twice (`../README.md`).
 /// One engine's line: the time it rests at, the offset and what comes back.
 /// The line's own controls, under whatever the caller wants the box called.
 ///
@@ -1334,7 +1336,8 @@ pub(crate) fn engine_taps(
             row(ui, Some("Pan"), |t| t.2);
             // With a second engine to send to, the one Send becomes a pair and each is
             // named for where it lands. They are shares of one budget, not two gains:
-            // raising the far one takes from the near one rather than adding (ADR-0070).
+            // raising the far one takes from the near one rather than adding. See
+            // `dsp-core/src/primitives/README.md`.
             match cross {
                 Some((near, far, c)) => {
                     row(ui, Some(&format!("Send {near}")), |t| t.3);

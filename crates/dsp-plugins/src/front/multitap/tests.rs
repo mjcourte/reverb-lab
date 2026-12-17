@@ -6,8 +6,8 @@ use crate::presets::Recorder;
 /// One line and a full grid: this front end carries no second time.
 ///
 /// The whole of why it is its own plugin. A second time would make every tap arrive twice
-/// from one point in the image, which is the smear ADR-0063 is about — so the absence is
-/// the feature and it is worth a test rather than a comment.
+/// from one point in the image, which is the smear `../README.md` is about — so the
+/// absence is the feature and it is worth a test rather than a comment.
 #[test]
 fn the_multitap_owns_one_time_and_a_full_grid() {
     let ids: Vec<String> = MultitapParams::default()
@@ -119,7 +119,7 @@ fn circular_delays_lands_its_three_arrivals_on_one_line() {
 
 /// Each tap can be swept to its own depth, at its own place around the turn.
 ///
-/// The two grid rows that exist only because the second delay time left (ADR-0063), and the
+/// The two grid rows that exist because this plugin carries no second delay time, and the
 /// reason they are worth their height: four taps a quarter-turn apart at four depths are
 /// four voices swinging against each other, which one line with one sweep cannot be.
 ///
@@ -430,7 +430,7 @@ fn ping_pong_alternates_because_it_is_a_layout_and_not_a_crossfeed() {
 ///
 /// The cluster is checked on **two** laps, and the second one is the one that means
 /// something. The three arrivals are taps, read from the line, so no loop length can move
-/// them and the first lap is insensitive to ADR-0067's correction by construction — which
+/// them and the first lap is insensitive to the loop-length correction by construction, which
 /// the first version of this test discovered by passing with the correction taken out. The
 /// second lap is the cluster recirculated, so it lands a loop length later and is where a
 /// correction that is wrong, absent or applied twice shows up.
@@ -569,7 +569,7 @@ fn the_resolve_asks_for_no_crossfeed() {
 ///
 /// Both bounds on one dial was the thing nobody could read. Switching the unit must not
 /// move the parameter — a view select that edited the patch would be a second way to set
-/// a time, which is the thing ADR-0063 spent a plugin avoiding.
+/// a time, which is the thing `../README.md` spent a plugin avoiding.
 #[test]
 fn the_unit_toggle_changes_the_reading_and_not_the_tap() {
     use nice_plug::params::InternalParamMut;

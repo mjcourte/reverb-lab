@@ -11,7 +11,8 @@ Forty parameters, carried so that one preset could play.
 
 That preset was `Circulating Delay`, which ran entirely on the FDN with the stereo delay
 silent. It has since left the core's list, which is the FDN's reverb sounds, and the figure
-is a tap layout on the [Multitap Delay](multitap.md) (ADR-0065).
+is a tap layout on the [Multitap Delay](../multitap/README.md)
+(`dsp-core/src/instrument/README.md`).
 
 Issue #25 then measured the layout it was imitating and found the premise was wrong:
 the PCM70's three arrivals are reachable on one line, because the loop is the *whole cluster*
@@ -19,7 +20,8 @@ rather than its first step. Put the base read at the end of the pattern and the 
 arrivals at negative spacings — shorter reads on the same line — and the figure comes round
 every lap instead of averaging into a wash.
 
-So the network left, and with it the Continuum and Tail columns. ADR-0062 is the record.
+So the network left, and with it the Continuum and Tail columns. `../README.md` is the
+record.
 
 ## And the tap grid left too
 
@@ -29,8 +31,9 @@ is both being *useful* at once. A tap's read position is per channel and its ima
 with Time L ≠ Time R every tap is heard twice, at one point in the image, at two different
 times. That is a smear rather than a layout.
 
-The grid is now [Multitap Delay](multitap.md), which holds one time and can therefore give
-each tap its own sweep depth and phase. ADR-0063 is the record. This plugin keeps one tap,
+The grid is now [Multitap Delay](../multitap/README.md), which holds one time and can therefore give
+each tap its own sweep depth and phase. `../README.md` is the record. This plugin keeps
+one tap,
 which is the base read every delay has.
 
 ## The two lines
@@ -61,7 +64,8 @@ times sound like one delay heard from two places.
 
 Both at once is the figure every delay has: the sides stay apart, or they swap. Set
 separately, one side can keep its own train while the other only echoes it a lap behind.
-`One Way Cross` is that layout, and ADR-0064 is why the core had to change for it.
+`One Way Cross` is that layout, and `dsp-core/src/effects/README.md` is why the core had
+to change for it.
 
 ## The medium
 
@@ -76,13 +80,13 @@ nothing. There is no sixth "clean" device: that would add a variant to an enum t
 stores, moving every saved Device value by one.
 
 **In Loop** places the character blocks inside the feedback path rather than after it, so
-each lap is worked on again — ADR-0007 and ADR-0022.
+each lap is worked on again — `dsp-core/src/controls/character/README.md`.
 
 **Diffusion** is the third knob in that box and the one that is not about dulling. It is a
 chain of four allpasses in the feedback path, so each lap is smeared again and a clean echo
 becomes a soft one and then a wash. It is beside Character rather than inside it because a
 diffuser is the geometry of the medium and the Character axis is a choice of device — a tape
-machine in a stairwell is two facts (ADR-0067).
+machine in a stairwell is two facts (`dsp-core/src/effects/README.md`).
 
 Two things about it are worth knowing before reaching for it. **The repeats do not move.**
 Four allpasses lengthen the loop by their summed lengths, which would walk a dotted eighth
@@ -121,7 +125,7 @@ It used to be a four-way menu that also decided the output's width and forced th
 cross-feed to zero, which made it a second place to set controls this panel already
 carries. Width here is the two times and the cross-feed pair; independence is cross-feed at
 zero, which is what `Dual Mono Delay` and `Dual Digital` now say in their own figures
-(ADR-0069).
+(`../README.md`).
 
 
 ## Output
@@ -152,7 +156,8 @@ same samples for ever. The output is dead centre and nothing the cross-feed does
 them.
 
 `Ping Pong` shipped that way and measured L == R on every arrival — a centred mono delay
-wearing a stereo name. It is now a tap layout on the [Multitap Delay](multitap.md), where the
+wearing a stereo name. It is now a tap layout on the
+[Multitap Delay](../multitap/README.md), where the
 line is the round trip and the two sides are two reads of it, so arrivals alternate whatever
 the input is. Five more one-line sounds went with it: Slapback, Lo-Fi Digital, Tape Echo,
 Bucket Brigade and Dotted 8th.
@@ -179,4 +184,4 @@ left's 360, which is the only thing that can part two lines holding one sequence
 
 `every_preset_measures_different_on_the_two_sides` renders every preset from a mono source
 and is what decides now; the parameter check stays because it names which pair to reach for
-(ADR-0071).
+(`../README.md`).

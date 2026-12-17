@@ -12,7 +12,7 @@ flange is it with the sweep short and the loop fed back. Nothing switches betwee
 the knobs walk from one to the next, which is ADR-0029's preferred shape for a control and
 the same argument ADR-0028 makes one tier down.
 
-The phaser used to live here. ADR-0056 established that an allpass cascade is a second
+The phaser used to live here, until an allpass cascade was established as a second
 structure rather than a setting of this one, so it has its own plugin; `front::phaser` has
 those parameters, ids unchanged.
 
@@ -61,7 +61,7 @@ zero and the delay simply does not move.
 BBD means a bucket brigade, and a bucket brigade has no read pointer to move: it has a
 clock, and modulating the clock lands on the delay time as its reciprocal, so the sweep
 reaches further out than it reaches in. That is not a separate preference from "sounds like
-a BBD" — it is part of what a BBD is, so it is not a separate control. ADR-0022's rule
+a BBD" — it is part of what a BBD is, so it is not a separate control. The flavour rule
 applied to a mapping: the flavour decides what the amount drives.
 
 Clean is the fourth button and the absence of a medium rather than a medium of its own. The
@@ -144,7 +144,8 @@ a medium is the amplifier and nothing else, can fairly require the converse and 
 ## The medium colours what you hear, not what circulates
 
 `StereoDelay` puts its character blocks — drive, bit depth, downsampling — and its damping
-filter on the feedback path. That is ADR-0007 and ADR-0022, and it is right for the reverb
+filter on the feedback path. That is `dsp-core/src/controls/character/README.md`, and it
+is right for the reverb
 and the delay, where the repeats are the point: each pass takes the medium again, and the
 tail darkens and breaks up as it goes.
 

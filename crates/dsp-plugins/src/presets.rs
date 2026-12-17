@@ -1,7 +1,7 @@
 //! Named starting points, as this plugin's controls.
 //!
 //! The presets themselves are in [`dsp_core::instrument::presets`], because a preset is a
-//! description of the instrument rather than of a control surface (ADR-0045). What is here
+//! description of the instrument rather than of a control surface. What is here
 //! is the other half: the handful of facts a resolved preset cannot carry, and the code
 //! that writes a preset into the parameters.
 //!
@@ -71,8 +71,8 @@ impl Surface {
     ///
     /// Not a field of the core table, because a link flag is not a fact about the sound: a
     /// preset whose two sides happen to hold the same delay says nothing to the engine by
-    /// sitting there, and `dsp-core` has no business knowing what a tempo division is
-    /// (ADR-0045).
+    /// sitting there, and `dsp-core` has no business knowing what a tempo division is.
+    /// See `dsp-core/src/instrument/README.md`.
     ///
     /// **Exhaustive, and keyed on [`PresetId`] rather than on the display name.** It was a
     /// match on `name` with a `_` arm, which meant a preset renamed in the core silently

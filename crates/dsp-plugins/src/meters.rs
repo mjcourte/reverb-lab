@@ -5,7 +5,7 @@
 //! them, and a saved patch does not carry them — so they travel beside the parameters in
 //! an `Arc` of their own rather than inside them, the way the editor's own state does.
 //!
-//! ADR-0075 is why this is not a parameter, and why the ballistics are here.
+//! `editor/README.md` is why this is not a parameter, and why the ballistics are here.
 //!
 //! **The ballistics are here and not in the widget**, because the audio thread is the one
 //! that knows how much time has passed. A panel falls at its frame rate, which is whatever

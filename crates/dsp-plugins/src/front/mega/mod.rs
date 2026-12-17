@@ -1,10 +1,10 @@
 //! The Mega Delay front end: two tap engines, side by side.
 //!
-//! What it is and why it is shaped this way: `docs/applications/mega.md`.
+//! What it is and why it is shaped this way: `README.md`.
 //!
 //! **Two of the Multitap, not one widened.** The obvious way to a bigger delay is to open
 //! the one engine up — two times and eight taps on the structure that already has two
-//! lines. That route is closed, and ADR-0063 is why: a tap reads on each of the stereo
+//! lines. That route is closed, and `../README.md` is why: a tap reads on each of the stereo
 //! delay's lines while its image is one point, so the moment the two times differ every tap
 //! arrives twice from one place and the layout smears. Widening the engine makes the grid
 //! mean less, however many rows it grows.
@@ -16,10 +16,9 @@
 //! another, four taps each, both of them placed rather than averaged.
 //!
 //! **This is a duplicated path, which the project treats as a last resort.** The stance is
-//! in `docs/engineering-log.md` and ADR-0029 asks a mode to point at a structural
-//! obstruction rather than a convenience. The obstruction is ADR-0063's and it is measured;
-//! the alternative is a grid whose positions stop being positions. ADR-0066 carries the
-//! argument.
+//! in the project's `README.md` and ADR-0029 asks a mode to point at a structural
+//! obstruction rather than a convenience. The obstruction is measured, and the alternative
+//! is a grid whose positions stop being positions. `../README.md` carries the argument.
 //!
 //! Nothing here is a second copy of the Multitap's code. [`TapEngine`] is its parameter
 //! group, with its resolve and its panel drawers beside it; this plugin nests the group
@@ -75,7 +74,7 @@ pub struct MegaParams {
     /// The two engines, each the Multitap's own parameter group.
     ///
     /// Prefixed, so `a` and `b` get distinct ids from one declaration; the Multitap nests
-    /// the same group without a prefix and keeps the ids it shipped with (ADR-0066).
+    /// the same group without a prefix and keeps the ids it shipped with (`../README.md`).
     #[nested(id_prefix = "a", group = "Engine A")]
     pub a: TapEngine,
 
@@ -84,7 +83,7 @@ pub struct MegaParams {
 
     /// One medium and one sweep across both engines, nested without a prefix.
     ///
-    /// ADR-0066 split the engines over tap *times*: a grid needs its own time or every
+    /// The engines are split over tap *times*: a grid needs its own time or every
     /// tap arrives twice from one point in the image. It says nothing about what the
     /// repeats are made of, and two engines through one tape machine is an ordinary
     /// patch. Damping and Diffusion stayed on the line for the case this does not
@@ -447,7 +446,7 @@ impl Plugin for BitShopMega {
         // than added on top, and it joins the other engine's feedback write rather than
         // its input. The pair is then one two-line matrix whose column sums are still
         // Feedback, which is why no setting of these eight knobs can run away on its own
-        // (ADR-0070).
+        // (`dsp-core/src/primitives/README.md`).
         //
         // The buses are a block old. A sample-accurate exchange would need the two engines
         // to be one object, and that object is the network this project already has — which

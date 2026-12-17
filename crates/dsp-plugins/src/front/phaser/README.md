@@ -7,7 +7,8 @@ the whole reason it is not a position on the Modulation panel's axis.
 
 A comb nulls at `(2k+1)/2tau` — evenly spaced, every null a fixed multiple of the first. An
 allpass cascade nulls where its accumulated phase passes an odd half turn, which is `arctan`
-in frequency and so at ratios no delay produces. ADR-0056 is the decision and `--bin phaser`
+in frequency and so at ratios no delay produces. `dsp-core/src/effects/README.md` is the
+decision and `--bin phaser`
 is the measurement behind it: 0.35 to 0.42 comb coherence against the Flange preset's 0.983,
 and neither reaches the other by tuning.
 

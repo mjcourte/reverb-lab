@@ -1,6 +1,6 @@
 //! The Micropitch front end: the detuner and nothing else (ADR-0053).
 //!
-//! What it is and why it is shaped this way: `docs/applications/micropitch.md`.
+//! What it is and why it is shaped this way: `README.md`.
 //!
 //! The second front end that is a chain over `dsp-core` rather than a view of
 //! [`crate::BitShopLab`], and the one that could not have been a view at all. `--bin
@@ -104,7 +104,8 @@ impl Default for MicropitchParams {
         Self {
             editor_state: default_state(),
 
-            // Nine cents is the figure ADR-0008 is written around, and the sides open
+            // Nine cents is the figure `dsp-core/src/effects/README.md` is written
+            // around, and the sides open
             // opposite because that is what makes this a widener rather than a tuning
             // error. Signed, and per side, because the two are not always a mirror: a
             // doubler leans both sides whichever way suits the part.

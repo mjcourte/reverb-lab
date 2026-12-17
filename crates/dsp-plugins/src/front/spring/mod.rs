@@ -1,6 +1,6 @@
 //! The Spring front end: a tank and the amplifier around it (ADR-0053).
 //!
-//! What it is and why it is shaped this way: `docs/applications/spring.md`.
+//! What it is and why it is shaped this way: `README.md`.
 //!
 //! A chain over [`dsp_core::SpringTank`] rather than a view of [`crate::BitShopLab`], and
 //! like the micropitch it could not have been a view. The Lab's engine is a feedback delay
@@ -84,7 +84,8 @@ impl Default for SpringParams {
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
             // Zero is a wire on both stages, as every point on the character axis is at
-            // zero (ADR-0022), so a session that never touches this is the clean tank.
+            // zero, so a session that never touches this is the clean tank. See
+            // `dsp-core/src/controls/character/README.md`.
             drive: FloatParam::new(
                 "Tank Drive",
                 0.25,

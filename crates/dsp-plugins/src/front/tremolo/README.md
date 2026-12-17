@@ -25,7 +25,8 @@ tremolo; at half a turn they are in opposition, which is an auto-pan.
 
 **Bands** is the offset between the two halves of the spectrum. At zero they move together,
 which is a tremolo; at half a turn they are in opposition, which is a harmonic tremolo —
-the balance between the halves swings right across while the level barely moves. ADR-0059
+the balance between the halves swings right across while the level barely moves.
+`dsp-core/src/effects/README.md`
 is the argument for this being a knob rather than a second effect, and the short version is
 that the split is complementary, so a band offset of zero is the plain tremolo it was *bit
 for bit* rather than one that has been through a filter pair and come back nearly unchanged.
@@ -78,7 +79,8 @@ a harmonic tremolo is.
 
 ## The amplifier is in series, and there is no loop for it to be in
 
-ADR-0007 and ADR-0022 put the character blocks *inside* the feedback path, which is right
+`dsp-core/src/controls/character/README.md` puts the character blocks *inside* the
+feedback path, which is right
 where the repeats are the point: each pass takes the medium again. Nothing circulates here,
 so "inside" has no meaning. The block is the stage after the oscillator.
 
@@ -181,7 +183,8 @@ zero leaves Split where the knob already stood.
 ## Still open
 
 - The real Brownface filters are not complementary, and the phase error between them is
-  part of what it sounds like. A control on the split itself would reach it; ADR-0059 says
+  part of what it sounds like. A control on the split itself would reach it;
+  `dsp-core/src/effects/README.md` says
   why that is not a reason to have two signal paths now.
 - The engine's own tremolo stage has the band offset available and does not offer it.
 - Tempo sync. The rate is in hertz and nothing here reads the host's clock (R62).

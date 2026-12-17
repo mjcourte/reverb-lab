@@ -4,7 +4,7 @@
 //! one. Depth sums against a dry path held at unity rather than crossfading away from it,
 //! because the notches *are* the interference between the cascade and the dry and a full-wet
 //! allpass passes everything. The sweep is a centre and a span in octaves, because what the
-//! ear hears is the ratio. `docs/applications/phaser.md` has the reasoning for each of
+//! ear hears is the ratio. `README.md` has the reasoning for each of
 //! those; what is repeated here is only what a reader of this file needs in order not to
 //! undo one of them.
 //!
@@ -12,9 +12,9 @@
 //! patch written there reads back identically here. The class id does not, so a saved
 //! session reaching for Modulation does not find this — the cost of the split, recorded.
 //!
-//! ADR-0056 for why this is its own plugin rather than a position on Modulation's axis,
-//! ADR-0029 for why the sweep is knobs and not a mode switch, and issue #74 for why the
-//! presets are a local table of figures.
+//! `dsp-core/src/effects/README.md` for why this is its own plugin rather than a position
+//! on Modulation's axis, ADR-0029 for why the sweep is knobs and not a mode switch, and
+//! issue No. 74 for why the presets are a local table of figures.
 
 mod notch;
 mod presets;

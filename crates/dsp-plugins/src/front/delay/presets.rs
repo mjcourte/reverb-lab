@@ -11,8 +11,9 @@
 //!
 //! These are re-cut from the core's Delay family rather than re-tagged. `Circular Delays`
 //! and the multi-tap trains went to the Multitap Delay, which is where a layout belongs now
-//! (ADR-0063). `Circulating Delay` went there too and left the core's list altogether, that
-//! list being the FDN's reverb sounds (ADR-0065). Everything else is here, `Dual Mono Delay`
+//! (`../README.md`). `Circulating Delay` went there too and left the core's list
+//! altogether, that list being the FDN's reverb sounds
+//! (`dsp-core/src/instrument/README.md`). Everything else is here, `Dual Mono Delay`
 //! included: it asked for a reverb tail as well as a delay, and a tail is now the Reverb
 //! plugin after this one rather than a level inside it.
 //!
@@ -286,7 +287,7 @@ pub const PRESETS: &[Preset] = &[
         // cross_r == 1` the two lines' writes have identical coefficients, so they hold
         // the same samples for ever and only a different *read* can part them. 0 and 1 is
         // the extreme case of that rather than an escape from it — this preset shipped at
-        // one time and measured dead centre (ADR-0071).
+        // one time and measured dead centre (`../README.md`).
         time_l_ms: 360.0,
         time_r_ms: 540.0,
         feedback: 0.6,

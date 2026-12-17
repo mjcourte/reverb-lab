@@ -255,7 +255,7 @@ pub const PRESETS: &[Preset] = &[
         // one line, one tap, no grid and no cross-feed, so the smear is the only thing
         // happening. Feedback is high enough for the laps to accumulate — the smearing is
         // in the loop, so it compounds — and still well short of where a diffused delay
-        // stops being a delay (ADR-0067).
+        // stops being a delay (`dsp-core/src/effects/README.md`).
         sync: true,
         div: TempoDivision::Quarter,
         feedback: 0.7,

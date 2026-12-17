@@ -1,17 +1,10 @@
 //! The plugin editor.
 //!
 //! Laid out by signal flow rather than parameter id. `nice_plug_egui` ships only
-//! `ParamSlider`, so there are four primitives here, and which one a parameter gets is a
-//! rule nothing enforces:
-//!
-//! * `row` — a slider, for continuous parameters, where dragging is the point.
-//! * `toggle` — a switch, for bools. Two states should not look like a range.
-//! * `choice` — segmented buttons, for enums with exactly **two** options.
-//! * `dropdown` — a combo box, for three or more. One row at any count, where segmented
-//!   buttons wrap and a wrapped selector once pushed a section off the bottom.
-//!
-//! All four make the host's begin/set/end gesture calls, so automation records every
-//! control, painted or not.
+//! `ParamSlider`, so every primitive here is written here: `knob` for anything
+//! continuous, `toggle` for a bool, `choice` for an enum of exactly two, `dropdown` for
+//! three or more. All of them make the host's begin/set/end gesture calls, so automation
+//! records every control, painted or not. `README.md` is the folder's reasoning.
 //!
 //! Density and Decay sit side by side deliberately: Density drives six internal settings
 //! and Decay is pointedly not one of them, so the independence is visible.
@@ -175,11 +168,10 @@ pub(crate) const GROUND: egui::Color32 = egui::Color32::from_gray(32);
 
 /// The window the Lab opens at.
 ///
-/// ADR-0032 made the background artwork decide this, because a photograph cannot be
-/// resized without either softening it or leaving the window partly uncovered. ADR-0052
-/// turned that around once the artwork was generated rather than photographed, and with
-/// the ground now painted rather than decoded there is no artwork left to have an opinion:
-/// this is simply the size the columns want. It came down from 1080 when the Lab became
+/// The artwork once decided this, because a photograph cannot be resized without either
+/// softening it or leaving the window partly uncovered. With the ground generated rather
+/// than photographed, and painted rather than decoded, there is no artwork left to have an
+/// opinion: this is simply the size the columns want. `README.md`. It came down from 1080 when the Lab became
 /// a dual delay and a reverb: the tremolo, the micropitch and the gate took three
 /// panels with them, and the tap train a row. 780 is the first height that fits, so
 /// this keeps a row of headroom rather than sitting on the limit.
@@ -598,8 +590,8 @@ where
 /// text while still letting the ground read through it, and a shadow separates the two so
 /// the panel looks like it is in front rather than painted on.
 ///
-/// The ground was a photograph when that was found and is generated noise now (ADR-0052),
-/// which changes nothing here: four grey levels scattered pixel by pixel give a label just
+/// The ground was a photograph when that was found and is generated noise now
+/// (`README.md`), which changes nothing here: four grey levels scattered pixel by pixel give a label just
 /// as much to lose itself against as a photograph did.
 ///
 /// Translucent rather than opaque on purpose: at `PANEL_ALPHA` the ground still shows
@@ -859,7 +851,7 @@ pub(crate) fn chrome(
 /// windows, calls the window procedure, discards what it returns and blanks the message,
 /// so no answer given here reaches the host — `set_key_capture` is dropped by the same
 /// line. Kept because it is correct and costs nothing, not because it closes the Reaper
-/// report, which it does not; the engineering log has the trace and what is left to decide.
+/// report, which it does not; `README.md` has the trace and what is left to decide.
 ///
 /// The only widget here with a real claim on the keyboard is the knob's value field while
 /// it is being typed into, and `TextEdit::load_state` is how that is recognised without
@@ -1134,7 +1126,8 @@ pub(crate) fn layout(
                         });
                         // No tap train: one tap a side is what a dual delay is, and
                         // the trains are the Multitap's and the Mega's subject rather
-                        // than a row of four knobs under a delay (ADR-0063).
+                        // than a row of four knobs under a delay
+                        // (`../front/README.md`).
                         dropdown(ui, "Device", &p.early.delay_device, setter);
                     });
                 });

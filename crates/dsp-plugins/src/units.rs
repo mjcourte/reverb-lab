@@ -57,7 +57,7 @@ pub fn delay_norm_from_ms(ms: f32) -> f32 {
 /// REAPER has no mono tracks, so a mono source arrives as two identical channels and the
 /// plugin cannot tell that from genuinely stereo material. This says which it is, and that
 /// is **all** it says. The output's width is the patch's business — pans, spread, two
-/// times, a cross-feed — rather than a fourth entry in a menu (ADR-0069).
+/// times, a cross-feed — rather than a fourth entry in a menu (`front/README.md`).
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputMode {
     /// Sum the two channels and feed one signal in. The usual choice for a mono source,
@@ -165,8 +165,8 @@ impl Medium {
 /// A choice rather than a position on the character axis, because the media differ in
 /// kind and not in degree: a bucket brigade has no quantiser, a digital rack has no
 /// clock-coupled filter, tape has neither and has wow that neither has, and an amplifier
-/// stores nothing at all. See `dsp_core::controls::character::Flavour`, ADR-0022 and
-/// ADR-0058.
+/// stores nothing at all. See `dsp_core::controls::character::Flavour` and
+/// `dsp-core/src/controls/character/README.md`.
 #[derive(Enum, Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Device {
     #[name = "Analog (BBD)"]
@@ -569,7 +569,7 @@ mod tests {
         assert!(Stereo.to_core().stereo_in());
         // Neither touches the output. Width is the patch's business — pans, spread, two
         // times, a cross-feed — and a menu that also decided it was a second place to set
-        // the same thing (ADR-0069).
+        // the same thing. See `front/README.md`.
         assert!(!Mono.to_core().mono_out());
         assert!(!Stereo.to_core().mono_out());
         assert!(!Mono.to_core().isolate_sides());

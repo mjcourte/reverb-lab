@@ -443,7 +443,7 @@ pub fn panel(
             preset_row(ui, p, presets, setter, showing);
             user_bank_row(ui, bank, &[p as &dyn Params], &p.held_groups(), setter);
             // "Input" as the four delays label it: the menu says what arrives, and what
-            // leaves is decided by the pans and the width (ADR-0069). It is set once when
+            // leaves is decided by the pans and the width (`../README.md`). It is set once when
             // the patch goes together and then left alone, which is what the header is
             // for — and it grows the header sideways rather than the Output box taller.
             picker(ui, "Input", &p.output.channel_mode, setter);

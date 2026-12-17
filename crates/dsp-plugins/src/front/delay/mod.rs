@@ -1,6 +1,6 @@
 //! The Dual Delay front end: two delay lines, a medium and a sweep.
 //!
-//! What it is and why it is shaped this way: `docs/applications/delay.md`.
+//! What it is and why it is shaped this way: `README.md`.
 //!
 //! A chain over [`StereoDelay`] rather than a view of [`dsp_core::Engine`]. It was an engine
 //! view, and the argument for that was one preset: `Circulating Delay` ran entirely on the
@@ -8,7 +8,7 @@
 //! play it. Issue #25 then measured the thing properly and found the layout was reachable on
 //! one line all along. With that, nothing a delay is asked to do needs a network, and
 //! carrying one it could never use cost this front end forty parameters it held at their
-//! defaults and never showed. ADR-0062.
+//! defaults and never showed. See `../README.md`.
 //!
 //! **The taps left too, and they took half the plugin with them.** A tap is a read on each
 //! line, so every tap already existed twice — and at full Spread the two channels put tap
@@ -16,7 +16,7 @@
 //! and a tap grid are therefore not two features sharing a panel; they are one mechanism
 //! asked to mean two things, and the moment the times differ the grid smears. The taps are
 //! now the Multitap Delay, over a single line where the layout is unambiguous, and what is
-//! left here is the thing two lines are for. ADR-0063.
+//! left here is the thing two lines are for. Both moves are in `../README.md`.
 //!
 //! So this front end has no Range either. One logarithmic sweep from a flange to two seconds
 //! replaces the four-position picker, which means a time is a number of milliseconds rather
@@ -25,7 +25,7 @@
 //!
 //! The resolve is [`delay_setting`], and the mapping it builds lives in `dsp-core` rather
 //! than here: [`DelaySetting`] is what [`dsp_core::Settings::apply_to`] uses too, so what a
-//! delay time means is one fact and not two (ADR-0044).
+//! delay time means is one fact and not two (`dsp-core/src/instrument/README.md`).
 
 mod presets;
 #[cfg(test)]
@@ -239,7 +239,7 @@ pub struct DelayParams {
     /// with no parameters to read, so the resolved time has to reach it some other way.
     ///
     /// Written by the panel and by `process`, read by nothing else. The resolve takes its
-    /// times from the controls, which is the rule ADR-0062 records paying to learn.
+    /// times from the controls, which is the rule `../README.md` records paying to learn.
     #[persist = "timel"]
     pub time_state_l: Arc<AtomicU32>,
     #[persist = "timer"]
@@ -588,7 +588,7 @@ pub fn delay_setting(p: &DelayParams) -> DelaySetting {
         feedback: (fb_l, fb_r),
         // Nothing overrules this any more. The old Dual Mono mode forced it to zero, which
         // made the menu a second place to set a control the panel already carries; two
-        // presets wanted it and now say so in cross-feed (ADR-0069).
+        // presets wanted it and now say so in cross-feed (`../README.md`).
         crossfeed: {
             let l = p.cross_l.value();
             (
@@ -1008,7 +1008,7 @@ pub fn panel(
                         knob_switched(ui, "Time L", &p.time_l, &p.div_l, &p.sync, setter);
                         // No link holding the right at the left: this plugin is the two
                         // times, and the patch that wants one is the Multitap, which holds
-                        // one by construction (ADR-0063). A preset that wants the sides
+                        // one by construction (`../README.md`). A preset that wants the sides
                         // together states the same figure twice.
                         knob_switched(ui, "Time R", &p.time_r, &p.div_r, &p.sync, setter);
                     });
@@ -1027,7 +1027,7 @@ pub fn panel(
                         knob(ui, "Cross L", &p.cross_l, setter);
                         // The sides need not agree: at full left and none right the left
                         // keeps its own train and the right only echoes it, which no single
-                        // cross-feed reaches (ADR-0064).
+                        // cross-feed reaches (`dsp-core/src/effects/README.md`).
                         knob_linked(ui, "Cross R", &p.cross_r, &p.cf_link, setter);
                     });
                 });

@@ -126,7 +126,7 @@ fn at_least_one_preset_actually_diffuses() {
 }
 
 /// `Diffused Quarter` says the repeats stay on the beat, and at full diffusion that is a
-/// claim about ADR-0067's correction rather than about the time knob.
+/// claim about the loop-length correction rather than about the time knob.
 ///
 /// Four allpasses in the feedback path lengthen the loop by their summed lengths, so
 /// without the correction a synced quarter walks later every lap — and it walks by a fixed

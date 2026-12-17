@@ -22,9 +22,9 @@
 //! end is bit-exact rather than nearly right. [`dsp_core::Tremolo`]'s header carries the
 //! argument and `a_band_offset_of_zero_is_exactly_the_tremolo_it_was` is the measurement.
 //!
-//! **The amplifier is in series and there is no loop for it to be in.** ADR-0007 and
-//! ADR-0022 put the character blocks *inside* the feedback path, which is right where the
-//! repeats are the point: each pass takes the medium again. Nothing circulates here, so
+//! **The amplifier is in series and there is no loop for it to be in.** The character
+//! blocks sit *inside* the feedback path, which is right where the repeats are the point:
+//! each pass takes the medium again (`dsp-core/src/controls/character/README.md`). Nothing circulates here, so
 //! "inside" has no meaning — the block is simply the stage after the oscillator, which is
 //! also where an amplifier is in the thing being modelled. The oscillator in front of it
 //! rather than behind is what makes Character something the tremolo *does*: the cycle
@@ -38,7 +38,7 @@
 //! loud half of the cycle, so what comes back from the wet path is no longer a scaled copy
 //! of the dry, and blending it is no longer a depth change.
 //!
-//! `docs/applications/tremolo.md` carries the reasoning at length. Issue #71 is the
+//! `README.md` carries the reasoning at length. Issue #71 is the
 //! ticket, and ADR-0053 and issue #74 are why the presets are a local table.
 
 mod cycle;

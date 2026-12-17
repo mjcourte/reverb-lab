@@ -24,11 +24,11 @@ front end that shows the whole parameter set rather than a view of part of it.
 
 **Reverb** is the macro column. `Density` walks the axis; `Size` scales the line lengths;
 `Decay` is the tail length the preset asks for; `Tone` is the decay's colour, which floors
-at 7 kHz inside the loop because below that the tail throbs (ADR-0006).
+at 7 kHz inside the loop because below that the tail throbs (`dsp-core/src/controls/README.md`).
 
 `Lines` is one to sixteen. The topology is not a control here: it is locked to continuous
 scatter. The matrix is generated from two parameters and never exposed element-wise,
-because element-wise control costs the losslessness guarantee (ADR-0001..0004). It is
+because element-wise control costs the losslessness guarantee (`dsp-core/src/fdn/README.md`). It is
 orthogonal at every setting, so sweeping it cannot change the decay — all decay comes from
 the explicit per-line gain.
 

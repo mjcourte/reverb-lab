@@ -4,12 +4,13 @@
 //! There is no Mix knob: the dry and the four voices are each a channel with a level and a
 //! place, and the balance is whatever they add up to. Depth belongs to the voice rather
 //! than the panel, the flavour decides the sweep's mapping as well as its blocks, and the
-//! filters sit on the wet alone. `docs/applications/modulation.md` has the reasoning for
+//! filters sit on the wet alone. `README.md` has the reasoning for
 //! each of those; what is repeated here is only what a reader of this file needs in order
 //! not to undo one of them.
 //!
-//! ADR-0029 for why these are knobs and not a mode switch, ADR-0056 for why the phaser is
-//! a separate plugin, ADR-0053 and issue #74 for why the presets are a local table.
+//! ADR-0029 for why these are knobs and not a mode switch,
+//! `dsp-core/src/effects/README.md` for why the phaser is a separate plugin, ADR-0053 and
+//! issue No. 74 for why the presets are a local table.
 
 mod presets;
 mod sweep;
@@ -760,8 +761,9 @@ fn configure(sweep: &mut StereoDelay, s: &SweepSetting, feedback: f32) {
 
     // The character blocks colour the output rather than the feedback.
     //
-    // ADR-0007 and ADR-0022 put them inside the loop, which is right where the repeats are
-    // the point: each pass takes the medium again. Here they are not. A chorus runs at no
+    // `dsp-core/src/controls/character/README.md` puts them inside the loop, which is
+    // right where the repeats are the point: each pass takes the medium again. Here they
+    // are not. A chorus runs at no
     // feedback at all, and `in_loop_character_is_silent_when_nothing_circulates` in
     // `stereo_delay` is the measurement — with nothing going back on the line an in-loop
     // block changes the output by exactly zero. Flavour and Character moved nothing a

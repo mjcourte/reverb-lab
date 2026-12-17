@@ -297,7 +297,7 @@ pub const PRESETS: &[Preset] = &[
         damping_hz: 10_000.0,
         // The part #76 was filed over. The taps are read from the line and the diffusers
         // sit in the loop, so the three arrivals stay at 292, 584 and 876 ms and each lap
-        // of them is softer than the last. ADR-0067.
+        // of them is softer than the last. See `dsp-core/src/effects/README.md`.
         diffusion: 0.55,
         // The taps make the image, which is the whole sound: at zero they would all be heard
         // where the input already is.

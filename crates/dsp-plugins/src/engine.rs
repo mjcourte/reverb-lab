@@ -22,15 +22,15 @@ const DEFAULT_MAX_BLOCK: usize = 1 << 14;
 ///
 /// Density is the exception to the rule above: applied straight from `.value()` once a
 /// block it steps audibly, because it moves six structural settings at once and the
-/// per-line diffusion among them is read every sample. R19 and ADR-0049 removed the two
-/// quantisations underneath it, which is what makes limiting the rate worth anything —
+/// per-line diffusion among them is read every sample. R19 and the stretched allpass
+/// removed the two quantisations underneath it, which is what makes the rate limit work —
 /// before that the step was the same height however slowly the control approached it.
 ///
 /// A limit on the **rate**, not nice-plug's `SmoothingStyle::Linear`, which ramps over a
 /// fixed *time* and so lets the per-block movement grow with the size of the jump. The
 /// difference is the guarantee: this one holds however far the control is asked to
 /// travel, where a fixed time also spends all of itself on the smallest nudge. `--bin
-/// zipper` has the table it was chosen from, and ADR-0050 the rest of the reasoning.
+/// zipper` has the table it was chosen from, and `../README.md` the rest of the reasoning.
 ///
 /// What a rate limit cannot reach is a jump across a line-count boundary, which restarts
 /// lines from zero state. That is R80, and it is an order of magnitude larger.
@@ -201,7 +201,7 @@ impl EngineState {
         // Everything the engine needs, resolved: normalised times become milliseconds,
         // divisions become milliseconds, links become two values, and the channel mode
         // becomes what it promises. Resolving here and applying there is what lets a
-        // preset be measured through the path the plugin plays (ADR-0044) — there is one
+        // preset be measured through the path the plugin plays — there is one
         // implementation of "settings to components" and both callers use it.
         //
         // Offsets stay a percentage of whatever time is active, synced or not. That was
@@ -271,7 +271,7 @@ impl EngineState {
             group_separation: ep.network_shape.late_group_separation.value(),
             // The tank amplifiers have no control surface yet: the core carries the pair
             // and `--bin tank` measures it, but no parameter writes it, so every session
-            // plays exactly as it did (ADR-0060).
+            // plays exactly as it did. See `dsp-core/src/instrument/README.md`.
             tank_amp: dsp_core::ValveKind::Tube,
             tank_drive: 0.0,
             micropitch_cents: ep.micro.micropitch_cents.value(),
@@ -588,10 +588,10 @@ mod tests {
     ///
     /// Seven of the nine could. Hall and Cathedral could not, and nothing noticed: their
     /// centres were fixed when damping was a raw parameter reaching down to 2.5 kHz,
-    /// ADR-0006 then held in-loop damping at or above 7 kHz to stop the tail throbbing,
+    /// the tone macro then held in-loop damping at or above 7 kHz to stop the throbbing,
     /// and the region table was never moved on. So the region row and the map could name
     /// seven landmarks out of nine, and the Hall and Cathedral presets sat outside the
-    /// regions they are named for. See ADR-0024.
+    /// regions they are named for. See `dsp-core/src/controls/README.md`.
     ///
     /// Reachability is the property that was missing. `--regions` already checks that the
     /// landmarks measure differently from each other, which says nothing about whether

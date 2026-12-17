@@ -1,8 +1,8 @@
 //! The named starting points this front end offers.
 //!
 //! Figures rather than a `dsp_core::Settings`: a front end that is a chain over components
-//! has no engine for one to resolve against, which is issue #74 and why `docs/applications/
-//! modulation.md` calls these re-cut rather than re-tagged. Every field is a control on the
+//! has no engine for one to resolve against, which is issue #74 and why `README.md` calls
+//! these re-cut rather than re-tagged. Every field is a control on the
 //! panel, deliberately — a preset that set something the panel does not show would be a
 //! patch nobody could get back to by hand.
 

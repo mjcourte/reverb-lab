@@ -106,8 +106,8 @@ fn the_plugin_opens_as_the_effect_it_is_named_for() {
 ///
 /// The list is this plugin's whole argument written as settings: one control walks from a
 /// tremolo through amplitude modulation to ring modulation. A list that reached only one
-/// region would be a ring modulator with a wide knob, which is the thing ADR-0073 says
-/// this is not.
+/// region would be a ring modulator with a wide knob, which is the thing
+/// `dsp-core/src/effects/README.md` says this is not.
 #[test]
 fn the_presets_stand_in_all_three_regions() {
     let mut seen: Vec<RingRegion> = Vec::new();

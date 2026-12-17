@@ -4,21 +4,21 @@ Two tap engines in parallel, each with its own time and its own four-tap grid.
 
 ## Why two engines and not one bigger one
 
-[ADR-0063](../adr/0063-a-dual-delay-and-a-multitap-are-two-plugins.md) closed the obvious
-route. A tap is a read on **each** of the stereo delay's lines while a tap's image is one
+Two lines and a tap grid being two plugins closed the obvious route — `../README.md`.
+A tap is a read on **each** of the stereo delay's lines while a tap's image is one
 point, so one engine holding two different times makes every tap arrive twice from one
 place: the layout smears. Growing that engine to eight taps gives more positions that are
 not positions.
 
 What it leaves unreachable is a real sound — a figure at one time *against* a figure at
-another. The [Dual Delay](delay.md) has the two times and nothing to place inside them; the
-[Multitap](multitap.md) places four arrivals but only within one lap.
+another. The [Dual Delay](../delay/README.md) has the two times and nothing to place
+inside them; the
+[Multitap](../multitap/README.md) places four arrivals but only within one lap.
 
 Two engines reach it without reopening anything. Each holds **one** time across both its
 lines, so each grid is unambiguous in exactly the way the Multitap's is. The pair is the new
-thing, not the engine. [ADR-0066](../adr/0066-two-engines-is-the-only-honest-way-to-two-times.md)
-carries the argument, including the part where this is a duplicated path and the project
-treats those as a last resort.
+thing, not the engine. `../README.md` carries the argument, including the part where this
+is a duplicated path and the project treats those as a last resort.
 
 Nothing here is a copy of the Multitap's code. `TapEngine` is its parameter group,
 `tap_engine_setting` its resolve, and `engine_line` / `engine_taps` / `engine_mod` /
@@ -46,9 +46,9 @@ sit against each other, is worse than a tall window.
 | Modulation | The sweep over both lines, and the picture of it |
 | Engine A / B | Each one's line and grid |
 
-**One medium and one sweep, two lines and two grids.** ADR-0066 split the engines over tap
+**One medium and one sweep, two lines and two grids.** The engines are split over tap
 *times*, and only over those; what the repeats are made of was never part of that argument,
-and two engines through one tape machine is an ordinary patch (ADR-0068). Damping and
+and two engines through one tape machine is an ordinary patch — `../README.md`. Damping and
 diffusion stayed per engine and sit in its Line box, which is where `Near and Far` gets its
 bright figure in front of a dark one.
 
@@ -83,7 +83,8 @@ They are one budget, not two gains. The pair is weighed in the same normalising 
 base read, so raising the far one takes from the near one, and the two engines are a
 two-line matrix whose column sums are still Feedback. Nothing the eight knobs can be set to
 runs away; `--bin taproute` sweeps feedback to 1.5 and finds no setting that does
-(ADR-0070). That is worth knowing because the obvious version of this control — each
+(`dsp-core/src/primitives/README.md`). That is worth knowing because the obvious version
+of this control — each
 engine's output into the other's input — diverges above about 0.4, which `--bin megacross`
 measured before this shape replaced it.
 

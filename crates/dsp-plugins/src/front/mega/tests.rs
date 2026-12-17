@@ -7,7 +7,7 @@ use crate::presets::Recorder;
 
 /// The two engines are independent, which is the whole claim of the plugin.
 ///
-/// ADR-0063 closed the other route: one engine holding two times smears, because a tap
+/// `../README.md` closed the other route: one engine holding two times smears, because a tap
 /// reads per channel while its image is one point. Two engines each holding one time cannot
 /// hit that, and this is the property that says so — set them to different times and each
 /// resolves to its own, with both of *its* lines together.
@@ -123,7 +123,7 @@ fn the_two_engines_do_not_share_a_parameter_id() {
 
 /// One medium and one sweep, reaching both engines.
 ///
-/// ADR-0066 split the engines over tap *times*, and only over those: a grid needs its own
+/// The engines are split over tap *times*, and only over those: a grid needs its own
 /// time or every tap arrives twice from one point in the image. What the repeats are made
 /// of was never part of that, and two engines through one tape machine is an ordinary
 /// patch. This is the property that says the sharing is real rather than two controls
@@ -202,7 +202,8 @@ fn near_and_far_keeps_its_distance_through_one_medium() {
 /// The property the whole structure rests on, and the reason this is a pair of knobs
 /// rather than a second gain: raising Send B takes from Send A, so the pair of engines is
 /// a two-line matrix whose column sums are still Feedback and no setting of the eight
-/// knobs can run away (ADR-0070). `--bin taproute` is the sweep; this is the arithmetic
+/// knobs can run away (`dsp-core/src/primitives/README.md`). `--bin taproute` is the
+/// sweep; this is the arithmetic
 /// the sweep rests on.
 #[test]
 fn a_taps_two_sends_are_one_budget() {

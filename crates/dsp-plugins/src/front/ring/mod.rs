@@ -9,8 +9,9 @@
 //! gain's mean is `1 - depth`, so the input tone is gone at one, and the gain's floor is
 //! `1 - 2 depth`, so the carrier starts crossing zero at a half. Which of the three names a
 //! setting has earned is the readout beside Depth, and the component's header carries the
-//! expression. ADR-0029 is what a mode has to justify, ADR-0073 is why this is a second
-//! block over the same oscillator rather than a wider range on the Tremolo, and
+//! expression. ADR-0029 is what a mode has to justify, `dsp-core/src/effects/README.md`
+//! is why this is a second block over the same oscillator rather than a wider range on
+//! the Tremolo, and
 //! `--bin sidebands` is where the claim is measured instead of asserted.
 //!
 //! **There is no Mix knob, and there is no room for one.** Blending the dry against the wet
@@ -30,8 +31,8 @@
 //! carrier puts energy at the sum and the difference and nowhere else, so nothing it can
 //! make reaches Nyquist at any setting this offers; every other point on the axis gives the
 //! carrier harmonics of its own, and those reach Nyquist long before the fundamental does.
-//! `--bin sidebands` has the figures and ADR-0073 says why they are left in rather than
-//! oversampled away.
+//! `--bin sidebands` has the figures and `dsp-core/src/effects/README.md` says why they
+//! are left in rather than oversampled away.
 
 mod presets;
 #[cfg(test)]

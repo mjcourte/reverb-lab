@@ -5,7 +5,7 @@ particular, and the one the other two are specialisations of.
 
 ## Why it is its own plugin
 
-The [Multitap](multitap.md) can already say everything here, and did: every preset below
+The [Multitap](../multitap/README.md) can already say everything here, and did: every preset below
 was a Multitap preset, each of them sitting at one tap with Spread at zero. That works, and
 it is the wrong panel for it. A grid held at its degenerate case is a panel talking itself
 down — six rows of controls that must all be left alone for the patch to be what it is, and
@@ -30,14 +30,14 @@ nothing for the rotation to act on: cross-feed at 0 and at 1 measure identical, 
 This is not special to one read. A tap at full Spread places itself by panning what it
 reads, and what it reads is that same sum, so a symmetric cross-feed is invisible through
 any spread tap — which is why it is live on the Multitap only while Spread is at zero, and
-why the [Dual Delay](delay.md)'s cross-feed is *per side*. An asymmetric pair changes the
+why the [Dual Delay](../delay/README.md)'s cross-feed is *per side*. An asymmetric pair changes the
 sum to `(1 - c0 + c1) * f0 + (1 - c1 + c0) * f1` and survives any amount of spread.
 `a_symmetric_crossfeed_is_invisible_through_a_spread_tap` holds the measurement.
 
 **Mod Stereo.** That control offsets one line's sweep against the other's. There is one
 line.
 
-**A second time.** That is the [Dual Delay](delay.md), and
+**A second time.** That is the [Dual Delay](../delay/README.md), and
 `every_preset_actually_uses_both_lines` is what keeps the two apart: a preset that sets
 both its lines alike is a mono delay on a dual panel, which six of them turned out to be.
 
@@ -56,7 +56,8 @@ already takes the one as an argument to the other: they are two halves of one qu
 
 **Diffusion** is beside them and is the one control in the box that does not dull anything:
 four allpasses in the feedback path smear each lap again, so a clean echo goes soft and then
-washes out. The repeats stay where Time put them whatever it is set to — ADR-0067 is the
+washes out. The repeats stay where Time put them whatever it is set to —
+`dsp-core/src/effects/README.md` is the
 correction that makes that true, and the reason the ceiling here is a third of the reverb's.
 
 

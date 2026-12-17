@@ -1,6 +1,6 @@
 //! The Mono Delay front end: one line, read once.
 //!
-//! What it is and why it is shaped this way: `docs/applications/mono.md`.
+//! What it is and why it is shaped this way: `README.md`.
 //!
 //! **The workhorse, and the plugin the other two are specialisations of.** One time, one
 //! feedback, one read — which is every delay anybody reaches for by default, and which the
@@ -18,7 +18,7 @@
 //!
 //! The resolve is [`mono_setting`], and the mapping it builds lives in `dsp-core` rather
 //! than here: [`DelaySetting`] is what [`dsp_core::Settings::apply_to`] uses too, so what a
-//! delay time means is one fact and not two (ADR-0044).
+//! delay time means is one fact and not two (`dsp-core/src/instrument/README.md`).
 
 mod presets;
 #[cfg(test)]

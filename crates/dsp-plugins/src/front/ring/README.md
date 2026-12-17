@@ -33,7 +33,8 @@ volumes in its own space, and the readout under Depth says which one the panel i
 in. It is a readout and not a menu: a menu of the three would be the mode switch ADR-0029
 exists to refuse.
 
-ADR-0073 is the record, including why this is a second block over the same oscillator rather
+`dsp-core/src/effects/README.md` is the record, including why this is a second block over
+the same oscillator rather
 than a wider range on the Tremolo — the short form being that a carrier whose cycle is
 shorter than a buffer has to be read once a sample, and that `Tremolo::set_depth` promises a
 gain that never goes negative to projects that are already saved.
@@ -87,5 +88,6 @@ is what decides whether that matters:
 
 `cargo run --release -p dsp-measure --bin sidebands` has the figures, measured as the
 difference against an oversampled render of the same settings rather than predicted. It is
-left in rather than oversampled away for the reasons ADR-0073 gives, and that is the part of
+left in rather than oversampled away for the reasons `dsp-core/src/effects/README.md`
+gives, and that is the part of
 the record most likely to be superseded.

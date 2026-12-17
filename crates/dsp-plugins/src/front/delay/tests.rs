@@ -29,7 +29,7 @@ fn the_dual_delay_owns_only_what_it_uses() {
         );
     }
 
-    // The network and its company, which ADR-0062 sent away.
+    // The network and its company, which `../README.md` sent away.
     for gone in [
         "ldensity", "lsize", "ldecay", "ltone", "llevel", "llines", "ltopo", "lpre", "lfreeze",
         "tremrate", "gatepos", "mpcents", "chanmode",
@@ -37,7 +37,7 @@ fn the_dual_delay_owns_only_what_it_uses() {
         assert!(!ids.contains(&gone.to_string()), "{gone} is still here");
     }
 
-    // The tap grid, which ADR-0063 sent to a plugin of its own. `range` went with the
+    // The tap grid, which `../README.md` sent to a plugin of its own. `range` went with the
     // Range picker, which one logarithmic time knob replaced.
     for gone in [
         "range", "dtaps", "dtapspr", "t1sp", "t1lvl", "t1pan", "t1snd", "t2sp", "t3sp", "t4snd",
@@ -318,7 +318,7 @@ fn a_preset_decides_its_own_time_source() {
 /// Dual Mono used to force the pair to zero, which made the menu a second place to set a
 /// control the panel already carries — and a mode that silently moves a knob is the thing
 /// the preset audit kept finding. The two presets that wanted it now say zero in their own
-/// figures (ADR-0069).
+/// figures (`../README.md`).
 #[test]
 fn the_input_mode_leaves_the_crossfeed_alone() {
     let p = DelayParams::default();
@@ -372,7 +372,7 @@ fn the_shape_axis_names_its_landmarks() {
 /// A preset is dual if any of its four pairs differ, and that is the whole list of ways two
 /// lines can be told apart: the times, the offsets, the feedbacks, or the cross-feeds. One
 /// that differs in none is a one-line sound, and a one-line sound belongs on the Multitap,
-/// which holds one time by construction (ADR-0063).
+/// which holds one time by construction (`../README.md`).
 #[test]
 fn every_preset_actually_uses_both_lines() {
     for preset in PRESETS {

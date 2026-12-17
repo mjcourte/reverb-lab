@@ -189,7 +189,7 @@ fn the_reverb_passes_audio_at_its_default_setting() {
 ///
 /// This used to read the Delay's own defaults as the other end — one axis, two plugins,
 /// which was ADR-0028 expressed as two starting points. The Delay is a chain over
-/// `StereoDelay` now and carries no continuum at all (ADR-0062), so the pair is gone and
+/// `StereoDelay` now and carries no continuum at all (`../README.md`), so the pair is gone and
 /// what is left to check is the part that still holds: this front end starts at the
 /// cloud, and the identity end is a control away rather than a second signal path.
 /// `engine::tests::every_region_is_reachable_with_the_controls` is where the walk down
