@@ -1,0 +1,29 @@
+//! Drawing a panel without a host, a window, or a GPU.
+//!
+//! `frame` runs one real frame of the real layout against a bare `egui::Context`, which is
+//! enough to ask what a panel would draw and whether the font it needs is actually there.
+//! Not a mock: the layout that runs is the one that ships, down to the widget, and what is
+//! stubbed is the host on the other side of it.
+//!
+//! | file | what |
+//! | --- | --- |
+//! | `gui` | the host stand-in a frame reports its gestures to |
+//! | `lab` | one frame of the Lab's panel, and that frame as a PNG |
+//! | `front` | the twelve panels that are not views of the Lab |
+//! | `text` | every string a panel can put on screen |
+//! | `swatch` | every state of one widget, side by side |
+//!
+//! `README.md`.
+
+mod front;
+mod gui;
+mod lab;
+mod swatch;
+#[cfg(test)]
+mod tests;
+mod text;
+
+pub use front::FrontEnd;
+pub use lab::{frame, render_png};
+pub use swatch::render_swatch_png;
+pub use text::drawable_text;
