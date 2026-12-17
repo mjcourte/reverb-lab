@@ -30,24 +30,34 @@ pub(super) fn param_text(params: &impl Params) -> Vec<String> {
 /// `build.rs` gathers the sources, so adding a file to a panel adds it here. Naming them
 /// was the alternative and it is the one that rots: a sibling left off the list is silently
 /// unscanned, and the test that reads this goes on passing while proving less.
+pub(super) fn literals_under(served: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (_, source) in sources_under(served) {
+        out.extend(literals(source));
+    }
+    out
+}
+
+/// Every gathered source served under `served`, as path and contents.
+///
+/// What [`literals_under`] reads, and what a test asking whether a file *does* something
+/// reads: a front end that has to call the same pair of lines as its twelve siblings is
+/// checkable here and nowhere else, since nothing enumerates a `process` at run time.
 ///
 /// Asserts that the prefix matched something, because an empty harvest is exactly the
 /// failure being guarded against and it reads as a pass everywhere else.
-pub(super) fn literals_under(served: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut matched = 0usize;
-    for (path, source) in SOURCES {
-        if path.starts_with(served) {
-            matched += 1;
-            out.extend(literals(source));
-        }
-    }
+pub(super) fn sources_under(served: &str) -> Vec<(&'static str, &'static str)> {
+    let found: Vec<_> = SOURCES
+        .iter()
+        .filter(|(path, _)| path.starts_with(served))
+        .copied()
+        .collect();
     assert!(
-        matched > 0,
+        !found.is_empty(),
         "no panel source is served under {served:?}, so nothing was harvested: a folder \
          was renamed and `build.rs` no longer reaches it"
     );
-    out
+    found
 }
 
 /// Every `"..."` literal in a source file.

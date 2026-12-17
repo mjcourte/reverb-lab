@@ -8,9 +8,10 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs,
-    picker, pills, preset_menu, section, sweep_view, tinted, title, user_bank_row, Sweep,
-    SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    meter, picker, pills, preset_menu, section, sweep_view, tinted, title, user_bank_row,
+    MeterOrigin, Sweep, SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -117,6 +118,13 @@ pub fn panel(
                         knob(ui, "Wet LP", &p.post_lowpass, setter);
                         knob(ui, "Mix", &p.mix, setter);
                         knob(ui, "Out Gain", &p.output_gain, setter);
+                        meter(
+                            ui,
+                            "Balance",
+                            p.meters.balance_db(),
+                            (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                            MeterOrigin::Centre,
+                        );
                     });
                 });
             });

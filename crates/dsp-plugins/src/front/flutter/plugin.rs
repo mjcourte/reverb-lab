@@ -2,6 +2,7 @@
 
 use super::panel::{create, FlutterApp};
 use super::params::FlutterParams;
+use crate::meters::Balance;
 use crate::VENDOR_NAME;
 use dsp_core::{Compressor, DenormalGuard};
 use nice_plug::prelude::*;
@@ -14,6 +15,7 @@ pub(super) const TITLE: &str = "BitShop Flutter";
 
 pub struct BitShopFlutter {
     params: Arc<FlutterParams>,
+    balance: Balance,
     comp: Compressor,
     /// The rate the host last activated at, which the meters need to turn a block into an
     /// amount of time. The compressor keeps its own; this is the same number and not a
@@ -25,6 +27,7 @@ impl Default for BitShopFlutter {
     fn default() -> Self {
         Self {
             params: Arc::new(FlutterParams::default()),
+            balance: Balance::new(),
             // Both from the same guess, and both replaced the moment a host activates
             // this: a plugin that has never been activated has processed nothing, so the
             // only thing either number has to be is finite.
@@ -68,10 +71,12 @@ impl Plugin for BitShopFlutter {
         self.comp.prepare(buffer_config.sample_rate);
         self.sample_rate = buffer_config.sample_rate;
         self.params.meters.reset();
+        self.balance.prepare(buffer_config.sample_rate);
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
         self.comp.reset();
         self.params.meters.reset();
     }
@@ -83,6 +88,8 @@ impl Plugin for BitShopFlutter {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let p = Arc::clone(&self.params);
         self.comp.set_threshold_db(p.threshold.value());
@@ -129,6 +136,8 @@ impl Plugin for BitShopFlutter {
             frames,
             self.sample_rate,
         );
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

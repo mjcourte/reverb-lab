@@ -4,10 +4,11 @@ use super::params::ReverbParams;
 use super::plugin::TITLE;
 use super::presets;
 use crate::editor::{
-    cell_width, centred, choice_row, chrome, group, knob, knobs, late_mod_traces, picker,
-    preset_menu, scope, section_row, tinted, title, toggle, user_bank_row, Scope, Tint, Trace,
-    UserBank, PRESET_MENU_NARROW, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
+    cell_width, centred, choice_row, chrome, group, knob, knobs, late_mod_traces, meter, picker,
+    preset_menu, scope, section_row, tinted, title, toggle, user_bank_row, MeterOrigin, Scope,
+    Tint, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -186,6 +187,13 @@ pub fn panel(
                     knob(ui, "Wet LP", &p.output.post_lowpass, setter);
                     knob(ui, "Mix", &p.output.mix, setter);
                     knob(ui, "Out Gain", &p.output.output_gain, setter);
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
+                    );
                 });
             });
         });

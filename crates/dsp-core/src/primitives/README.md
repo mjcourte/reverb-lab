@@ -1,6 +1,6 @@
 # primitives
 
-The building blocks, none of which knows what it is part of: a delay line, the three allpass forms in `allpass/`, a filter, an envelope follower, an LFO, and the tap bank in `multitap/`. Everything else in the crate is assembled from these, so a change here is felt in every module above it.
+The building blocks, none of which knows what it is part of: a delay line, the three allpass forms in `allpass/`, a filter, an envelope follower, an LFO, the weighted level in `loudness`, and the tap bank in `multitap/`. Everything else in the crate is assembled from these, so a change here is felt in every module above it.
 
 Two of them have design arguments of their own and carry their own READMEs. The rest are textbook forms, and what is worth writing down about them is the form itself.
 
@@ -58,5 +58,19 @@ It is evaluated at block edges and linearly interpolated across the block. Holdi
 A bucket brigade has no read pointer, only a clock, and its delay is `tau = N / 2 f_clock`. A clock swept symmetrically to `f(1 - delta m)` therefore gives `tau / (1 - delta m)`, which reaches further out than in: that is the whole difference between a digital chorus and a bucket-brigade one, and it is why `delta` is a depth as a fraction of the base time rather than a time.
 
 The asymmetry stops at position. Differentiating, `d tau / dt` carries a factor `1/(1 - delta m)^2` which is indeed larger on the long side, but peak pitch deviation happens where `dm/dt` is largest, at `m = 0`, and both crossings of zero see that factor at one. So the mapping moves how far the sweep reaches and leaves the peak deviation where it was, and a bucket brigade's lopsided *pitch* comes from the LFO's own rise-and-fall asymmetry instead (`DEAD-ENDS.md`). At the same nominal depth the long side reaches much further, so the mapping is a depth effect rather than a shape one (`dsp-measure` `--bin bbd`).
+
+### The A-weighting curve is three biquads, and its gain is derived rather than written down
+
+```text
+    A(s) = k s^4 / [(s + w1)^2 (s + w2) (s + w3) (s + w4)^2]
+```
+
+Six poles and four zeros, from IEC 61672: double poles at 20.60 Hz and 12.19 kHz, single poles at 107.65 Hz and 737.86 Hz, every zero at DC. That falls out as three sections of the two forms already here. The double poles are a second-order high-pass apiece at `Q = 0.5`, which is exactly `s^2 / (s + w)^2`, pole pair and zero pair in one. The two single poles are one low-pass, because `(s + w2)(s + w3) = s^2 + (w2 + w3) s + w2 w3` is the biquad form with `w0` their geometric mean and `Q = w0 / (w2 + w3)`.
+
+**Not two one-poles.** `OnePoleLp` is impulse invariant, so its response flattens towards Nyquist where the curve is still meant to be falling, and the pair of them puts 8 kHz about 3 dB high at 48 kHz against 0.65 dB for the biquad (`dsp-measure` `--bin weighting`). The one-pole is the right damping element in a loop and the wrong section for a curve that has to match a published table.
+
+`k` is whatever makes the cascade unity at 1 kHz, and it is computed at construction from `Biquad::magnitude_at` rather than carried as a literal, because the bilinear transform places the sections at the sample rate: a constant fitted at 48 kHz is wrong at 96. That evaluation runs in double precision even though the coefficients are single, since a section cornering far below Nyquist has `a1` near -2 and `a2` near 1 and single-precision cancellation there loses most of the answer at the bottom of the band.
+
+What is left is the warp, which the bin tabulates: the error is inside 0.2 dB up to a couple of kilohertz at every rate, and above that it grows with how close 12.19 kHz sits to Nyquist, worst at 44.1 kHz.
 
 Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.

@@ -2,6 +2,7 @@
 
 use super::panel::{create, SpringApp};
 use super::params::SpringParams;
+use crate::meters::Balance;
 use crate::VENDOR_NAME;
 use dsp_core::{DenormalGuard, SpringTank};
 use nice_plug::prelude::*;
@@ -14,6 +15,7 @@ pub(super) const TITLE: &str = "BitShop Spring";
 
 pub struct BitShopSpring {
     params: Arc<SpringParams>,
+    balance: Balance,
     tank: SpringTank,
 }
 
@@ -21,6 +23,7 @@ impl Default for BitShopSpring {
     fn default() -> Self {
         Self {
             params: Arc::new(SpringParams::default()),
+            balance: Balance::new(),
             tank: SpringTank::new(48_000.0),
         }
     }
@@ -58,10 +61,14 @@ impl Plugin for BitShopSpring {
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
         self.tank.prepare(buffer_config.sample_rate);
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         self.tank.reset();
     }
 
@@ -72,6 +79,8 @@ impl Plugin for BitShopSpring {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let p = Arc::clone(&self.params);
         self.tank.set_size(p.size.value());
@@ -92,6 +101,8 @@ impl Plugin for BitShopSpring {
             *it.next().unwrap() = wl * gain;
             *it.next().unwrap() = wr * gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

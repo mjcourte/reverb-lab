@@ -26,4 +26,4 @@ pub use instrument::{
     engine_for, preset, width_of, without_a_carrier, BLOCK, MAX_DELAY_SECS, MAX_PREDELAY_SECS,
     SAMPLE_RATE,
 };
-pub use ir::{capture_ir, capture_noise, write_wav, Ir};
+pub use ir::{capture_ir, capture_noise, write_wav, Ir, Rng};

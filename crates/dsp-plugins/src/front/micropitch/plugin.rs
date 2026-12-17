@@ -3,6 +3,7 @@
 use super::panel::{create, MicropitchApp};
 use super::params::MicropitchParams;
 use super::voices::{configure, voice_setting};
+use crate::meters::Balance;
 use crate::VENDOR_NAME;
 use dsp_core::{DenormalGuard, Micropitch};
 use nice_plug::prelude::*;
@@ -15,6 +16,7 @@ pub(super) const TITLE: &str = "BitShop Micropitch";
 
 pub struct BitShopMicropitch {
     params: Arc<MicropitchParams>,
+    balance: Balance,
     micropitch: Micropitch,
     /// The input, copied so the component can read it while writing the host's buffer.
     /// `Micropitch::process` is not in-place, and allocating here rather than on the audio
@@ -28,6 +30,7 @@ impl Default for BitShopMicropitch {
         let sample_rate = 48_000.0;
         Self {
             params: Arc::new(MicropitchParams::default()),
+            balance: Balance::new(),
             micropitch: Micropitch::new(sample_rate),
             scratch: (Vec::new(), Vec::new()),
             sample_rate,
@@ -71,10 +74,14 @@ impl Plugin for BitShopMicropitch {
         let max_block = (buffer_config.max_buffer_size as usize).max(1);
         self.scratch.0.resize(max_block, 0.0);
         self.scratch.1.resize(max_block, 0.0);
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         self.micropitch.clear();
     }
 
@@ -85,6 +92,8 @@ impl Plugin for BitShopMicropitch {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let n = buffer.samples();
         if n > self.scratch.0.len() {
@@ -109,6 +118,8 @@ impl Plugin for BitShopMicropitch {
             left[k] *= gain;
             right[k] *= gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

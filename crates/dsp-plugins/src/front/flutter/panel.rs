@@ -8,7 +8,7 @@ use crate::editor::{
     section_row, title, user_bank_row, MeterOrigin, Scope, Trace, UserBank, PRESET_MENU_NARROW,
     SCOPE_KNOB_GAP,
 };
-use crate::meters::{METER_CEILING_DB, METER_FLOOR_DB};
+use crate::meters::{BALANCE_RANGE_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -126,6 +126,13 @@ pub fn panel(
                         p.meters.reduction_db(),
                         (GR_FLOOR_DB, 0.0),
                         MeterOrigin::Top,
+                    );
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
                     );
                 });
             });

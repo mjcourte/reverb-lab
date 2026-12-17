@@ -21,7 +21,7 @@ mod lab;
 mod swatch;
 #[cfg(test)]
 mod tests;
-mod text;
+pub(crate) mod text;
 
 pub use front::FrontEnd;
 pub use lab::{frame, frame_with, render_png};

@@ -33,7 +33,7 @@ pub use late::{
 };
 pub use output::{MicropitchGroup, OutputGroup};
 
-pub(crate) use output::audible_halves;
+pub(crate) use output::{audible_halves, output_gain_param};
 pub(crate) use smoothing::GAIN_SMOOTH_MS;
 
 // Reached only by the engine's tests, which sweep these ranges rather than restate them.

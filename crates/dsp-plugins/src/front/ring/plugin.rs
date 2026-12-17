@@ -2,6 +2,7 @@
 
 use super::panel::{create, RingApp};
 use super::params::{configure, RingParams};
+use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::{DenormalGuard, RingMod};
@@ -15,6 +16,7 @@ pub(super) const TITLE: &str = "BitShop Ring";
 
 pub struct BitShopRing {
     params: Arc<RingParams>,
+    balance: Balance,
     ring: RingMod,
 }
 
@@ -22,6 +24,7 @@ impl Default for BitShopRing {
     fn default() -> Self {
         Self {
             params: Arc::new(RingParams::default()),
+            balance: Balance::new(),
             ring: RingMod::new(48_000.0),
         }
     }
@@ -59,10 +62,14 @@ impl Plugin for BitShopRing {
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
         self.ring.prepare(buffer_config.sample_rate);
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         self.ring.reset();
     }
 
@@ -73,6 +80,8 @@ impl Plugin for BitShopRing {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let p = Arc::clone(&self.params);
 
@@ -98,6 +107,8 @@ impl Plugin for BitShopRing {
             left[k] *= gain;
             right[k] *= gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

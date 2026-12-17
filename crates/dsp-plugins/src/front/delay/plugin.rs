@@ -7,6 +7,7 @@
 
 use super::panel::{create, DelayApp};
 use super::params::{delay_setting, publish_times, DelayParams, MAX_DELAY_SECS};
+use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::dynamics::follower::Dynamics;
@@ -22,6 +23,7 @@ pub(super) const TITLE: &str = "BitShop Dual Delay";
 
 pub struct BitShopDelay {
     params: Arc<DelayParams>,
+    balance: Balance,
     delay: StereoDelay,
     /// The ducker, keyed on the input and acting on the wet alone.
     duck: Dynamics,
@@ -42,6 +44,7 @@ impl Default for BitShopDelay {
         let sample_rate = 44_100.0;
         Self {
             params: Arc::new(DelayParams::default()),
+            balance: Balance::new(),
             delay: StereoDelay::new(sample_rate, MAX_DELAY_SECS),
             duck: Dynamics::new(sample_rate),
             fed: (Vec::new(), Vec::new()),
@@ -98,10 +101,14 @@ impl Plugin for BitShopDelay {
         ] {
             buf.resize(n, 0.0);
         }
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         self.delay.clear();
         self.duck.reset();
         for f in self.post_hp.iter_mut().chain(self.post_lp.iter_mut()) {
@@ -118,6 +125,8 @@ impl Plugin for BitShopDelay {
         // Flush denormals for the duration of the callback and restore the host's MXCSR on
         // the way out. Without this a dying tail costs more than the signal.
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let n = buffer.samples();
         if n > self.dry.0.len() {
@@ -217,6 +226,8 @@ impl Plugin for BitShopDelay {
             left[k] = (self.dry.0[k] * (1.0 - mix) + wl * mix) * gain;
             right[k] = (self.dry.1[k] * (1.0 - mix) + wr * mix) * gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }

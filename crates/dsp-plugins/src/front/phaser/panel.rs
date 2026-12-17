@@ -5,9 +5,11 @@ use super::params::PhaserParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, centred, chrome, knob, knob_switched, knobs, preset_menu, scope, section_row,
-    steps, title, user_bank_row, Scope, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    cell_width, centred, chrome, knob, knob_switched, knobs, meter, preset_menu, scope,
+    section_row, steps, title, user_bank_row, MeterOrigin, Scope, Trace, UserBank,
+    PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -165,7 +167,16 @@ pub fn panel(
             });
 
             row.compact("Output", |ui| {
-                knob(ui, "Out Gain", &p.output_gain, setter);
+                knobs(ui, |ui| {
+                    knob(ui, "Out Gain", &p.output_gain, setter);
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
+                    );
+                });
             });
         });
     })

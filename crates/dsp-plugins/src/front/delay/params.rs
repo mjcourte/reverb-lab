@@ -6,7 +6,8 @@
 //! are and why they are these.
 
 use super::panel::default_state;
-use crate::params::GAIN_SMOOTH_MS;
+use crate::meters::Meters;
+use crate::params::output_gain_param;
 use crate::units::{
     format_ms, host_tempo, parse_leading_f32, InputMode, Medium, TempoDivision, DEFAULT_TEMPO,
 };
@@ -156,6 +157,10 @@ pub struct DelayParams {
     pub mix: FloatParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
+
+    /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
+    /// `crate::meters` says why a reading does not travel as one.
+    pub meters: Arc<Meters>,
 
     /// The host's tempo, shared back so the panel reads the same one `process` played.
     #[persist = "tempo"]
@@ -422,17 +427,8 @@ impl DelayParams {
                 .with_value_to_string(formatters::v2s_f32_percentage(0))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            output_gain: FloatParam::new(
-                "Out Gain",
-                1.0,
-                FloatRange::Skewed {
-                    min: 0.0,
-                    max: 2.0,
-                    factor: FloatRange::gain_skew_factor(-30.0, 6.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(GAIN_SMOOTH_MS))
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            output_gain: output_gain_param("Out Gain"),
+            meters: Arc::new(Meters::new()),
 
             tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
             time_state_l,

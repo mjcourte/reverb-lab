@@ -14,6 +14,43 @@ use dsp_core::instrument::engine::{POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 pub(crate) const POST_HP_MAX_HZ: f32 = 1_000.0;
 pub(crate) const POST_LP_MIN_HZ: f32 = 1_000.0;
 
+/// The level at the very end, as every front end in the suite states it.
+///
+/// One range and one unit for all thirteen: linear gain under a decibel formatter, from
+/// -36 dB to +12 dB, skewed so the knob's travel is even in decibels. Eleven of them used
+/// to carry a bare 0 to 2 ratio instead, which is the same control in units nobody mixes
+/// in, and a suite whose plugins disagree about what the output knob means is a suite that
+/// has to be learned twice.
+///
+/// Logarithmic smoothing, because a gain in decibels moves evenly in decibels and a linear
+/// ramp between two of them does not.
+///
+/// The name is the caller's only to the extent that nothing here needs to know it, and
+/// every caller passes the same one: `help/output.rs` explains one control, so a second
+/// spelling would be a second entry saying what this one says.
+pub(crate) fn output_gain_param(name: impl Into<String>) -> FloatParam {
+    FloatParam::new(
+        name,
+        nice_plug::util::db_to_gain(0.0),
+        FloatRange::Skewed {
+            min: nice_plug::util::db_to_gain(OUTPUT_GAIN_DB.0),
+            max: nice_plug::util::db_to_gain(OUTPUT_GAIN_DB.1),
+            factor: FloatRange::gain_skew_factor(OUTPUT_GAIN_DB.0, OUTPUT_GAIN_DB.1),
+        },
+    )
+    .with_smoother(SmoothingStyle::Logarithmic(GAIN_SMOOTH_MS))
+    .with_unit(" dB")
+    .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
+    .with_string_to_value(formatters::s2v_f32_gain_to_db())
+}
+
+/// What the output level spans, in decibels.
+///
+/// Twelve up is enough to rescue a quiet patch and thirty-six down is quiet rather than
+/// off, which is deliberate: Mix is the control that means none of this, and a level knob
+/// that also mutes is two controls on one dial.
+pub(crate) const OUTPUT_GAIN_DB: (f32, f32) = (-36.0, 12.0);
+
 /// Which halves the mutes leave audible, as `(early, late)`.
 ///
 /// A free function because the rule is the whole feature and deserves to be testable
@@ -102,19 +139,7 @@ impl Default for OutputGroup {
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
 
-            output_gain: FloatParam::new(
-                "Output",
-                nice_plug::util::db_to_gain(0.0),
-                FloatRange::Skewed {
-                    min: nice_plug::util::db_to_gain(-36.0),
-                    max: nice_plug::util::db_to_gain(12.0),
-                    factor: FloatRange::gain_skew_factor(-36.0, 12.0),
-                },
-            )
-            .with_smoother(SmoothingStyle::Logarithmic(GAIN_SMOOTH_MS))
-            .with_unit(" dB")
-            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
-            .with_string_to_value(formatters::s2v_f32_gain_to_db()),
+            output_gain: output_gain_param("Out Gain"),
 
             post_highpass: FloatParam::new(
                 "Wet High-pass",

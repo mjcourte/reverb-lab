@@ -27,10 +27,16 @@ const BAR_WIDTH: f32 = 22.0;
 /// downwards from nothing, which is the top: that is the convention every compressor
 /// draws, and it is the honest one: reduction is what is being taken away, so it should
 /// eat into the bar rather than build it up.
+///
+/// A difference grows from the middle, in whichever direction it went. Nothing is the
+/// centre and not an end, because the reading has two signs and the thing a player wants
+/// at a glance is which one: a bar that drew over and under from the same end would need
+/// to be read before it could be seen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum MeterOrigin {
     Bottom,
     Top,
+    Centre,
 }
 
 /// One bar: a value in decibels inside a window of them, with its scale and its label.
@@ -85,9 +91,15 @@ pub(crate) fn meter(
 /// reads as silence rather than as its own number: `-60.0 dB` is a scale end, not a
 /// measurement, and printing it would claim a precision the bottom of the bar does not
 /// have.
+///
+/// A difference keeps its sign, because that is the whole content of it, and reads as
+/// nothing at all until something has been measured: a balance of `0.0 dB` says the plugin
+/// is passing the level through, which is a finding and not a starting position.
 fn reading(value_db: f32, range: (f32, f32), origin: MeterOrigin) -> String {
     match origin {
         MeterOrigin::Top => format!("{:.1} dB", value_db.abs()),
+        MeterOrigin::Centre if !value_db.is_finite() => "--".to_string(),
+        MeterOrigin::Centre => format!("{value_db:+.1} dB"),
         MeterOrigin::Bottom if value_db <= range.0 => "--".to_string(),
         MeterOrigin::Bottom => format!("{value_db:.1} dB"),
     }
@@ -116,18 +128,27 @@ fn paint_bar(
     if !span.is_finite() || span <= 0.0 {
         return;
     }
-    let share = ((value_db - lo) / span).clamp(0.0, 1.0);
 
     // Zero decibels, when the window reaches it: on a level bar it is where clipping
-    // starts, which is the one place on the scale worth marking.
-    if origin == MeterOrigin::Bottom && (lo..=hi).contains(&0.0) {
-        let y = rect.bottom() - (-lo) / span * rect.height();
+    // starts, and on a difference it is the whole point of the picture, since the reading
+    // is which side of it the plugin has landed. The one place on the scale worth marking.
+    let zero_y = rect.bottom() - (-lo) / span * rect.height();
+    if origin != MeterOrigin::Top && (lo..=hi).contains(&0.0) {
         painter.hline(
             rect.x_range(),
-            y,
+            zero_y,
             egui::Stroke::new(1.0, visuals.weak_text_color().gamma_multiply(0.5)),
         );
     }
+
+    // A reading that is not a number is a measurement that has not happened, so the track
+    // is drawn and nothing is drawn in it. Returning here is also what keeps a NaN out of
+    // the geometry, which tessellates to vertices no renderer can place.
+    if !value_db.is_finite() {
+        scale(ui, rect, range, origin);
+        return;
+    }
+    let share = ((value_db - lo) / span).clamp(0.0, 1.0);
 
     let fill = match origin {
         MeterOrigin::Bottom => egui::Rect::from_min_max(
@@ -142,13 +163,30 @@ fn paint_bar(
             rect.left_top(),
             egui::pos2(rect.right(), rect.top() + (1.0 - share) * rect.height()),
         ),
+        // Between nothing and the reading, whichever way that went, so the bar is the
+        // correction itself: its length is how much and its side is which way.
+        MeterOrigin::Centre => {
+            let value_y = rect.bottom() - share * rect.height();
+            egui::Rect::from_min_max(
+                egui::pos2(rect.left(), value_y.min(zero_y)),
+                egui::pos2(rect.right(), value_y.max(zero_y)),
+            )
+        }
     };
     if fill.height() >= 1.0 {
         painter.rect_filled(fill.shrink(1.0), 1.0, visuals.selection.bg_fill);
     }
 
-    // Both ends of the scale, beside the bar in the knob-end style, so the bar carries its
-    // own scale the way the scope and the knobs do.
+    scale(ui, rect, range, origin);
+}
+
+/// Both ends of the scale, beside the bar in the knob-end style, so the bar carries its own
+/// scale the way the scope and the knobs do.
+///
+/// A difference signs both ends, because on that bar the numbers are directions and an
+/// unsigned `12` at the top would read as a level.
+fn scale(ui: &egui::Ui, rect: egui::Rect, range: (f32, f32), origin: MeterOrigin) {
+    let (lo, hi) = range;
     let ends = egui::Rect::from_min_max(
         egui::pos2(rect.right(), rect.top()),
         egui::pos2(rect.right() + (KNOB_WIDTH - BAR_WIDTH) * 0.5, rect.bottom()),
@@ -159,17 +197,21 @@ fn paint_bar(
             align,
             text,
             egui::FontId::proportional(END_SIZE),
-            visuals.weak_text_color(),
+            ui.visuals().weak_text_color(),
         );
+    };
+    let (top, bottom) = match origin {
+        MeterOrigin::Centre => (format!("{hi:+.0}"), format!("{lo:+.0}")),
+        _ => (format!("{hi:.0}"), format!("{lo:.0}")),
     };
     end(
         ends.left_top() + egui::vec2(2.0, 0.0),
         egui::Align2::LEFT_TOP,
-        format!("{hi:.0}"),
+        top,
     );
     end(
         ends.left_bottom() + egui::vec2(2.0, 0.0),
         egui::Align2::LEFT_BOTTOM,
-        format!("{lo:.0}"),
+        bottom,
     );
 }

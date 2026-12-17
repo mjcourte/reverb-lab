@@ -338,3 +338,50 @@ fn no_front_end_asks_for_a_minimum_bigger_than_it_opens_at() {
         );
     }
 }
+
+/// Every front end measures both sides of its own block.
+///
+/// The balance bar is one call before the plugin processes and one after, in thirteen
+/// `process` functions, and a front end that has the bar on its panel but only one of the
+/// calls draws a reading that is wrong rather than missing: the window on the side that is
+/// never fed stays empty, so the difference is the other side against silence.
+///
+/// Read off the source, which is unusual here and is the honest reach. What a run-time
+/// check would need is a `ProcessContext`, which only a host has, and the plugin's own
+/// parameters, which each front end keeps to itself. `meters::tests` is where the figure
+/// the calls produce is checked against known gains; this is only whether the calls are
+/// there. The pair that renders through `engine::EngineState::render` is exempt, because
+/// the observing is inside that one shared routine rather than in either front end.
+#[test]
+fn every_front_end_measures_both_sides_of_its_own_block() {
+    let mut checked = 0usize;
+    for (path, source) in crate::headless::text::sources_under("front") {
+        if !path.ends_with("/plugin.rs") {
+            continue;
+        }
+        checked += 1;
+        if path.contains("/lab/") || path.contains("/reverb/") {
+            assert!(
+                source.contains("render(&p.engine_params()"),
+                "{path} is a view of the engine and no longer renders through it"
+            );
+            continue;
+        }
+        assert!(
+            source.contains("self.balance.observe_input(buffer);"),
+            "{path} never measures what arrives, so its balance bar reads against silence"
+        );
+        assert!(
+            source.contains("self.balance.observe_output(buffer, &p.meters);"),
+            "{path} never measures what leaves, so its balance bar never moves"
+        );
+    }
+    // The Lab has no entry in `FrontEnd`, which is the twelve panels that are not views of
+    // it, so the suite is one plugin longer than that list.
+    let expected = crate::headless::FrontEnd::ALL.len() + 1;
+    assert_eq!(
+        checked, expected,
+        "{checked} plugin sources were scanned and the suite exports {expected}: \
+         `build.rs` has stopped reaching one of them"
+    );
+}

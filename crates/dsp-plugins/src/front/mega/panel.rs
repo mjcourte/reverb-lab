@@ -4,12 +4,13 @@ use super::params::MegaParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_enabled, knobs, picker, preset_menu, section_row, title, user_bank_row,
-    UserBank, PRESET_MENU_WIDTH,
+    chrome, knob, knob_enabled, knobs, meter, picker, preset_menu, section_row, title,
+    user_bank_row, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
 };
 use crate::front::multitap::{
     engine_line, engine_medium, engine_mod, engine_taps, publish_engine_time,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -106,6 +107,13 @@ pub fn panel(
                         knob(ui, "Wet LP", &p.post_lowpass, setter);
                         knob(ui, "Mix", &p.mix, setter);
                         knob(ui, "Out Gain", &p.output_gain, setter);
+                        meter(
+                            ui,
+                            "Balance",
+                            p.meters.balance_db(),
+                            (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                            MeterOrigin::Centre,
+                        );
                     });
                 });
             });

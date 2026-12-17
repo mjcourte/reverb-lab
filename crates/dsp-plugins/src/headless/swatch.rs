@@ -16,8 +16,10 @@ use crate::raster;
 /// but the eye, so it has no test beyond compiling.
 pub fn render_swatch_png(size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String> {
     use crate::editor::{
-        choice_row, knob, knob_switched, knobs, section, steps, tinted, toggle, visuals, Tint,
+        choice_row, knob, knob_switched, knobs, meter, section, steps, tinted, toggle, visuals,
+        MeterOrigin, Tint,
     };
+    use crate::meters::{BALANCE_RANGE_DB, METER_CEILING_DB, METER_FLOOR_DB};
     use nice_plug::params::InternalParamMut;
 
     let free = crate::front::phaser::PhaserParams::default();
@@ -65,6 +67,32 @@ pub fn render_swatch_png(size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String
                     steps(ui, "Notches", &free.notches, setter);
                     choice_row(ui, "Div", &free.rate_div, setter);
                     toggle(ui, "Sync", &free.sync, setter);
+                },
+            );
+            // The three bars together, because they differ only in where the fill grows
+            // from and that is the whole of what a reader has to tell apart. The balance
+            // appears four times: with nothing measured, over, under, and past the end of
+            // its own scale, which are the four states it has.
+            section(
+                ui,
+                "meter — a level, a reduction, a difference",
+                None,
+                |ui| {
+                    knobs(ui, |ui| {
+                        meter(
+                            ui,
+                            "Out",
+                            -8.0,
+                            (METER_FLOOR_DB, METER_CEILING_DB),
+                            MeterOrigin::Bottom,
+                        );
+                        meter(ui, "Reduction", -6.0, (-24.0, 0.0), MeterOrigin::Top);
+                        let window = (-BALANCE_RANGE_DB, BALANCE_RANGE_DB);
+                        meter(ui, "Balance", f32::NAN, window, MeterOrigin::Centre);
+                        meter(ui, "Balance", 3.5, window, MeterOrigin::Centre);
+                        meter(ui, "Balance", -7.2, window, MeterOrigin::Centre);
+                        meter(ui, "Balance", 40.0, window, MeterOrigin::Centre);
+                    });
                 },
             );
             // A band is one track divided by how many there are, so the state worth

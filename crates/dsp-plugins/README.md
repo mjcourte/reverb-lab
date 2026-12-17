@@ -82,6 +82,12 @@ The two cross over, and the crossing is measured rather than argued. `Linear(200
 
 A parameter's internal form is a position in a range, so the figure it denotes moves whenever the range does. The delay time range went from 1.2 to 2 seconds during this project, which takes the same stored 0.5 from 600 ms to 1000 ms with no sign that anything happened. A stored figure has to be the figure.
 
+### One range and one name for the output level
+
+Thirteen plugins end with the same control, so it comes from one builder, `params::output_gain_param`. Linear gain between -36 dB and +12 dB, skewed so the travel is even in decibels, named `Out Gain` everywhere including the two that compose `OutputGroup`, and smoothed logarithmically because a control in decibels does not move evenly in a linear ramp. Eleven of them used to state a bare 0 to 2 ratio instead, which is the same knob in units nobody mixes in, and a suite whose plugins disagree about what the output knob means has to be learned twice. One name also means one help entry: `help/output.rs` explains the control once.
+
+Two consequences, both deliberate. The knob no longer reaches silence, since -36 dB is quiet rather than off, which is what the Lab and the Reverb already did and what leaves Mix as the control that means none of this. And a saved session comes back at the gain it was saved at, because a host stores plain values and so do the user banks; what moves is where that gain sits on an automation curve, the normalised mapping being new.
+
 ### Why one help table per component rather than one per plugin
 
 The suite registers 197 control names and 78 of them appear in more than one plugin, so a complete table per plugin would be 274 entries for 197 facts. One table for everything is the other extreme, and it hid two entries that were wrong for most of the plugins drawing them. Per component is the partition where each fact is stated once and belongs to the thing it is about.

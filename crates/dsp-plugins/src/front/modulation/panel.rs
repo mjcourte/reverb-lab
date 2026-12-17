@@ -5,10 +5,11 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
-    cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, preset_menu,
-    scope, section_row, tinted, title, user_bank_row, Scope, Tint, Trace, UserBank, KNOB_WIDTH,
-    PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, meter,
+    preset_menu, scope, section_row, tinted, title, user_bank_row, MeterOrigin, Scope, Tint, Trace,
+    UserBank, KNOB_WIDTH, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use crate::units::Medium;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -125,6 +126,13 @@ pub fn panel(
                     knob(ui, "Wet HPF", &p.wet_hp, setter);
                     knob(ui, "Wet LPF", &p.wet_lp, setter);
                     knob(ui, "Gain", &p.output_gain, setter);
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
+                    );
                 });
             });
         });

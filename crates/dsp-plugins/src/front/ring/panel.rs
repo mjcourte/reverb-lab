@@ -4,9 +4,11 @@ use super::params::{carrier_hz, configure, region, RingParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_switched, knobs, preset_menu, scope, section_row, title, user_bank_row,
-    Scope, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SCOPE_POINTS,
+    chrome, knob, knob_switched, knobs, meter, preset_menu, scope, section_row, title,
+    user_bank_row, MeterOrigin, Scope, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    SCOPE_POINTS,
 };
+use crate::meters::BALANCE_RANGE_DB;
 use dsp_core::RingMod;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -175,6 +177,13 @@ pub fn panel(
             row.compact("Output", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Gain", &p.output_gain, setter);
+                    meter(
+                        ui,
+                        "Balance",
+                        p.meters.balance_db(),
+                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                        MeterOrigin::Centre,
+                    );
                 });
             });
         });

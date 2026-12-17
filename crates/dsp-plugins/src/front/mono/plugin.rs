@@ -2,6 +2,7 @@
 
 use super::panel::{create, MonoApp};
 use super::params::{mono_setting, publish_time, MonoParams, MAX_DELAY_SECS};
+use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::dynamics::follower::Dynamics;
@@ -17,6 +18,7 @@ pub(super) const TITLE: &str = "BitShop Mono Delay";
 
 pub struct BitShopMono {
     params: Arc<MonoParams>,
+    balance: Balance,
     delay: StereoDelay,
     duck: Dynamics,
     fed: (Vec<f32>, Vec<f32>),
@@ -33,6 +35,7 @@ impl Default for BitShopMono {
         let sample_rate = 44_100.0;
         Self {
             params: Arc::new(MonoParams::default()),
+            balance: Balance::new(),
             delay: StereoDelay::new(sample_rate, MAX_DELAY_SECS),
             duck: Dynamics::new(sample_rate),
             fed: (Vec::new(), Vec::new()),
@@ -89,10 +92,14 @@ impl Plugin for BitShopMono {
         ] {
             buf.resize(n, 0.0);
         }
+        self.balance.prepare(buffer_config.sample_rate);
+        self.params.meters.reset();
         true
     }
 
     fn reset(&mut self) {
+        self.balance.reset();
+        self.params.meters.reset();
         self.delay.clear();
         self.duck.reset();
         for f in self.post_hp.iter_mut().chain(self.post_lp.iter_mut()) {
@@ -107,6 +114,8 @@ impl Plugin for BitShopMono {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
+
+        self.balance.observe_input(buffer);
 
         let n = buffer.samples();
         if n > self.dry.0.len() {
@@ -195,6 +204,8 @@ impl Plugin for BitShopMono {
             left[k] = (self.dry.0[k] * (1.0 - mix) + wl * mix) * gain;
             right[k] = (self.dry.1[k] * (1.0 - mix) + wr * mix) * gain;
         }
+
+        self.balance.observe_output(buffer, &p.meters);
 
         ProcessStatus::Normal
     }
