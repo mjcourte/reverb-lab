@@ -1,14 +1,10 @@
-# AVX2 and FMA, which is what x86-64-v3 means. Anything built here can be handed to
-# someone else.
+# The one build target: 64-bit x86 with AVX2 and FMA, which is what x86-64-v3 means.
+# Anything built here can be handed to someone else.
 #
-# This was `target-cpu=native`, and the comment beside it said to drop that if portable
-# binaries were ever needed. They were needed the first time a bundle left this machine:
-# native on an AVX-512 host emits AVX-512, and a Comet Lake CPU without it died on
-# `vcvtusi2ss` inside half a minute of loading the plugin. The old default was 69 of
-# those instructions and 3397 uses of a zmm register. ADR-0025.
+# Not `target-cpu=native`, which does not travel. Native on an AVX-512 host emits AVX-512,
+# and a Comet Lake CPU without it died on `vcvtusi2ss` inside half a minute of loading the
+# plugin. ADR-0025.
 #
-# For an AVX-512 build, and for both at once under names that say which is which:
-#     cargo xtask bundle-variants
 # On an ARM host this flag is not merely ignored. rustc drops to a default CPU with NEON
 # off, which is not a valid AArch64 float ABI, so every f32 crossing a call boundary comes
 # back wrong and the suite fails in the shape of zeroes and failed fits rather than in the
@@ -18,7 +14,6 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [alias]
 # `cargo xtask bundle dsp-plugins --release` produces out-of-the-box VST3/CLAP bundles.
-# `cargo xtask bundle-variants` produces one per instruction set.
 xtask = "run --package xtask --profile xtask --"
 # Every test lives in a lib, so this is the whole suite. Plain `cargo test --workspace`
 # runs the same tests and additionally builds a libtest harness for each of the measure

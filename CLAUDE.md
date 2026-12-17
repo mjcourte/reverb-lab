@@ -25,7 +25,6 @@ Bundling the plugin:
 
 ```powershell
 cargo xtask bundle dsp-plugins --release   # target/bundled/BitShop.{vst3,clap}
-cargo xtask bundle-variants                 # BitShop-avx2 and BitShop-avx512
 cargo xtask render [reverb] [1672x1080]     # editor.png for any of the Lab's columns
 cargo xtask render delay [1120x1140]        # <name>.png for a front end's own panel (size optional)
 cargo xtask background [1672x1080] [seed]   # regenerate the 2-bit background at any size
@@ -99,8 +98,8 @@ Three crates plus an xtask, with a deliberate dependency shape:
   One `SAMPLE_RATE` and one `engine_for` serve every bin, so a figure's sample rate and
   engine recipe are each one fact rather than twenty.
 
-- **`xtask`** — bundler; also builds per-microarchitecture variants, and renders the
-  editor to a PNG without a host (`cargo xtask render`, R48). The frame itself is drawn
+- **`xtask`** — bundler; also renders the editor to a PNG without a host
+  (`cargo xtask render`, R48). The frame itself is drawn
   by `dsp-plugins`'s `headless` and `raster` modules, which is also what lets a test
   check that every character the editor draws has a glyph.
 
@@ -145,8 +144,9 @@ are the caller's responsibility at the boundary (`DenormalGuard` for the duratio
 callback). `panic = "unwind"` in the release profile is deliberate: aborting would take the DAW
 down.
 
-Builds target `x86-64-v3` explicitly via `.cargo/config.toml`, **never** `target-cpu=native` — a
-native build on an AVX-512 host crashed a Comet Lake machine on `vcvtusi2ss`. ADR-0025.
+The only build target is `x86-64-v3`, set explicitly in `.cargo/config.toml`, **never**
+`target-cpu=native` — a native build on an AVX-512 host crashed a Comet Lake machine on
+`vcvtusi2ss`. ADR-0025.
 
 ## Conventions that are enforced socially, not by tooling
 

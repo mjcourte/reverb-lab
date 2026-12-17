@@ -31,35 +31,18 @@ Three rules. Everything in the module READMEs is an application of one of them.
 
 ## Installing
 
-Build the bundles and copy one into place:
+Build the bundle and copy it into place:
 
 ```
 cargo xtask bundle dsp-plugins --release
 ```
 
-That writes `target/bundled/BitShop.vst3` and `.clap` — the package is `dsp-plugins` and
-the bundle is `BitShop`, which `bundler.toml` decides ([ADR-0055](docs/adr/0055-the-plugin-crate-is-named-for-the-collection-it-is-and-the-bundle-for-the-product.md)).
-VST3 goes in
-`%COMMONPROGRAMFILES%\VST3` on Windows or `~/.vst3` on Linux; CLAP goes in
-`%COMMONPROGRAMFILES%\CLAP` or `~/.clap`. The CLAP build is the one with no licensing
-restriction — see [Licensing](#licensing).
+That writes `target/bundled/BitShop.vst3` and `.clap`. The package is `dsp-plugins` and the bundle is `BitShop`, which `bundler.toml` decides ([ADR-0055](docs/adr/0055-the-plugin-crate-is-named-for-the-collection-it-is-and-the-bundle-for-the-product.md)). VST3 goes in `%COMMONPROGRAMFILES%\VST3` on Windows or `~/.vst3` on Linux; CLAP goes in `%COMMONPROGRAMFILES%\CLAP` or `~/.clap`. The CLAP build is the one with no licensing restriction, see [Licensing](#licensing).
 
-The default build targets `x86-64-v3`: AVX2 and FMA, which any CPU from about 2015
-carries. That matters because `target-cpu=native` does not travel — a bundle built with it
-on an AVX-512 machine dies on `vcvtusi2ss` within half a minute of loading on a CPU
-without it, which is how [ADR-0025](docs/adr/0025-name-the-instruction-set-in-the-artifact.md)
-came to exist. For an AVX-512 build, or both at once under names that say which is which:
+The build targets `x86-64-v3`, and only that: 64-bit x86 with AVX2 and FMA, which any CPU from about 2015 carries. The level is explicit rather than `target-cpu=native` because native does not travel. A bundle built with it on an AVX-512 machine dies on `vcvtusi2ss` within half a minute of loading on a CPU without it, which is how [ADR-0025](docs/adr/0025-name-the-instruction-set-in-the-artifact.md) came to exist. To check what an artifact actually contains:
 
 ```
-cargo xtask bundle-variants
-```
-
-Install **one** of them. They share a VST3 class id and a CLAP id deliberately, so a
-project saved with either opens with the other — which also means a host offered both
-lists one plugin twice. To check what an artifact actually contains:
-
-```
-objdump -d target/bundled/BitShop-avx2.vst3 | grep -c zmm
+objdump -d target/bundled/BitShop.vst3 | grep -c zmm
 ```
 
 ## Playing it

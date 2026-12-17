@@ -10,7 +10,6 @@ the name a user reads in a plugins folder, and ADR-0055 says why they are two fa
 
 ```powershell
 cargo xtask bundle dsp-plugins --release   # target/bundled/BitShop.{vst3,clap}
-cargo xtask bundle-variants                # BitShop-avx2 and BitShop-avx512
 cargo xtask render [reverb] [1672x1080]    # the Lab's columns, without a host
 cargo xtask render delay [1120x1140]       # a front end's own panel
 ```

@@ -22,11 +22,11 @@
 /// ```
 #[derive(Debug)]
 pub struct DenormalGuard {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    #[cfg(target_arch = "x86_64")]
     saved: u32,
 }
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(target_arch = "x86_64")]
 mod imp {
     /// Flush-to-zero.
     pub const FTZ: u32 = 1 << 15; // 1 * 2 ** 15
@@ -64,13 +64,13 @@ mod imp {
 impl DenormalGuard {
     #[inline]
     pub fn new() -> Self {
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        #[cfg(target_arch = "x86_64")]
         {
             let saved = imp::get_mxcsr();
             imp::set_mxcsr(saved | imp::FTZ | imp::DAZ);
             Self { saved }
         }
-        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+        #[cfg(not(target_arch = "x86_64"))]
         {
             // aarch64 has FZ in FPCR; not wired up because nothing here targets it yet.
             Self {}
@@ -79,11 +79,11 @@ impl DenormalGuard {
 
     /// Whether denormal flushing is currently active. Diagnostic only.
     pub fn is_active() -> bool {
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        #[cfg(target_arch = "x86_64")]
         {
             imp::get_mxcsr() & (imp::FTZ | imp::DAZ) == (imp::FTZ | imp::DAZ)
         }
-        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+        #[cfg(not(target_arch = "x86_64"))]
         {
             false
         }
@@ -99,17 +99,17 @@ impl Default for DenormalGuard {
 impl Drop for DenormalGuard {
     #[inline]
     fn drop(&mut self) {
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        #[cfg(target_arch = "x86_64")]
         imp::set_mxcsr(self.saved);
     }
 }
 
-#[cfg(test)]
+// Both of these read MXCSR, so the module is the x86-64 half of the guard under test.
+#[cfg(all(test, target_arch = "x86_64"))]
 mod tests {
     use super::*;
 
     #[test]
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     fn guard_sets_and_restores() {
         let before = imp::get_mxcsr();
         {
@@ -120,7 +120,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     fn flushes_subnormals() {
         let _g = DenormalGuard::new();
         let tiny = f32::from_bits(1); // smallest positive subnormal

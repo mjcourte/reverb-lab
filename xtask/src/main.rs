@@ -1,48 +1,21 @@
 //! Bundler for the plugin crate.
 //!
-//!     cargo xtask bundle dsp-plugins --release   one bundle, with the default flags
-//!     cargo xtask bundle-variants [avx2]           every instruction set, or just one
-//!     cargo xtask render [WIDTHxHEIGHT]            target/render/editor.png
+//!     cargo xtask bundle dsp-plugins --release   target/bundled/<name>.{vst3,clap}
+//!     cargo xtask render [WIDTHxHEIGHT]          target/render/editor.png
 //!
-//! Produces `target/bundled/<name>.vst3` (a proper VST3 bundle directory) and
-//! `target/bundled/<name>.clap` alongside it, where `<name>` is `BUNDLE` rather than the
-//! package: the bundler reads it from `bundler.toml` at the workspace root (ADR-0055).
+//! The `.vst3` is a proper VST3 bundle directory and the `.clap` sits alongside it. The
+//! `<name>` is read from `bundler.toml` at the workspace root rather than taken from the
+//! package, so it is not spelled here a second time (ADR-0055).
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
-
-/// Bundle name against the microarchitecture level it needs.
-///
-/// Explicit levels rather than `target-cpu=native`, so the name says what the artifact
-/// requires and any machine building it produces the same instruction set. A native build
-/// is tied to whoever ran it: one built on this AVX-512 host crashed a Comet Lake machine
-/// with an illegal instruction inside half a minute. See ADR-0025.
-const VARIANTS: [(&str, &str); 2] = [
-    ("BitShop-avx2", "x86-64-v3"),
-    ("BitShop-avx512", "x86-64-v4"),
-];
-
-/// The package to build. What the bundler then calls its output is `bundler.toml`'s business
-/// and is read back rather than spelled here a second time.
-const PACKAGE: &str = "dsp-plugins";
+use std::path::Path;
 
 fn main() -> nice_plug_xtask::Result<()> {
-    match std::env::args().nth(1).as_deref() {
-        Some("bundle-variants") => {
-            let only = std::env::args().nth(2);
-            return bundle_variants(only.as_deref());
-        }
-        Some("render") => return render(),
-        _ => {}
+    if let Some("render") = std::env::args().nth(1).as_deref() {
+        return render();
     }
     nice_plug_xtask::main()
 }
 
-/// Write a picture of the editor to `target/render/editor.png`.
-///
-/// The point is that a layout change becomes something you can look at without building
-/// a bundle, installing it, and opening a host — which is what every UI change until now
-/// has cost, and why the tofu-box bug in ADR-0021 survived as long as it did. R48.
 fn parse_size(arg: &str) -> nice_plug_xtask::Result<(u32, u32)> {
     let (w, h) = arg
         .split_once(['x', 'X'])
@@ -126,126 +99,4 @@ fn parse_front_end(arg: &str) -> Option<dsp_plugins::headless::FrontEnd> {
     dsp_plugins::headless::FrontEnd::ALL
         .into_iter()
         .find(|fe| fe.label().starts_with(&arg.to_lowercase()))
-}
-
-/// Build the per-microarchitecture bundles, or just the one named.
-///
-/// The filter matches a substring of either the bundle name or the target-cpu level, so
-/// `avx2` and `v3` both pick the same variant. It exists because a host scans a folder
-/// and offers everything in it: two variants of one plugin in the path are two entries
-/// that look alike, differ only in which machines they run on, and share a class id — so
-/// a project saved with either opens with the other, and picking the wrong one is a
-/// crash rather than a message (ADR-0025).
-fn bundle_variants(filter: Option<&str>) -> nice_plug_xtask::Result<()> {
-    let out = Path::new("target/bundled");
-    std::fs::create_dir_all(out)?;
-
-    let wanted: Vec<_> = VARIANTS
-        .iter()
-        .filter(|(name, cpu)| match filter {
-            Some(f) => name.contains(f) || cpu.contains(f),
-            None => true,
-        })
-        .collect();
-    if wanted.is_empty() {
-        let names: Vec<_> = VARIANTS.iter().map(|(n, c)| format!("{n} ({c})")).collect();
-        anyhow::bail!(
-            "no variant matches {:?}; this project builds: {}",
-            filter.unwrap_or_default(),
-            names.join(", ")
-        );
-    }
-
-    for &&(name, cpu) in &wanted {
-        // A target directory per level. Sharing one would make every variant a full
-        // rebuild, because changing RUSTFLAGS invalidates the whole cache.
-        let target_dir = PathBuf::from("target/variants").join(cpu);
-        println!("\n=== {name}: target-cpu={cpu} ===");
-        let status = Command::new(env!("CARGO"))
-            .args(["xtask", "bundle", PACKAGE, "--release"])
-            .env("RUSTFLAGS", format!("-C target-cpu={cpu}"))
-            .env("CARGO_TARGET_DIR", &target_dir)
-            .status()?;
-        if !status.success() {
-            anyhow::bail!("{name}: bundling failed ({status})");
-        }
-
-        // What the bundler produced is found rather than named. It takes the bundle's name
-        // from `bundler.toml` (ADR-0055) and the architecture directory from the platform,
-        // and neither is this function's to know: it renames one bundle per instruction set
-        // and has no opinion on what it was called first.
-        let built = target_dir.join("bundled");
-        copy(
-            &sole_with_extension(&built, "clap")?,
-            &out.join(format!("{name}.clap")),
-        )?;
-
-        // A VST3 bundle is a directory whose inner binary is named after it, so renaming one
-        // means renaming both. The inner name's extension is the platform's, not the
-        // bundle's — `.so` on Linux, none on macOS — so it is carried over from the file
-        // found rather than written down.
-        let contents = sole_with_extension(&built, "vst3")?.join("Contents");
-        let arch = sole_directory(&contents)?;
-        let library = sole_file(&arch)?;
-        let into = out
-            .join(format!("{name}.vst3"))
-            .join("Contents")
-            .join(arch.file_name().expect("a directory has a name"));
-        std::fs::create_dir_all(&into)?;
-        copy(&library, &into.join(renamed(&library, name)))?;
-    }
-
-    println!("\n  Both bundles are in target/bundled/.");
-    println!("  Install ONE of them. They share a VST3 class id and a CLAP id on purpose,");
-    println!("  so a project saved with either opens with the other — which also means a");
-    println!("  host offered both will list one plugin twice.");
-    Ok(())
-}
-
-/// The one entry of `of` whose name ends in `.{extension}`.
-fn sole_with_extension(of: &Path, extension: &str) -> nice_plug_xtask::Result<PathBuf> {
-    sole(of, &format!("one .{extension}"), |path| {
-        path.extension().is_some_and(|e| e == extension)
-    })
-}
-
-/// The one plain file in `of`, whatever it is called.
-fn sole_file(of: &Path) -> nice_plug_xtask::Result<PathBuf> {
-    sole(of, "one file", |path| path.is_file())
-}
-
-/// `from` under a new stem, keeping whatever extension it had.
-fn renamed(from: &Path, stem: &str) -> PathBuf {
-    let mut name = PathBuf::from(stem);
-    if let Some(extension) = from.extension() {
-        name.set_extension(extension);
-    }
-    name
-}
-
-fn sole(
-    of: &Path,
-    expected: &str,
-    mut wanted: impl FnMut(&Path) -> bool,
-) -> nice_plug_xtask::Result<PathBuf> {
-    let mut found: Vec<PathBuf> = std::fs::read_dir(of)
-        .map_err(|e| anyhow::anyhow!("reading {}: {e}", of.display()))?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|path| wanted(path))
-        .collect();
-    match found.len() {
-        1 => Ok(found.remove(0)),
-        n => anyhow::bail!("expected {expected} in {}, found {n}", of.display()),
-    }
-}
-
-/// The one directory in `of`, which is how the architecture directory is found.
-fn sole_directory(of: &Path) -> nice_plug_xtask::Result<PathBuf> {
-    sole(of, "one architecture directory", |path| path.is_dir())
-}
-
-fn copy(from: &Path, to: &Path) -> nice_plug_xtask::Result<()> {
-    std::fs::copy(from, to)
-        .map(|_| ())
-        .map_err(|e| anyhow::anyhow!("copying {} to {}: {e}", from.display(), to.display()))
 }
