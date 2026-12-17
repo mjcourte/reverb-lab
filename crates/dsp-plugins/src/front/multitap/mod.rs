@@ -729,7 +729,7 @@ impl MultitapParams {
             medium: TapMedium::default(),
             sweep: TapSweep::default(),
 
-            input: EnumParam::new("Delay Input", InputMode::Mono),
+            input: EnumParam::new("Input", InputMode::Mono),
 
             duck_amount: FloatParam::new(
                 "Duck",

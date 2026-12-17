@@ -24,6 +24,7 @@
 //! group, with its resolve and its panel drawers beside it; this plugin nests the group
 //! twice and calls each of those twice.
 
+pub(crate) mod help;
 mod presets;
 #[cfg(test)]
 mod tests;
@@ -136,7 +137,7 @@ impl Default for MegaParams {
 
         Self {
             editor_state: default_state(),
-            input: EnumParam::new("Delay Input", InputMode::Mono),
+            input: EnumParam::new("Input", InputMode::Mono),
             a,
             b,
             a_cross: TapCross::default(),

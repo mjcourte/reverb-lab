@@ -12,6 +12,7 @@
 //! `dsp-core/src/effects/README.md` for why the phaser is a separate plugin, ADR-0053 and
 //! issue No. 74 for why the presets are a local table.
 
+pub(crate) mod help;
 mod presets;
 mod sweep;
 #[cfg(test)]

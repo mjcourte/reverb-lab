@@ -42,6 +42,7 @@
 //! ticket, and ADR-0053 and issue #74 are why the presets are a local table.
 
 mod cycle;
+pub(crate) mod help;
 mod presets;
 #[cfg(test)]
 mod tests;

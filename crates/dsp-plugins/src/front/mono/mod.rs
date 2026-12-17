@@ -204,7 +204,7 @@ impl MonoParams {
         Self {
             editor_state: default_state(),
 
-            input: EnumParam::new("Delay Input", InputMode::Mono),
+            input: EnumParam::new("Input", InputMode::Mono),
 
             time: FloatParam::new(
                 "Delay Time",

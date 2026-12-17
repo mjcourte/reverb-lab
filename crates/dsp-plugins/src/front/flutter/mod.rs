@@ -40,6 +40,7 @@ use nice_plug_egui::{
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
+pub(crate) mod help;
 mod presets;
 
 pub use presets::{Preset, PRESETS};

@@ -55,14 +55,14 @@ ADR-0055).
 | `engine.rs` | the one resolve from parameters to `Settings`, and the render |
 | `front/` | one module per exported plugin |
 
-`editor`, `assets`, `background`, `help` and `raster` are the panel's own, `presets` turns a
+`editor`, `assets`, `background`, `help/` and `raster` are the panel's own, `presets` turns a
 resolved core preset into parameters, and `headless` draws any panel without a host (R48).
 `MAX_DELAY_SECS` and `MAX_PREDELAY_MS` sit at the root because all four tiers reach for them:
 a range promises them, the tempo clamp respects them, and `prepare` allocates against them.
 `lib.rs` re-exports the public types flat, so the tiers are a reading order for this crate and
 not a tax on `xtask`.
 
-Two of these need their reason stated rather than inferred.
+Three of these need their reason stated rather than inferred.
 
 **A group is the unit a front end composes**, and `#[nested]` inlines its fields without
 prefixing their ids, so regrouping cannot change what a saved project reads back. A group no
@@ -75,11 +75,16 @@ down for the group rather than across for the front end, and the sibling modules
 listing of what the suite exports rather than a hierarchy to read.
 
 Each is a directory of `mod.rs`, `presets.rs` and `tests.rs`, plus whatever else it alone
-needs — `voices.rs` for the Micropitch, `sweep.rs` for the Modulation. The Lab and the
-Reverb were single files until they had presets and tests worth separating; their preset
+needs: `help.rs` where it shows a control no other plugin does, `voices.rs` for the
+Micropitch, `sweep.rs` for the Modulation. The Lab and the Reverb were single files until
+they had presets and tests worth separating; their preset
 modules hold no table, because these two play the core's own presets rather than a list of
 their own, but they are still where the two decisions about them live: which presets are
 this panel's, and which of its groups a load may write.
+
+**Hover text sits beside the control it explains.** `help/` holds one table per component: the ducker, the output stage, the delay line, the tap grid, the network, the feed matrix. A control that one plugin alone shows is explained in that plugin's own `front/<name>/help.rs`. The lookup searches every table in turn, so a name belongs to one table only, and `no_parameter_is_explained_twice` is what holds that. One table for all thirteen plugins is what this replaces: the suite registers 197 control names and 78 of them appear in more than one plugin, so a complete table per plugin would be 274 entries for 197 facts, while one table for everything hid the two mistakes below. `GateGroup`, `TremGroup`'s sends and the tap spine have no panel that offers them; their text sits with the component regardless, because the groups do.
+
+Two entries were wrong for most of the plugins that drew them. `Delay Input` was the Lab's input-focus knob and the four delay plugins' Mono/Stereo menu under one name, so four panels explained a knob they do not have; the menu is now `Input`, which is what those panels already labelled it, and the id is untouched so saved sessions keep their values. `Delay Feedback` described the Dual Delay's left line and its link to every plugin with feedback, the Mono Delay included, which has one line and nothing to link it to.
 
 ## What this crate does not decide
 

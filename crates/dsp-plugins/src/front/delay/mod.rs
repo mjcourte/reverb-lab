@@ -297,7 +297,7 @@ impl DelayParams {
         Self {
             editor_state: default_state(),
 
-            input: EnumParam::new("Delay Input", InputMode::Mono),
+            input: EnumParam::new("Input", InputMode::Mono),
 
             time_l: time_param("Delay Time L", 350.0),
             time_r: time_param("Delay Time R", 525.0),

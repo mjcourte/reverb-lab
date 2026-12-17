@@ -34,6 +34,7 @@
 //! `--bin sidebands` has the figures and `dsp-core/src/effects/README.md` says why they
 //! are left in rather than oversampled away.
 
+pub(crate) mod help;
 mod presets;
 #[cfg(test)]
 mod tests;

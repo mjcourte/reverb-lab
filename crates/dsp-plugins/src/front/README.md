@@ -29,6 +29,8 @@ of what the suite exports rather than a hierarchy to read.
 - **A front end's own page** is the standing description of that plugin. It is rewritten in
   place when the plugin changes, because it describes what is true now.
 - **A decision about more than one front end** is a section below, in this file.
+- **A control's hover text** is this plugin's `help.rs` when it is the only plugin showing
+  that control, and `src/help/`, beside the component, when more than one shows it.
 - **A decision about a component** is a section in that component's folder, under
   `crates/dsp-core/src/`. A page here that says "because X" cites the path.
 - **A decision that governs more than one crate** is still an ADR, in `docs/adr/`, and there

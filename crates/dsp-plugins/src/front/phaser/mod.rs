@@ -16,6 +16,7 @@
 //! on Modulation's axis, ADR-0029 for why the sweep is knobs and not a mode switch, and
 //! issue No. 74 for why the presets are a local table of figures.
 
+pub(crate) mod help;
 mod notch;
 mod presets;
 #[cfg(test)]
