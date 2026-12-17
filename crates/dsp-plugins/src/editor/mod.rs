@@ -3,6 +3,7 @@
 //! | file | what |
 //! | --- | --- |
 //! | `metrics` | every size, and the height model the window comes from |
+//! | `theme` | every colour, and the `Visuals` the panels read them through |
 //! | `chrome` | the window, the ground, and the box a run of rows sits in |
 //! | `layout` | a row of sections ending level, and a centred run |
 //! | `widgets` | the controls a parameter gets |
@@ -25,6 +26,7 @@ mod meter;
 mod metrics;
 mod scope;
 mod sweep;
+mod theme;
 mod userbank;
 mod widgets;
 
@@ -43,6 +45,7 @@ pub(crate) use metrics::{
 };
 pub(crate) use scope::{lfo_cycle, scope, Scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_view, Sweep, SweepVoice};
+pub(crate) use theme::{tinted, visuals, Tint};
 pub(crate) use userbank::user_bank_row;
 pub(crate) use widgets::{
     choice, choice_row, group, knob, knob_enabled, knob_linked, knob_switched, knobs, picker,

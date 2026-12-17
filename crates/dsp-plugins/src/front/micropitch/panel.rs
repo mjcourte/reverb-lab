@@ -6,7 +6,7 @@ use super::presets::PRESETS;
 use super::voices::{detune_trace, voice_setting, VOICES};
 use crate::editor::{
     cell_width, centred, chrome, group, knob, knobs, preset_menu, scope, section, section_row,
-    title, user_bank_row, Scope, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    tinted, title, user_bank_row, Scope, Tint, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -96,28 +96,29 @@ pub fn panel(
             // A group per control with the voices inside it, which is the delay panel's
             // idiom: the caption says what the pair is and the knobs under it say which
             // voice. They are V1 and V2 rather than L and R because a voice is placed by
-            // its own Pan and is not a channel; hard apart is only where they start.
+            // its own Pan and is not a channel; hard apart is only where they start. The
+            // colour is what carries a voice across four groups and into the picture.
             row.section("Voices", |ui| {
                 knobs(ui, |ui| {
                     group(ui, "Detune", VOICES, |ui| {
-                        knob(ui, "V1", &p.cents_1, setter);
-                        knob(ui, "V2", &p.cents_2, setter);
+                        tinted(ui, Tint::voice(0), |ui| knob(ui, "V1", &p.cents_1, setter));
+                        tinted(ui, Tint::voice(1), |ui| knob(ui, "V2", &p.cents_2, setter));
                     });
                     group(ui, "Delay", VOICES, |ui| {
-                        knob(ui, "V1", &p.delay_1, setter);
-                        knob(ui, "V2", &p.delay_2, setter);
+                        tinted(ui, Tint::voice(0), |ui| knob(ui, "V1", &p.delay_1, setter));
+                        tinted(ui, Tint::voice(1), |ui| knob(ui, "V2", &p.delay_2, setter));
                     });
                     // One voice at zero is a single detune against the dry, which is why
                     // this is a level per voice rather than a balance between them.
                     group(ui, "Level", VOICES, |ui| {
-                        knob(ui, "V1", &p.level_1, setter);
-                        knob(ui, "V2", &p.level_2, setter);
+                        tinted(ui, Tint::voice(0), |ui| knob(ui, "V1", &p.level_1, setter));
+                        tinted(ui, Tint::voice(1), |ui| knob(ui, "V2", &p.level_2, setter));
                     });
                     // Both in the centre is the mono setting: a detune that is still a
                     // detune after the sides are summed.
                     group(ui, "Pan", VOICES, |ui| {
-                        knob(ui, "V1", &p.pan_1, setter);
-                        knob(ui, "V2", &p.pan_2, setter);
+                        tinted(ui, Tint::voice(0), |ui| knob(ui, "V1", &p.pan_1, setter));
+                        tinted(ui, Tint::voice(1), |ui| knob(ui, "V2", &p.pan_2, setter));
                     });
                 });
             });
@@ -140,11 +141,12 @@ pub fn panel(
                 let traces: Vec<Trace<'_>> = trace
                     .voices
                     .iter()
-                    .map(|points| Trace {
-                        points,
-                        // Both voices are the subject here: there are two of them and
-                        // the point is what they do to each other.
+                    .enumerate()
+                    // Both voices are the subject here: there are two of them and the
+                    // point is what they do to each other, so neither fades.
+                    .map(|(i, points)| Trace {
                         weight: 1.0,
+                        ..Trace::voice(points, i)
                     })
                     .collect();
                 scope(
@@ -160,12 +162,16 @@ pub fn panel(
                     },
                 );
                 ui.add_space(SCOPE_KNOB_GAP);
+                // One drift for both voices, so every track carries both their
+                // colours, which is the same thing the picture above says.
                 centred(ui, SCOPE_WIDTH, cell_width(5), |ui| {
-                    knob(ui, "Depth", &p.mod_depth, setter);
-                    knob(ui, "Rate", &p.mod_rate, setter);
-                    knob(ui, "Shape", &p.mod_shape, setter);
-                    knob(ui, "Skew", &p.mod_skew, setter);
-                    knob(ui, "Jitter", &p.mod_jitter, setter);
+                    tinted(ui, Tint::shared(&[0, 1]), |ui| {
+                        knob(ui, "Depth", &p.mod_depth, setter);
+                        knob(ui, "Rate", &p.mod_rate, setter);
+                        knob(ui, "Shape", &p.mod_shape, setter);
+                        knob(ui, "Skew", &p.mod_skew, setter);
+                        knob(ui, "Jitter", &p.mod_jitter, setter);
+                    });
                 });
             });
         });

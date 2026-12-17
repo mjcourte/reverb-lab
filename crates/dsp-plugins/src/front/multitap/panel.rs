@@ -8,8 +8,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs,
-    picker, pills, preset_menu, section, sweep_view, title, user_bank_row, Sweep, SweepVoice,
-    UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    picker, pills, preset_menu, section, sweep_view, tinted, title, user_bank_row, Sweep,
+    SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
@@ -218,7 +218,10 @@ pub(crate) fn engine_taps(
                         let text = label
                             .map(|l| l.to_string())
                             .unwrap_or_else(|| format!("T{}", i + 1));
-                        knob_enabled(ui, &text, pick(tap), setter, i < live);
+                        // A column is a tap, and the trace above it is the same tap.
+                        tinted(ui, Tint::voice(i), |ui| {
+                            knob_enabled(ui, &text, pick(tap), setter, i < live);
+                        });
                     }
                 });
             };
@@ -237,7 +240,9 @@ pub(crate) fn engine_taps(
                     row(ui, Some(&format!("Send {near}")), |t| t.3);
                     grid_row(ui, 0.0, |ui| {
                         for (i, send) in c.sends().into_iter().enumerate() {
-                            knob_enabled(ui, &format!("Send {far}"), send, setter, i < live);
+                            tinted(ui, Tint::voice(i), |ui| {
+                                knob_enabled(ui, &format!("Send {far}"), send, setter, i < live);
+                            });
                         }
                     });
                 }
@@ -252,7 +257,11 @@ pub(crate) fn engine_taps(
             // the row of pans above is heard at all, so it reads as the grid's
             // own footer.
             grid_row(ui, 0.0, |ui| {
-                knob(ui, "Spread", &e.tap_spread, setter);
+                // It decides whether the row of pans above is heard at all, so it moves
+                // every tap and shows a band for each.
+                tinted(ui, Tint::shared(&[0, 1, 2, 3]), |ui| {
+                    knob(ui, "Spread", &e.tap_spread, setter);
+                });
             });
         });
     });
@@ -271,19 +280,23 @@ pub(crate) fn engine_mod(
         // the curve underneath it, as the Dual Delay and Modulation lay them
         // out. No Stereo here: the Phase row in the grid is where a tap says
         // where it reads the sweep.
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                knob(ui, "Depth", &s.mod_depth, setter);
-                knob(ui, "Rate", &s.mod_rate, setter);
-            });
-            ui.vertical(|ui| {
-                tap_sweep(ui, e, s, bpm);
-                ui.add_space(SCOPE_KNOB_GAP);
-                centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
-                    knob(ui, "Shape", &s.mod_shape, setter);
-                    knob(ui, "Skew", &s.mod_skew, setter);
-                    knob(ui, "Bias", &s.mod_bias, setter);
-                    knob(ui, "Jitter", &s.mod_jitter, setter);
+        // One oscillator, read by every tap at its own phase, so this box carries a band
+        // per tap and the per-tap Depth and Phase rows in the grid carry one each.
+        tinted(ui, Tint::shared(&[0, 1, 2, 3]), |ui| {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    knob(ui, "Depth", &s.mod_depth, setter);
+                    knob(ui, "Rate", &s.mod_rate, setter);
+                });
+                ui.vertical(|ui| {
+                    tap_sweep(ui, e, s, bpm);
+                    ui.add_space(SCOPE_KNOB_GAP);
+                    centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
+                        knob(ui, "Shape", &s.mod_shape, setter);
+                        knob(ui, "Skew", &s.mod_skew, setter);
+                        knob(ui, "Bias", &s.mod_bias, setter);
+                        knob(ui, "Jitter", &s.mod_jitter, setter);
+                    });
                 });
             });
         });

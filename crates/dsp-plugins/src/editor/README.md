@@ -1,6 +1,6 @@
 # editor
 
-The panels, and the widgets they are drawn from. `lab.rs` is the Lab's layout, what the panels are and what goes in them; `metrics.rs` is every size and the height model that has to agree with it; `chrome.rs` is the window and the box a run of rows sits in; `widgets/` is the primitives each panel is built from. `meter`, `scope`, `sweep` and `userbank` are the widgets with geometry of their own and no stake in the layout.
+The panels, and the widgets they are drawn from. `lab.rs` is the Lab's layout, what the panels are and what goes in them; `metrics.rs` is every size and the height model that has to agree with it; `theme.rs` is every colour and the `Visuals` the panels read them through; `chrome.rs` is the window and the box a run of rows sits in; `widgets/` is the primitives each panel is built from. `meter`, `scope`, `sweep` and `userbank` are the widgets with geometry of their own and no stake in the layout.
 
 Four primitives, and which one a parameter gets is a rule nothing enforces:
 
@@ -44,6 +44,18 @@ PNG's filters predict a pixel from its neighbours, and high-frequency noise is t
 A panel repaints at whatever rate the host and the display agree on, so a meter falling by a fixed step per frame empties faster on a 144 Hz screen than on a 60 Hz one. A fall quoted in decibels a second needs the block's duration, and the audio thread is the only place that knows it.
 
 ## Decisions
+
+### The stylesheet is egui's own, and a tint names the voices it moves
+
+The editor had no theme because nobody wrote one, not because it decided against one. egui already ships the stylesheet: `Style` and `Visuals`, which a knob track, a border and a label all read through `ui.visuals()` without naming a colour. So `theme.rs` populates one rather than inventing a second format beside it, which would be the `egui_flex` mistake `DEAD-ENDS.md` records in another dimension: a second sizing model beside the one that works.
+
+The palette is **Okabe-Ito**, the colour-blind-safe qualitative set, because distinguishable is the entire requirement. A set of traces says which voice is which by colour alone, and a palette picked by eye says it only to an eye like the one that picked it. Two of the eight are unused: black, the ground being black already, and yellow, which at this stroke is brighter than the labels beside it. The accent is the palette's blue rather than its sky blue, because the accent sits behind white text in a chosen pill; sky blue is the first voice instead, where it is a line on a dark box and wants to be bright.
+
+**A tint is an association and not decoration.** A trace drawn in one and a knob lit with it are the same voice, which is what lets a four-tap picture be read against the grid under it. A control that moves more than one voice carries one band per voice across its track, rather than a separate colour meaning "several": "this moves the left and the right" is a more useful sentence than "this moves everything", and it is the one the picture above is already saying. Four bands, because the widest grid here is four taps and a band thinner than a point stops being a band.
+
+The tint is **ambient**. `tinted` sets it for a run of controls, so a knob, a pill and a switch all follow without taking a colour argument, where the alternative was a second knob for every combination of a tint and the three things a knob already varies by. It sets and restores rather than opening a child `Ui`, for the reason `widgets/knob.rs` gives about `add_enabled_ui`: a child cannot say how wide it is until its contents are in, so a run of knobs inside one stops wrapping.
+
+What keeps the palette meaning anything is a test. egui's dark theme carries blues of its own that nobody here chose, in the hyperlink, the text cursor and the ring around a selection, and they are barely seen, which is the reason to deal with them rather than to leave them: a second blue beside the palette's would have been found by eye on the one day it mattered. `no_colour_in_the_visuals_is_one_the_palette_did_not_choose` walks every colour in the `Visuals` and asks that each is grey, which is the chrome, or one the palette chose.
 
 ### A panel owns its voices and its table, and nothing else about a picture or a menu
 

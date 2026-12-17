@@ -86,7 +86,6 @@ pub(crate) const SHAPE_KNOBS: usize = 4;
 /// much of the ground shows through it, and the gap to the next panel down.
 pub(super) const PANEL_MARGIN: f32 = 8.0;
 pub(super) const PANEL_RADIUS: u8 = 6;
-pub(super) const PANEL_ALPHA: u8 = 150;
 pub(crate) const PANEL_GAP: f32 = 10.0;
 
 /// Between a panel title and whatever shares its row.
@@ -145,18 +144,6 @@ pub(super) const COLUMN_WIDTH: f32 = PANEL_WIDTH + 2.0 * (PANEL_MARGIN + PANEL_S
 /// arithmetic beside the constants it is made of.
 #[allow(dead_code)]
 pub(super) const CONTENT_WIDTH: u32 = (COLUMNS_WIDTH + 2.0 * WINDOW_MARGIN as f32) as u32;
-
-/// The ground the whole editor is drawn on.
-///
-/// Flat. It was a 2-bit noise field baked in as a 2.9 MB PNG and uploaded as a seven
-/// megabyte texture, which is gone for two reasons: the texture was cached for the life of
-/// the editor and did not survive the graphics context being recreated, so a host that
-/// reset the device left the editor on bare grey until it was reopened; and the artwork
-/// was most of the binary.
-///
-/// The value is what the old missing-artwork fallback used, so this is the ground the
-/// editor already fell back to whenever the file would not decode.
-pub(crate) const GROUND: egui::Color32 = egui::Color32::from_gray(32);
 
 /// The window the Lab opens at.
 ///

@@ -149,13 +149,10 @@ pub fn panel(
                     ui,
                     &[
                         Trace {
-                            points: &right,
                             weight: 0.45,
+                            ..Trace::plain(&right)
                         },
-                        Trace {
-                            points: &left,
-                            weight: 1.0,
-                        },
+                        Trace::plain(&left),
                     ],
                     &Scope {
                         size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),

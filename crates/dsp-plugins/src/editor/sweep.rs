@@ -83,7 +83,7 @@ pub(crate) fn sweep_view(
         .rows
         .iter()
         .enumerate()
-        .map(|(i, points)| Trace::fading(points, i))
+        .map(|(i, points)| Trace::voice(points, i))
         .collect();
     scope(
         ui,

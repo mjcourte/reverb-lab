@@ -81,6 +81,7 @@ fn toggle_switch(ui: &mut egui::Ui, param: &BoolParam, setter: &ParamSetter) {
 pub(crate) fn corner_switch(
     ui: &egui::Ui,
     dial: egui::Rect,
+    dial_id: egui::Id,
     param: &BoolParam,
     setter: &ParamSetter,
 ) {
@@ -88,7 +89,10 @@ pub(crate) fn corner_switch(
         dial.left_top() + egui::vec2(-SWITCH_LIFT, 0.0),
         egui::Vec2::splat(SWITCH_SIZE),
     );
-    let id = ui.scope_id().with(("corner-switch", param.name()));
+    // The dial's own id and not the parameter's name: two dials in one row can be
+    // handed the same switch, which the swatch does to draw it off beside on, and a name
+    // would make them one widget.
+    let id = dial_id.with("corner-switch");
     let response = ui.interact(rect, id, egui::Sense::click());
 
     if response.clicked() {

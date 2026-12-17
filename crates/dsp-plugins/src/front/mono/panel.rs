@@ -5,8 +5,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, picker,
-    preset_menu, section_row, sweep_view, title, user_bank_row, Sweep, SweepVoice, UserBank,
-    PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    preset_menu, section_row, sweep_view, tinted, title, user_bank_row, Sweep, SweepVoice, Tint,
+    UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
@@ -144,19 +144,23 @@ pub fn panel(
                     // the curve underneath it, as the Dual Delay and Modulation lay them
                     // out. No Stereo: that control offsets one line's sweep against the
                     // other's, and there is one line.
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            knob(ui, "Depth", &p.mod_depth, setter);
-                            knob(ui, "Rate", &p.mod_rate, setter);
-                        });
-                        ui.vertical(|ui| {
-                            line_sweep(ui, p);
-                            ui.add_space(SCOPE_KNOB_GAP);
-                            centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
-                                knob(ui, "Shape", &p.mod_shape, setter);
-                                knob(ui, "Skew", &p.mod_skew, setter);
-                                knob(ui, "Bias", &p.mod_bias, setter);
-                                knob(ui, "Jitter", &p.mod_jitter, setter);
+                    // Every control here moves the one line, and the picture draws it in
+                    // the first voice's colour, so the knobs carry it too.
+                    tinted(ui, Tint::voice(0), |ui| {
+                        ui.horizontal_top(|ui| {
+                            ui.vertical(|ui| {
+                                knob(ui, "Depth", &p.mod_depth, setter);
+                                knob(ui, "Rate", &p.mod_rate, setter);
+                            });
+                            ui.vertical(|ui| {
+                                line_sweep(ui, p);
+                                ui.add_space(SCOPE_KNOB_GAP);
+                                centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
+                                    knob(ui, "Shape", &p.mod_shape, setter);
+                                    knob(ui, "Skew", &p.mod_skew, setter);
+                                    knob(ui, "Bias", &p.mod_bias, setter);
+                                    knob(ui, "Jitter", &p.mod_jitter, setter);
+                                });
                             });
                         });
                     });

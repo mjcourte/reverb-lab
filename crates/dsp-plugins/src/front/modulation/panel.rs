@@ -6,7 +6,7 @@ use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
     cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, preset_menu,
-    scope, section_row, title, user_bank_row, Scope, Trace, UserBank, KNOB_WIDTH,
+    scope, section_row, tinted, title, user_bank_row, Scope, Tint, Trace, UserBank, KNOB_WIDTH,
     PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::Medium;
@@ -139,26 +139,30 @@ pub fn panel(
                 // lay themselves out side by side.
                 ui.vertical(|ui| {
                     let voices = p.voices();
+                    // A column is a voice, and so is a curve in the picture beside it. The
+                    // dry is not one of them and keeps the accent.
                     grid_row(ui, 0.0, |ui| {
                         knob(ui, "Dry", &p.dry_level, setter);
                         for (i, (level, _, _, _)) in voices.iter().enumerate() {
-                            knob(ui, &format!("V{}", i + 1), *level, setter);
+                            tinted(ui, Tint::voice(i), |ui| {
+                                knob(ui, &format!("V{}", i + 1), *level, setter)
+                            });
                         }
                     });
                     grid_row(ui, 0.0, |ui| {
                         knob(ui, "Bal", &p.dry_pan, setter);
-                        for (_, pan, _, _) in voices.iter() {
-                            knob(ui, "Pan", *pan, setter);
+                        for (i, (_, pan, _, _)) in voices.iter().enumerate() {
+                            tinted(ui, Tint::voice(i), |ui| knob(ui, "Pan", *pan, setter));
                         }
                     });
                     grid_row(ui, KNOB_WIDTH, |ui| {
-                        for (_, _, depth, _) in voices.iter() {
-                            knob(ui, "Depth", *depth, setter);
+                        for (i, (_, _, depth, _)) in voices.iter().enumerate() {
+                            tinted(ui, Tint::voice(i), |ui| knob(ui, "Depth", *depth, setter));
                         }
                     });
                     grid_row(ui, KNOB_WIDTH, |ui| {
-                        for (_, _, _, phase) in voices.iter() {
-                            knob(ui, "Phase", *phase, setter);
+                        for (i, (_, _, _, phase)) in voices.iter().enumerate() {
+                            tinted(ui, Tint::voice(i), |ui| knob(ui, "Phase", *phase, setter));
                         }
                     });
                 });
@@ -178,7 +182,7 @@ pub fn panel(
                         .voices
                         .iter()
                         .enumerate()
-                        .map(|(i, points)| Trace::fading(points, i))
+                        .map(|(i, points)| Trace::voice(points, i))
                         .collect();
                     scope(
                         ui,
@@ -198,11 +202,15 @@ pub fn panel(
                     // four knobs are narrower than the box above them, and left-aligned
                     // they read as a column that ran out rather than as a row belonging
                     // to the whole picture.
+                    // One oscillator behind all four voices, so each track carries all
+                    // four colours and says so without a caption.
                     centred(ui, SCOPE_WIDTH, cell_width(SHAPE_KNOBS), |ui| {
-                        knob(ui, "Shape", &p.sweep_shape, setter);
-                        knob(ui, "Skew", &p.sweep_skew, setter);
-                        knob(ui, "Bias", &p.sweep_bias, setter);
-                        knob(ui, "Jitter", &p.sweep_jitter, setter);
+                        tinted(ui, Tint::shared(&[0, 1, 2, 3]), |ui| {
+                            knob(ui, "Shape", &p.sweep_shape, setter);
+                            knob(ui, "Skew", &p.sweep_skew, setter);
+                            knob(ui, "Bias", &p.sweep_bias, setter);
+                            knob(ui, "Jitter", &p.sweep_jitter, setter);
+                        });
                     });
                 });
             });

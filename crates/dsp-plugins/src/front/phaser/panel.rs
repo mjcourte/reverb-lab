@@ -136,12 +136,10 @@ pub fn panel(
                     .rows
                     .iter()
                     .enumerate()
-                    .map(|(i, points)| Trace {
-                        points,
-                        // The left channel is the subject and the right is context, so it
-                        // fades rather than competes.
-                        weight: 1.0 - 0.3 * i as f32,
-                    })
+                    // The left channel is the subject and the right is context, so it
+                    // fades rather than competes. Untinted: these are two channels of one
+                    // sweep, not two voices with knobs of their own.
+                    .map(|(i, points)| Trace::fading(points, i))
                     .collect();
                 scope(
                     ui,

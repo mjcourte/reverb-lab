@@ -7,6 +7,7 @@
 use nice_plug_egui::resizable_window::ResizableWindow;
 
 use super::metrics::*;
+use super::theme::{self, GROUND, PANEL_FILL, PANEL_SHADOW};
 
 /// A titled group of rows, on a panel of its own.
 ///
@@ -123,27 +124,18 @@ pub(crate) fn panel_widths() -> Vec<Panel> {
     PANELS.with(|w| w.borrow().clone())
 }
 
-/// The frame every section sits in.
-///
-/// Darker than the ground by an alpha rather than by a colour, so the panel reads as a
-/// recess in it. One finish, which `chrome` pins the visuals to.
+/// The frame every section sits in. Its colours are `theme.rs`.
 pub(super) fn panel() -> egui::Frame {
-    let fill = egui::Color32::from_black_alpha(PANEL_ALPHA);
     egui::Frame::new()
-        .fill(fill)
+        .fill(PANEL_FILL)
         .inner_margin(PANEL_MARGIN)
         .corner_radius(PANEL_RADIUS)
-        // A hairline of the opposite tone, which stops two stacked panels reading as one
-        // tall one where their shadows overlap.
-        .stroke(egui::Stroke::new(
-            PANEL_STROKE,
-            egui::Color32::from_white_alpha(18),
-        ))
+        .stroke(egui::Stroke::new(PANEL_STROKE, theme::panel_hairline()))
         .shadow(egui::epaint::Shadow {
             offset: [0, 2],
             blur: 10,
             spread: 0,
-            color: egui::Color32::from_black_alpha(160),
+            color: PANEL_SHADOW,
         })
 }
 
@@ -216,10 +208,8 @@ pub(crate) fn chrome(
         // `CentralPanel` and a central panel fills its rect with `panel_fill` before the
         // closure runs. Painted before any widget, so everything lands on top.
         //
-        // Dark whatever the host asked for: the panels, their hairlines and the text are
-        // all built for a dark ground, and a host reporting a light theme would otherwise
-        // put light panels and dark text over this.
-        ui.visuals_mut().dark_mode = true;
+        // Whatever the host asked for, the editor's own palette wins. See `theme.rs`.
+        *ui.visuals_mut() = theme::visuals();
         ui.painter()
             .rect_filled(ui.ctx().content_rect(), 0.0, GROUND);
 

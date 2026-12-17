@@ -5,6 +5,7 @@
 //! drawing, and tuning how it looks touches nothing else.
 
 use super::metrics::END_SIZE;
+use super::theme::Tint;
 
 /// How many points a caller draws per cycle of whatever it is tracing.
 ///
@@ -17,10 +18,13 @@ pub(crate) const SCOPE_POINTS: usize = 192;
 /// One curve the [`scope`] draws: a y value per point, evenly spaced across the window.
 pub(crate) struct Trace<'a> {
     pub points: &'a [f32],
-    /// How strongly to draw it, `0.0..=1.0`. The first voice is drawn at one and the rest
-    /// fade, so a four-voice picture reads as one shape with three shadows rather than as
-    /// four curves competing to be the subject.
+    /// How strongly to draw it, `0.0..=1.0`. A trace drawn under another fades, so a
+    /// picture reads as one shape with shadows rather than as curves competing to be the
+    /// subject.
     pub weight: f32,
+    /// Which voice it is, or `None` for a picture whose curves are not voices: the
+    /// tremolo's two bands, a carrier against what it rides on.
+    pub tint: Option<Tint>,
 }
 
 /// How much dimmer each voice is drawn than the one before it.
@@ -32,11 +36,36 @@ pub(crate) struct Trace<'a> {
 const TRACE_FADE: f32 = 0.2;
 
 impl<'a> Trace<'a> {
+    /// A curve on its own: full weight, no voice to name.
+    pub fn plain(points: &'a [f32]) -> Self {
+        Trace {
+            points,
+            weight: 1.0,
+            tint: None,
+        }
+    }
+
     /// The `i`th curve of a set, faded so the first reads as the subject.
+    ///
+    /// Untinted. A picture whose curves are voices wants [`Trace::voice`] instead, which is
+    /// the same curve saying which knobs move it.
     pub fn fading(points: &'a [f32], i: usize) -> Self {
         Trace {
             points,
             weight: 1.0 - TRACE_FADE * i as f32,
+            tint: None,
+        }
+    }
+
+    /// The `i`th voice of a set: faded as above, and carrying that voice's colour.
+    ///
+    /// The fade and the colour both say the same thing, which is deliberate. Colour alone
+    /// is the one channel some readers do not have, and that is the whole argument for the
+    /// palette this draws from: `theme.rs`.
+    pub fn voice(points: &'a [f32], i: usize) -> Self {
+        Trace {
+            tint: Some(Tint::voice(i)),
+            ..Trace::fading(points, i)
         }
     }
 }
@@ -138,9 +167,9 @@ pub(crate) fn scope(ui: &mut egui::Ui, traces: &[Trace<'_>], spec: &Scope<'_>) {
             points,
             egui::Stroke::new(
                 1.5,
-                visuals
-                    .selection
-                    .bg_fill
+                trace
+                    .tint
+                    .map_or(visuals.selection.bg_fill, |t| t.lead())
                     .gamma_multiply(trace.weight.clamp(0.15, 1.0)),
             ),
         ));

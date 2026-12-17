@@ -9,6 +9,7 @@
 use nice_plug::prelude::*;
 
 use super::super::metrics::{cell_width, GROUP_CAPTION_HEIGHT, ROW_SPACING};
+use super::super::theme;
 use super::switch::corner_switch;
 use super::text::{explain, secondary, tertiary};
 
@@ -227,7 +228,7 @@ fn knob_inner<P: Param>(
         // often what would *undo* the dimming, so a disabled cell including it would be a
         // knob greyed out by a link with no way to unlink it.
         if let Some(switch) = switch {
-            corner_switch(ui, rect, switch, setter);
+            corner_switch(ui, rect, response.id, switch, setter);
         }
         if !enabled {
             ui.disable();
@@ -435,12 +436,12 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
     let sweep = TAU * (1.0 - KNOB_GAP_TURNS);
     let start = TAU * 0.25 + (TAU - sweep) * 0.5;
 
-    let arc = |from: f32, to: f32, width: f32, colour: egui::Color32| {
+    let arc = |from: f32, to: f32, width: f32, at: f32, colour: egui::Color32| {
         let steps = 48;
         let points: Vec<egui::Pos2> = (0..=steps)
             .map(|i| {
                 let a = from + (to - from) * i as f32 / steps as f32;
-                centre + egui::vec2(a.cos(), a.sin()) * radius
+                centre + egui::vec2(a.cos(), a.sin()) * at
             })
             .collect();
         painter.add(egui::Shape::line(points, egui::Stroke::new(width, colour)));
@@ -452,6 +453,7 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
         start,
         start + sweep,
         KNOB_TRACK,
+        radius,
         ui.visuals().widgets.inactive.bg_fill,
     );
     // Not at zero. A polyline whose points are all the same has zero-length segments,
@@ -459,16 +461,29 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
     // rasterises as a filled square over the whole knob. Every knob at its minimum was
     // a black box until this guard went in.
     if filled > 1e-4 {
-        // The one colour here that is not already a widget visual, so it is the one that
-        // has to be greyed by hand: `interact` hands back the disabled set for everything
-        // else, and an accent arc at full strength over a greyed dial reads as enabled.
-        let accent = ui.visuals().selection.bg_fill;
-        let accent = if ui.is_enabled() {
-            accent
-        } else {
-            ui.visuals().gray_out(accent)
-        };
-        arc(start, end, KNOB_TRACK, accent);
+        // One band per voice the control moves, side by side across the track's own
+        // thickness, so a knob that moves the left line and the right says which two
+        // rather than only that it moves more than one. `theme.rs` has the argument.
+        let tint = theme::current();
+        let bands = tint.as_ref().map_or(1, |t| t.bands().len());
+        let width = KNOB_TRACK / bands as f32;
+        for band in 0..bands {
+            // The one colour here that is not already a widget visual, so it is the one
+            // that has to be greyed by hand: `interact` hands back the disabled set for
+            // everything else, and an accent arc at full strength over a greyed dial
+            // reads as enabled.
+            let colour = tint
+                .as_ref()
+                .map_or_else(|| ui.visuals().selection.bg_fill, |t| t.bands()[band]);
+            let colour = if ui.is_enabled() {
+                colour
+            } else {
+                ui.visuals().gray_out(colour)
+            };
+            // Outermost band first, each one sitting inside the last.
+            let at = radius + KNOB_TRACK * 0.5 - width * (band as f32 + 0.5);
+            arc(start, end, width, at, colour);
+        }
     }
 
     // The pointer stops short of the track so the two do not merge into a blob at the

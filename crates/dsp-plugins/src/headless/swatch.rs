@@ -15,7 +15,9 @@ use crate::raster;
 /// Add a row here when a shared widget grows a state worth looking at. Nothing reads this
 /// but the eye, so it has no test beyond compiling.
 pub fn render_swatch_png(size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String> {
-    use crate::editor::{choice_row, knob, knob_switched, knobs, section, steps, toggle};
+    use crate::editor::{
+        choice_row, knob, knob_switched, knobs, section, steps, tinted, toggle, visuals, Tint,
+    };
     use nice_plug::params::InternalParamMut;
 
     let free = crate::front::phaser::PhaserParams::default();
@@ -28,6 +30,10 @@ pub fn render_swatch_png(size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String
 
     let (width, height) = size;
     let (ctx, output, _) = frame_with((width as f32, height as f32), |ui, setter| {
+        // The same palette the panels are drawn under, which `chrome` installs and this
+        // does not go through. Without it the swatch shows egui's stock accent beside the
+        // editor's and the two are not the same blue.
+        *ui.visuals_mut() = visuals();
         ui.vertical(|ui| {
             section(ui, "knob_switched — off, on", None, |ui| {
                 knobs(ui, |ui| {
@@ -61,6 +67,25 @@ pub fn render_swatch_png(size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String
                     toggle(ui, "Sync", &free.sync, setter);
                 },
             );
+            // A band is one track divided by how many there are, so the state worth
+            // looking at is four of them beside the one band they are read against. The
+            // same parameter throughout, because the value is not what is being compared.
+            section(ui, "tint — one voice, two, four", None, |ui| {
+                knobs(ui, |ui| {
+                    tinted(ui, Tint::voice(0), |ui| {
+                        knob(ui, "V1", &free.depth, setter);
+                    });
+                    tinted(ui, Tint::voice(1), |ui| {
+                        knob(ui, "V2", &free.depth, setter);
+                    });
+                    tinted(ui, Tint::shared(&[0, 1]), |ui| {
+                        knob(ui, "Both", &free.depth, setter);
+                    });
+                    tinted(ui, Tint::shared(&[0, 1, 2, 3]), |ui| {
+                        knob(ui, "All", &free.depth, setter);
+                    });
+                });
+            });
         });
     });
 

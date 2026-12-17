@@ -9,8 +9,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_linked, knob_switched,
-    knobs, picker, preset_menu, section_row, sweep_view, title, user_bank_row, Sweep, SweepVoice,
-    UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    knobs, picker, preset_menu, section_row, sweep_view, tinted, title, user_bank_row, Sweep,
+    SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
@@ -158,35 +158,46 @@ pub fn panel(
 
             section_row(ui, "delay-lines", |row| {
                 row.section("Delay Lines", |ui| {
+                    // A column of this box is a line, and the trace beside it is the same
+                    // line: left is the first voice and right the second, throughout.
+                    let (left, right) = (Tint::voice(0), Tint::voice(1));
                     knobs(ui, |ui| {
                         // Sync sits in each cell because it speaks about that knob: on, the
                         // division drives the side and the ms knob is not in the path at
                         // all. One switch over two cells would put the cause a column from
                         // the effect.
-                        knob_switched(ui, "Time L", &p.time_l, &p.div_l, &p.sync, setter);
+                        tinted(ui, left, |ui| {
+                            knob_switched(ui, "Time L", &p.time_l, &p.div_l, &p.sync, setter)
+                        });
                         // No link holding the right at the left: this plugin is the two
                         // times, and the patch that wants one is the Multitap, which holds
                         // one by construction (`../README.md`). A preset that wants the sides
                         // together states the same figure twice.
-                        knob_switched(ui, "Time R", &p.time_r, &p.div_r, &p.sync, setter);
+                        tinted(ui, right, |ui| {
+                            knob_switched(ui, "Time R", &p.time_r, &p.div_r, &p.sync, setter)
+                        });
                     });
                     knobs(ui, |ui| {
-                        knob(ui, "Offset L", &p.offset_l, setter);
-                        knob(ui, "Offset R", &p.offset_r, setter);
+                        tinted(ui, left, |ui| knob(ui, "Offset L", &p.offset_l, setter));
+                        tinted(ui, right, |ui| knob(ui, "Offset R", &p.offset_r, setter));
                     });
                     knobs(ui, |ui| {
-                        knob(ui, "Feedback", &p.feedback, setter);
+                        tinted(ui, left, |ui| knob(ui, "Feedback", &p.feedback, setter));
                         // Linked, the right side is computed from the ratio of the two times
                         // rather than copied, so the two decay together. Greyed for the same
                         // reason Time R is: it is a readout then, not a control.
-                        knob_linked(ui, "Fb R", &p.feedback_r, &p.fb_link, setter);
+                        tinted(ui, right, |ui| {
+                            knob_linked(ui, "Fb R", &p.feedback_r, &p.fb_link, setter)
+                        });
                     });
                     knobs(ui, |ui| {
-                        knob(ui, "Cross L", &p.cross_l, setter);
+                        tinted(ui, left, |ui| knob(ui, "Cross L", &p.cross_l, setter));
                         // The sides need not agree: at full left and none right the left
                         // keeps its own train and the right only echoes it, which no single
                         // cross-feed reaches (`dsp-core/src/effects/stereo_delay/README.md`).
-                        knob_linked(ui, "Cross R", &p.cross_r, &p.cf_link, setter);
+                        tinted(ui, right, |ui| {
+                            knob_linked(ui, "Cross R", &p.cross_r, &p.cf_link, setter)
+                        });
                     });
                 });
 
@@ -199,20 +210,24 @@ pub fn panel(
                     // describe; the four that shape the curve run underneath it, as
                     // Modulation lays the same four out. Grouping by what a control does
                     // rather than by how many fit on a line.
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            knob(ui, "Depth", &p.mod_depth, setter);
-                            knob(ui, "Rate", &p.mod_rate, setter);
-                            knob(ui, "Stereo", &p.mod_stereo_phase, setter);
-                        });
-                        ui.vertical(|ui| {
-                            line_sweep(ui, p);
-                            ui.add_space(SCOPE_KNOB_GAP);
-                            centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
-                                knob(ui, "Shape", &p.mod_shape, setter);
-                                knob(ui, "Skew", &p.mod_skew, setter);
-                                knob(ui, "Bias", &p.mod_bias, setter);
-                                knob(ui, "Jitter", &p.mod_jitter, setter);
+                    // One oscillator drives both lines, so every control in this box
+                    // moves the pair and carries a band for each of them.
+                    tinted(ui, Tint::shared(&[0, 1]), |ui| {
+                        ui.horizontal_top(|ui| {
+                            ui.vertical(|ui| {
+                                knob(ui, "Depth", &p.mod_depth, setter);
+                                knob(ui, "Rate", &p.mod_rate, setter);
+                                knob(ui, "Stereo", &p.mod_stereo_phase, setter);
+                            });
+                            ui.vertical(|ui| {
+                                line_sweep(ui, p);
+                                ui.add_space(SCOPE_KNOB_GAP);
+                                centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
+                                    knob(ui, "Shape", &p.mod_shape, setter);
+                                    knob(ui, "Skew", &p.mod_skew, setter);
+                                    knob(ui, "Bias", &p.mod_bias, setter);
+                                    knob(ui, "Jitter", &p.mod_jitter, setter);
+                                });
                             });
                         });
                     });

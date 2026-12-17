@@ -5,8 +5,8 @@ use super::plugin::TITLE;
 use super::presets;
 use crate::editor::{
     cell_width, centred, choice_row, chrome, group, knob, knobs, late_mod_traces, picker,
-    preset_menu, scope, section_row, title, toggle, user_bank_row, Scope, Trace, UserBank,
-    PRESET_MENU_NARROW, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
+    preset_menu, scope, section_row, tinted, title, toggle, user_bank_row, Scope, Tint, Trace,
+    UserBank, PRESET_MENU_NARROW, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
 };
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -233,9 +233,10 @@ pub fn panel(
                 // there is an ordering among them when there is not.
                 let traces: Vec<Trace<'_>> = rows
                     .iter()
-                    .map(|points| Trace {
-                        points,
+                    .enumerate()
+                    .map(|(i, points)| Trace {
                         weight: 1.0,
+                        ..Trace::voice(points, i)
                     })
                     .collect();
                 // Centred over the knob rows, which are wider than the picture. The box
@@ -260,32 +261,43 @@ pub fn panel(
                 // neither: all three are modulation, and only one of them is the matrix.
                 // The three targets are different parts of the network and the picture
                 // above shows all three, so the names have to be the picture's names.
+                // Each pair carries the colour of its own curve above, which is what says
+                // which of three identical Depth and Rate pairs moved which line.
                 knobs(ui, |ui| {
-                    group(ui, "Line Length", 2, |ui| {
-                        knob(ui, "Depth", &p.tail.late_mod_depth, setter);
-                        knob(ui, "Rate", &p.tail.late_mod_rate, setter);
+                    tinted(ui, Tint::voice(0), |ui| {
+                        group(ui, "Line Length", 2, |ui| {
+                            knob(ui, "Depth", &p.tail.late_mod_depth, setter);
+                            knob(ui, "Rate", &p.tail.late_mod_rate, setter);
+                        })
                     });
-                    group(ui, "Feedback Matrix", 2, |ui| {
-                        knob(ui, "Depth", &p.late.late_matrix_depth, setter);
-                        knob(ui, "Rate", &p.late.late_matrix_rate, setter);
+                    tinted(ui, Tint::voice(1), |ui| {
+                        group(ui, "Feedback Matrix", 2, |ui| {
+                            knob(ui, "Depth", &p.late.late_matrix_depth, setter);
+                            knob(ui, "Rate", &p.late.late_matrix_rate, setter);
+                        })
                     });
                 });
                 knobs(ui, |ui| {
-                    group(ui, "Input Spread", 2, |ui| {
-                        knob(ui, "Depth", &p.late.late_dist_depth, setter);
-                        knob(ui, "Rate", &p.late.late_dist_rate, setter);
+                    tinted(ui, Tint::voice(2), |ui| {
+                        group(ui, "Input Spread", 2, |ui| {
+                            knob(ui, "Depth", &p.late.late_dist_depth, setter);
+                            knob(ui, "Rate", &p.late.late_dist_rate, setter);
+                        })
                     });
                 });
                 knobs(ui, |ui| {
                     // Four under one caption rather than two under it twice: they shape
                     // one oscillator between them, and a caption repeated reads as two
-                    // groups that happen to share a name.
-                    group(ui, "Line Shape", 4, |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Shape", &p.tail.late_mod_shape, setter);
-                            knob(ui, "Skew", &p.tail.late_mod_skew, setter);
-                            knob(ui, "Bias", &p.tail.late_mod_bias, setter);
-                            knob(ui, "Jitter", &p.tail.late_mod_jitter, setter);
+                    // groups that happen to share a name. The line length's oscillator,
+                    // which is why they carry its colour and not all three.
+                    tinted(ui, Tint::voice(0), |ui| {
+                        group(ui, "Line Shape", 4, |ui| {
+                            knobs(ui, |ui| {
+                                knob(ui, "Shape", &p.tail.late_mod_shape, setter);
+                                knob(ui, "Skew", &p.tail.late_mod_skew, setter);
+                                knob(ui, "Bias", &p.tail.late_mod_bias, setter);
+                                knob(ui, "Jitter", &p.tail.late_mod_jitter, setter);
+                            });
                         });
                     });
                 });

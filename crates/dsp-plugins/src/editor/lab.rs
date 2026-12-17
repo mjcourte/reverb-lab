@@ -15,6 +15,7 @@ use std::sync::Arc;
 use super::chrome::{chrome, column, panel, section};
 use super::metrics::*;
 use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
+use super::theme::{tinted, Tint};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
     dropdown, dropdown_compact, group, knob, knob_linked, knob_switched, knobs, secondary, toggle,
@@ -336,9 +337,10 @@ pub(crate) fn layout(
                         let (rows, window_ms) = late_mod_traces(&p.tail, &p.late);
                         let traces: Vec<Trace<'_>> = rows
                             .iter()
-                            .map(|points| Trace {
-                                points,
+                            .enumerate()
+                            .map(|(i, points)| Trace {
                                 weight: 1.0,
+                                ..Trace::voice(points, i)
                             })
                             .collect();
                         // Given the knob row's exact width rather than the
@@ -364,34 +366,44 @@ pub(crate) fn layout(
                             },
                         );
                         ui.add_space(SCOPE_KNOB_GAP);
+                        // Each pair carries the colour of its own curve above.
                         knobs(ui, |ui| {
-                            group(ui, "Line Length", 2, |ui| {
-                                knob(ui, "Depth", &p.tail.late_mod_depth, setter);
-                                knob(ui, "Rate", &p.tail.late_mod_rate, setter);
+                            tinted(ui, Tint::voice(0), |ui| {
+                                group(ui, "Line Length", 2, |ui| {
+                                    knob(ui, "Depth", &p.tail.late_mod_depth, setter);
+                                    knob(ui, "Rate", &p.tail.late_mod_rate, setter);
+                                })
                             });
-                            group(ui, "Feedback Matrix", 2, |ui| {
-                                knob(ui, "Depth", &p.late.late_matrix_depth, setter);
-                                knob(ui, "Rate", &p.late.late_matrix_rate, setter);
+                            tinted(ui, Tint::voice(1), |ui| {
+                                group(ui, "Feedback Matrix", 2, |ui| {
+                                    knob(ui, "Depth", &p.late.late_matrix_depth, setter);
+                                    knob(ui, "Rate", &p.late.late_matrix_rate, setter);
+                                })
                             });
                         });
                         knobs(ui, |ui| {
-                            group(ui, "Input Spread", 2, |ui| {
-                                knob(ui, "Depth", &p.late.late_dist_depth, setter);
-                                knob(ui, "Rate", &p.late.late_dist_rate, setter);
+                            tinted(ui, Tint::voice(2), |ui| {
+                                group(ui, "Input Spread", 2, |ui| {
+                                    knob(ui, "Depth", &p.late.late_dist_depth, setter);
+                                    knob(ui, "Rate", &p.late.late_dist_rate, setter);
+                                })
                             });
                         });
                         // Two captions rather than one repeated: these four
                         // shape one oscillator, but Wave is what the cycle
                         // looks like and Drift is where it sits and how
-                        // steadily it keeps time.
+                        // steadily it keeps time. The line length's
+                        // oscillator, so both carry its colour.
                         knobs(ui, |ui| {
-                            group(ui, "Late Wave", 2, |ui| {
-                                knob(ui, "Shape", &p.tail.late_mod_shape, setter);
-                                knob(ui, "Skew", &p.tail.late_mod_skew, setter);
-                            });
-                            group(ui, "Late Drift", 2, |ui| {
-                                knob(ui, "Bias", &p.tail.late_mod_bias, setter);
-                                knob(ui, "Jitter", &p.tail.late_mod_jitter, setter);
+                            tinted(ui, Tint::voice(0), |ui| {
+                                group(ui, "Late Wave", 2, |ui| {
+                                    knob(ui, "Shape", &p.tail.late_mod_shape, setter);
+                                    knob(ui, "Skew", &p.tail.late_mod_skew, setter);
+                                });
+                                group(ui, "Late Drift", 2, |ui| {
+                                    knob(ui, "Bias", &p.tail.late_mod_bias, setter);
+                                    knob(ui, "Jitter", &p.tail.late_mod_jitter, setter);
+                                });
                             });
                         });
                     });

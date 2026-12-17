@@ -152,10 +152,7 @@ pub fn panel(
             centred(ui, cell_width(4), SCOPE_WIDTH, |ui| {
                 scope(
                     ui,
-                    &[Trace {
-                        points: &points,
-                        weight: 1.0,
-                    }],
+                    &[Trace::plain(&points)],
                     &Scope {
                         size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
                         y_range: (rest - reach, rest + reach),
@@ -194,10 +191,7 @@ pub fn panel(
                 let (wave, window_ms) = wave(p);
                 scope(
                     ui,
-                    &[Trace {
-                        points: &wave,
-                        weight: 1.0,
-                    }],
+                    &[Trace::plain(&wave)],
                     &Scope {
                         size: egui::vec2(WAVE_WIDTH, WAVE_HEIGHT),
                         y_range: (-1.0, 1.0),
