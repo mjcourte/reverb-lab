@@ -31,7 +31,7 @@ Then copy the bundle where your host looks:
 
 **Lab** is the workbench with single-tap-dual-delay-line early reflections and FDN for late reflections. **Reverb** is the network opened dense. The other eleven are chains over the same components rather than views of the whole engine: Dual Delay, Mono Delay, Mega Delay, Multitap Delay, Tremolo, Flutter, Micropitch, Modulation, Phaser, Spring and Ring.
 
-[`front/README.md`](crates/dsp-plugins/src/front/README.md) is the index, with a page for each and the measurement that placed it. `cargo xtask render reverb` draws any panel to a PNG without a host.
+[`front/README.md`](crates/dsp-plugins/src/front/README.md) is the index, with a page for each and the measurement that placed it.
 
 ## Playing it
 
