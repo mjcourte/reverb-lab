@@ -1,6 +1,7 @@
 use nice_plug::prelude::Params;
 
-use super::{help, TABLES};
+use super::help;
+use super::lookup::TABLES;
 use crate::params::LabParams;
 
 /// Every control the suite registers, as (front end, control name).

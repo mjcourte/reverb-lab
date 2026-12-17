@@ -24,12 +24,6 @@ pub use analysis::spectrum::{comb, levels, log_spectrum, Levels, LogSpectrum};
 pub use analysis::stereo::width_db;
 pub use instrument::{
     engine_for, preset, width_of, without_a_carrier, BLOCK, MAX_DELAY_SECS, MAX_PREDELAY_SECS,
+    SAMPLE_RATE,
 };
 pub use ir::{capture_ir, capture_noise, write_wav, Ir};
-
-/// The sample rate every figure in this crate is taken at.
-///
-/// Measurements are compared against each other constantly and against the plugin almost
-/// never, so what matters is that they share one rate rather than which rate it is. A bin
-/// asking a question about sample rate is the one place to depart from this.
-pub const SAMPLE_RATE: f32 = 48_000.0;

@@ -127,7 +127,7 @@ pub(crate) const GROUND: egui::Color32 = egui::Color32::from_gray(32);
 ///
 /// `every_computed_window_is_a_fixed_point` is what holds it to that, the layout's own
 /// measurement has to come back to these two numbers.
-pub(crate) const WINDOW: (u32, u32) = (1260, 940);
+pub const WINDOW: (u32, u32) = (1260, 940);
 pub(super) const WIDTH: u32 = WINDOW.0;
 pub(super) const HEIGHT: u32 = WINDOW.1;
 

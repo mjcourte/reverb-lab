@@ -34,7 +34,8 @@ pub(crate) use knob::{
 };
 pub(crate) use lab::{late_mod_traces, layout};
 pub(crate) use meter::{meter, MeterOrigin};
-pub(crate) use metrics::{ROW_SPACING, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH, WINDOW};
+pub use metrics::WINDOW;
+pub(crate) use metrics::{ROW_SPACING, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH};
 pub(crate) use scope::{lfo_cycle, scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_picture, SweepVoice};
 pub(crate) use userbank::user_bank_row;

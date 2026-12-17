@@ -5,10 +5,17 @@
 //! engine the figures are taken through. A bin that measures a component reaches past this
 //! module; a bin that measures the assembled instrument starts here.
 
+use crate::analysis::stereo::width_db;
 use crate::ir::capture_noise;
-use crate::{analysis::stereo::width_db, SAMPLE_RATE};
 use dsp_core::instrument::presets;
 use dsp_core::{Engine, Routing, Settings};
+
+/// The sample rate every figure in this crate is taken at.
+///
+/// Measurements are compared against each other constantly and against the plugin almost
+/// never, so what matters is that they share one rate rather than which rate it is. A bin
+/// asking a question about sample rate is the one place to depart from this.
+pub const SAMPLE_RATE: f32 = 48_000.0;
 
 /// How long a delay line the engine is given room for, in seconds.
 pub const MAX_DELAY_SECS: f32 = 4.0;

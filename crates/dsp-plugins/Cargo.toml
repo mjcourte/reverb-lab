@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license = "GPL-3.0-or-later"
-description = "The BitShop plugins: five VST3/CLAP front ends over one dsp-core."
+description = "The BitShop plugins: thirteen VST3/CLAP front ends over one dsp-core."
 homepage = "https://github.com/mjcourte/reverb-lab"
 
 # `homepage` is what every front end reports as `Plugin::URL`, which CLAP hands a host as its

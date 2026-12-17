@@ -115,7 +115,7 @@ Neither is an absolute. Both compare two captures of similar structure and say w
 
 Everything in `analysis/` would serve a different reverb unchanged: it takes buffers and returns figures, and none of it knows what produced the signal. That is what lets one decay figure be quoted for a bare delay line, for the assembled instrument, or for a WAV somebody else recorded. `instrument` is the part that would not transfer, and a bin measuring a component reaches straight past it.
 
-`SAMPLE_RATE` is at the crate root because every bin needs it and the point of it is that they share one, not which one it is. The engine recipe, `BLOCK` and `MAX_DELAY_SECS` and `MAX_PREDELAY_SECS`, sits in `instrument` beside `engine_for`, which is the only reason those three figures exist. The last two are allocation ceilings rather than settings.
+`SAMPLE_RATE` sits in `instrument` beside `engine_for`, which every bin pairs it with, and the point of it is that the bins share one rate, not which one it is. The engine recipe, `BLOCK` and `MAX_DELAY_SECS` and `MAX_PREDELAY_SECS`, sits there too, which is the only reason those three figures exist. The last two are allocation ceilings rather than settings.
 
 ### The bins are the crate
 

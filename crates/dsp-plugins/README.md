@@ -44,7 +44,7 @@ Two are views of the chain and eleven are chains over core components, and each 
 | `engine.rs` | the one resolve from parameters to `Settings`, and the render |
 | `front/` | one module per exported plugin |
 
-`editor`, `assets`, `background`, `help/` and `raster` are the panel's own, `presets` turns a resolved core preset into parameters, and `headless` draws any panel without a host. `MAX_DELAY_SECS` and `MAX_PREDELAY_MS` sit at the root because all four tiers reach for them: a range promises them, the tempo clamp respects them, and `prepare` allocates against them. `lib.rs` re-exports the public types flat, so the tiers are a reading order for this crate and not a tax on `xtask`.
+`editor`, `assets`, `background`, `help/` and `raster` are the panel's own, `presets` turns a resolved core preset into parameters, and `headless` draws any panel without a host. `suite.rs` sits below the tiers, holding the vendor name and the two allocation bounds, because all four reach for them: a range promises the bounds, the tempo clamp respects them, and `prepare` allocates against them. `lib.rs` re-exports the public types flat, so the tiers are a reading order for this crate and not a tax on `xtask`.
 
 Three of these need their reason stated rather than inferred.
 
