@@ -1,0 +1,3 @@
+#!/bin/sh
+# Opt in once with `git config core.hooksPath .githooks`. Skip a push with `--no-verify`.
+exec cargo xtask check

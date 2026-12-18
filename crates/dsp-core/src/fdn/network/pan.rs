@@ -82,7 +82,7 @@ pub(super) fn pan_pattern(i: usize, n: usize) -> f32 {
     } else {
         1.0 - 0.7 * pair as f32 / (pairs - 1) as f32
     };
-    if i % 2 == 0 {
+    if i.is_multiple_of(2) {
         mag
     } else {
         -mag

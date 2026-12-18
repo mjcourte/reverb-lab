@@ -3,6 +3,7 @@
 //!     cargo xtask bundle dsp-plugins --release   target/bundled/<name>.{vst3,clap}
 //!     cargo xtask render [PANEL] [WIDTHxHEIGHT]  target/render/<panel>.png, the Lab by default
 //!     cargo xtask render swatch[:PAGE]           target/render/swatches/<page>.png
+//!     cargo xtask check                          the bar in CONTRIBUTING.md, stopping at a failure
 //!
 //! The `.vst3` is a proper VST3 bundle directory and the `.clap` sits alongside it. The
 //! `<name>` is read from `bundler.toml` at the workspace root rather than taken from the
@@ -10,12 +11,74 @@
 
 use dsp_plugins::headless::{FrontEnd, SwatchPage};
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 fn main() -> nice_plug_xtask::Result<()> {
-    if let Some("render") = std::env::args().nth(1).as_deref() {
-        return render();
+    match std::env::args().nth(1).as_deref() {
+        Some("render") => render(),
+        Some("check") => check(),
+        _ => nice_plug_xtask::main(),
     }
-    nice_plug_xtask::main()
+}
+
+/// The toolchain `rust-version` in the workspace manifest names, which the last step builds with.
+const MSRV: &str = "1.95";
+
+/// Run the bar in order and stop at the first step that fails.
+///
+/// The steps build into `target/debug` and the xtask runs from `target/xtask`, so none of
+/// them relinks the executable running them, which Windows would refuse.
+fn check() -> nice_plug_xtask::Result<()> {
+    // `CARGO` is the cargo that launched this xtask, so the steps use the same toolchain.
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let steps: [(&str, Vec<&str>); 4] = [
+        ("fmt", vec!["fmt", "--all", "--check"]),
+        (
+            "clippy",
+            vec![
+                "clippy",
+                "--workspace",
+                "--all-targets",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        ),
+        ("test", vec!["test", "--workspace", "--lib"]),
+        ("doc", vec!["doc", "--workspace", "--no-deps"]),
+    ];
+    for (name, args) in steps {
+        println!("== check: {name}");
+        let status = Command::new(&cargo)
+            .args(&args)
+            .env("RUSTDOCFLAGS", "-D warnings")
+            .status()?;
+        if !status.success() {
+            anyhow::bail!("check failed at `{name}`: cargo {}", args.join(" "));
+        }
+    }
+
+    println!("== check: msrv {MSRV}");
+    let installed = Command::new("rustup")
+        .args(["run", MSRV, "rustc", "--version"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !installed {
+        anyhow::bail!("check failed at `msrv`: install it with `rustup toolchain install {MSRV}`");
+    }
+    // Plain `cargo`, the rustup proxy, because only the proxy understands `+toolchain`.
+    let toolchain = format!("+{MSRV}");
+    let status = Command::new("cargo")
+        .args([toolchain.as_str(), "check", "--workspace"])
+        .status()?;
+    if !status.success() {
+        anyhow::bail!("check failed at `msrv`: the workspace does not build on {MSRV}");
+    }
+
+    println!("== check: clean. Re-run the measurement bins the change touches.");
+    Ok(())
 }
 
 fn parse_size(arg: &str) -> nice_plug_xtask::Result<(u32, u32)> {

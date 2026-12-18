@@ -48,7 +48,7 @@ impl Program {
         let (hz, amp) = match self {
             Self::Steady(hz) => (hz, 1.0),
             Self::Bursts { hz, on_blocks } => {
-                let on = (block / on_blocks) % 2 == 0;
+                let on = (block / on_blocks).is_multiple_of(2);
                 (hz, if on { 1.0 } else { 0.0 })
             }
             Self::Decays { hz, every_blocks } => {

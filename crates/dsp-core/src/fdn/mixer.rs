@@ -113,7 +113,7 @@ fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
         for (p, cell) in row.iter_mut().enumerate() {
             let mut acc = 0.0f64;
             for k in 0..m {
-                let raw = if m % 2 == 0 {
+                let raw = if m.is_multiple_of(2) {
                     // Roots of -1: the signed ring, needed for even lengths.
                     std::f64::consts::PI * (2 * k + 1) as f64 / m as f64
                 } else {
@@ -146,7 +146,10 @@ fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
 /// becomes 2, and 8 over 6 becomes 3.
 fn effective_groups(n: usize, requested: usize) -> usize {
     let requested = requested.clamp(1, n.max(1));
-    (1..=requested).rev().find(|g| n % g == 0).unwrap_or(1)
+    (1..=requested)
+        .rev()
+        .find(|g| n.is_multiple_of(*g))
+        .unwrap_or(1)
 }
 
 fn identity(n: usize) -> Matrix {
@@ -351,26 +354,28 @@ impl Mixer {
         let m = n / g;
         let t = self.ring_amount;
         self.a = [[0.0; MAX_LINES]; MAX_LINES];
-        for i in n..MAX_LINES {
-            self.a[i][i] = 1.0;
+        for (i, row) in self.a.iter_mut().enumerate().skip(n) {
+            row[i] = 1.0;
         }
 
         // Exact fast paths at the ends, so "off" and "full" are bit-exact rather than
         // merely very close, and the common case costs no trigonometry.
         if t == 0.0 {
-            for i in 0..n {
-                self.a[i][i] = 1.0;
+            for (i, row) in self.a.iter_mut().enumerate().take(n) {
+                row[i] = 1.0;
             }
             return;
         }
         if t == 1.0 {
             // Shift by `g`: the strided permutation, whose cycles are the rings. The
             // wrap-around entry carries the sign that makes the even-length ring
-            // continuously reachable, matching what cycle_power approaches.
+            // continuously reachable, matching what cycle_power approaches. Indexed
+            // rather than iterated, because each pass writes a different row.
+            #[allow(clippy::needless_range_loop)]
             for i in 0..n {
                 let to = (i + g) % n;
                 // Wrapping means leaving the end of a ring and returning to its start.
-                let wrapped = m % 2 == 0 && m > 1 && to < g;
+                let wrapped = m.is_multiple_of(2) && m > 1 && to < g;
                 self.a[to][i] = if wrapped { -1.0 } else { 1.0 };
             }
             return;

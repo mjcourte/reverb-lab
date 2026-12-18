@@ -4,7 +4,7 @@
 /// cycles over `n` elements, the sign is `(-1)^(n-m)`.
 fn permutation_sign(n: usize, shift: usize) -> i32 {
     let cycles = gcd(shift, n);
-    if (n - cycles) % 2 == 0 {
+    if (n - cycles).is_multiple_of(2) {
         1
     } else {
         -1

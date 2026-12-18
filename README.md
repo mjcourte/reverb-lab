@@ -7,7 +7,7 @@ A feedback delay network whose mixing matrix is the identity is a bank of indepe
 
 ## Releases (VST or CLAP)
 
-There are no prebuilt bundles yet, TBD, so building it is the only way in for now. You need Rust 1.80 or newer:
+There are no prebuilt bundles yet, TBD, so building it is the only way in for now. You need Rust 1.95 or newer:
 
 ```sh
 cargo xtask bundle dsp-plugins --release

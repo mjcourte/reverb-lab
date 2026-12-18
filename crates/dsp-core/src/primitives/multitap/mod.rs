@@ -150,14 +150,14 @@ impl TapSpine {
     /// and the caller slices: a tap past the count has no place in the order.
     fn pan_of(&self, k: usize) -> f32 {
         if self.spacing >= 0.0 {
-            if k % 2 == 0 {
+            if k.is_multiple_of(2) {
                 -1.0
             } else {
                 1.0
             }
         } else if k == 0 {
             0.0
-        } else if (self.count.saturating_sub(1).saturating_sub(k)) % 2 == 0 {
+        } else if (self.count.saturating_sub(1).saturating_sub(k)).is_multiple_of(2) {
             1.0
         } else {
             -1.0

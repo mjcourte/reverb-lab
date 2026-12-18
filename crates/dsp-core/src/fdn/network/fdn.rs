@@ -565,10 +565,10 @@ impl Fdn {
         // Those are also the shortest delays, so a focused pattern starts promptly.
         let groups = self.mixer.groups().clamp(1, n.max(1));
         let mut energy = 0.0;
-        for i in 0..n {
+        for (i, gain) in self.input_gain[..n].iter_mut().enumerate() {
             let target = if i < groups { 1.0 } else { 0.0 };
             let g = 1.0 + (target - 1.0) * focus;
-            self.input_gain[i] = g;
+            *gain = g;
             energy += g * g;
         }
         // Hold the injected energy at what uniform injection gives, so the control
@@ -579,12 +579,10 @@ impl Fdn {
         } else {
             1.0
         };
-        for i in 0..n {
-            self.input_gain[i] *= scale;
+        for gain in &mut self.input_gain[..n] {
+            *gain *= scale;
         }
-        for i in n..MAX_LINES {
-            self.input_gain[i] = 0.0;
-        }
+        self.input_gain[n..].fill(0.0);
     }
 
     /// Stereo spread of the generated pan positions, 0 (all centred, mono tail) to 1.
@@ -736,7 +734,7 @@ impl Fdn {
         // movement. `pan_pattern` is built for balance and alternates +/- with shrinking
         // magnitude, so on a ring it spirals inward instead of going round.
         let ring = !matches!(self.mixer.topology(), Topology::Scatter);
-        for i in 0..n {
+        for (i, line) in self.lines[..n].iter_mut().enumerate() {
             // Rings are strided, so line i belongs to ring i % groups.
             let group = i % groups;
             let walk = if ring {
@@ -757,7 +755,7 @@ impl Fdn {
             };
             // At sep 0 this is exactly spread * pan_pattern, as before.
             let pan = walk + (centre - walk) * sep;
-            self.lines[i].set_pan(spread * pan);
+            line.set_pan(spread * pan);
         }
     }
 
@@ -939,8 +937,7 @@ impl Fdn {
         // loop continuously. An allpass at g = 0 is a pure delay, so without this the
         // clean end of the spine pays ~110 ms of diffuser delay while smearing nothing.
         let smear = (g / MAX_DIFFUSION).clamp(0.0, 1.0);
-        for i in 0..n {
-            let line = &mut self.lines[i];
+        for line in &mut self.lines[..n] {
             let max_time = line.delay.max_delay() as f32 - 4.0;
             line.time = (line.base_time * size).clamp(2.0, max_time);
             let mut diffuser_total = 0.0;
