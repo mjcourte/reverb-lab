@@ -106,7 +106,8 @@ impl Default for GateGroup {
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
-            .with_value_to_string(Arc::new(format_ms)),
+            .with_value_to_string(Arc::new(format_ms))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
 
             gate_hold: FloatParam::new(
                 "Gate Hold",
@@ -117,7 +118,8 @@ impl Default for GateGroup {
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
-            .with_value_to_string(Arc::new(format_ms)),
+            .with_value_to_string(Arc::new(format_ms))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
 
             gate_release: FloatParam::new(
                 "Gate Release",
@@ -128,7 +130,8 @@ impl Default for GateGroup {
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
-            .with_value_to_string(Arc::new(format_ms)),
+            .with_value_to_string(Arc::new(format_ms))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
         }
     }
 }
@@ -191,7 +194,8 @@ impl Default for DynamicsGroup {
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
-            .with_value_to_string(Arc::new(format_ms)),
+            .with_value_to_string(Arc::new(format_ms))
+            .with_string_to_value(Arc::new(parse_leading_f32)),
         }
     }
 }

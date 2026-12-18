@@ -600,6 +600,36 @@ fn the_unit_toggle_changes_the_reading_and_not_the_tap() {
     );
 }
 
+/// A spacing is typed in the unit on show, unless it is typed with one.
+#[test]
+fn a_typed_spacing_lands_where_it_says() {
+    use nice_plug::params::InternalParamMut;
+
+    let p = MultitapParams::default();
+    unsafe { p.engine.time._internal_set_plain_value(400.0) };
+    publish_engine_time(&p.engine, 120.0);
+    let spacing = p.engine.taps()[2].0;
+    let typed = |text: &str| {
+        let at = spacing.string_to_normalized_value(text);
+        at.map(|at| spacing.preview_plain(at))
+    };
+
+    for (unit, text, want) in [
+        (UNIT_MULTIPLE, "1.5", 1.5),
+        (UNIT_MULTIPLE, "+1.500x", 1.5),
+        (UNIT_MULTIPLE, "1000 ms", 1.5),
+        (UNIT_MS, "1000", 1.5),
+        (UNIT_MS, "1000 ms", 1.5),
+        (UNIT_MS, "1.5x", 1.5),
+        (UNIT_MS, "200 ms", -0.5),
+    ] {
+        p.engine.unit_state.store(unit, Ordering::Relaxed);
+        let got = typed(text).unwrap_or_else(|| panic!("{text:?} was refused"));
+        assert!((got - want).abs() < 1e-3, "{text:?} came to {got}");
+    }
+    assert_eq!(typed("soon"), None);
+}
+
 /// On a send the levels are the send's: a preset neither writes Mix nor loses its name for
 /// leaving it where the send put it.
 #[test]

@@ -369,6 +369,22 @@ pub(crate) fn parse_leading_f32(s: &str) -> Option<f32> {
     t[..end].parse().ok()
 }
 
+/// Take a position on the shape axis out of what a shape control shows.
+///
+/// A number wherever there is one, so `"Triangle -0.98"` is the position and not the
+/// landmark it is near, and otherwise a landmark's name.
+pub(crate) fn parse_shape(s: &str) -> Option<f32> {
+    use dsp_core::LfoShape;
+
+    let last = s.split_whitespace().last()?;
+    last.parse().ok().or_else(|| {
+        [LfoShape::Triangle, LfoShape::Sine, LfoShape::Square]
+            .into_iter()
+            .find(|shape| format!("{shape:?}").eq_ignore_ascii_case(last))
+            .map(LfoShape::position)
+    })
+}
+
 /// Format a delay time, keeping roughly three significant figures.
 pub(crate) fn format_ms(ms: f32) -> String {
     if ms >= 100.0 {
@@ -390,6 +406,16 @@ mod tests {
         assert_eq!(parse_leading_f32("  250ms "), Some(250.0));
         assert_eq!(parse_leading_f32("0.75"), Some(0.75));
         assert_eq!(parse_leading_f32("nonsense"), None);
+    }
+
+    #[test]
+    fn a_typed_shape_is_a_name_or_a_position() {
+        assert_eq!(parse_shape("Triangle"), Some(-1.0));
+        assert_eq!(parse_shape(" sine "), Some(0.0));
+        assert_eq!(parse_shape("Triangle -0.98"), Some(-0.98));
+        assert_eq!(parse_shape("+0.40"), Some(0.4));
+        assert_eq!(parse_shape("sawtooth"), None);
+        assert_eq!(parse_shape(""), None);
     }
 
     #[test]

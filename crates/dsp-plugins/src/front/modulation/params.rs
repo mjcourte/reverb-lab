@@ -9,7 +9,7 @@ use super::sweep::SweepSetting;
 use crate::meters::Meters;
 use crate::params::output_gain_param;
 use crate::params::OutputMode;
-use crate::units::{Medium, TempoDivision, DEFAULT_TEMPO};
+use crate::units::{parse_shape, Medium, TempoDivision, DEFAULT_TEMPO};
 use dsp_core::effects::stereo_delay::Placement;
 use dsp_core::instrument::engine::{POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 use dsp_core::primitives::multitap::MAX_TAPS;
@@ -295,7 +295,8 @@ impl Default for ModulationParams {
                 } else {
                     format!("{v:+.2}")
                 }
-            })),
+            }))
+            .with_string_to_value(Arc::new(parse_shape)),
 
             sweep_skew: FloatParam::new(
                 "Sweep Skew",

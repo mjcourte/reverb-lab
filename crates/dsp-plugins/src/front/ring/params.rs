@@ -8,7 +8,9 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::output_gain_param;
-use crate::units::{host_tempo, swept_rate_hz, TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES};
+use crate::units::{
+    host_tempo, parse_shape, swept_rate_hz, TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES,
+};
 use dsp_core::{ring_region, LfoShape, RingMod, RingRegion, MAX_CARRIER_HZ};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -125,7 +127,8 @@ impl Default for RingParams {
                 } else {
                     format!("{v:+.2}")
                 }
-            })),
+            }))
+            .with_string_to_value(Arc::new(parse_shape)),
 
             skew: FloatParam::new(
                 "Ring Skew",

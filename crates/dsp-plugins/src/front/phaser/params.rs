@@ -6,7 +6,7 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::output_gain_param;
-use crate::units::{TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES};
+use crate::units::{parse_shape, TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES};
 use dsp_core::effects::phaser::{MAX_BREAK_HZ, MIN_BREAK_HZ};
 use dsp_core::LfoShape;
 use nice_plug::prelude::*;
@@ -110,7 +110,8 @@ impl Default for PhaserParams {
                 } else {
                     format!("{v:+.2}")
                 }
-            })),
+            }))
+            .with_string_to_value(Arc::new(parse_shape)),
 
             skew: FloatParam::new(
                 "Notch Skew",
