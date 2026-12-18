@@ -7,8 +7,8 @@ The package is `dsp-plugins` and the bundle is `BitShop`, which `bundler.toml` a
 ```powershell
 cargo xtask bundle dsp-plugins --release   # target/bundled/BitShop.{vst3,clap}
 cargo xtask bundle-universal dsp-plugins --release   # both macOS architectures in one
-cargo xtask render [reverb] [1672x1080]    # the Lab's columns, without a host
-cargo xtask render delay [1120x1140]       # a front end's own panel
+cargo xtask render [1260x1080]             # the Lab, to target/render/lab.png
+cargo xtask render delay [1120x1140]       # any other panel, by name
 ```
 
 ## The thirteen

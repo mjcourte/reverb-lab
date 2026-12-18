@@ -2,7 +2,7 @@
 //!
 //! | file | what |
 //! | --- | --- |
-//! | `metrics` | every size, and the height model the window comes from |
+//! | `metrics` | every size the panels lay out against |
 //! | `theme` | every colour, and the `Visuals` the panels read them through |
 //! | `chrome` | the window, the ground, and the box a run of rows sits in |
 //! | `diagram` | the delay line picture: where each arrival lands |
@@ -32,6 +32,7 @@ mod theme;
 mod userbank;
 mod widgets;
 
+pub(crate) use lab::MIN_SIZE as LAB_MIN_SIZE;
 pub use lab::{create, default_state, LabApp};
 pub use userbank::UserBank;
 
@@ -41,7 +42,6 @@ pub(crate) use lab::{late_mod_traces, layout};
 pub(crate) use layout::{centred, section_row};
 pub(crate) use layout::{grid_row, knob_grid, Edge, Grid};
 pub(crate) use meter::{meter, meter_pair, Detector, MeterOrigin};
-pub use metrics::WINDOW;
 pub(crate) use metrics::{
     cell_width, cells, PRESET_MENU_NARROW, PRESET_MENU_WIDTH, SCOPE_HEIGHT, SCOPE_KNOB_GAP,
     SCOPE_WIDTH, SHAPE_KNOBS,

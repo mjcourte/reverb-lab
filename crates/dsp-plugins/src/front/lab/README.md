@@ -4,7 +4,9 @@ Every column at once. The widest view of the assembly there is: `Engine`'s whole
 
 It is the workbench, not a product: anything the suite can do is reachable here, and a control that earns a panel of its own usually appears here first. The suite's other front ends are each a cut of this parameter set, so a patch built here can be read as a recipe for which plugin actually wanted it.
 
-The layout, the column widths and the height model are `../../editor/README.md`'s subject rather than this one's, because the Lab is the panel that pushes hardest on all three: it is the column set the window size was computed from.
+Its host name is **The Lab** rather than `BitShop Lab`, because it is not one module among the others: ADR-0056.
+
+The layout and the column widths are `../../editor/README.md`'s subject rather than this one's. The window is measured from the layout, as every other panel's is, and `cargo xtask render` draws it to `target/render/lab.png`.
 
 There is no control list here. The Lab shows every control the other pages describe, so the page for whichever front end owns a control is where it is explained. What is specific to the Lab is that it holds nothing back: every group `Engine`'s resolve reads is one this panel registers and draws. The gate is the clearest case of why that matters, a gate being on no other panel here, so this is where it is drawn.
 

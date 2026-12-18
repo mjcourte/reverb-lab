@@ -12,9 +12,9 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 ### Stating each section's size in knob cells instead of measuring it
 
-**The idea.** Extend what the Lab does: give every section a declared footprint in cells, `COLUMN_ROWS` and its three companions generalised, and size a row from the declared numbers with no second pass.
+**The idea.** Extend what the Lab once did: give every section a declared footprint in cells, the Lab's row counts generalised, and size a row from the declared numbers with no second pass.
 
-**Why it is closed.** The Lab can count only because it turned its multi-row selectors into drop-downs. The twelve front ends keep theirs as wrapped grids of `selectable_label`, which break on the width of each variant's text; thirteen note divisions come to five rows and six topologies to four, and a declared count would be a second number to keep in step with the first. `headless::FrontEnd::measured_size` had already closed this question for the window size, in the same words: measured rather than added up.
+**Why it is closed.** The Lab could count only because its multi-row selectors were drop-downs, and it stopped counting when its Medium became pills. The front ends keep theirs as wrapped grids of `selectable_label`, which break on the width of each variant's text; thirteen note divisions come to five rows and six topologies to four, and a declared count would be a second number to keep in step with the first. `headless::FrontEnd::measured_size` had already closed this question for the window size, in the same words: measured rather than added up.
 
 **The general lesson.** A model of a layout is only cheaper than the layout where the layout cannot surprise you. Text decides these widths, so it can.
 
