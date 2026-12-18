@@ -82,7 +82,8 @@ impl Plugin for BitShopPhaser {
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
 
-        self.balance.observe_input(buffer);
+        self.balance
+            .observe_input(buffer, self.params.editor_state.is_open());
 
         let n = buffer.samples();
         let p = Arc::clone(&self.params);

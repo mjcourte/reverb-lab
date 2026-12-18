@@ -142,12 +142,16 @@ impl EngineState {
     /// `meters` is where the balance between what arrived and what left is published. Not
     /// in `ep`, because nothing in there is a reading: a parameter is a promise to the
     /// host and a meter is a measurement of audio.
+    ///
+    /// `watched` is whether the editor is open, which decides whether the balance is
+    /// measured at all.
     pub(crate) fn render(
         &mut self,
         ep: &EngineParams,
         buffer: &mut Buffer,
         bpm: f32,
         meters: &Meters,
+        watched: bool,
     ) -> ProcessStatus {
         let n = buffer.samples();
         // The shortest of the per-block buffers, not `dry_l`: three of them were once
@@ -161,7 +165,7 @@ impl EngineState {
 
         // What arrived, before the chain is run over it in place. After the guard above,
         // because a refused block is not a measurement of anything.
-        self.balance.observe_input(buffer);
+        self.balance.observe_input(buffer, watched);
 
         // ---- block-rate structural parameters ----
         // The mutes, retargeted per block and ramped per sample. Both act on what reaches

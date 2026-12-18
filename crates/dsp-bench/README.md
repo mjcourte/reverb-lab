@@ -47,6 +47,26 @@ cargo bench -p dsp-bench --no-default-features --bench core          # without b
 | `meters/balance`, both sides | 25 |
 | `engine/default` | 1043 |
 
+## Front ends
+
+At their defaults with the editor closed, which is how `Rig` runs them. Before and after the balance meter was made to run only while the editor is open:
+
+| Front end | Metered | Not | |
+| --- | --- | --- | --- |
+| Tremolo | 27 | 3.1 | -88 % |
+| Ring | 36 | 13 | -65 % |
+| Phaser | 38 | 18 | -53 % |
+| Flutter | 45 | 26 | -42 % |
+| Mono Delay | 93 | 72 | -23 % |
+| Dual Delay | 92 | 73 | -20 % |
+| Micropitch | 67 | 57 | -15 % |
+| Multitap Delay | 94 | 80 | -15 % |
+| Mega Delay | 166 | 144 | -13 % |
+| Modulation | 134 | 121 | -10 % |
+| Lab, Reverb, Spring | 1040 to 1500 | | inside the noise |
+
+An open editor costs the 25 ns back. The columns are two builds, and the second also carries the engine's pitch and tremolo inserts, which only the Lab and the Reverb run.
+
 ## What the first run found
 
 **The Reverb runs two delays nobody hears.** It has no early stage, and `EngineState::render` runs the pair and multiplies it by zero. By `delay/pair` that is about 123 ns, some 12 % of the plugin.

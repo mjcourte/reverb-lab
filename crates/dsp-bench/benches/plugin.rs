@@ -131,7 +131,7 @@ fn meters(c: &mut Criterion) {
         },
         |(balance, meters, block), l, r| {
             block.with(l, r, |buffer| {
-                balance.observe_input(buffer);
+                balance.observe_input(buffer, true);
                 balance.observe_output(black_box(buffer), meters);
             });
             black_box(meters.balance_db());

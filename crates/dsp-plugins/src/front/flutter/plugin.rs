@@ -89,7 +89,8 @@ impl Plugin for BitShopFlutter {
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
 
-        self.balance.observe_input(buffer);
+        self.balance
+            .observe_input(buffer, self.params.editor_state.is_open());
 
         let p = Arc::clone(&self.params);
         self.comp.set_threshold_db(p.threshold.value());
