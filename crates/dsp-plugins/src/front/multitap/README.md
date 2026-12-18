@@ -25,18 +25,20 @@ There is no cross-feed. It only moves the output when the two sides carry differ
 
 Four taps, six controls each. **Level is the on switch**: the grid runs as far as the last tap whose Level or Send is above zero, and a silent tap keeps its settings rather than losing them. There is no Count, because a count and four levels are two ways of saying one thing and they could disagree (`../README.md`).
 
-Above the Spacing row is a unit toggle. It switches the whole row between multiples of the base time and milliseconds, and it is a view select only: it is not a parameter and the host never sees it.
+The line and the grid are one box of two rows, in columns: what the engine has one of, Spread among them, over what each tap has its own of. Each control in the lower row is one cell of four dials, a dial a tap, lit by that tap's own voice (`../../editor/README.md`). Every Level dial turns whatever the engine is reading, Level being how a tap is brought in; the dials of a tap past the count are faded and will not move.
 
-| Row | What it is |
+Above the Tap cell is a unit toggle. It switches that cell's four dials between multiples of the base time and milliseconds, and it is a view select only: it is not a parameter and the host never sees it.
+
+| Control | What it is |
 | --- | --- |
-| Spacing | Where this tap reads, as a signed multiple of the time added to the base read. **Negative is earlier on the same line** |
+| Tap | Where this tap reads, as a signed multiple of the time added to the base read. **Negative is earlier on the same line** |
 | Level | How loud it is heard |
 | Pan | Where it sits, once Spread is up |
 | Send | How much of it is written back into the loop as well as to the output |
 | Depth | Its share of the sweep depth. One is the depth the line was given |
 | Phase | Where it reads the shared oscillator, in turns |
 
-**Spread** is the axis between the two readings of a tap: at zero every tap is heard where its own line is, so the Pan row does nothing; at one each tap sits where its Pan says. A tap layout with Spread at zero is a rhythm with no image, which is a real thing to want and also the most common way to wonder why the panning is not working.
+**Spread** is the axis between the two readings of a tap: at zero every tap is heard where its own line is, so the Pan dials do nothing; at one each tap sits where its Pan says. A tap layout with Spread at zero is a rhythm with no image, which is a real thing to want and also the most common way to wonder why the panning is not working.
 
 Negative spacings are what make the PCM70 figure reachable: the loop is the whole cluster rather than its first step, so the base read goes at the *end* of the pattern and the earlier arrivals are shorter reads on the same line (`dsp-core/src/primitives/multitap/README.md`). `Circular Delays` is that layout, and its three arrivals land on one line with the first trimmed.
 

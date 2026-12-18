@@ -4,7 +4,7 @@ One line, read once. The delay anybody reaches for before they want anything in 
 
 ## Why it is its own plugin
 
-The [Multitap](../multitap/README.md) can already say everything here, and did: every preset below was a Multitap preset, each of them sitting at one tap with Spread at zero. That works, and it is the wrong panel for it. A grid held at its degenerate case is a panel talking itself down: six rows of controls that must all be left alone for the patch to be what it is, and a Count knob whose only correct value is one.
+The [Multitap](../multitap/README.md) can already say everything here, and did: every preset below was a Multitap preset, each of them sitting at one tap with Spread at zero. That works, and it is the wrong panel for it. A grid held at its degenerate case is a panel talking itself down: six controls a tap that must all be left alone for the patch to be what it is, and a Count knob whose only correct value is one.
 
 So this is the ordinary case with nothing to hold still. Twenty-two parameters against the Multitap's fifty, and none of them is a control that has to stay where it is.
 

@@ -10,26 +10,25 @@ What that leaves unreachable is a real sound: a figure at one time *against* a f
 
 Two engines reach it without reopening anything. Each holds **one** time across both its lines, so each grid is unambiguous in exactly the way the Multitap's is. The pair is the new thing, not the engine. `../README.md` carries the part where this is a duplicated path and the project treats those as a last resort.
 
-Nothing here is a copy of the Multitap's code. `TapEngine` is its parameter group, `tap_engine_setting` its resolve, and `engine_line` / `engine_taps` / `engine_mod` / `engine_medium` its panel, nested or called twice. The Multitap nests the group without an id prefix, so its controls keep the ids they shipped with.
+Nothing here is a copy of the Multitap's code. `TapEngine` is its parameter group, `tap_engine_setting` its resolve, and `engine_box` / `engine_mod` / `engine_medium` its panel, nested or called twice. The Multitap nests the group without an id prefix, so its controls keep the ids they shipped with.
 
 Both engines read the same feed and neither hears the other. `../DEAD-ENDS.md` is why they are parallel and not a chain, and why the second grid is not behind a tab.
 
 ## The panel
 
-It is large: two six-row grids, which is the cost of showing both patterns at once.
+Two engine boxes, stacked, with everything the pair shares beside them. Each box is two rows of seven cells: what the engine has one of over what each of its taps has its own of, aligned in columns, so how loud the engine is sits over how loud each tap is.
 
 | Section | What it decides |
 | --- | --- |
-| Balance | How much of each engine reaches the output |
 | Ducking | How far the whole wet path steps aside while the part plays |
 | Output | The wet-only filters, the blend and the level |
 | Medium | The device both engines run through, and how much of it |
 | Modulation | The sweep over both lines, and the picture of it |
-| Engine A / B | Each one's line and grid |
+| Engine A / B | Each one's line, its four taps, and how much of it reaches the output |
 
-**One medium and one sweep, two lines and two grids.** The engines are split over tap *times* and only over those, so damping and diffusion stay per engine and sit in its Line box, which is where `Near and Far` gets its bright figure in front of a dark one. `../DEAD-ENDS.md` is the rest of that argument.
+**One medium and one sweep, two lines and two grids.** The engines are split over tap *times* and only over those, so damping and diffusion stay per engine and sit in that engine's own box, which is where `Near and Far` gets its bright figure in front of a dark one. `../DEAD-ENDS.md` is the rest of that argument.
 
-Each engine puts its Line box above its grid, and the two engines sit side by side. Beside the grid the Line box left a hole six knob rows deep, and stacking the engines made the panel taller than a screen.
+**How much of each engine comes out is in that engine's own box**, beside the time and the feedback it belongs with, rather than in a Balance box of its own at the top of the panel. A box of two knobs standing beside the Ducking and the Output was mostly air, and the name collided with the balance bar the Output box draws, which measures the level the plugin is adding and is not a control at all.
 
 ## Presets
 
@@ -58,6 +57,6 @@ The general case, tap `j` of line `i` feeding every line, is the network's input
 
 ## Why the shared boxes are a column and not a row
 
-Medium and Modulation belong to the plugin rather than to either engine, so they are drawn once, in a third column beside the engines rather than in a row above them. A tap grid is six knob rows deep and the shared boxes are not, so above the engines they cost the panel their full height and beside them they cost it nothing: 1404 tall that way against 1748 the other.
+Medium and Modulation belong to the plugin rather than to either engine, so they are drawn once, in a column beside the engines rather than in a row above them. Two engine boxes stacked come to more height than those two do, so beside them they cost the panel nothing and above it they cost their own: **879 points tall that way against 1227 the other**, and the wide shape is the one that fits a screen.
 
 Closed ideas, and the measurements that closed them, are in `../DEAD-ENDS.md`.

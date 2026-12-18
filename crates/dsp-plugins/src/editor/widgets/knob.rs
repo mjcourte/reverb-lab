@@ -452,6 +452,8 @@ pub(crate) struct QuadDial<'a, P: Param> {
     pub(crate) name: &'a str,
     pub(crate) tint: theme::Tint,
     pub(crate) param: &'a P,
+    /// A dial that is greyed out and will not move, for a voice nothing is reading.
+    pub(crate) enabled: bool,
 }
 
 /// Four dials in one cell, each lit by its own voice.
@@ -470,6 +472,10 @@ pub(crate) struct QuadDial<'a, P: Param> {
 /// a bare figure under a cell called "Level" does not say whose. Which dial that is
 /// follows the pointer and outlives it: the last one crossed is held in egui memory, keyed
 /// as an entry buffer is, by the scope and the cell's own name.
+///
+/// A dial whose voice is not being read is drawn dead, as [`knob_enabled`] draws a whole
+/// cell: the gestures are gated and the arc is faded, and the readout still reports it, so
+/// a silent tap's settings can be read without being turned.
 ///
 /// There is no corner switch. It lifts into the margin beside a dial that fills its cell,
 /// and four dials leave no such margin.
@@ -508,8 +514,18 @@ pub(crate) fn quad<P: Param>(
             if hit.hovered() {
                 ui.memory_mut(|m| m.data.insert_temp(hover_id(response.id, label), i));
             }
-            theme::tinted(ui, d.tint, |ui| {
-                dial(ui, small, hit, QUAD_TRACK, d.param, setter, true);
+            // A child rather than `ui.disable()`, which would take the dials after this
+            // one with it, and rather than `ui.scope`, which allocates what the child used
+            // and would stand the cell four item spacings off the height model.
+            // `new_child` allocates nothing in the parent, and disabling it fades the
+            // painter, which is how a whole cell is greyed.
+            let mut builder = egui::UiBuilder::new().max_rect(small);
+            if !d.enabled {
+                builder = builder.disabled();
+            }
+            let mut lit = ui.new_child(builder);
+            theme::tinted(&mut lit, d.tint, |ui| {
+                dial(ui, small, hit, QUAD_TRACK, d.param, setter, d.enabled);
             });
         }
 
@@ -866,29 +882,13 @@ mod quad_tests {
     #[test]
     fn a_tight_quad_is_exactly_one_knob_cell() {
         let p = crate::front::phaser::PhaserParams::default();
-        let drawn = |fit: QuadFit| {
-            let dials = [
-                QuadDial {
-                    name: "A",
-                    tint: theme::Tint::voice(0),
-                    param: &p.depth,
-                },
-                QuadDial {
-                    name: "B",
-                    tint: theme::Tint::voice(1),
-                    param: &p.depth,
-                },
-                QuadDial {
-                    name: "C",
-                    tint: theme::Tint::voice(2),
-                    param: &p.depth,
-                },
-                QuadDial {
-                    name: "D",
-                    tint: theme::Tint::voice(3),
-                    param: &p.depth,
-                },
-            ];
+        let drawn = |fit: QuadFit, live: usize| {
+            let dials: [QuadDial<'_, FloatParam>; 4] = std::array::from_fn(|i| QuadDial {
+                name: ["A", "B", "C", "D"][i],
+                tint: theme::Tint::voice(i),
+                param: &p.depth,
+                enabled: i < live,
+            });
             let (_, out, size) = frame_with((400.0, 400.0), |ui, setter| {
                 quad(ui, "Level", &dials, setter, fit);
             });
@@ -906,7 +906,7 @@ mod quad_tests {
         let mut textures = out.textures_delta;
         textures.clear();
 
-        let tight = drawn(QuadFit::Tight);
+        let tight = drawn(QuadFit::Tight, 4);
         assert!(
             (tight.x - cell.x).abs() < 1.0,
             "a quad came to {} points wide against a knob cell's {}",
@@ -921,11 +921,20 @@ mod quad_tests {
         );
         // And the roomy one costs exactly what a knob's scale is lifted by, which is the
         // whole of the trade the two fits are there to show.
-        let roomy = drawn(QuadFit::Roomy);
+        let roomy = drawn(QuadFit::Roomy, 4);
         assert!(
             (roomy.y - tight.y - END_LIFT).abs() < 1.0,
             "a roomy quad is {} points taller than a tight one, where the lift is {END_LIFT}",
             roomy.y - tight.y
+        );
+        // A dead dial is painted through a child, and a child that allocated in its parent
+        // would stand the cell off the height model by an item spacing a dial. Two live and
+        // two dead, so the two paths are drawn in one cell.
+        let half = drawn(QuadFit::Roomy, 2);
+        assert_eq!(
+            (half.x, half.y),
+            (roomy.x, roomy.y),
+            "a quad with two dials dead came to {half:?} against a live one's {roomy:?}"
         );
     }
 }

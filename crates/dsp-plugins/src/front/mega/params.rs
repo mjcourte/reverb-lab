@@ -52,7 +52,7 @@ pub struct MegaParams {
     #[nested]
     pub sweep: TapSweep,
 
-    // ---- Balance ----
+    // ---- How much of each engine reaches the output ----
     #[id = "glvla"]
     pub level_a: FloatParam,
     #[id = "glvlb"]

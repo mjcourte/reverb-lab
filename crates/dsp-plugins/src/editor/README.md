@@ -2,11 +2,12 @@
 
 The panels, and the widgets they are drawn from. `lab.rs` is the Lab's layout, what the panels are and what goes in them; `metrics.rs` is every size and the height model that has to agree with it; `theme.rs` is every colour and the `Visuals` the panels read them through; `chrome.rs` is the window and the box a run of rows sits in; `widgets/` is the primitives each panel is built from. `meter`, `scope`, `sweep`, `diagram` and `userbank` are the widgets with geometry of their own and no stake in the layout.
 
-Four primitives, and which one a parameter gets is a rule nothing enforces:
+Five primitives, and which one a parameter gets is a rule nothing enforces:
 
 | Primitive | For |
 | --- | --- |
 | `knob` | every continuous parameter, without exception |
+| `quad` | four dials in one knob cell: one control over four voices that share a range |
 | `toggle` | a switch, for bools: two states should not look like a range |
 | `choice` | segmented buttons, for enums with exactly **two** options |
 | `dropdown` | a combo box, for three or more: one row at any count, where segmented buttons wrap |
@@ -108,6 +109,14 @@ Three things follow from the knob being small, and each is a rule rather than a 
 **A target is named once.** Six knobs reading Delay Depth, Delay Rate, Reverb Depth, Reverb Rate, Matrix Depth and Matrix Rate repeat the target three times and the quantity twice, and at 78 points it is the repeated half that survives truncation. Captioned, they read Depth and Rate under a heading that says what they modulate. A caption costs a line and saves more, because a group wraps as a unit: three pairs fit two per row where six loose knobs wrapped four-and-two.
 
 `the_layout_fits_the_artwork` asserts that the tallest column fits in what the chrome, the band and the region map leave, so a section moved between columns cannot quietly push a row behind the map. The height model carries a third count, captioned rows being taller than plain ones, and `the_column_counts_match_the_layout` reads all three back out of `lab.rs`. **That test caught a miscount on every single layout change in that work**, which is the argument for counting from the source rather than by hand.
+
+### A control is one cell, and each dial in it is a voice
+
+A tap grid is a cell per control, each holding a dial per tap. The four dials are one range, so the cell names the control once, the tint says which tap each arc belongs to, the scale is drawn once because the four agree on their ends, and the readout names the dial it is reporting. A knob each costs a row each, and a cell each costs one row: the Multitap opens at 982 by 651 where it stood at 932 by 1079, and the Mega at 1032 by 879 where it stood at 1428 by 1181, two engines being two of everything saved.
+
+**A dial that cannot be reached is worse than a dial that is small.** Every Level dial turns whatever the engine is reading, because Level is how a tap is brought in and gating it on the count it decides leaves a pattern of one tap with no reachable second. Every other cell fades the dials past that count, as `knob_enabled` fades a whole cell, and a faded dial will not move.
+
+A dead dial is drawn through a child `Ui` rather than `ui.disable()`, which would take the three dials after it as well, and rather than `ui.scope`, which allocates what the child used and would stand the cell off the height model by an item spacing a dial.
 
 Hiding an inert control is one answer and does not generalise. It works here because there is another control to show in the same place. Where a control is inert with nothing to replace it, the right-hand side in mono or Ring Separation at one ring, the choice is still disable or hide, and that is still open.
 

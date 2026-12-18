@@ -98,7 +98,7 @@ A figure at one time *against* a figure at another is unreachable from either of
 
 **This is a duplicated signal path, which the project treats as a last resort.** ADR-0029 asks a second path to point at a structural obstruction rather than a convenience. The obstruction here is the grid's and it is measured; the alternative is not a simpler plugin but a grid whose positions are not positions. **It is worth stating plainly that this is an argument from obstruction and not from preference.**
 
-**The panel is large**, two six-row grids stacking to most of two thousand points tall. That was expected rather than discovered, and it is the cost of showing both patterns at once.
+**The panel is wide rather than tall**: an engine is a box of two rows, the two stack, and everything the pair shares stands beside them. Showing both patterns at once is the cost the shape is paying, and `mega/README.md` has the measurement that settled which way round it goes.
 
 **A preset here has to need both engines.** One that silences an engine, or sets the two alike, is a Multitap patch on a panel twice the size, which `every_preset_needs_both_engines` keeps out in the same spirit as the Dual Delay's `every_preset_actually_uses_both_lines`.
 
@@ -110,7 +110,7 @@ Three things on the two tap panels were controls that could not be used, or coul
 
 **The Multitap's cross-feed** only moves the output when the two sides carry different signals, and that plugin is one line read four times. Measured dead everywhere except Stereo → Stereo below full Spread, and the one preset that set it sits at full Spread, where it is dead twice over. Removed rather than hidden: the resolve asks for `(0.0, 0.0)` and a test keeps the parameter id gone.
 
-**The Mega's two medium boxes and two modulation boxes** came from applying the two-engine argument to the whole parameter group, where that argument is about *times*. So the split is over times, and over what a line does to its own repeats: two engines with their own time, offset, feedback, damping, diffusion, spread and grid, and *one* medium and *one* sweep between them. **Two engines through one tape machine is an ordinary patch; two tap grids on one time is not.** Damping and diffusion stayed per engine and moved out of the Medium box into the Line box to say so. The case that decides it is `Near and Far`: a bright figure in front of a dark one is a damping cutoff, 11 kHz against 2.8, not a device.
+**The Mega's two medium boxes and two modulation boxes** came from applying the two-engine argument to the whole parameter group, where that argument is about *times*. So the split is over times, and over what a line does to its own repeats: two engines with their own time, offset, feedback, damping, diffusion, spread and grid, and *one* medium and *one* sweep between them. **Two engines through one tape machine is an ordinary patch; two tap grids on one time is not.** Damping and diffusion are per engine and sit in the engine's own box rather than in the Medium beside it, to say so. The case that decides it is `Near and Far`: a bright figure in front of a dark one is a damping cutoff, 11 kHz against 2.8, not a device.
 
 **The spacing dials read one unit at a time.** A toggle above the row switches the whole row between multiples of the base time and milliseconds. It is a view select: it writes to `unit_state`, which is `#[persist]` rather than a parameter, so it is not automatable and cannot be a second way to set a time.
 

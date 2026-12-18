@@ -7,9 +7,7 @@ use crate::editor::{
     chrome, knob, knob_enabled, knobs, meter, picker, preset_menu, section_row, title,
     user_bank_row, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
 };
-use crate::front::multitap::{
-    engine_line, engine_medium, engine_mod, engine_taps, publish_engine_time,
-};
+use crate::front::multitap::{engine_box, engine_medium, engine_mod, publish_engine_time};
 use crate::meters::BALANCE_RANGE_DB;
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
@@ -21,10 +19,10 @@ use nice_plug_egui::{
 };
 use std::sync::Arc;
 
-/// Tall, because two engines stack and each one's grid is six rows. The natural height is
-/// most of two thousand points; this is the floor a host may shrink it to, not the size it
-/// opens at.
-pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(860.0, 900.0);
+/// How small the window may be dragged, which is a floor rather than the size it opens at:
+/// two tap grids stand side by side with the shared boxes beside them, so the panel wants
+/// far more width than this, and below this height the grids start to clip.
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(860.0, 720.0);
 
 pub struct MegaApp {
     params: Arc<MegaParams>,
@@ -82,16 +80,10 @@ pub fn panel(
         });
 
         ui.vertical(|ui| {
-            // Everything the plugin has one of, before either engine: the two levels that
-            // balance them, the ducker they share and the output they land in.
+            // Everything the plugin has one of, before either engine: the ducker they
+            // share and the output they land in. How much of each engine comes out is in
+            // its own box, beside the time and the feedback it belongs with.
             section_row(ui, "mega-top", |row| {
-                row.section("Balance", |ui| {
-                    knobs(ui, |ui| {
-                        knob(ui, "A Level", &p.level_a, setter);
-                        knob(ui, "B Level", &p.level_b, setter);
-                    });
-                });
-
                 row.section("Ducking", |ui| {
                     knobs(ui, |ui| {
                         knob(ui, "Duck", &p.duck_amount, setter);
@@ -118,42 +110,27 @@ pub fn panel(
                 });
             });
 
-            // One block per engine: its line and its grid, which is all that is left once
-            // the shared boxes have gone. A label above each rather than a tab, because
-            // both grids are the patch and a patch half of which is behind a tab is one
-            // nobody can read at a glance.
+            // One box per engine, stacked, with everything the two share beside them. A
+            // label on each rather than a tab, because both grids are the patch and a
+            // patch half of which is behind a tab is one nobody can read at a glance.
             ui.horizontal_top(|ui| {
-                // Each engine's grid names the two sends for where they land, so the
-                // far one reads as "into the other engine" rather than as a second
-                // amount of the same thing.
-                // The two line boxes stacked in a column of their own, with the two tap
-                // grids beside it. Line-above-grid put each engine's line controls on top
-                // of a six-row grid, so the panel stood as tall as both together and
-                // wanted 1404 points of screen. A line box is three knob rows against the
-                // grid's six, so stacking the two of them comes to the grid's own height
-                // and the column costs nothing below it.
                 ui.vertical(|ui| {
-                    for (label, e) in [("Engine A", &p.a), ("Engine B", &p.b)] {
-                        engine_line(ui, label, e, setter);
+                    // Each engine's grid names the two sends for where they land, so the
+                    // far one reads as "into the other engine" rather than as a second
+                    // amount of the same thing.
+                    for (label, e, level, near, far, cross) in [
+                        ("Engine A", &p.a, &p.level_a, "A", "B", &p.a_cross),
+                        ("Engine B", &p.b, &p.level_b, "B", "A", &p.b_cross),
+                    ] {
+                        engine_box(ui, label, e, Some(level), Some((near, far, cross)), setter);
                     }
                 });
 
-                // Each engine's grid names the two sends for where they land, so the far
-                // one reads as "into the other engine" rather than as a second amount of
-                // the same thing.
-                for (label, e, near, far, cross) in [
-                    ("A Taps", &p.a, "A", "B", &p.a_cross),
-                    ("B Taps", &p.b, "B", "A", &p.b_cross),
-                ] {
-                    engine_taps(ui, label, e, Some((near, far, cross)), setter);
-                }
-
                 // The medium and the sweep are shared, so they are drawn once rather than
-                // inside each engine, which would say the two had their own. They sit in
-                // a third column beside the engines rather than in a row above them: a
-                // tap grid is six knob rows deep and the shared boxes are not, so above
-                // the engines they cost the panel their full height and beside them they
-                // cost it nothing.
+                // inside each engine, which would say the two had their own. They sit in a
+                // column beside the engines rather than in a row above them: two engine
+                // boxes come to more height than these do, so beside them they cost the
+                // panel nothing.
                 ui.vertical(|ui| {
                     engine_medium(ui, &p.medium, setter);
                     engine_mod(ui, &p.a, &p.sweep, setter, bpm);
