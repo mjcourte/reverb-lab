@@ -139,3 +139,113 @@ pub fn ridge_slope(ridge: &[(f32, f32)]) -> f32 {
     }
     (n * stf - st * sf) / (n * stt - st * st)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pure delay holds every frequency for the same time, at any gain.
+    #[test]
+    fn a_pure_delay_reads_as_its_own_length_at_every_frequency() {
+        let mut h = vec![0.0f32; 4096];
+        h[100] = 0.5;
+        let (freqs, taus) = group_delay(&h);
+        assert_eq!(freqs.len(), taus.len());
+        assert!((freqs.last().unwrap() - SR / 2.0).abs() < 1e-2);
+
+        let (mean, spread) = band(&freqs, &taus, 0.0, SR / 2.0);
+        assert!((mean - 100.0).abs() < 1e-2, "read {mean} samples");
+        assert!(spread < 1e-2, "a flat delay read a spread of {spread}");
+    }
+
+    /// A first-order allpass, whose group delay is known in closed form:
+    ///
+    /// ```text
+    ///   tau(w) = (1 - a^2) / (1 + a^2 + 2a cos w)
+    /// ```
+    ///
+    /// A third of a sample at DC and three at Nyquist for `a = 0.5`, so this is a
+    /// structure that really does delay one end more than the other.
+    #[test]
+    fn a_dispersive_filter_reads_as_its_closed_form() {
+        const A: f32 = 0.5;
+        let (mut x1, mut y1) = (0.0f32, 0.0f32);
+        let h: Vec<f32> = (0..4096)
+            .map(|k| {
+                let x = if k == 0 { 1.0 } else { 0.0 };
+                let y = A * x + x1 - A * y1;
+                (x1, y1) = (x, y);
+                y
+            })
+            .collect();
+
+        let (freqs, taus) = group_delay(&h);
+        for (f, tau) in freqs.iter().zip(&taus) {
+            let w = std::f32::consts::TAU * f / SR;
+            let want = (1.0 - A * A) / (1.0 + A * A + 2.0 * A * w.cos());
+            assert!((tau - want).abs() < 1e-2, "{f} Hz: {tau} against {want}");
+        }
+    }
+
+    /// Two equal taps null at Nyquist, where there is no phase to differentiate.
+    #[test]
+    fn a_null_is_reported_as_no_reading_and_left_out_of_the_mean() {
+        let mut h = vec![0.0f32; 64];
+        h[0] = 1.0;
+        h[1] = 1.0;
+        let (freqs, taus) = group_delay(&h);
+        assert!(taus.last().unwrap().is_nan());
+
+        let (mean, _) = band(&freqs, &taus, 0.0, SR / 2.0);
+        assert!(
+            (mean - 0.5).abs() < 1e-3,
+            "the null moved the mean to {mean}"
+        );
+        assert!(band(&freqs, &taus, SR, 2.0 * SR).0.is_nan());
+    }
+
+    /// A linear chirp, phase kept in f64 so the generator is not what is being measured.
+    fn chirp(from_hz: f64, hz_per_sec: f64, secs: f64) -> Vec<f32> {
+        let sr = SR as f64;
+        (0..(secs * sr) as usize)
+            .map(|k| {
+                let t = k as f64 / sr;
+                let cycles = from_hz * t + 0.5 * hz_per_sec * t * t;
+                (std::f64::consts::TAU * cycles).sin() as f32
+            })
+            .collect()
+    }
+
+    /// Between bins on purpose, so the parabolic fit is what finds it.
+    #[test]
+    fn a_steady_tone_is_a_flat_ridge_at_its_own_frequency() {
+        let r = ridge(&chirp(1003.7, 0.0, 2.0));
+        assert!(!r.is_empty());
+        for (t, hz) in &r {
+            assert!((hz - 1003.7).abs() < 0.2, "{hz} Hz at {t} s");
+        }
+        assert!(ridge_slope(&r).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_chirp_reads_back_at_the_rate_it_was_swept() {
+        for rate in [500.0, -300.0] {
+            let slope = ridge_slope(&ridge(&chirp(2_000.0, rate, 2.0)));
+            let rate = rate as f32;
+            assert!(
+                (slope - rate).abs() < rate.abs() * 0.01,
+                "swept at {rate} Hz/s and read {slope}"
+            );
+        }
+        assert!(ridge_slope(&[(0.0, 1_000.0)]).is_nan());
+    }
+
+    /// Under the floor but not zero, where the divide would return a confident figure.
+    #[test]
+    fn a_response_under_the_floor_is_no_reading_either() {
+        let mut h = vec![0.0f32; 64];
+        h[3] = 1e-11;
+        let (_, taus) = group_delay(&h);
+        assert!(taus.iter().all(|t| t.is_nan()), "{taus:?}");
+    }
+}

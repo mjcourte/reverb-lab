@@ -52,3 +52,50 @@ pub fn hf_share(signal: &[f32], sr: f32) -> f32 {
         .sum();
     high / total
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SR: f32 = 48_000.0;
+
+    fn tone(hz: f32) -> Vec<f32> {
+        (0..SR as usize)
+            .map(|k| (std::f32::consts::TAU * hz * k as f32 / SR).sin())
+            .collect()
+    }
+
+    /// A one-pole reaches `1 - 1/e` of a step one time constant in, `sr / (2 pi hz)`.
+    #[test]
+    fn the_post_filter_settles_at_the_rate_its_cutoff_sets() {
+        let hz = 100.0;
+        let y = post_lowpass(&vec![1.0; SR as usize], SR, hz);
+        let time_constant = (SR / (std::f32::consts::TAU * hz)).round() as usize;
+        let want = 1.0 - (-1.0f32).exp();
+        assert!(
+            (y[time_constant - 1] - want).abs() < 0.01,
+            "{} one time constant in, against {want}",
+            y[time_constant - 1]
+        );
+        assert!((y.last().unwrap() - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_share_runs_from_a_low_tone_to_a_high_one() {
+        assert_eq!(hf_share(&[0.0; 64], SR), 0.0);
+        assert!(hf_share(&tone(50.0), SR) < 0.01);
+        assert!(hf_share(&tone(15_000.0), SR) > 0.7);
+        // At the corner the two halves of a one-pole split are near equal in energy.
+        let corner = hf_share(&tone(1_000.0), SR);
+        assert!((0.4..0.5).contains(&corner), "{corner} at the corner");
+    }
+
+    /// To a thousandth, which is finer than it is quoted: the sums are `f32` over a whole
+    /// capture, and their rounding moves with the level where the share does not.
+    #[test]
+    fn the_share_does_not_depend_on_level() {
+        let loud = tone(3_000.0);
+        let quiet: Vec<f32> = loud.iter().map(|x| x * 0.01).collect();
+        assert!((hf_share(&loud, SR) - hf_share(&quiet, SR)).abs() < 1e-3);
+    }
+}
