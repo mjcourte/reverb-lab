@@ -178,6 +178,8 @@ The balance bar reads how far the level leaving sits from the level arriving, so
 
 **The reading at rest is NaN, not zero.** Zero is a finding: it says the plugin is passing the level through. A bar that opened there would be claiming a measurement of audio that has not played, which is the same fault as a saved meter reading. The widget draws the absence as an empty track and `--`, and returns before any geometry is computed from the value, which is also what keeps a non-finite vertex out of the frame.
 
+**It is measured only while the editor is open.** Two A-weighted passes over every block cost more than the whole of some front ends do (`dsp-bench/README.md`), for a bar nobody can see. Closed, the reading returns to NaN rather than holding a figure the patch may have moved away from, and opening starts both windows empty together, which is how they start when playback does. The gate and ducker bars are not gated: what they publish is the detector's own state, which the sound needs anyway.
+
 The window is the caller's, as every other bar's is. Twelve decibels either way comes from `meters.rs` with the rest of the policy: what counts as a reading, how long it is measured over and when it is held are all decisions about the measurement, and the widget's job is to draw the number it is handed.
 
 ### A detector gets one cell with two bars, and the threshold is drawn on it

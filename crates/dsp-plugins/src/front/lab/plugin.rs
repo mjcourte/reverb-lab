@@ -103,8 +103,13 @@ impl Plugin for BitShopLab {
             context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32,
         );
         let bpm = host_tempo(&p.tempo);
-        self.state
-            .render(&p.engine_params(), buffer, bpm, &p.meters)
+        self.state.render(
+            &p.engine_params(),
+            buffer,
+            bpm,
+            &p.meters,
+            p.editor_state.is_open(),
+        )
     }
 }
 

@@ -12,6 +12,7 @@ the code is in.
 | --- | --- | --- |
 | `crates/dsp-core` | MIT OR Apache-2.0, at your option | `LICENSE-MIT`, `LICENSE-APACHE` |
 | `crates/dsp-measure` | MIT OR Apache-2.0, at your option | `LICENSE-MIT`, `LICENSE-APACHE` |
+| `crates/dsp-bench` | MIT OR Apache-2.0, at your option | `LICENSE-MIT`, `LICENSE-APACHE` |
 | `xtask` | MIT OR Apache-2.0, at your option | `LICENSE-MIT`, `LICENSE-APACHE` |
 | `crates/dsp-plugins` | GPL-3.0-or-later | `crates/dsp-plugins/LICENSE` |
 

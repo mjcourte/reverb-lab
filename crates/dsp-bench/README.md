@@ -1,0 +1,76 @@
+# dsp-bench
+
+What things cost, as [Criterion](https://criterion-rs.github.io/book/) benchmarks. It answers two questions: what a change added, and what a feature costs while nobody is using it.
+
+| Target | Drives | Says |
+| --- | --- | --- |
+| `core` | the components and `Engine` | which stage the time goes to |
+| `plugin` | every front end through its own `Plugin::process` | what a player pays, with the meters, the smoothing and the parameter resolve |
+
+Two levels, because neither answers alone. The balance meter exists only in the plugin, so `core` cannot see it, and a plugin's total does not say which stage it went to.
+
+```sh
+cargo bench -p dsp-bench --bench plugin                              # everything
+cargo bench -p dsp-bench --bench plugin -- meters                    # rows matching a regex
+cargo bench -p dsp-bench --bench plugin -- --save-baseline before    # then make the change
+cargo bench -p dsp-bench --bench plugin -- --baseline before
+cargo bench -p dsp-bench --no-default-features --bench core          # without building the GUI
+```
+
+**Every figure is nanoseconds a sample**, whatever the block size. At 48 kHz one core has 20,833 of them, so 208 ns is 1 %. The build is the release profile, which is what ships, and the link takes minutes for that reason.
+
+## Reading a figure
+
+**Let the machine go quiet.** A compiler running beside it read the same binary 20 to 100 % slower. `meters/balance` is the check: it is the same code in every build, so if it has moved then everything has.
+
+**A difference between two runs under 10 % is noise.** An unchanged binary run twice gave a median move of 4.5 % and a worst of 10.3 %, and the moves were mostly in one direction, so it is the machine's speed drifting and not scatter that averages out. Criterion's own "improved" and "regressed" do not know this.
+
+**A small stage is measured in `core`, not by toggling it on the Lab.** The gate costs 5 ns and the Lab a thousand, so `toggle/gate` is inside the noise and `stage/gate` is not.
+
+**A rebuild can move a row that did not change**, because code layout moved. `dsp-core/src/primitives/allpass/DEAD-ENDS.md` has a 1.39x reading that was only that. Two paths in one binary is the stronger comparison.
+
+## Components
+
+512-sample blocks, i7-11700, Windows. These are for scale; take your own baseline to compare against.
+
+| Row | ns/sample |
+| --- | --- |
+| `fdn/lines` 1, 2, 4, 8, 16 | 68, 112, 206, 395, 697 |
+| `delay/taps` 1, 2, 4 | 61, 97, 169 |
+| `delay/pair`, the engine's two early delays | 123 |
+| `stage/gate` off, on | 4.8, 5.1 |
+| `stage/duck` off, on | 5.1, 24 |
+| `stage/limiter` under, over the ceiling | 3.2, 3.5 |
+| `stage/tank` off, on | 0.9, 25 |
+| `stage/wet filters` | 6.2 |
+| `stage/loudness`, one side of the balance meter | 11 |
+| `meters/balance`, both sides | 25 |
+| `engine/default` | 1043 |
+
+## Front ends
+
+At their defaults with the editor closed, which is how `Rig` runs them. Before and after the balance meter was made to run only while the editor is open:
+
+| Front end | Metered | Not | |
+| --- | --- | --- | --- |
+| Tremolo | 27 | 3.1 | -88 % |
+| Ring | 36 | 13 | -65 % |
+| Phaser | 38 | 18 | -53 % |
+| Flutter | 45 | 26 | -42 % |
+| Mono Delay | 93 | 72 | -23 % |
+| Dual Delay | 92 | 73 | -20 % |
+| Micropitch | 67 | 57 | -15 % |
+| Multitap Delay | 94 | 80 | -15 % |
+| Mega Delay | 166 | 144 | -13 % |
+| Modulation | 134 | 121 | -10 % |
+| Lab, Reverb, Spring | 1040 to 1500 | | inside the noise |
+
+An open editor costs the 25 ns back. The columns are two builds, and the second also carries the engine's pitch and tremolo inserts, which only the Lab and the Reverb run.
+
+## What the first run found
+
+**The Reverb runs two delays nobody hears.** It has no early stage, and `EngineState::render` runs the pair and multiplies it by zero. By `delay/pair` that is about 123 ns, some 12 % of the plugin.
+
+**Small blocks cost the Lab 1.7 times as much.** 1898 ns a sample at 64 against 1120 at 512, which is about 57 µs of work done once a block. Applying the settings is 22 µs of it, and the rest is not attributed yet.
+
+**A bypassed gate or ducker is not worth chasing.** Following the key so that its bar still reads costs about 5 ns.

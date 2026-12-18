@@ -114,7 +114,8 @@ impl Plugin for BitShopTremolo {
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
 
-        self.balance.observe_input(buffer);
+        self.balance
+            .observe_input(buffer, self.params.editor_state.is_open());
 
         let n = buffer.samples();
         // The same refusal the FDN front end makes, for the same reason: a block over the

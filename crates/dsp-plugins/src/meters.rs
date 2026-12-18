@@ -250,6 +250,8 @@ pub struct Balance {
     leaving: Loudness,
     /// The loudest sample that arrived in the block being measured, for the gate.
     input_peak: f32,
+    /// Whether this block is being measured, as `observe_input` was told.
+    watched: bool,
 }
 
 impl Default for Balance {
@@ -266,6 +268,7 @@ impl Balance {
             arriving: Loudness::new(BALANCE_WINDOW_SECS, DEFAULT_SAMPLE_RATE),
             leaving: Loudness::new(BALANCE_WINDOW_SECS, DEFAULT_SAMPLE_RATE),
             input_peak: 0.0,
+            watched: false,
         }
     }
 
@@ -282,12 +285,34 @@ impl Balance {
     }
 
     /// What arrives, before the plugin has touched it.
-    pub fn observe_input(&mut self, buffer: &Buffer) {
-        self.input_peak = observe(&mut self.arriving, buffer);
+    ///
+    /// `watched` is whether the editor is open. With nobody to read the bar neither side is
+    /// measured, because the two weighted passes can cost more than the plugin does
+    /// (`dsp-bench/README.md`). It is taken once a block, here, so a window opening partway
+    /// through cannot measure one side without the other.
+    pub fn observe_input(&mut self, buffer: &Buffer, watched: bool) {
+        if watched && !self.watched {
+            // Both windows from empty, together, as they are when playback starts: what
+            // they held is from before the editor was last closed.
+            self.reset();
+        }
+        self.watched = watched;
+        if watched {
+            self.input_peak = observe(&mut self.arriving, buffer);
+        }
     }
 
     /// What leaves, and the difference, published unless the input is under the gate.
+    ///
+    /// Unwatched, the reading goes back to none rather than holding, so an editor opened
+    /// later does not draw a figure from before it was closed.
     pub fn observe_output(&mut self, buffer: &Buffer, meters: &Meters) {
+        if !self.watched {
+            meters
+                .balance_db
+                .store(f32::NAN.to_bits(), Ordering::Relaxed);
+            return;
+        }
         observe(&mut self.leaving, buffer);
         if self.input_peak >= db_to_lin(BALANCE_GATE_DB) {
             let balance = self.leaving.level_db() - self.arriving.level_db();
@@ -486,11 +511,12 @@ mod tests {
     /// then observe the output, and the figure that comes out is what the panel draws.
     /// Written against `Buffer` rather than against the windows directly, because the
     /// passes over the block are the part that could be wrong.
-    fn drive(
+    fn drive_watched(
         balance: &mut Balance,
         meters: &Meters,
         blocks: usize,
         amplitude: f32,
+        watched: bool,
         plugin: impl Fn(f32) -> f32,
     ) {
         let mut at = 0usize;
@@ -514,7 +540,7 @@ mod tests {
                     slices.push(&mut r);
                 });
             }
-            balance.observe_input(&buffer);
+            balance.observe_input(&buffer, watched);
             for channel in buffer.as_slice() {
                 for sample in channel.iter_mut() {
                     *sample = plugin(*sample);
@@ -522,6 +548,17 @@ mod tests {
             }
             balance.observe_output(&buffer, meters);
         }
+    }
+
+    /// The same with the editor open, which is when there is a bar to read.
+    fn drive(
+        balance: &mut Balance,
+        meters: &Meters,
+        blocks: usize,
+        amplitude: f32,
+        plugin: impl Fn(f32) -> f32,
+    ) {
+        drive_watched(balance, meters, blocks, amplitude, true, plugin);
     }
 
     /// Two seconds, which is five windows: long enough that neither side is still filling.
@@ -583,7 +620,7 @@ mod tests {
                     slices.push(&mut r);
                 });
             }
-            balance.observe_input(&buffer);
+            balance.observe_input(&buffer, true);
             for channel in buffer.as_slice() {
                 for sample in channel.iter_mut() {
                     *sample = 0.5;
@@ -607,6 +644,39 @@ mod tests {
         assert!(
             m.balance_db().is_nan(),
             "silence in produced a balance of {}",
+            m.balance_db()
+        );
+    }
+
+    /// Closing the editor empties the bar, and nothing is measured until it is open again.
+    #[test]
+    fn a_closed_editor_has_no_reading() {
+        let m = Meters::new();
+        let mut balance = Balance::new();
+        drive(&mut balance, &m, BLOCKS, 0.5, |x| x);
+        drive_watched(&mut balance, &m, 1, 0.5, false, |x| x);
+        assert!(
+            m.balance_db().is_nan(),
+            "a closed editor left {} on the bar",
+            m.balance_db()
+        );
+    }
+
+    /// Reopening the editor reads what plays then, not what played before it closed.
+    ///
+    /// A loud boost, then a quiet cut while closed and after: windows still holding the
+    /// boost would carry its sign into the first reading.
+    #[test]
+    fn a_reopened_editor_starts_from_what_is_playing() {
+        let m = Meters::new();
+        let mut balance = Balance::new();
+        drive(&mut balance, &m, BLOCKS, 0.5, |x| x * 2.0);
+        drive_watched(&mut balance, &m, BLOCKS, 0.05, false, |x| x * 0.5);
+        // A tenth of a second, a quarter of one window.
+        drive(&mut balance, &m, 10, 0.05, |x| x * 0.5);
+        assert!(
+            (m.balance_db() + 6.02).abs() < 0.3,
+            "reopened onto a 6 dB cut and read {}",
             m.balance_db()
         );
     }

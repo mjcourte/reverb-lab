@@ -194,6 +194,7 @@ fn the_reverb_passes_audio_at_its_default_setting() {
             &mut buffer,
             DEFAULT_TEMPO,
             &params.meters,
+            true,
         );
         for v in l.iter().chain(r.iter()) {
             energy += v * v;
@@ -274,6 +275,7 @@ fn the_balance_bar_reads_the_gain_the_plugin_is_adding() {
             &mut buffer,
             DEFAULT_TEMPO,
             &params.meters,
+            true,
         );
     }
 

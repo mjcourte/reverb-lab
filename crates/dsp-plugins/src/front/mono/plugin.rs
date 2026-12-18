@@ -116,7 +116,8 @@ impl Plugin for BitShopMono {
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
 
-        self.balance.observe_input(buffer);
+        self.balance
+            .observe_input(buffer, self.params.editor_state.is_open());
 
         let n = buffer.samples();
         if n > self.dry.0.len() {

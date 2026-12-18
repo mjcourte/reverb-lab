@@ -260,7 +260,7 @@ fn every_ducker_a_front_end_holds_reports_itself() {
 ///
 /// Read off the source, which is unusual here and is the honest reach. A run-time check
 /// would need each plugin's own meters, which a front end keeps to itself, so the stub
-/// host in `crate::tests` is not enough. `meters::tests` is where the figure
+/// host in `host.rs` is not enough. `meters::tests` is where the figure
 /// the calls produce is checked against known gains; this is only whether the calls are
 /// there. The pair that renders through `engine::EngineState::render` is exempt, because
 /// the observing is inside that one shared routine rather than in either front end.
@@ -274,13 +274,14 @@ fn every_front_end_measures_both_sides_of_its_own_block() {
         checked += 1;
         if path.contains("/lab/") || path.contains("/reverb/") {
             assert!(
-                source.contains("render(&p.engine_params()"),
-                "{path} is a view of the engine and no longer renders through it"
+                source.contains("&p.engine_params()") && source.contains("p.editor_state.is_open()"),
+                "{path} is a view of the engine and no longer renders through it, or no longer says \
+                 whether its editor is open"
             );
             continue;
         }
         assert!(
-            source.contains("self.balance.observe_input(buffer);"),
+            source.contains(".observe_input(buffer, self.params.editor_state.is_open());"),
             "{path} never measures what arrives, so its balance bar reads against silence"
         );
         assert!(

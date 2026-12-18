@@ -106,87 +106,15 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
     }
 }
 
-/// The host the allocation check stands in for: a transport, and nothing to send.
-struct StubHost {
-    transport: Transport,
-}
-
-impl<P: Plugin> ActivateContext<P> for StubHost {
-    fn plugin_api(&self) -> PluginApi {
-        PluginApi::Clap
-    }
-    fn execute(&self, _task: P::BackgroundTask) {}
-    fn set_latency_samples(&self, _samples: u32) {}
-    fn set_current_voice_capacity(&self, _capacity: u32) {}
-}
-
-impl<P: Plugin> ProcessContext<P> for StubHost {
-    fn plugin_api(&self) -> PluginApi {
-        PluginApi::Clap
-    }
-    fn execute_background(&self, _task: P::BackgroundTask) {}
-    fn execute_gui(&self, _task: P::BackgroundTask) {}
-    fn transport(&self) -> &Transport {
-        &self.transport
-    }
-    fn next_event(&mut self) -> Option<PluginNoteEvent<P>> {
-        None
-    }
-    fn try_send_event(
-        &mut self,
-        _event: PluginNoteEvent<P>,
-    ) -> Result<
-        (),
-        (
-            PluginNoteEvent<P>,
-            nice_plug::context::process::SendEventError,
-        ),
-    > {
-        Ok(())
-    }
-    fn set_latency_samples(&self, _samples: u32) {}
-    fn request_restart(&self) {}
-    fn set_current_voice_capacity(&self, _capacity: u32) {}
-}
-
-/// Activate `P` as a host would, then run its own `process` with every parameter moving,
-/// and name the first block that called the allocator.
+/// Play `P` with every parameter moving, and name the first block that called the allocator.
 fn first_allocating_block<P: Plugin + Default>() -> Option<String> {
-    const SAMPLE_RATE: f32 = 48_000.0;
     const MAX_BLOCK: usize = 512;
     const BLOCKS: usize = 128;
     // Hosts do send short and ragged blocks, and a path that sizes something off the
     // block length is where an allocation hides.
     const SIZES: [usize; 4] = [MAX_BLOCK, 1, 64, 333];
 
-    let mut plugin = P::default();
-    let params: Vec<ParamPtr> = plugin
-        .params()
-        .param_map()
-        .into_iter()
-        .map(|(_, ptr, _)| ptr)
-        .collect();
-    for ptr in &params {
-        // Safe: `plugin` owns the parameters and outlives every use of these pointers.
-        unsafe { ptr._internal_update_smoother(SAMPLE_RATE, true) };
-    }
-
-    let layout = P::AUDIO_IO_LAYOUTS[0];
-    let config = BufferConfig {
-        sample_rate: SAMPLE_RATE,
-        min_buffer_size: None,
-        max_buffer_size: MAX_BLOCK as u32,
-        process_mode: ProcessMode::Realtime,
-    };
-    let mut transport = Transport::new(SAMPLE_RATE);
-    transport.playing = true;
-    transport.tempo = Some(120.0);
-    let mut host = StubHost { transport };
-    if !plugin.activate(&layout, &config, &mut host) {
-        return Some(format!("{}: refused to activate", P::NAME));
-    }
-    plugin.reset();
-
+    let mut rig = crate::headless::Rig::<P>::new(48_000.0, MAX_BLOCK);
     let (mut left, mut right) = (vec![0.0f32; MAX_BLOCK], vec![0.0f32; MAX_BLOCK]);
     let mut seed = 0x9e37_79b9u32;
     let mut next = || {
@@ -194,45 +122,20 @@ fn first_allocating_block<P: Plugin + Default>() -> Option<String> {
         (seed >> 8) as f32 / (1u32 << 24) as f32
     };
     for block in 0..BLOCKS {
-        // Every parameter to a fresh value at once, outside `process`, where the
-        // host's own wrapper does it. That walks the states presets reach and more,
-        // including a line count or a mode changing under a running block.
+        // Outside the measured call, where the host's own wrapper does it. That walks the
+        // states presets reach and more, including a line count or a mode changing under a
+        // running block.
         if block % 4 == 3 {
-            for ptr in &params {
-                let value = next();
-                unsafe {
-                    ptr._internal_set_normalized_value(value);
-                    ptr._internal_update_smoother(SAMPLE_RATE, false);
-                }
-            }
+            rig.move_every_parameter(&mut next);
         }
         let n = SIZES[block % SIZES.len()];
         for (l, r) in left[..n].iter_mut().zip(&mut right[..n]) {
             *l = next() - 0.5;
             *r = next() - 0.5;
         }
-
-        // Built outside the measured call: `set_slices` fills a `Vec`, and in a host the
-        // wrapper owns that buffer rather than the plugin.
-        let mut buffer = Buffer::default();
-        unsafe {
-            buffer.set_slices(n, |slices| {
-                slices.clear();
-                slices.push(&mut left[..n]);
-                slices.push(&mut right[..n]);
-            });
-        }
-        let mut aux = AuxiliaryBuffers {
-            inputs: &mut [],
-            outputs: &mut [],
-        };
-        let (status, calls) = crate::alloc_guard::allocations_during(|| {
-            plugin.process(&mut buffer, &mut aux, &mut host)
+        let ((), calls) = crate::alloc_guard::allocations_during(|| {
+            rig.process(&left[..n], &right[..n]);
         });
-        // A block that bailed out would count nothing and pass for the wrong reason.
-        if let ProcessStatus::Error(why) = status {
-            return Some(format!("{}: block {block} failed: {why}", P::NAME));
-        }
         if calls > 0 {
             return Some(format!(
                 "{}: block {block}, {n} samples, called the allocator {calls} times",

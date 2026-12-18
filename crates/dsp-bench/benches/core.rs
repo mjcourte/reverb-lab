@@ -1,0 +1,311 @@
+//! What each component costs, and what each setting adds to the engine.
+//!
+//!     cargo bench -p dsp-bench --no-default-features --bench core
+
+use criterion::Criterion;
+use dsp_bench::{row, Signal, BLOCK, SAMPLE_RATE};
+use dsp_core::controls::delay::DelaySetting;
+use dsp_core::instrument::engine::BUTTERWORTH_Q;
+use dsp_core::{
+    Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics, Engine, Fdn, Gate,
+    GateSettings, Levels, Limiter, Loudness, Settings, StereoDelay, StereoProcessor, TankAmps, Tap,
+    MAX_TAPS,
+};
+use std::hint::black_box;
+
+const MAX_DELAY_SECS: f32 = 4.0;
+
+type Pair = (Vec<f32>, Vec<f32>);
+
+fn pair() -> Pair {
+    (vec![0.0; BLOCK], vec![0.0; BLOCK])
+}
+
+fn network(c: &mut Criterion) {
+    let mut group = c.benchmark_group("fdn/lines");
+    for lines in [1, 2, 4, 8, 16] {
+        let setup = || {
+            let mut fdn = Fdn::new(SAMPLE_RATE);
+            let mut spine = DensitySpine::new(1.0);
+            spine.set_max_lines(lines);
+            spine.apply_to(&mut fdn);
+            fdn.set_t60(2.0);
+            fdn.prepare(SAMPLE_RATE, BLOCK);
+            (fdn, pair())
+        };
+        row(
+            &mut group,
+            &lines.to_string(),
+            BLOCK,
+            Signal::Noise,
+            setup,
+            |(fdn, (ol, or)), l, r| {
+                fdn.process(l, r, ol, or);
+                black_box((ol, or));
+            },
+        );
+    }
+    group.finish();
+}
+
+/// `count` taps spread over the line, with a repeat long enough to keep it busy.
+fn tapped(count: usize) -> DelaySetting {
+    let mut taps = [Tap::default(); MAX_TAPS];
+    for (k, tap) in taps.iter_mut().enumerate() {
+        tap.spacing = k as f32;
+    }
+    DelaySetting {
+        feedback: (0.5, 0.5),
+        taps,
+        tap_count: count,
+        ..DelaySetting::default()
+    }
+}
+
+fn delays(c: &mut Criterion) {
+    let mut group = c.benchmark_group("delay");
+    for taps in [1, 2, 4] {
+        let setup = || {
+            let mut delay = StereoDelay::new(SAMPLE_RATE, MAX_DELAY_SECS);
+            tapped(taps).apply_to(&mut delay);
+            (delay, pair())
+        };
+        row(
+            &mut group,
+            &format!("taps/{taps}"),
+            BLOCK,
+            Signal::Noise,
+            setup,
+            |(delay, (ol, or)), l, r| {
+                delay.process(l, r, ol, or);
+                black_box((ol, or));
+            },
+        );
+    }
+    // The engine's early stage, which runs whether or not anything hears it.
+    row(
+        &mut group,
+        "pair",
+        BLOCK,
+        Signal::Noise,
+        || {
+            let mut early = DelayPair::new(SAMPLE_RATE, MAX_DELAY_SECS, BLOCK);
+            for delay in early.delays_mut() {
+                DelaySetting::default().apply_to(delay);
+            }
+            (early, pair(), pair())
+        },
+        |(early, a, b), l, r| {
+            early.process(l, r, (&mut a.0, &mut a.1), (&mut b.0, &mut b.1));
+            black_box((a, b));
+        },
+    );
+    group.finish();
+}
+
+/// One per-sample stereo stage, as a row of its own.
+fn stage<S>(
+    c: &mut Criterion,
+    name: &str,
+    setup: impl Fn() -> S,
+    mut sample: impl FnMut(&mut S, f32, f32) -> (f32, f32),
+) {
+    let mut group = c.benchmark_group("stage");
+    row(
+        &mut group,
+        name,
+        BLOCK,
+        Signal::Noise,
+        || (setup(), pair()),
+        |(stage, (ol, or)), l, r| {
+            for k in 0..l.len() {
+                (ol[k], or[k]) = sample(stage, l[k], r[k]);
+            }
+            black_box((ol, or));
+        },
+    );
+    group.finish();
+}
+
+fn stages(c: &mut Criterion) {
+    for (name, ratio) in [("gate/off", 1.0), ("gate/on", 8.0)] {
+        let setup = || {
+            let mut gate = Gate::new(SAMPLE_RATE);
+            gate.set_ratio(ratio);
+            gate
+        };
+        stage(c, name, setup, |gate, l, r| gate.process_sample(l, r, l, r));
+    }
+    for (name, amount) in [("duck/off", 0.0), ("duck/on", 12.0)] {
+        let setup = || {
+            let mut duck = Dynamics::new(SAMPLE_RATE);
+            duck.set_amount_db(amount);
+            duck
+        };
+        stage(c, name, setup, |duck, l, r| duck.process_sample(l, r, l, r));
+    }
+    for (name, ceiling) in [("limiter/under", 0.0), ("limiter/over", -18.0)] {
+        let setup = || {
+            let mut limiter = Limiter::new(SAMPLE_RATE);
+            limiter.set_ceiling_db(ceiling);
+            limiter
+        };
+        stage(c, name, setup, |limiter, l, r| limiter.process_sample(l, r));
+    }
+    for (name, drive) in [("tank/off", 0.0), ("tank/on", 0.5)] {
+        let setup = || {
+            let mut tank = TankAmps::new(SAMPLE_RATE);
+            tank.set_drive(drive);
+            tank
+        };
+        stage(c, name, setup, |tank, l, r| {
+            let (l, r) = (tank.drive_in(0, l), tank.drive_in(1, r));
+            (tank.recover(0, l), tank.recover(1, r))
+        });
+    }
+    stage(
+        c,
+        "wet filters",
+        || {
+            (
+                [Biquad::highpass(200.0, BUTTERWORTH_Q, SAMPLE_RATE); 2],
+                [Biquad::lowpass(6_000.0, BUTTERWORTH_Q, SAMPLE_RATE); 2],
+            )
+        },
+        |(hp, lp), l, r| {
+            (
+                lp[0].process(hp[0].process(l)),
+                lp[1].process(hp[1].process(r)),
+            )
+        },
+    );
+    stage(
+        c,
+        "loudness",
+        || Loudness::new(0.4, SAMPLE_RATE),
+        |loudness, l, r| {
+            loudness.observe(l, r);
+            (l, r)
+        },
+    );
+}
+
+/// The whole chain, one setting moved off the default per row.
+///
+/// The settings are applied every block, as the plugin applies them.
+fn engine(c: &mut Criterion) {
+    let base = Settings::default();
+    let rows = [
+        ("default", base),
+        ("lines 8", Settings { lines: 8, ..base }),
+        ("lines 4", Settings { lines: 4, ..base }),
+        (
+            "modulation off",
+            Settings {
+                late_mod_depth: 0.0,
+                matrix_depth: 0.0,
+                ..base
+            },
+        ),
+        (
+            "delays heard",
+            Settings {
+                early: [tapped(1); 2],
+                levels: Levels {
+                    delay_level: 1.0,
+                    early_b: 1.0,
+                    ..base.levels
+                },
+                ..base
+            },
+        ),
+        (
+            "four taps",
+            Settings {
+                early: [tapped(4); 2],
+                ..base
+            },
+        ),
+        (
+            "gate on",
+            Settings {
+                gate: GateSettings {
+                    ratio: 8.0,
+                    ..base.gate
+                },
+                ..base
+            },
+        ),
+        (
+            "duck on",
+            Settings {
+                duck: DuckSettings {
+                    amount_db: 12.0,
+                    ..base.duck
+                },
+                ..base
+            },
+        ),
+        (
+            "wet filters on",
+            Settings {
+                post_hp_hz: 200.0,
+                post_lp_hz: 6_000.0,
+                ..base
+            },
+        ),
+        (
+            "tank on",
+            Settings {
+                tank_drive: 0.5,
+                ..base
+            },
+        ),
+    ];
+    let mut group = c.benchmark_group("engine");
+    for (name, settings) in rows {
+        let setup = || {
+            let mut engine = Engine::new(SAMPLE_RATE, BLOCK, MAX_DELAY_SECS, 0.5);
+            engine.prepare(SAMPLE_RATE, BLOCK, MAX_DELAY_SECS, 0.5);
+            (engine, pair())
+        };
+        row(
+            &mut group,
+            name,
+            BLOCK,
+            Signal::Noise,
+            setup,
+            |(engine, (ol, or)), l, r| {
+                let routing = settings.apply_to(engine);
+                engine.process(&routing, l, r, ol, or);
+                black_box((ol, or));
+            },
+        );
+    }
+    // What applying the settings costs before any audio runs. It is paid once a block, so
+    // the figure a sample doubles when the block halves.
+    for block in [64, BLOCK] {
+        row(
+            &mut group,
+            &format!("settings only/{block}"),
+            block,
+            Signal::Noise,
+            || Engine::new(SAMPLE_RATE, BLOCK, MAX_DELAY_SECS, 0.5),
+            |engine, _, _| {
+                black_box(base.apply_to(engine));
+            },
+        );
+    }
+    group.finish();
+}
+
+fn main() {
+    // The caller's job at the boundary, which here is this function.
+    let _denormals = DenormalGuard::new();
+    let mut c = dsp_bench::criterion();
+    network(&mut c);
+    delays(&mut c);
+    stages(&mut c);
+    engine(&mut c);
+    c.final_summary();
+}

@@ -100,4 +100,4 @@ Honest ones, as of now:
 * A module's `DEAD-ENDS.md` carries the closed ideas, the measurement that closed each, and a **Retracted** section for figures that turned out to be artefacts.
 * [`docs/adr/`](docs/adr/README.md) holds only the dozen decisions that govern more than one crate or that govern practice. Everything not built yet is a GitHub issue.
 
-Start at [`crates/dsp-core/README.md`](crates/dsp-core/README.md) for the components, [`crates/dsp-plugins/README.md`](crates/dsp-plugins/README.md) for the plugins and [`crates/dsp-measure/README.md`](crates/dsp-measure/README.md) for how anything here gets measured.
+Start at [`crates/dsp-core/README.md`](crates/dsp-core/README.md) for the components, [`crates/dsp-plugins/README.md`](crates/dsp-plugins/README.md) for the plugins and [`crates/dsp-measure/README.md`](crates/dsp-measure/README.md) for how anything here gets measured, and [`crates/dsp-bench/README.md`](crates/dsp-bench/README.md) for what it costs.
