@@ -7,6 +7,7 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::output_gain_param;
+use crate::params::OutputMode;
 use dsp_core::effects::micropitch::{MAX_CENTS, MAX_DELAY_MS, MAX_DETUNE_MOD_CENTS};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -40,6 +41,10 @@ pub struct MicropitchParams {
     /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
     /// `crate::meters` says why a reading does not travel as one.
     pub meters: Arc<Meters>,
+
+    /// Insert or Send: `crate::params::OutputMode`.
+    #[nested]
+    pub output_mode: OutputMode,
 
     #[id = "mdep"]
     pub mod_depth: FloatParam,
@@ -140,6 +145,7 @@ impl Default for MicropitchParams {
 
             output_gain: output_gain_param("Out Gain"),
             meters: Arc::new(Meters::new()),
+            output_mode: OutputMode::default(),
         }
     }
 }

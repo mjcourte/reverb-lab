@@ -829,6 +829,14 @@ pub(crate) fn group(ui: &mut egui::Ui, title: &str, wide: usize, body: impl FnOn
     });
 }
 
+/// A run of cells as tall as a [`group`] and with no caption, to stand level beside one.
+///
+/// A centred row puts a shorter cell's readout half a caption above the group's, and a
+/// bottom-aligned egui row drifts down a little with every cell it places.
+pub(crate) fn uncaptioned(ui: &mut egui::Ui, wide: usize, body: impl FnOnce(&mut egui::Ui)) {
+    group(ui, "", wide, body);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

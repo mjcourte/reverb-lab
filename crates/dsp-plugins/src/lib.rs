@@ -56,8 +56,8 @@ pub(crate) use crate::engine::EngineState;
 pub use crate::front::lab::{BitShopLab, TITLE};
 pub use crate::params::{
     ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LabParams, LateGroup,
-    LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup,
-    TailGroup, TapCross, TapEngine, TapMedium, TapSweep,
+    LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, OutputMode,
+    RoutingGroup, TailGroup, TapCross, TapEngine, TapMedium, TapSweep,
 };
 pub use crate::units::{InputMode, LineCount, MixTopology, TempoDivision};
 

@@ -49,7 +49,7 @@ The arithmetic a panel decision rests on usually belongs to the component. Two o
 
 A front end that is a chain over components has no engine for a `dsp_core::Settings` to resolve against, so each one carries a local table instead. ADR-0053 says presets are re-cut per front end rather than re-tagged, and the local table is what re-cutting turned out to mean: mjcourte/reverb-lab#74 asked what `PresetId` and `Surface` are for a chain, and the answer is that a chain needs neither, a figure in a table being already in the units its own controls work in.
 
-Every field in one of those tables is a control on the panel, deliberately. A preset that set something the panel does not show would be a patch nobody could get back to by hand. Out Gain is the standing exception in the other direction, written by none of these tables, which is why each one declares it exempt. The engine-backed front ends go the other way: a core preset carries a measured make-up there, so that every entry in the list gives back the level it was given, and `dsp-core/src/instrument/README.md` is the reading and the reason.
+Every field in one of those tables is a control on the panel, deliberately. A preset that set something the panel does not show would be a patch nobody could get back to by hand. Out Gain is the standing exception in the other direction, written by none of these tables, which is why each one declares it exempt. On a send, Mix and the Modulation's Dry join it, below. The engine-backed front ends go the other way: a core preset carries a measured make-up there, so that every entry in the list gives back the level it was given, and `dsp-core/src/instrument/README.md` is the reading and the reason.
 
 **The re-cut is complete, and the core list no longer holds the originals.** Every delay and modulation sound the single plugin shipped now lives on the panel that owns it:
 
@@ -136,3 +136,17 @@ So the menu is **Input: Mono or Stereo** and nothing else. Width is the patch's,
 The engine's `Channels` keeps all four combinations. It is the vocabulary `dsp-measure` works in, and a measurement of one combination is not a measurement of another. **What narrowed is what a panel offers.**
 
 A mode no longer moves a control the panel is showing: the Dual Delay's Cross L and Cross R were greyed out in Dual Mono, which is a dial that looks disabled for a reason living in a different box, and both are now always live. The Dual Delay lost its only way to sum the wet to mono in one move, which is the one real casualty and worth a Width control rather than a menu entry, because a width with two values is the problem this record is about.
+
+### Output Mode is a lock on the send's levels, not a mode
+
+A plugin on an aux send wants all of the wet, at unity, and none of the dry, and wants to stay there while presets are browsed. Every factory preset writes Mix, and the Reverb's and the Lab's also write a measured Out Gain, so browsing on a send kept undoing the send.
+
+So the header carries **Output: Insert or Send**, beside Input. Send writes Mix to full, Out Gain to 0 dB and, on the Modulation, which has a Dry level and no Mix, Dry to nothing. While it holds, a factory or user preset loads around those controls and does not compare them, so a loaded name stays. Insert puts back what they were when Send was chosen.
+
+**It is not a parameter.** ADR-0029 asks a mode to point at a second structure, and there is none: the signal path is the one Insert runs, at three settings. It is `#[persist]` state like the tap engines' unit toggle, saved with the session and invisible to automation, in `../params/output_mode.rs`.
+
+**The knobs stay live.** Greying Mix while Send holds would be a dial that looks disabled for a reason living in another box, the fault the channel-menu record is about. A player who trims the send's level by hand is still on a send.
+
+**No Dry anywhere else**, because Mix at full already silences it: the chain front ends blend `dry * (1 - mix)`, and the engine scales In -> Out by the same factor, so the Lab's In -> Out needs no lock. The Micropitch's blend is the component's own and follows the same law.
+
+**Nine panels, not thirteen.** The reverbs, the delays, the Modulation and the Micropitch are send effects as often as insert effects. A tremolo, a phaser, a ring modulator and a compressor act on the signal itself, and on a send they would be a second copy of the track with the effect on it.

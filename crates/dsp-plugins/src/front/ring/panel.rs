@@ -120,7 +120,7 @@ pub fn panel(
     chrome(ui, "bitshop-ring", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &[], setter);
         });
 
         section_row(ui, "ring-top", |row| {

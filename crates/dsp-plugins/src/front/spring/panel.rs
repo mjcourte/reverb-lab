@@ -4,10 +4,11 @@ use super::params::SpringParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_row, knobs, meter, preset_menu, section_row, title, user_bank_row,
-    MeterOrigin, UserBank, PRESET_MENU_NARROW,
+    chrome, knob, knob_row, knobs, meter, output_mode, preset_menu, section_row, title,
+    user_bank_row, MeterOrigin, UserBank, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
+use crate::params::SendTargets;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -83,7 +84,18 @@ pub fn panel(
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
             // Beside the factory picker, not under it: they answer one question.
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            let send = SendTargets {
+                mix: Some(&p.mix),
+                gain: &p.output_gain,
+                dry: None,
+            };
+            let locked = if p.output_mode.is_send() {
+                send.ptrs()
+            } else {
+                Vec::new()
+            };
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &locked, setter);
+            output_mode(ui, &p.output_mode, &send, setter);
         });
 
         section_row(ui, "spring-top", |row| {

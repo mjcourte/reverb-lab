@@ -70,7 +70,9 @@ impl Preset {
         set(&p.level_2, self.level[1]);
         set(&p.pan_1, self.pan[0]);
         set(&p.pan_2, self.pan[1]);
-        set(&p.mix, self.mix);
+        if !p.output_mode.is_send() {
+            set(&p.mix, self.mix);
+        }
     }
 
     /// Whether the controls still stand where this put them, so a preset the player has
@@ -85,7 +87,7 @@ impl Preset {
             && same(p.level_2.value(), self.level[1])
             && same(p.pan_1.value(), self.pan[0])
             && same(p.pan_2.value(), self.pan[1])
-            && same(p.mix.value(), self.mix)
+            && (p.output_mode.is_send() || same(p.mix.value(), self.mix))
     }
 }
 

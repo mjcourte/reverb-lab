@@ -301,3 +301,29 @@ fn the_drift_reaches_both_the_audio_and_the_picture() {
     configure(&mut m, &s);
     assert_eq!(m.detune_mod(), (evh.drift_cents, evh.drift_hz));
 }
+
+/// On a send the levels are the send's: a preset neither writes Mix nor loses its name for
+/// leaving it where the send put it.
+#[test]
+fn in_send_a_preset_leaves_mix_and_gain_alone() {
+    let p = MicropitchParams::default();
+    let send = crate::params::SendTargets {
+        mix: Some(&p.mix),
+        gain: &p.output_gain,
+        dry: None,
+    };
+    for preset in PRESETS.iter() {
+        let written =
+            crate::presets::sent_and_written(&p.output_mode, &send, |s| preset.apply(&p, s));
+        assert!(
+            written.is_empty(),
+            "{} wrote {written:?} on a send",
+            preset.name
+        );
+        assert!(
+            preset.still_applies(&p),
+            "{} lost its name on a send",
+            preset.name
+        );
+    }
+}

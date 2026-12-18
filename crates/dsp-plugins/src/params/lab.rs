@@ -8,6 +8,7 @@ use super::late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
 use super::output::OutputGroup;
+use super::output_mode::OutputMode;
 use super::taps::{TapCross, TapEngine, TapMedium, TapSweep};
 use crate::meters::Meters;
 use crate::units::DEFAULT_TEMPO;
@@ -84,6 +85,10 @@ pub struct LabParams {
     /// `crate::meters` says why a reading does not travel as one.
     pub meters: Arc<Meters>,
 
+    /// Insert or Send: `crate::params::OutputMode`.
+    #[nested]
+    pub output_mode: OutputMode,
+
     /// The host's tempo, shared back so the panel reads the same one `process` played.
     #[persist = "tempo"]
     pub tempo: Arc<AtomicU32>,
@@ -104,6 +109,7 @@ impl LabParams {
             limiter: LimiterGroup::default(),
 
             meters: Arc::new(Meters::new()),
+            output_mode: OutputMode::default(),
 
             early: EarlyGroup::default(),
             engine_a: TapEngine::new(Arc::new(AtomicU32::new(300.0f32.to_bits()))),

@@ -5,11 +5,12 @@ use super::plugin::TITLE;
 use super::presets;
 use crate::editor::{
     cell_width, centred, choice_row, chrome, group, knob, knob_row, knobs, late_mod_traces, meter,
-    meter_pair, picker, preset_menu, scope, section_row, tinted, title, toggle, user_bank_row,
-    Detector, MeterOrigin, Scope, Tint, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_HEIGHT,
-    SCOPE_KNOB_GAP, SCOPE_WIDTH,
+    meter_pair, output_mode, picker, preset_menu, scope, section_row, tinted, title, toggle,
+    uncaptioned, user_bank_row, Detector, MeterOrigin, Scope, Tint, Trace, UserBank,
+    PRESET_MENU_NARROW, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
+use crate::params::SendTargets;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -156,12 +157,30 @@ pub fn panel(
     chrome(ui, "bitshop-reverb", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, presets, setter, showing);
-            user_bank_row(ui, bank, &[p as &dyn Params], &p.held_groups(), setter);
+            let send = SendTargets {
+                mix: Some(&p.output.mix),
+                gain: &p.output.output_gain,
+                dry: None,
+            };
+            let locked = if p.output_mode.is_send() {
+                send.ptrs()
+            } else {
+                Vec::new()
+            };
+            user_bank_row(
+                ui,
+                bank,
+                &[p as &dyn Params],
+                &p.held_groups(),
+                &locked,
+                setter,
+            );
             // "Input" as the four delays label it: the menu says what arrives, and what
             // leaves is decided by the pans and the width (`../README.md`). It is set once when
             // the patch goes together and then left alone, which is what the header is
             // for, and it grows the header sideways rather than the Output box taller.
             picker(ui, "Input", &p.output.channel_mode, setter);
+            output_mode(ui, &p.output_mode, &send, setter);
         });
 
         // One row across the top, as the four delays have it: the controls that are about
@@ -231,17 +250,21 @@ pub fn panel(
             // measures four thousand points wide and the window opens at it.
             row.section("Output", |ui| {
                 knob_row(ui, |ui| {
-                    knob(ui, "Wet HP", &p.output.post_highpass, setter);
-                    knob(ui, "Wet LP", &p.output.post_lowpass, setter);
-                    knob(ui, "Mix", &p.output.mix, setter);
-                    knob(ui, "Out Gain", &p.output.output_gain, setter);
-                    meter(
-                        ui,
-                        "Balance",
-                        p.meters.balance_db(),
-                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
-                        MeterOrigin::Centre,
-                    );
+                    group(ui, "Wet Filters", 2, |ui| {
+                        knob(ui, "High-pass", &p.output.post_highpass, setter);
+                        knob(ui, "Low-pass", &p.output.post_lowpass, setter);
+                    });
+                    uncaptioned(ui, 3, |ui| {
+                        knob(ui, "Mix", &p.output.mix, setter);
+                        knob(ui, "Out Gain", &p.output.output_gain, setter);
+                        meter(
+                            ui,
+                            "Balance",
+                            p.meters.balance_db(),
+                            (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                            MeterOrigin::Centre,
+                        );
+                    });
                 });
             });
         });

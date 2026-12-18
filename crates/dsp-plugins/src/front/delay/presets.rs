@@ -107,7 +107,9 @@ impl Preset {
         set(&p.duck_release, self.duck_release_ms);
         set(&p.post_highpass, self.post_hp_hz);
         set(&p.post_lowpass, self.post_lp_hz);
-        set(&p.mix, self.mix);
+        if !p.output_mode.is_send() {
+            set(&p.mix, self.mix);
+        }
 
         set_bool(&p.fb_link, self.fb_link);
         set_bool(&p.cf_link, self.cf_link);
@@ -147,6 +149,9 @@ impl Preset {
         {
             return false;
         }
+        if !p.output_mode.is_send() && !same(p.mix.value(), self.mix) {
+            return false;
+        }
 
         [
             (p.time_l.value(), self.time_l_ms),
@@ -172,7 +177,6 @@ impl Preset {
             (p.duck_release.value(), self.duck_release_ms),
             (p.post_highpass.value(), self.post_hp_hz),
             (p.post_lowpass.value(), self.post_lp_hz),
-            (p.mix.value(), self.mix),
         ]
         .iter()
         .all(|&(now, want)| same(now, want))

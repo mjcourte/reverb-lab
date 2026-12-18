@@ -127,7 +127,9 @@ impl Preset {
         set(&p.duck_release, self.duck_release_ms);
         set(&p.post_highpass, self.post_hp_hz);
         set(&p.post_lowpass, self.post_lp_hz);
-        set(&p.mix, self.mix);
+        if !p.output_mode.is_send() {
+            set(&p.mix, self.mix);
+        }
 
         for ((spacing, level, pan, send, depth, phase), figures) in
             p.engine.taps().into_iter().zip(self.taps.iter())
@@ -167,6 +169,10 @@ impl Preset {
             return false;
         }
 
+        if !p.output_mode.is_send() && !same(p.mix.value(), self.mix) {
+            return false;
+        }
+
         let scalars = [
             (p.engine.time.value(), self.time_ms),
             (p.engine.offset.value(), self.offset),
@@ -186,7 +192,6 @@ impl Preset {
             (p.duck_release.value(), self.duck_release_ms),
             (p.post_highpass.value(), self.post_hp_hz),
             (p.post_lowpass.value(), self.post_lp_hz),
-            (p.mix.value(), self.mix),
         ];
         if !scalars.iter().all(|&(now, want)| same(now, want)) {
             return false;

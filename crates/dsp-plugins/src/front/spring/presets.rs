@@ -31,7 +31,9 @@ impl Preset {
         set(&p.size, self.size);
         set(&p.drive, self.drive);
         set(&p.emphasis, self.emphasis);
-        set(&p.mix, self.mix);
+        if !p.output_mode.is_send() {
+            set(&p.mix, self.mix);
+        }
     }
 
     /// Whether the controls still stand where this put them.
@@ -40,7 +42,7 @@ impl Preset {
         same(p.size.value(), self.size)
             && same(p.drive.value(), self.drive)
             && same(p.emphasis.value(), self.emphasis)
-            && same(p.mix.value(), self.mix)
+            && (p.output_mode.is_send() || same(p.mix.value(), self.mix))
     }
 }
 

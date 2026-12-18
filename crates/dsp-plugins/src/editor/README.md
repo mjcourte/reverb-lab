@@ -136,7 +136,7 @@ Three things the earlier decision settled still hold: `assets::SIZE` is a claim 
 
 ### A bar that reports a box's knobs stays in their row
 
-An Output box is the wet filters, the blend, the level and the bar that says what the three of them did to it. `knobs` wraps at `KNOBS_PER_ROW`, so the bar went to a row of its own, where it read as a second subject rather than as the row's own reading.
+An Output box is the wet filters, the blend, the level and the bar that says what the three of them did to it. The two filters are one `group` captioned Wet Filters, the target named once, as the Lab's pairs are. `knobs` wraps at `KNOBS_PER_ROW`, so the bar went to a row of its own, where it read as a second subject rather than as the row's own reading.
 
 `knob_row` is that run on one line, however many cells it is handed, **spaced as `knobs` is**. The flush `grid_row` would have done the job and taken twelve points out of a three-cell row with it, and the Tremolo pins the width of its picture to the row of sections above it: a row that stops wrapping should not also change width.
 
