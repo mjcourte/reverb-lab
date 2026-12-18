@@ -40,7 +40,7 @@ The version is the one in [`crates/dsp-plugins/Cargo.toml`](../crates/dsp-plugin
    validators/clap-validator.exe validate target/package/BitShop-<version>-windows-x86_64/BitShop.clap
    ```
 
-   Both exit with zero when nothing failed. A failure is fixed, or filed as an issue and named under Known problems in the notes.
+   Both exit with zero when nothing failed. clap-validator's warnings about denormals are its own cost and not the plugins' ([`dsp-bench`](../crates/dsp-bench/README.md)). A failure is fixed, or filed as an issue and named under Known problems in the notes.
 5. **Play it in a host**, from the zip rather than from `target/bundled`. The validators open no editor and judge no sound, so this step is the only one that does.
    * All the plugins are listed, at the right version.
    * The Reverb, a delay and the Lab each open, pass audio and respond to a knob.
