@@ -93,7 +93,9 @@ impl Preset {
         set(&p.sweep_jitter, self.jitter);
         set(&p.wet_hp, self.hp_hz);
         set(&p.wet_lp, self.lp_hz);
-        set(&p.dry_level, self.dry_level);
+        if !p.output_mode.is_send() {
+            set(&p.dry_level, self.dry_level);
+        }
         set(&p.dry_pan, self.dry_pan);
         for ((level, pan, depth, phase), v) in p.voices().into_iter().zip(self.voices.iter()) {
             set(level, v.level);
@@ -559,6 +561,10 @@ impl Preset {
         if p.sync.value() || p.flavour.value() != self.flavour {
             return false;
         }
+        if !p.output_mode.is_send() && !same(p.dry_level.value(), self.dry_level) {
+            return false;
+        }
+
         let scalars = [
             (p.sweep_time.value(), self.time_ms),
             (p.sweep_rate.value(), self.rate_hz),
@@ -570,7 +576,6 @@ impl Preset {
             (p.sweep_jitter.value(), self.jitter),
             (p.wet_hp.value(), self.hp_hz),
             (p.wet_lp.value(), self.lp_hz),
-            (p.dry_level.value(), self.dry_level),
             (p.dry_pan.value(), self.dry_pan),
         ];
         if !scalars.iter().all(|&(now, want)| same(now, want)) {

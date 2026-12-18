@@ -5,6 +5,7 @@
 
 use super::panel::default_state;
 use crate::meters::Meters;
+use crate::params::OutputMode;
 use crate::{
     ContinuumGroup, DynamicsGroup, EngineParams, GateGroup, LateGroup, LateMixGroup, LimiterGroup,
     MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup,
@@ -61,6 +62,10 @@ pub struct ReverbParams {
     /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
     /// `crate::meters` says why a reading does not travel as one.
     pub meters: Arc<Meters>,
+
+    /// Insert or Send: `crate::params::OutputMode`.
+    #[nested]
+    pub output_mode: OutputMode,
 }
 
 impl ReverbParams {
@@ -110,6 +115,7 @@ impl ReverbParams {
             output: OutputGroup::default(),
 
             meters: Arc::new(Meters::new()),
+            output_mode: OutputMode::default(),
 
             monitor: MonitorGroup::default(),
             network_shape: NetworkShapeGroup::default(),

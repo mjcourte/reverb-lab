@@ -231,14 +231,21 @@ pub fn capture(groups: &[&dyn Params]) -> BTreeMap<String, f32> {
 /// A parameter the file does not carry is set to its default. See the module header: a
 /// preset that left unmentioned controls alone would sound like itself plus whatever came
 /// before it.
+///
+/// `locked` is skipped outright: a send holds its levels against a user preset as it does
+/// against the factory list.
 pub fn apply(
     values: &BTreeMap<String, f32>,
     exposed: &[&dyn Params],
     held: &[&dyn Params],
+    locked: &[ParamPtr],
     setter: &ParamSetter,
 ) {
     for group in exposed {
         for (id, ptr, _) in group.param_map() {
+            if locked.contains(&ptr) {
+                continue;
+            }
             // Safe: as above.
             unsafe {
                 let normalized = normalized_for(&id, ptr, values);
@@ -301,9 +308,18 @@ const SAMPLE_RATE_FOR_WAKING: f32 = 48_000.0;
 /// back is not bit-exact: a normalized value is stored as a float, converted to plain for
 /// the file and back again, and asking for equality after that would clear a preset's name
 /// the instant it was loaded.
-pub fn still_applies(values: &BTreeMap<String, f32>, groups: &[&dyn Params]) -> bool {
+///
+/// A `locked` control is not compared, because `apply` did not write it.
+pub fn still_applies(
+    values: &BTreeMap<String, f32>,
+    groups: &[&dyn Params],
+    locked: &[ParamPtr],
+) -> bool {
     groups.iter().all(|group| {
         group.param_map().into_iter().all(|(id, ptr, _)| {
+            if locked.contains(&ptr) {
+                return true;
+            }
             // Safe: as above.
             let live = unsafe { ptr.unmodulated_plain_value() };
             match values.get(&id) {
@@ -392,6 +408,27 @@ fn from_json(text: &str) -> Option<BTreeMap<String, f32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A send holds its levels against a user preset: the file is loaded around them, and a
+    /// level the file disagrees with does not cost the preset its name.
+    #[test]
+    fn a_locked_control_is_neither_loaded_nor_compared() {
+        let g = crate::OutputGroup::default();
+        let mut file = capture(&[&g]);
+        file.insert("mix".into(), 0.9);
+        file.insert("posthp".into(), 200.0);
+        let recorder = crate::presets::Recorder::default();
+        let locked = [g.mix.as_ptr()];
+
+        apply(&file, &[&g], &[], &locked, &ParamSetter::new(&recorder));
+        assert!(!recorder.wrote(g.mix.name()), "a locked control was loaded");
+        assert!((g.post_highpass.unmodulated_plain_value() - 200.0).abs() < 0.5);
+        assert!(still_applies(&file, &[&g], &locked));
+        assert!(
+            !still_applies(&file, &[&g], &[]),
+            "the mix that differs went unseen"
+        );
+    }
 
     /// A name the player types cannot reach outside the folder it is saved in.
     ///

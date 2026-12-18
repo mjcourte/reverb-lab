@@ -520,14 +520,14 @@ fn a_user_preset_carries_the_groups_the_host_cannot_see() {
 
     // The capture describes this patch and no other: move one held knob and it stops
     // applying, which is what clears the name in the picker.
-    assert!(crate::userpresets::still_applies(&taken, &every));
+    assert!(crate::userpresets::still_applies(&taken, &every, &[]));
     unsafe {
         p.network_shape
             .late_input_focus
             ._internal_set_plain_value(0.73);
     }
     assert!(
-        !crate::userpresets::still_applies(&taken, &every),
+        !crate::userpresets::still_applies(&taken, &every, &[]),
         "a held parameter moved and the preset still claimed to apply"
     );
 }
@@ -755,4 +755,25 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
         filled.is_empty(),
         "a preset now demonstrates these, so they are no gap: {filled:?}"
     );
+}
+
+/// On a send the levels are the send's, the measured make-up gain included.
+#[test]
+fn in_send_a_preset_leaves_mix_and_gain_alone() {
+    let p = ReverbParams::default();
+    let send = crate::params::SendTargets {
+        mix: Some(&p.output.mix),
+        gain: &p.output.output_gain,
+        dry: None,
+    };
+    for preset in presets::all() {
+        let written = crate::presets::sent_and_written(&p.output_mode, &send, |s| {
+            presets::apply(&preset, &p, s)
+        });
+        assert!(
+            written.is_empty(),
+            "{} wrote {written:?} on a send",
+            preset.name
+        );
+    }
 }

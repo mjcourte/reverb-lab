@@ -8,6 +8,7 @@ use super::panel::default_state;
 use super::sweep::SweepSetting;
 use crate::meters::Meters;
 use crate::params::output_gain_param;
+use crate::params::OutputMode;
 use crate::units::{Medium, TempoDivision, DEFAULT_TEMPO};
 use dsp_core::effects::stereo_delay::Placement;
 use dsp_core::instrument::engine::{POST_HP_MIN_HZ, POST_LP_MAX_HZ};
@@ -134,6 +135,10 @@ pub struct ModulationParams {
     /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
     /// `crate::meters` says why a reading does not travel as one.
     pub meters: Arc<Meters>,
+
+    /// Insert or Send: `crate::params::OutputMode`.
+    #[nested]
+    pub output_mode: OutputMode,
 
     /// The last tempo the host reported, for the panel to draw a synced sweep with.
     #[persist = "tempo"]
@@ -326,7 +331,7 @@ impl Default for ModulationParams {
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
             wet_hp: FloatParam::new(
-                "Wet Low Cut",
+                "Wet High-pass",
                 POST_HP_MIN_HZ,
                 FloatRange::Skewed {
                     min: POST_HP_MIN_HZ,
@@ -338,7 +343,7 @@ impl Default for ModulationParams {
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             wet_lp: FloatParam::new(
-                "Wet High Cut",
+                "Wet Low-pass",
                 POST_LP_MAX_HZ,
                 FloatRange::Skewed {
                     min: LP_MIN_HZ,
@@ -392,6 +397,7 @@ impl Default for ModulationParams {
 
             output_gain: output_gain_param("Out Gain"),
             meters: Arc::new(Meters::new()),
+            output_mode: OutputMode::default(),
         }
     }
 }

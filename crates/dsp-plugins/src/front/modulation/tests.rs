@@ -891,3 +891,29 @@ fn no_preset_runs_away_or_finds_a_gain_its_controls_cannot_explain() {
         }
     }
 }
+
+/// On a send the levels are the send's: a preset neither writes Dry nor loses its name for
+/// leaving it where the send put it.
+#[test]
+fn in_send_a_preset_leaves_dry_and_gain_alone() {
+    let p = ModulationParams::default();
+    let send = crate::params::SendTargets {
+        mix: None,
+        gain: &p.output_gain,
+        dry: Some(&p.dry_level),
+    };
+    for preset in PRESETS.iter() {
+        let written =
+            crate::presets::sent_and_written(&p.output_mode, &send, |s| preset.apply(&p, s));
+        assert!(
+            written.is_empty(),
+            "{} wrote {written:?} on a send",
+            preset.name
+        );
+        assert!(
+            preset.still_applies(&p),
+            "{} lost its name on a send",
+            preset.name
+        );
+    }
+}

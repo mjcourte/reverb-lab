@@ -5,11 +5,12 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
-    choice, chrome, grid_row, knob, knob_enabled, knob_switched, lfo_body, meter, preset_menu,
-    scope, section_row, tinted, title, user_bank_row, MeterOrigin, Osc, Scope, Tint, Trace,
-    UserBank, Wave, KNOB_WIDTH, LFO, PRESET_MENU_NARROW,
+    choice, chrome, grid_row, group, knob, knob_enabled, knob_switched, lfo_body, meter,
+    output_mode, preset_menu, scope, section_row, tinted, title, uncaptioned, user_bank_row,
+    MeterOrigin, Osc, Scope, Tint, Trace, UserBank, Wave, KNOB_WIDTH, LFO, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
+use crate::params::SendTargets;
 use crate::units::Medium;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -99,7 +100,18 @@ pub fn panel(
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
             // Beside the factory picker, not under it: they answer one question.
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            let send = SendTargets {
+                mix: None,
+                gain: &p.output_gain,
+                dry: Some(&p.dry_level),
+            };
+            let locked = if p.output_mode.is_send() {
+                send.ptrs()
+            } else {
+                Vec::new()
+            };
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &locked, setter);
+            output_mode(ui, &p.output_mode, &send, setter);
         });
 
         // What the delay is, before anything is said about voices.
@@ -122,16 +134,20 @@ pub fn panel(
             });
             row.section("Output", |ui| {
                 grid_row(ui, 0.0, |ui| {
-                    knob(ui, "Wet HPF", &p.wet_hp, setter);
-                    knob(ui, "Wet LPF", &p.wet_lp, setter);
-                    knob(ui, "Gain", &p.output_gain, setter);
-                    meter(
-                        ui,
-                        "Balance",
-                        p.meters.balance_db(),
-                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
-                        MeterOrigin::Centre,
-                    );
+                    group(ui, "Wet Filters", 2, |ui| {
+                        knob(ui, "High-pass", &p.wet_hp, setter);
+                        knob(ui, "Low-pass", &p.wet_lp, setter);
+                    });
+                    uncaptioned(ui, 2, |ui| {
+                        knob(ui, "Gain", &p.output_gain, setter);
+                        meter(
+                            ui,
+                            "Balance",
+                            p.meters.balance_db(),
+                            (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                            MeterOrigin::Centre,
+                        );
+                    });
                 });
             });
         });

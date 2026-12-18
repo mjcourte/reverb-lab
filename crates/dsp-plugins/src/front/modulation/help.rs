@@ -92,18 +92,6 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              disagree about when, and the ear reads that as space. Three a third of a \
              turn apart is a tri-chorus."
         }
-        "Wet Low Cut" => {
-            "A high-pass on the voices alone, before the dry is added. The control a \
-             chorus on a bass wants: dry and swept copy beat hardest at the bottom, \
-             where the ear reads the beating as the level moving rather than as the \
-             pitch. Off at its lowest setting."
-        }
-        "Wet High Cut" => {
-            "A low-pass on the voices alone. Distinct from what Flavour does, which \
-             darkens by modelling a medium: this darkens uniformly. On the wet rather \
-             than the output, so it shapes the effect and leaves the dry as it arrived. \
-             Off at its highest setting."
-        }
         _ => return None,
     })
 }

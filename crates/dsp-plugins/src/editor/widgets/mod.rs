@@ -18,15 +18,15 @@ mod text;
 
 pub(crate) use knob::{
     group, knob, knob_cell, knob_enabled, knob_linked, knob_row, knob_switched, knobs, quad,
-    KnobCell, QuadDial, QuadFit, END_HEIGHT, KNOB_CELL_HEIGHT, KNOB_DIAMETER, KNOB_TEXT_HEIGHT,
-    KNOB_WIDTH,
+    uncaptioned, KnobCell, QuadDial, QuadFit, END_HEIGHT, KNOB_CELL_HEIGHT, KNOB_DIAMETER,
+    KNOB_TEXT_HEIGHT, KNOB_WIDTH,
 };
 
 // Reached only by the two tests that check a row's width against the model.
 #[cfg(test)]
 pub(crate) use knob::KNOBS_PER_ROW;
 pub(crate) use select::{
-    choice, choice_row, dropdown, dropdown_compact, picker, pills, preset_menu, steps,
+    choice, choice_row, dropdown, dropdown_compact, output_mode, picker, pills, preset_menu, steps,
 };
 pub(crate) use switch::toggle;
 pub(crate) use text::{secondary, tertiary};

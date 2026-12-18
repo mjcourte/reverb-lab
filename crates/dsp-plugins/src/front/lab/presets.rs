@@ -41,5 +41,5 @@ pub(crate) fn apply(preset: &Preset, p: &LabParams, setter: &ParamSetter) {
     preset.apply_gate(&p.gate, setter);
     preset.apply_dynamics(&p.dynamics, setter);
     preset.apply_limiter(&p.limiter, setter);
-    preset.apply_output(&p.output, setter);
+    preset.apply_output(&p.output, &p.output_mode, setter);
 }

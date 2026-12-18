@@ -4,11 +4,13 @@ use super::params::{publish_time, resolved_time, sweep_ceiling_ms, MonoParams, S
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cells, choice, chrome, knob, knob_enabled, knob_row, knob_switched, knobs, lfo_body, meter,
-    meter_pair, picker, preset_menu, section_row, sweep_view, title, user_bank_row, Detector,
-    MeterOrigin, Osc, Sweep, SweepVoice, Tint, UserBank, Wave, LFO, PRESET_MENU_WIDTH,
+    cells, choice, chrome, group, knob, knob_enabled, knob_row, knob_switched, knobs, lfo_body,
+    meter, meter_pair, output_mode, picker, preset_menu, section_row, sweep_view, title,
+    uncaptioned, user_bank_row, Detector, MeterOrigin, Osc, Sweep, SweepVoice, Tint, UserBank,
+    Wave, LFO, PRESET_MENU_WIDTH,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
+use crate::params::SendTargets;
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -88,8 +90,19 @@ pub fn panel(
     chrome(ui, "bitshop-mono", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            let send = SendTargets {
+                mix: Some(&p.mix),
+                gain: &p.output_gain,
+                dry: None,
+            };
+            let locked = if p.output_mode.is_send() {
+                send.ptrs()
+            } else {
+                Vec::new()
+            };
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &locked, setter);
             picker(ui, "Input", &p.input, setter);
+            output_mode(ui, &p.output_mode, &send, setter);
         });
 
         ui.vertical(|ui| {
@@ -133,17 +146,21 @@ pub fn panel(
 
                 row.section("Output", |ui| {
                     knob_row(ui, |ui| {
-                        knob(ui, "Wet HP", &p.post_highpass, setter);
-                        knob(ui, "Wet LP", &p.post_lowpass, setter);
-                        knob(ui, "Mix", &p.mix, setter);
-                        knob(ui, "Out Gain", &p.output_gain, setter);
-                        meter(
-                            ui,
-                            "Balance",
-                            p.meters.balance_db(),
-                            (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
-                            MeterOrigin::Centre,
-                        );
+                        group(ui, "Wet Filters", 2, |ui| {
+                            knob(ui, "High-pass", &p.post_highpass, setter);
+                            knob(ui, "Low-pass", &p.post_lowpass, setter);
+                        });
+                        uncaptioned(ui, 3, |ui| {
+                            knob(ui, "Mix", &p.mix, setter);
+                            knob(ui, "Out Gain", &p.output_gain, setter);
+                            meter(
+                                ui,
+                                "Balance",
+                                p.meters.balance_db(),
+                                (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                                MeterOrigin::Centre,
+                            );
+                        });
                     });
                 });
             });

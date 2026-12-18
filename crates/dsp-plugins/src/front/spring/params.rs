@@ -6,6 +6,7 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::output_gain_param;
+use crate::params::OutputMode;
 use dsp_core::SPRING_SIZE_RANGE;
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -29,6 +30,10 @@ pub struct SpringParams {
     /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
     /// `crate::meters` says why a reading does not travel as one.
     pub meters: Arc<Meters>,
+
+    /// Insert or Send: `crate::params::OutputMode`.
+    #[nested]
+    pub output_mode: OutputMode,
 }
 
 impl Default for SpringParams {
@@ -76,6 +81,7 @@ impl Default for SpringParams {
 
             output_gain: output_gain_param("Out Gain"),
             meters: Arc::new(Meters::new()),
+            output_mode: OutputMode::default(),
         }
     }
 }

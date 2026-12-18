@@ -9,6 +9,7 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::taps::{publish_engine_time, tap_engine_setting, LEVEL_SMOOTH_MS};
+use crate::params::OutputMode;
 use crate::params::{output_gain_param, TapEngine, TapMedium, TapSweep};
 use crate::units::{host_tempo, InputMode, DEFAULT_TEMPO};
 use dsp_core::controls::delay::DelaySetting;
@@ -59,6 +60,10 @@ pub struct MultitapParams {
     /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
     /// `crate::meters` says why a reading does not travel as one.
     pub meters: Arc<Meters>,
+
+    /// Insert or Send: `crate::params::OutputMode`.
+    #[nested]
+    pub output_mode: OutputMode,
 
     /// The host's tempo, shared back so the panel reads the same one `process` played.
     #[persist = "tempo"]
@@ -142,6 +147,7 @@ impl MultitapParams {
 
             output_gain: output_gain_param("Out Gain"),
             meters: Arc::new(Meters::new()),
+            output_mode: OutputMode::default(),
 
             tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
         }
