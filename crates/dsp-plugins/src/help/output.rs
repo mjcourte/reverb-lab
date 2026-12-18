@@ -18,6 +18,11 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
             "Level at the very end of this plugin, after everything else. Not touched by \
              a preset: a preset is a sound, and the level is set for the track."
         }
+        "Output Mode" => {
+            "Insert or Send, for where this plugin sits. Send sets Mix to full, Out Gain \
+             to 0 dB and any Dry to nothing, and while it holds, a preset leaves those \
+             controls alone. The knobs still turn. Insert puts back what they were."
+        }
         "Wet High-pass" => {
             "Rolls the bass out of the wet signal, and only the wet signal. The dry path \
              never reaches it, so this thins the effect against the source rather than \

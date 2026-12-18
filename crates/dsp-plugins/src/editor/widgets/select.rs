@@ -8,6 +8,7 @@ use nice_plug::prelude::*;
 
 use super::super::metrics::*;
 use super::text::{explain, secondary};
+use crate::params::{OutputMode, SendTargets};
 
 /// A run of pills, one per label, reporting which was clicked.
 ///
@@ -120,6 +121,28 @@ where
             });
     });
     explain(group.response, param.name());
+}
+
+/// Output: Insert or Send, captioned beside as the Input `picker` is so the two read as a
+/// pair.
+///
+/// Pills rather than a `picker`, because this is not a parameter and has no `EnumParam` to
+/// hand one: a click writes the levels through `OutputMode`, which keeps the state.
+pub(crate) fn output_mode(
+    ui: &mut egui::Ui,
+    mode: &OutputMode,
+    targets: &SendTargets<'_>,
+    setter: &ParamSetter,
+) {
+    let group = ui.horizontal(|ui| {
+        ui.label(secondary(ui, "Output"));
+        match pills(ui, mode.is_send() as usize, ["Insert", "Send"]) {
+            Some(0) => mode.enter_insert(targets, setter),
+            Some(_) => mode.enter_send(targets, setter),
+            None => {}
+        }
+    });
+    explain(group.response, "Output Mode");
 }
 
 /// A group of segmented buttons for a small integer parameter.

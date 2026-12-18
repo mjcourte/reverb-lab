@@ -83,7 +83,7 @@ pub fn panel(
     chrome(ui, "bitshop-flutter", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &[], setter);
         });
 
         section_row(ui, "flutter-top", |row| {

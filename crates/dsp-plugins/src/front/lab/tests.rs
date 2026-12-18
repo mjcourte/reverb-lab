@@ -305,3 +305,24 @@ fn every_lab_preset_survives_the_trip_through_the_panel() {
         wrong.join("\n  ")
     );
 }
+
+/// On a send the levels are the send's, the measured make-up gain included.
+#[test]
+fn in_send_a_preset_leaves_mix_and_gain_alone() {
+    let p = crate::LabParams::default();
+    let send = crate::params::SendTargets {
+        mix: Some(&p.output.mix),
+        gain: &p.output.output_gain,
+        dry: None,
+    };
+    for preset in presets::all() {
+        let written = crate::presets::sent_and_written(&p.output_mode, &send, |s| {
+            presets::apply(&preset, &p, s)
+        });
+        assert!(
+            written.is_empty(),
+            "{} wrote {written:?} on a send",
+            preset.name
+        );
+    }
+}

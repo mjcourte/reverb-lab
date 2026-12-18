@@ -78,6 +78,7 @@ pub(crate) fn user_bank_row(
     bank: &mut UserBank,
     exposed: &[&dyn Params],
     held: &[&dyn Params],
+    locked: &[ParamPtr],
     setter: &ParamSetter,
 ) {
     // Capture and comparison want every group; only `apply` cares which side a group is
@@ -88,7 +89,7 @@ pub(crate) fn user_bank_row(
     // claims a sound it is not making. Compared against the file rather than against a
     // snapshot of the panel, which is what stops it clearing on the frame it was loaded.
     let stale = match &bank.showing {
-        Some((_, saved)) => !userpresets::still_applies(saved, groups),
+        Some((_, saved)) => !userpresets::still_applies(saved, groups, locked),
         None => false,
     };
     if stale {
@@ -132,7 +133,7 @@ pub(crate) fn user_bank_row(
             if let Some(name) = picked {
                 match bank.store.as_ref().and_then(|s| s.load(&name)) {
                     Some(values) => {
-                        userpresets::apply(&values, exposed, held, setter);
+                        userpresets::apply(&values, exposed, held, locked, setter);
                         bank.typed = name.clone();
                         bank.showing = Some((name, values));
                         bank.trouble = None;

@@ -9,11 +9,12 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, group, knob, knob_enabled, knob_linked, knob_row,
-    knob_switched, knobs, meter, meter_pair, picker, preset_menu, section_row, sweep_view, tinted,
-    title, uncaptioned, user_bank_row, Detector, MeterOrigin, Sweep, SweepVoice, Tint, UserBank,
-    PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    knob_switched, knobs, meter, meter_pair, output_mode, picker, preset_menu, section_row,
+    sweep_view, tinted, title, uncaptioned, user_bank_row, Detector, MeterOrigin, Sweep,
+    SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
+use crate::params::SendTargets;
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -110,8 +111,19 @@ pub fn panel(
             preset_row(ui, p, setter, preset);
             // Beside the factory picker, not under it: they answer the same question
             // and a player looking for "where are my presets" looks where the presets are.
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            let send = SendTargets {
+                mix: Some(&p.mix),
+                gain: &p.output_gain,
+                dry: None,
+            };
+            let locked = if p.output_mode.is_send() {
+                send.ptrs()
+            } else {
+                Vec::new()
+            };
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &locked, setter);
             picker(ui, "Input", &p.input, setter);
+            output_mode(ui, &p.output_mode, &send, setter);
         });
 
         ui.vertical(|ui| {

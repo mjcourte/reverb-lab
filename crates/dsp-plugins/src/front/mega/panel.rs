@@ -5,11 +5,12 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     chrome, engine_box, engine_medium, engine_mod, group, knob, knob_enabled, knob_row, knobs,
-    meter, meter_pair, picker, preset_menu, section_row, title, uncaptioned, user_bank_row,
-    Detector, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
+    meter, meter_pair, output_mode, picker, preset_menu, section_row, title, uncaptioned,
+    user_bank_row, Detector, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::taps::publish_engine_time;
+use crate::params::SendTargets;
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -76,8 +77,19 @@ pub fn panel(
     chrome(ui, "bitshop-mega", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            let send = SendTargets {
+                mix: Some(&p.mix),
+                gain: &p.output_gain,
+                dry: None,
+            };
+            let locked = if p.output_mode.is_send() {
+                send.ptrs()
+            } else {
+                Vec::new()
+            };
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &locked, setter);
             picker(ui, "Input", &p.input, setter);
+            output_mode(ui, &p.output_mode, &send, setter);
         });
 
         ui.vertical(|ui| {

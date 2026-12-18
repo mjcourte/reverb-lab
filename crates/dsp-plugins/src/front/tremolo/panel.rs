@@ -108,7 +108,7 @@ pub fn panel(
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
             // Beside the factory picker, not under it: they answer one question.
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &[], setter);
         });
 
         section_row(ui, "tremolo-top", |row| {

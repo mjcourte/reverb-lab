@@ -226,7 +226,9 @@ impl Preset {
         set(&p.duck_release, self.duck_release_ms);
         set(&p.post_highpass, self.post_hp_hz);
         set(&p.post_lowpass, self.post_lp_hz);
-        set(&p.mix, self.mix);
+        if !p.output_mode.is_send() {
+            set(&p.mix, self.mix);
+        }
 
         setter.begin_set_parameter(&p.input);
         setter.set_parameter(&p.input, self.input);
@@ -247,7 +249,7 @@ impl Preset {
             && same(p.duck_release.value(), self.duck_release_ms)
             && same(p.post_highpass.value(), self.post_hp_hz)
             && same(p.post_lowpass.value(), self.post_lp_hz)
-            && same(p.mix.value(), self.mix)
+            && (p.output_mode.is_send() || same(p.mix.value(), self.mix))
             && p.medium.device.value() == self.device
             && same(p.medium.character.value(), self.character)
             && same(p.sweep.mod_depth.value(), self.mod_depth)

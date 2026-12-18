@@ -20,12 +20,13 @@ use super::taps::{engine_box, engine_medium, engine_mod};
 use super::theme::{tinted, Tint};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
-    dropdown, dropdown_compact, group, knob, knobs, secondary, toggle, uncaptioned, KNOB_WIDTH,
+    dropdown, dropdown_compact, group, knob, knobs, output_mode, secondary, toggle, uncaptioned,
+    KNOB_WIDTH,
 };
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::taps::publish_engine_time;
-use crate::params::{LateGroup, TailGroup};
+use crate::params::{LateGroup, SendTargets, TailGroup};
 use crate::units::host_tempo;
 use crate::{presets, LabParams};
 use dsp_core::Lfo;
@@ -122,7 +123,17 @@ pub(crate) fn layout(
                 // Lab's whole parameter set is nested, so it has no held
                 // groups to add here.
                 ui.add_space(24.0);
-                user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+                let send = SendTargets {
+                    mix: Some(&p.output.mix),
+                    gain: &p.output.output_gain,
+                    dry: None,
+                };
+                let locked = if p.output_mode.is_send() {
+                    send.ptrs()
+                } else {
+                    Vec::new()
+                };
+                user_bank_row(ui, bank, &[p as &dyn Params], &[], &locked, setter);
 
                 // Channel Mode lives here rather than in a panel of its own:
                 // one drop-down, set once for a session, and the title row
@@ -130,6 +141,8 @@ pub(crate) fn layout(
                 ui.add_space(24.0);
                 ui.label(secondary(ui, "Channels"));
                 dropdown_compact(ui, &p.output.channel_mode, setter);
+                ui.add_space(24.0);
+                output_mode(ui, &p.output_mode, &send, setter);
             });
         });
         ui.add_space(PANEL_GAP);

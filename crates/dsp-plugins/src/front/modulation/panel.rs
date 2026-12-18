@@ -6,10 +6,12 @@ use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
     cell_width, centred, choice, chrome, grid_row, group, knob, knob_enabled, knob_switched, meter,
-    preset_menu, scope, section_row, tinted, title, uncaptioned, user_bank_row, MeterOrigin, Scope,
-    Tint, Trace, UserBank, KNOB_WIDTH, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    output_mode, preset_menu, scope, section_row, tinted, title, uncaptioned, user_bank_row,
+    MeterOrigin, Scope, Tint, Trace, UserBank, KNOB_WIDTH, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    SHAPE_KNOBS,
 };
 use crate::meters::BALANCE_RANGE_DB;
+use crate::params::SendTargets;
 use crate::units::Medium;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -99,7 +101,18 @@ pub fn panel(
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
             // Beside the factory picker, not under it: they answer one question.
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], setter);
+            let send = SendTargets {
+                mix: None,
+                gain: &p.output_gain,
+                dry: Some(&p.dry_level),
+            };
+            let locked = if p.output_mode.is_send() {
+                send.ptrs()
+            } else {
+                Vec::new()
+            };
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &locked, setter);
+            output_mode(ui, &p.output_mode, &send, setter);
         });
 
         // What the delay is, before anything is said about voices.

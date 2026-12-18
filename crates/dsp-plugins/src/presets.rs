@@ -22,7 +22,7 @@ use crate::params::taps::sweep_ceiling_ms;
 use crate::units::Medium;
 use crate::{
     ContinuumGroup, DynamicsGroup, GateGroup, InputMode, LateGroup, LateMixGroup, LimiterGroup,
-    LineCount, MixTopology, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup,
+    LineCount, MixTopology, NetworkShapeGroup, OutputGroup, OutputMode, RoutingGroup, TailGroup,
 };
 use crate::{TapCross, TapEngine};
 
@@ -159,13 +159,17 @@ impl Preset {
     /// The output stage, which a preset would otherwise leave at whatever the last one
     /// set: a preset carries every parameter or it is a preset that sounds different
     /// depending on what you tried before it.
-    pub fn apply_output(&self, g: &OutputGroup, setter: &ParamSetter) {
+    ///
+    /// On a send, Mix and the level are the send's and are left alone (`OutputMode`).
+    pub fn apply_output(&self, g: &OutputGroup, mode: &OutputMode, setter: &ParamSetter) {
         let s = &self.settings;
         set!(setter, &g.channel_mode, InputMode::from_core(s.channels));
-        set!(setter, &g.mix, s.levels.mix);
         set!(setter, &g.post_highpass, s.post_hp_hz);
         set!(setter, &g.post_lowpass, s.post_lp_hz);
-        set!(setter, &g.output_gain, s.levels.output_gain);
+        if !mode.is_send() {
+            set!(setter, &g.mix, s.levels.mix);
+            set!(setter, &g.output_gain, s.levels.output_gain);
+        }
     }
 
     /// The output limiter's ceiling, which only a front end that draws it may be given.
@@ -315,6 +319,31 @@ impl GuiContextInner for Recorder {
     }
 
     fn request_restart(&self) {}
+}
+
+/// Which of a send's controls a preset load wrote while the plugin was on a send, by name.
+///
+/// Puts the plugin on a send first, through a recorder of its own, so the list is only the
+/// load's.
+#[cfg(test)]
+pub(crate) fn sent_and_written(
+    mode: &OutputMode,
+    targets: &crate::params::SendTargets<'_>,
+    load: impl Fn(&ParamSetter),
+) -> Vec<String> {
+    mode.enter_send(targets, &ParamSetter::new(&Recorder::default()));
+    let recorder = Recorder::default();
+    load(&ParamSetter::new(&recorder));
+    let held: Vec<&str> = [targets.mix, Some(targets.gain), targets.dry]
+        .into_iter()
+        .flatten()
+        .map(|p| p.name())
+        .collect();
+    recorder
+        .touched()
+        .into_iter()
+        .filter(|name| held.contains(&name.as_str()))
+        .collect()
 }
 
 /// Every control no preset in a list ever moves off its default, by name.
