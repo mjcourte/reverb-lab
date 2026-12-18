@@ -103,6 +103,8 @@ const QUAD_TRACK: f32 = 2.5;
 /// to ask where zero sits.
 pub(crate) trait DialParam: Param {
     /// Where zero falls along the travel, for a range with values on both sides of it.
+    ///
+    /// Zero as the dial reads it: a gain shown in decibels has its zero at unity.
     fn zero(&self) -> Option<f32> {
         None
     }
@@ -111,7 +113,18 @@ pub(crate) trait DialParam: Param {
 impl DialParam for FloatParam {
     fn zero(&self) -> Option<f32> {
         let signed = self.preview_plain(0.0) < 0.0 && self.preview_plain(1.0) > 0.0;
-        signed.then(|| self.preview_normalized(0.0))
+        if signed {
+            return Some(self.preview_normalized(0.0));
+        }
+        // A gain's plain value is never negative, so only its readout says it is signed.
+        if self.unit() != " dB" {
+            return None;
+        }
+        let reads = |at: f32| self.normalized_value_to_string(at, false).parse::<f32>();
+        let signed = reads(0.0).is_ok_and(|db| db < 0.0) && reads(1.0).is_ok_and(|db| db > 0.0);
+        signed
+            .then(|| self.string_to_normalized_value("0"))
+            .flatten()
     }
 }
 
@@ -1000,6 +1013,19 @@ mod arc_tests {
         // The middle of this travel is well over zero, so it is lit, and to the left.
         let (lo, _) = lit(&makeup, 6.0).expect("6 dB of makeup is not lit");
         assert!(lo < -10.0, "the arc starts at {lo}");
+    }
+
+    /// A gain read in decibels is lit from 0 dB, though its plain value is never negative.
+    #[test]
+    fn a_gain_is_lit_from_unity() {
+        use nice_plug::util::db_to_gain;
+        let gain = crate::params::output_gain_param("Out Gain");
+        assert_eq!(lit(&gain, 1.0), None, "a gain at 0 dB is lit");
+        // 0 dB is well right of the top of this dial, so a boost stays on that side.
+        let (lo, _) = lit(&gain, db_to_gain(12.0)).expect("a boost is not lit");
+        assert!(lo > 5.0, "a boost reached back to {lo}");
+        let (lo, hi) = lit(&gain, db_to_gain(-36.0)).expect("a full cut is not lit");
+        assert!(lo < -20.0 && hi > 5.0, "a full cut reached {lo} to {hi}");
     }
 
     /// A range that only touches zero grows from its low end.

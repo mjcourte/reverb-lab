@@ -188,7 +188,7 @@ The balance bar reads how far the level leaving sits from the level arriving, so
 
 The window is the caller's, as every other bar's is. Twelve decibels either way comes from `meters.rs` with the rest of the policy: what counts as a reading, how long it is measured over and when it is held are all decisions about the measurement, and the widget's job is to draw the number it is handed.
 
-**A knob over a signed range does the same.** Its arc grows from zero and a tick marks where zero is, because an arc from the low end draws a centred pan as half of something. The origin is the parameter's own zero rather than the middle of the travel: Makeup runs further up than down, and an arc from its midpoint would light a dial that is doing nothing. `DialParam::zero` reads it off the range, so a signed parameter needs nothing said at the call site, and a range that only touches zero, such as a threshold, still fills from its low end.
+**A knob over a signed range does the same.** Its arc grows from zero and a tick marks where zero is, because an arc from the low end draws a centred pan as half of something. The origin is the parameter's own zero rather than the middle of the travel: Makeup runs further up than down, and an arc from its midpoint would light a dial that is doing nothing. `DialParam::zero` reads it off the range, so a signed parameter needs nothing said at the call site. Out Gain is stored as a gain and never goes negative, so for a dial that reads in decibels the readout decides instead, and it lights from 0 dB. A range that only touches zero, such as a threshold, still fills from its low end.
 
 ### A detector gets one cell with two bars, and the threshold is drawn on it
 
