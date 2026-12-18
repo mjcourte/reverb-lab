@@ -2,6 +2,8 @@
 
 Drawing a panel without a host, a window, or a GPU. `frame` and `FrontEnd::frame` run one real frame of the real layout against a bare `egui::Context`, which is enough to ask what a panel would draw and whether the font it needs is actually there. Not a mock of the editor: the layout that runs here is the one that ships, down to the widget, and what is stubbed is the host on the other side of it.
 
+`host.rs` is the same idea for audio: `Rig` activates a front end against a stub host and runs its own `process`, for a benchmark or for a claim about the whole plugin. It opens no editor, so a figure taken through it is the cost with the panel closed.
+
 ## Decisions
 
 ### A frame a test can read, because nothing else could see the text

@@ -1,0 +1,33 @@
+[package]
+name = "dsp-bench"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "What the components and the plugins cost, per sample."
+readme = "README.md"
+publish = false
+
+[features]
+default = ["plugins"]
+# Off, the crate builds without the GUI stack, which is the cheap loop for a core change.
+plugins = ["dep:dsp-plugins"]
+
+[dependencies]
+dsp-core = { path = "../dsp-core" }
+dsp-plugins = { path = "../dsp-plugins", optional = true }
+# Without rayon and plotters, which only speed up and draw the report.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[lib]
+# The libtest harness would be handed Criterion's flags and refuse them.
+bench = false
+
+[[bench]]
+name = "core"
+harness = false
+
+[[bench]]
+name = "plugin"
+harness = false
+required-features = ["plugins"]

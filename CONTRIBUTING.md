@@ -6,13 +6,14 @@ The conventions below are unusual and strongly held. Violating them is the main 
 
 ## Orientation
 
-Three crates plus an xtask, with a deliberate dependency shape:
+Four crates plus an xtask, with a deliberate dependency shape:
 
 | Crate | What it is |
 | --- | --- |
 | [`crates/dsp-core`](crates/dsp-core/README.md) | Every DSP component, and **no dependencies at all**. Six folders that are tiers: `primitives` → `effects`/`dynamics`/`fdn` → `controls` → `instrument`. A `use` pointing down that list is expected; one pointing up wants an ADR ([ADR-0054](docs/adr/0054-the-component-crate-is-named-for-what-it-is-and-its-folders-are-a-dependency-order.md)). |
 | [`crates/dsp-plugins`](crates/dsp-plugins/README.md) | The thirteen BitShop front ends, from one build and one bundle ([ADR-0053](docs/adr/0053-the-plugin-becomes-a-suite-of-front-ends.md)). Four tiers in dependency order: `units` → `params` → `engine` → `front/`. Owns the parameters, the panels and the host contract, and decides neither the order of the stages nor what a setting means to a component. |
-| [`crates/dsp-measure`](crates/dsp-measure/README.md) | IR capture and analysis, depending on `dsp-core` only. A tool, not a library consumer: every claim about the DSP is expected to come from it. |
+| [`crates/dsp-measure`](crates/dsp-measure/README.md) | IR capture and analysis, depending on `dsp-core` only. A tool, not a library consumer: every claim about what the DSP does is expected to come from it. |
+| [`crates/dsp-bench`](crates/dsp-bench/README.md) | What things cost, as Criterion benchmarks at two levels: the components and `Engine`, and every front end through its own `process`. The one tool that sees the plugin side. |
 | `xtask` | Bundler, and the editor render that needs no host. |
 
 Every component in the core knows nothing about the signal chain, with **one deliberate exception**: `instrument/engine.rs` *is* the chain, and lives there so that what a preset does can be measured. It is one assembly that two front ends view, not the suite's instrument, and a stage no panel draws does not belong in it. The crate root re-exports the public types flat, so `dsp_core::Fdn` and `dsp_core::fdn::network::Fdn` both reach, and call sites use the short form.
@@ -51,6 +52,14 @@ cargo run --release -p dsp-measure -- --regions
 cargo run --release -p dsp-measure --bin topology
 ```
 
+Benchmarking. Save a baseline before a change and compare after it, and read [`dsp-bench`](crates/dsp-bench/README.md) on how far two runs differ with no change at all:
+
+```sh
+cargo bench -p dsp-bench --bench plugin -- --save-baseline before
+cargo bench -p dsp-bench --bench plugin -- --baseline before
+cargo bench -p dsp-bench --no-default-features --bench core   # without building the GUI
+```
+
 **Always run a measurement bin `--release`.** Debug-build DSP measurement is unusably slow. Output goes to `out/`, which is gitignored.
 
 **There is no CI.** The bar is yours to meet before you open a pull request, and "clean" means all five of: tests pass, zero warnings, `cargo doc` clean, `fmt` clean, and whichever measurement bins your change touches re-run and the figures reported. `cargo xtask check` runs the first four, plus a build on the `rust-version` toolchain, and stops at the first failure. The bins stay yours, because only you know which ones a change touches. To run the check before every push:
@@ -80,7 +89,7 @@ General, and in rough order of how often they settle an argument here:
 And three that are specific to this project. Everything in the module READMEs is an application of one of them:
 
 1. **Parameter space over preset lists.** Named sounds, hall, plate, tape, are *regions* in a continuous space and not separate algorithms. Where a named sound genuinely needs a different operator rather than different coefficients, say so explicitly instead of pretending a knob covers it.
-2. **Measure, don't assert.** Every claim about decay, density or cost gets a number from `dsp-measure`. "Sounds about right" is not a decay time, and decay is quoted per octave band, never broadband ([ADR-0023](docs/adr/0023-quote-decay-per-band.md)). Treat one measurement method or one capture as a hypothesis: several metrics here scatter by more than the effect being chased, so average over independent mode layouts ([ADR-0012](docs/adr/0012-measure-with-more-than-one-method.md)).
+2. **Measure, don't assert.** Every claim about decay or density gets a number from `dsp-measure`, and every claim about cost gets one from `dsp-bench`. "Sounds about right" is not a decay time, and decay is quoted per octave band, never broadband ([ADR-0023](docs/adr/0023-quote-decay-per-band.md)). Treat one measurement method or one capture as a hypothesis: several metrics here scatter by more than the effect being chased, so average over independent mode layouts ([ADR-0012](docs/adr/0012-measure-with-more-than-one-method.md)).
 3. **One structure where one structure will do.** Duplicated signal paths are a last resort, and a mode needs a structural obstruction rather than a convenience to justify it ([ADR-0029](docs/adr/0029-what-is-allowed-to-be-a-mode.md)).
 
 ## Tests
@@ -136,7 +145,7 @@ Accuracy comes first. Everything below is cosmetic and never overrides saying th
 
 * **Say what the thing IS, never what it was.** No "previously", no "now", no "used to", no migration history.
 * **No planning or chat artifacts.** No review references, no "as discussed", and no ticket numbers: a comment cites only a README by path and a decision by ADR number.
-* **Measured figures do not belong in doc comments.** They belong in `dsp-measure` and in the READMEs that regenerate them. Trimmed reasoning goes to the folder's own README and the comment becomes a sentence plus a path.
+* **Measured figures do not belong in doc comments.** They belong in `dsp-measure`, `dsp-bench` and the READMEs that regenerate them. Trimmed reasoning goes to the folder's own README and the comment becomes a sentence plus a path.
 * Plain, direct English. Avoid em-dashes; use a period or a comma, or start a new sentence. Do not stack hyphenated modifiers.
 * **"Only", not "and nothing else".** The trailing fence is a prompt-instruction habit, and it usually guards a field nobody was standing in. Keep it where the exclusion is genuinely contested, as in a phaser being an allpass cascade and nothing else; everywhere else "only" says it in fewer words, or the sentence had already said it.
 * Keep prose out of function bodies. A long doc-comment is fine only on a core type or a public API.
@@ -192,6 +201,6 @@ Keep pull request descriptions short, and bullets over paragraphs. Design discus
 Which licence your change falls under depends only on where it lands:
 
 * Anything in `crates/dsp-plugins` is **GPL-3.0-or-later**.
-* Everything else, `dsp-core`, `dsp-measure` and `xtask`, is **MIT OR Apache-2.0**.
+* Everything else, `dsp-core`, `dsp-measure`, `dsp-bench` and `xtask`, is **MIT OR Apache-2.0**.
 
 By opening a pull request you agree to license your contribution under the licence of the crate it touches. [LICENSES.md](LICENSES.md) is the map, and the README's Licensing section says why the split exists.
