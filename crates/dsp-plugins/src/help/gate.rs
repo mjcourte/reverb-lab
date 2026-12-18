@@ -1,7 +1,8 @@
 //! The gate and downward expander, which is `GateGroup` in `params/dynamics.rs`.
 //!
-//! The Lab draws it and the Reverb holds it. The hysteresis margin, the range ceiling and
-//! Ratio being the switch are the sort of fact that has to be rediscovered otherwise.
+//! Two panels draw it, which is why the text is here rather than in either. The hysteresis
+//! margin, the range ceiling and Ratio being the switch are the sort of fact that has to be
+//! rediscovered otherwise.
 
 pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {

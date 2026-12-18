@@ -12,13 +12,14 @@ use crate::presets::Recorder;
 use crate::units::DEFAULT_TEMPO;
 use std::sync::Arc;
 
-/// The host sees the six groups this panel shows and none of the eight it holds.
+/// The host sees the groups this panel shows and none of the ones it holds.
 ///
-/// Thirty-two of the seventy-eight, and the ids are the Lab's own: `#[nested]`
+/// Thirty-three of the Lab's sixty-seven, and the ids are the Lab's own: `#[nested]`
 /// without an `id_prefix` inlines a child's fields unprefixed, which is what lets a
-/// front end expose a subset without renaming anything.
+/// front end expose a subset without renaming anything, and is why un-holding a group
+/// leaves every saved session reading the values it saved.
 #[test]
-fn the_reverb_front_end_shows_the_six_groups_it_owns() {
+fn the_reverb_front_end_shows_the_groups_it_owns() {
     let params = ReverbParams::default();
     let ids: Vec<String> = params
         .param_map()
@@ -28,18 +29,19 @@ fn the_reverb_front_end_shows_the_six_groups_it_owns() {
 
     assert_eq!(
         ids.len(),
-        27,
-        "the panel's groups came to {} parameters, not 27: {ids:?}",
+        33,
+        "the panel's groups came to {} parameters, not 33: {ids:?}",
         ids.len()
     );
 
     // A sample of each held group, `EarlyMixGroup` included. If one of these appears,
     // a group stopped being held and the panel owes it controls. `dlevel` and
     // `dsend` are the early stage's level and its drive into the tail: this front
-    // end has no early reflections at all, so it has no amount of them either.
+    // end has no early reflections at all, so it has no amount of them either, and
+    // `../DEAD-ENDS.md` is the measurement that says it is owed neither.
     for hidden in [
         "dlevel", "dsend", "outceil", "llevel", "lmute", "dtimel", "dtaps", "dflav", "tremrate",
-        "in2dly", "mpcents", "ltopo", "linfocus", "lringamt", "lgsep", "gatethr",
+        "in2dly", "mpcents", "ltopo", "linfocus", "lringamt", "lgsep",
     ] {
         assert!(
             !ids.iter().any(|id| id == hidden),
@@ -304,7 +306,7 @@ fn the_reverb_opens_at_the_dense_end_of_the_axis() {
 /// already a reverb and they restate the early stage rather than change it.
 ///
 /// It still earns its place. It is what would notice a preset added later that reached
-/// for a delay time or a gate, and it is why the eight held groups can be held.
+/// for a delay time, and it is why the held groups can be held.
 ///
 /// Every mismatch is collected rather than asserted one at a time, because finding
 /// them singly costs a round of discovery each.
@@ -375,18 +377,6 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
             base.group_separation,
         );
 
-        // The gate.
-        differs(
-            "gate threshold",
-            s.gate.threshold_db,
-            base.gate.threshold_db,
-        );
-        differs("gate range", s.gate.range_db, base.gate.range_db);
-        differs("gate ratio", s.gate.ratio, base.gate.ratio);
-        differs("gate attack", s.gate.attack_ms, base.gate.attack_ms);
-        differs("gate hold", s.gate.hold_ms, base.gate.hold_ms);
-        differs("gate release", s.gate.release_ms, base.gate.release_ms);
-
         // After the closure, which holds `wrong` while it lives.
         if s.flavour != base.flavour {
             wrong.push(format!("{name} wants a delay flavour"));
@@ -420,7 +410,7 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
 fn the_preset_name_clears_on_a_shown_control_and_not_a_held_one() {
     let p = ReverbParams::default();
     let before = shown_values(&p);
-    assert_eq!(before.len(), 27, "the snapshot is not the shown parameters");
+    assert_eq!(before.len(), 33, "the snapshot is not the shown parameters");
 
     unsafe {
         p.continuum.late_density._internal_set_plain_value(0.25);
@@ -511,9 +501,9 @@ fn settle(p: &ReverbParams, showing: &mut Showing) {
 /// A user preset must carry the groups the host cannot see, or it would not recall.
 ///
 /// This panel is the only one whose `param_map` is deliberately smaller than what it owns,
-/// and `capture` built from `param_map` alone would silently drop the network shape and the
-/// gate: the preset would then recall differently depending on what was loaded before it,
-/// which is the worst kind of wrong because it looks right the first time.
+/// and `capture` built from `param_map` alone would silently drop the network shape: the
+/// preset would then recall differently depending on what was loaded before it, which is
+/// the worst kind of wrong because it looks right the first time.
 #[test]
 fn a_user_preset_carries_the_groups_the_host_cannot_see() {
     let p = ReverbParams::default();
@@ -522,7 +512,7 @@ fn a_user_preset_carries_the_groups_the_host_cannot_see() {
         .collect();
     let taken = crate::userpresets::capture(&every);
 
-    for id in ["ltopo", "linfocus", "lringamt", "lgsep", "gatethr"] {
+    for id in ["ltopo", "linfocus", "lringamt", "lgsep"] {
         assert!(
             taken.contains_key(id),
             "{id} is held rather than exposed, and a preset without it would not recall"

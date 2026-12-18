@@ -464,6 +464,42 @@ pub fn reverb() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // The gate's own, and a tail and a gate with nothing in front: no delay time, no
+        // feed, no early level. It is the hard end of the one knob that is gate and
+        // expander both, and `Threshold` is the soft end on the Lab, so each panel that
+        // draws the group has a patch that moves all six of it.
+        Preset {
+            id: PresetId::GatedPlate,
+            name: "Gated Plate",
+            note: "A plate that does not end, it stops. The gate sits across the wet \
+                   output and holds open about as long as a small room would, then shuts \
+                   on the whole tail at once.",
+            settings: Settings {
+                decay_secs: 1.9,
+                density: 0.97,
+                gate: GateSettings {
+                    threshold_db: -30.0,
+                    range_db: 60.0,
+                    // The hard end of the one knob that is gate and expander both, because
+                    // what this imitates is a gate and nothing softer sounds like one.
+                    ratio: 20.0,
+                    attack_ms: 0.3,
+                    hold_ms: 160.0,
+                    release_ms: 35.0,
+                },
+                levels: Levels {
+                    mix: 0.45,
+                    output_gain: db_to_lin(3.4),
+                    ..Settings::base().levels
+                },
+                post_hp_hz: 200.0,
+                post_lp_hz: 14000.0,
+                predelay_ms: 6.0,
+                size: 0.85,
+                tone: 0.72,
+                ..Settings::base()
+            },
+        },
     ]
 }
 
@@ -632,41 +668,9 @@ pub fn lab() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
-        // The seven below are the Lab's demonstrators: each makes one control that nothing
-        // else in the list moves into the whole character of a sound, which is the only way
-        // a player finds a control that no preset ever touches.
-        Preset {
-            id: PresetId::GatedPlate,
-            name: "Gated Plate",
-            note: "A plate that does not end, it stops. The gate sits across the wet \
-                   output and holds open about as long as a small room would, then shuts \
-                   on the whole tail at once.",
-            settings: Settings {
-                decay_secs: 1.9,
-                density: 0.97,
-                gate: GateSettings {
-                    threshold_db: -30.0,
-                    range_db: 60.0,
-                    // The hard end of the one knob that is gate and expander both, because
-                    // what this imitates is a gate and nothing softer sounds like one.
-                    ratio: 20.0,
-                    attack_ms: 0.3,
-                    hold_ms: 160.0,
-                    release_ms: 35.0,
-                },
-                levels: Levels {
-                    mix: 0.45,
-                    output_gain: db_to_lin(3.4),
-                    ..Settings::base().levels
-                },
-                post_hp_hz: 200.0,
-                post_lp_hz: 14000.0,
-                predelay_ms: 6.0,
-                size: 0.85,
-                tone: 0.72,
-                ..Settings::base()
-            },
-        },
+        // Below are the Lab's demonstrators: each makes one control that nothing else in
+        // the list moves into the whole character of a sound, which is the only way a
+        // player finds a control that no preset ever touches.
         Preset {
             id: PresetId::Threshold,
             name: "Threshold",

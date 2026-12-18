@@ -30,6 +30,7 @@ pub(crate) fn apply(preset: &Preset, p: &ReverbParams, setter: &ParamSetter) {
     preset.apply_continuum(&p.continuum, setter);
     preset.apply_tail(&p.tail, setter);
     preset.apply_late(&p.late, setter);
+    preset.apply_gate(&p.gate, setter);
     preset.apply_dynamics(&p.dynamics, setter);
     preset.apply_output(&p.output, setter);
 }

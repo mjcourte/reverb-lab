@@ -29,6 +29,9 @@ pub struct ReverbParams {
     pub late: LateGroup,
 
     #[nested]
+    pub gate: GateGroup,
+
+    #[nested]
     pub dynamics: DynamicsGroup,
 
     #[nested]
@@ -47,12 +50,10 @@ pub struct ReverbParams {
     // No reverb mute on this panel: it is one side of the Lab's A/B pair, the other side
     // is in a group this front end already holds, and muting the only stage is the
     // bypass the host already provides.
-    // No gate on this panel. Gated reverb is a real sound, but it is a sound the host
-    // already makes with a gate after this plugin, and keeping it here cost the panel a
-    // column for seven controls that are not about the tail. The Lab draws the same group,
-    // so a patch that wants one is a panel away.
+    // No early stage on this panel, and so no amount of one. `../DEAD-ENDS.md` is the
+    // measurement: two lines in front of the tank lower a room, a hall and a plate by
+    // about the same amount rather than telling them apart.
     pub network_shape: NetworkShapeGroup,
-    pub gate: GateGroup,
     pub monitor: MonitorGroup,
     pub late_mix: LateMixGroup,
     pub limiter: LimiterGroup,
@@ -67,10 +68,9 @@ pub struct ReverbParams {
 
 impl ReverbParams {
     /// Every group this front end holds, as `Params`, for walking their parameters.
-    pub(crate) fn held_groups(&self) -> [&dyn Params; 8] {
+    pub(crate) fn held_groups(&self) -> [&dyn Params; 7] {
         [
             &self.network_shape,
-            &self.gate,
             &self.monitor,
             &self.late_mix,
             &self.limiter,
@@ -126,7 +126,7 @@ impl ReverbParams {
         }
     }
 
-    /// The groups the shared resolve reads: the seven on the panel and the four held.
+    /// The groups the shared resolve reads, shown and held alike.
     pub(crate) fn engine_params(&self) -> EngineParams<'_> {
         EngineParams {
             early: &self.early,
