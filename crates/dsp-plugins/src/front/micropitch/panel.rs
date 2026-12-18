@@ -3,11 +3,9 @@
 use super::params::MicropitchParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
-use super::voices::{detune_trace, voice_setting, VOICES};
 use crate::editor::{
-    chrome, group, knob, knob_row, knobs, lfo_body, meter, output_mode, preset_menu, scope,
-    section, section_row, tinted, title, user_bank_row, MeterOrigin, Osc, Scope, Tint, Trace,
-    UserBank, Wave, LFO, PRESET_MENU_NARROW,
+    chrome, knob, knob_row, meter, output_mode, pitch_lfo, pitch_voices, preset_menu, section,
+    section_row, title, user_bank_row, MeterOrigin, UserBank, LFO, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use crate::params::SendTargets;
@@ -107,51 +105,7 @@ pub fn panel(
         });
 
         section_row(ui, "micropitch-top", |row| {
-            // A group per control with the voices inside it, which is the delay panel's
-            // idiom: the caption says what the pair is and the knobs under it say which
-            // voice. They are V1 and V2 rather than L and R because a voice is placed by
-            // its own Pan and is not a channel; hard apart is only where they start. The
-            // colour is what carries a voice across four groups and into the picture.
-            row.section("Voices", |ui| {
-                knobs(ui, |ui| {
-                    group(ui, "Detune", VOICES, |ui| {
-                        tinted(ui, Tint::voice(0), |ui| {
-                            knob(ui, "V1", &p.voices.cents_1, setter)
-                        });
-                        tinted(ui, Tint::voice(1), |ui| {
-                            knob(ui, "V2", &p.voices.cents_2, setter)
-                        });
-                    });
-                    group(ui, "Delay", VOICES, |ui| {
-                        tinted(ui, Tint::voice(0), |ui| {
-                            knob(ui, "V1", &p.voices.delay_1, setter)
-                        });
-                        tinted(ui, Tint::voice(1), |ui| {
-                            knob(ui, "V2", &p.voices.delay_2, setter)
-                        });
-                    });
-                    // One voice at zero is a single detune against the dry, which is why
-                    // this is a level per voice rather than a balance between them.
-                    group(ui, "Level", VOICES, |ui| {
-                        tinted(ui, Tint::voice(0), |ui| {
-                            knob(ui, "V1", &p.voices.level_1, setter)
-                        });
-                        tinted(ui, Tint::voice(1), |ui| {
-                            knob(ui, "V2", &p.voices.level_2, setter)
-                        });
-                    });
-                    // Both in the centre is the mono setting: a detune that is still a
-                    // detune after the sides are summed.
-                    group(ui, "Pan", VOICES, |ui| {
-                        tinted(ui, Tint::voice(0), |ui| {
-                            knob(ui, "V1", &p.voices.pan_1, setter)
-                        });
-                        tinted(ui, Tint::voice(1), |ui| {
-                            knob(ui, "V2", &p.voices.pan_2, setter)
-                        });
-                    });
-                });
-            });
+            row.section("Voices", |ui| pitch_voices(ui, &p.voices, setter));
 
             row.compact("Output", |ui| {
                 knob_row(ui, |ui| {
@@ -169,59 +123,10 @@ pub fn panel(
             });
         });
 
-        // The picture is of the detunes themselves, signed, so a pair leaning opposite
-        // ways is two curves either side of zero and the depth opens them out. Drawn
-        // under the voices rather than beside them because it is about both of them.
-        // One drift for both voices, so every track carries both their colours, which is
-        // the same thing the picture says.
+        // Under the voices rather than beside them because it is about both of them.
         section(ui, LFO, None, |ui| {
-            let osc = Osc {
-                name: "Drift",
-                wave: Wave {
-                    shape: &p.voices.mod_shape,
-                    skew: &p.voices.mod_skew,
-                    bias: &p.voices.mod_bias,
-                    jitter: &p.voices.mod_jitter,
-                },
-            };
-            let side = |ui: &mut egui::Ui| {
-                knob(ui, "Depth", &p.voices.mod_depth, setter);
-                knob(ui, "Rate", &p.voices.mod_rate, setter);
-            };
-            let tint = Some(Tint::shared(&[0, 1]));
-            lfo_body(
-                ui,
-                tint,
-                &[osc],
-                side,
-                |ui| {
-                    let trace = detune_trace(&voice_setting(p));
-                    let traces: Vec<Trace<'_>> = trace
-                        .voices
-                        .iter()
-                        .enumerate()
-                        // Both voices are the subject here: there are two of them and the
-                        // point is what they do to each other, so neither fades.
-                        .map(|(i, points)| Trace {
-                            weight: 1.0,
-                            ..Trace::voice(points, i)
-                        })
-                        .collect();
-                    scope(
-                        ui,
-                        &traces,
-                        &Scope {
-                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                            y_range: (trace.low_cents, trace.high_cents),
-                            // Zero, which is where a voice that is not detuned sits.
-                            baseline: 0.0,
-                            x_span: trace.cycle_ms,
-                            y_unit: " \u{a2}",
-                        },
-                    );
-                },
-                setter,
-            );
+            let size = egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT);
+            pitch_lfo(ui, &p.voices, setter, size);
         });
     })
 }

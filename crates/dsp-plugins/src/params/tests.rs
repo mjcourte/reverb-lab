@@ -15,12 +15,13 @@ use crate::units::{LineCount, MixTopology};
 /// reorder, and a count alone once let a preset's controls go wrong unnoticed.
 #[test]
 fn the_host_sees_exactly_these_parameter_ids() {
-    const PINNED: [&str; 65] = [
+    const PINNED: [&str; 99] = [
         "chanmode",
         "dinfocus",
         "dlevel",
         "dlvla",
         "dlvlb",
+        "dlytrm",
         "dmute",
         "dsend",
         "duckamt",
@@ -43,6 +44,8 @@ fn the_host_sees_exactly_these_parameter_ids() {
         "infeedd",
         "infeedr",
         "inout",
+        "inpitch",
+        "intrem",
         "ldecay",
         "ldensity",
         "ldstdep",
@@ -78,9 +81,40 @@ fn the_host_sees_exactly_these_parameter_ids() {
         "mix",
         "outceil",
         "outgain",
+        "p_cents1",
+        "p_cents2",
+        "p_dly1",
+        "p_dly2",
+        "p_lev1",
+        "p_lev2",
+        "p_mbias",
+        "p_mdep",
+        "p_mjit",
+        "p_mrate",
+        "p_mshape",
+        "p_mskew",
+        "p_pan1",
+        "p_pan2",
+        "pitdly",
+        "pitlvl",
+        "pitrev",
+        "pittrm",
         "posthp",
         "postlp",
+        "revtrm",
         "swell",
+        "t_bands",
+        "t_bias",
+        "t_depth",
+        "t_jitter",
+        "t_phase",
+        "t_rate",
+        "t_shapeax",
+        "t_skew",
+        "t_trdiv",
+        "t_trsync",
+        "t_xover",
+        "trmlvl",
     ];
     // Each engine's line and grid, under its prefix: written as a pattern because it is
     // one, and still every id, so a rename inside `TapEngine` fails here as any other does.
@@ -276,7 +310,7 @@ fn every_parameter_reaches_the_host() {
     let params = LabParams::new();
     let exposed = params.param_map().len();
     assert_eq!(
-        exposed, 137,
+        exposed, 171,
         "{exposed} parameters reach the host; if that is one fewer than expected, \
          look for a field whose #[id] went missing"
     );

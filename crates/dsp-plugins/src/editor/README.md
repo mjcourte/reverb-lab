@@ -120,7 +120,7 @@ Hiding an inert control is one answer and does not generalise. It works here bec
 
 ### Every oscillator is drawn in one box, called LFO
 
-The panels had grown their oscillators separately, so the same thing was called Modulation, Sweep Shape, Shape, Flutter and Detune Drift. Depth sat beside the picture on the delays and two boxes away from it on the Tremolo and the Ring. `lfo_body` is the box, and a panel draws it under `LFO`, qualified by stage only where a panel holds two, as the Lab's Early LFO does.
+The panels had grown their oscillators separately, so the same thing was called Modulation, Sweep Shape, Shape, Flutter and Detune Drift. Depth sat beside the picture on the delays and two boxes away from it on the Tremolo and the Ring. `lfo_body` is the box, and a panel draws it under `LFO`, qualified by stage only where a panel holds several, as the Lab's Early LFO is.
 
 **Depth is the relationship between an oscillator and its target, and everything else is the oscillator's.** So a box is its targets' Depth, then Rate, then anything that moves the oscillator rather than a target, such as Stereo, in a column beside the picture, with Shape, Skew, Bias and Jitter always under it. An oscillator with two targets gets two depths, which is the Flutter's Sweep and Release. A depth that belongs to one voice of several stays in that voice's column of a grid, as a tap's and a Modulation voice's do, because the grid is where a voice's own controls are read across.
 
@@ -128,7 +128,7 @@ The panels had grown their oscillators separately, so the same thing was called 
 
 **Several oscillators share one box, and each cell becomes a quad.** Oscillator *i* is `Tint::voice(i)` in its trace, in every dial and in a legend naming its target under the picture, so the tint carries the routing and the box costs the same cells at three oscillators as at one. The binding is fixed, one oscillator per target. A send panel with a Depth per target lit by its source was considered and is not built: it earns its place only when one oscillator feeds several targets that live in different places, and until then it splits one oscillator across two boxes. Four is the limit, because a quad and the palette both stop there.
 
-**In a column a panel wide the wave goes under the whole box.** The side column and four shape cells are five cells across, and the Lab's columns are four. So when the picture is narrower than the wave row, which the Late LFO's picture is when it takes the room left beside its side column, `lfo_body` centres the row under the box rather than under the picture: still under the trace, at the cost of the height the side column already had. Every other box has a picture at least as wide as the row and is unchanged.
+**In a column a panel wide the wave goes under the whole box.** The side column and four shape cells are five cells across, and the Lab's columns are four. So when the picture is narrower than the wave row, which the Late LFO's and both inserts' pictures are when they take the room left beside their side columns, `lfo_body` centres the row under the box rather than under the picture: still under the trace, at the cost of the height the side column already had. Every other box has a picture at least as wide as the row and is unchanged.
 
 ### The background is generated, so the layout decides the window's size
 

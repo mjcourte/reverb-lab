@@ -163,7 +163,7 @@ A tremolo, a detuner and a tap spine once sat in the chain while no front end dr
 
 ### The pitch and the tremolo are back, because the Lab draws them
 
-The rule above is about panels, and the Lab is to draw both. They are inserts at the two ends of the chain, and where each one sits is the decision. **Pitch first** gives detuned repeats and a detuned send. **Tremolo last** can pulse the dry, the repeats, the tail or any mixture of them.
+The rule above is about panels, and the Lab draws both. They are inserts at the two ends of the chain, and where each one sits is the decision. **Pitch first** gives detuned repeats and a detuned send. **Tremolo last** can pulse the dry, the repeats, the tail or any mixture of them.
 
 **What that gives up** is a pulsing signal going *into* the delay or the network, which is a different sound: the repeats then pulse against the tremolo's own cycle and null at half a period (`DEAD-ENDS.md`, `--bin trem`). A player reaches it by putting the Tremolo plugin ahead in the host.
 

@@ -13,16 +13,19 @@ use nice_plug_egui::{
 use std::sync::Arc;
 
 use super::chrome::{chrome, column, panel, section};
+use super::layout::{knob_grid, Edge, Grid};
 use super::lfo::{lfo_body, Osc, Wave, LFO_FIT};
 use super::meter::{meter, meter_pair, Detector, MeterOrigin};
 use super::metrics::*;
+use super::micropitch::{pitch_lfo, pitch_voices};
 use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
 use super::taps::{engine_box, engine_medium, engine_mod};
 use super::theme::Tint;
+use super::tremolo::{trem_bands, trem_lfo};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
-    dropdown, dropdown_compact, group, knob, knobs, output_mode, quad, secondary, toggle,
-    uncaptioned, QuadDial,
+    dropdown, dropdown_compact, group, knob, knob_cell, knob_row, knobs, output_mode, quad,
+    secondary, toggle, uncaptioned, KnobCell, QuadDial,
 };
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
@@ -148,44 +151,11 @@ pub(crate) fn layout(
         });
         ui.add_space(PANEL_GAP);
 
-        // The band across the top: what the signal does on the way through,
-        // and what happens to it on the way out. Both are set while listening
-        // to the whole plugin rather than to one half of it, which is why they
-        // sit above the columns. Here *instead of* in their sections, never as
-        // well as, a control in two places being a value to check twice. Each
-        // panel is sized to its contents, since they sit side by side.
+        // The band across the top: everything that acts on the wet once it is summed, each
+        // in one row of cells. Set while listening to the whole plugin rather than to one
+        // stage of it, which is why it sits above the stages. Each panel is sized to its
+        // contents, since they sit side by side.
         ui.horizontal_top(|ui| {
-            section(ui, "Signal path", None, |ui| {
-                // The feed matrix, in one row, in signal order: the dry first
-                // at the corner the signal enters, then each insert's feeds
-                // followed by its own output level. No feed runs backwards,
-                // which would close a loop between two modules that each hold
-                // delay and whose stability nobody can guarantee;
-                // `no_feed_runs_backwards_through_the_chain` enforces it.
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                    knob(ui, "In -> Early", &p.routing.input_to_delay, setter);
-                    // How much of what the early stage is given is the mono sum, beside
-                    // the feed it shapes.
-                    knob(ui, "Early Input", &p.early.delay_input_focus, setter);
-                    knob(ui, "In -> Late", &p.routing.input_to_reverb, setter);
-                    // Pre-fader, which is the one fact about this knob that the
-                    // name cannot carry: muting the early stage to listen to the
-                    // tail must not also stop feeding the tail.
-                    knob(ui, "Early -> Late", &p.early_mix.delay_send, setter);
-                    knob(ui, "Early -> Out", &p.early_mix.delay_level, setter);
-                    knob(ui, "Late -> Out", &p.late_mix.late_level, setter);
-                    // The dry path, last because it is the one feed that
-                    // touches neither stage, and named for where it goes.
-                    knob(ui, "In -> Out", &p.routing.input_to_out, setter);
-
-                    // No mutes: a feed turned to zero is the same silence, and
-                    // the row costs more than the click saves. They are still
-                    // parameters and the host can still automate them.
-                });
-            });
-            // One panel, because both are the same stage: everything here
-            // happens after the wet sum, on the way out.
             section(ui, "Output", None, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = ROW_SPACING;
@@ -207,17 +177,68 @@ pub(crate) fn layout(
                     });
                 });
             });
+            section(ui, "Ducking", None, |ui| {
+                knob_row(ui, |ui| {
+                    knob(ui, "Duck", &p.dynamics.duck_amount, setter);
+                    knob(ui, "Swell", &p.dynamics.swell, setter);
+                    knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
+                    knob(ui, "Release", &p.dynamics.duck_release, setter);
+                    meter_pair(
+                        ui,
+                        &Detector {
+                            label: "Duck",
+                            key_db: p.meters.duck.level_db(),
+                            key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                            threshold_db: p.dynamics.duck_threshold.value(),
+                            reduction_db: p.meters.duck.reduction_db(),
+                            gr_window: (GR_FLOOR_DB, 0.0),
+                        },
+                    );
+                });
+            });
+            // The one stage in the suite with no plugin of its own, so the Lab is where it
+            // is set or it is set nowhere.
+            section(ui, "Gate", None, |ui| {
+                knob_row(ui, |ui| {
+                    knob(ui, "Threshold", &p.gate.gate_threshold, setter);
+                    knob(ui, "Range", &p.gate.gate_range, setter);
+                    knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+                    knob(ui, "Attack", &p.gate.gate_attack, setter);
+                    knob(ui, "Hold", &p.gate.gate_hold, setter);
+                    knob(ui, "Release", &p.gate.gate_release, setter);
+                    // Its reduction reads to the meter floor, Range reaching 80 dB
+                    // (`crate::meters`).
+                    meter_pair(
+                        ui,
+                        &Detector {
+                            label: "Gate",
+                            key_db: p.meters.gate.level_db(),
+                            key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                            threshold_db: p.gate.gate_threshold.value(),
+                            reduction_db: p.meters.gate.reduction_db(),
+                            gr_window: (METER_FLOOR_DB, 0.0),
+                        },
+                    );
+                });
+            });
         });
         ui.add_space(PANEL_GAP);
 
         // Still a scroll area, though the window opens big enough to need none: it is
         // what keeps a window dragged smaller than that honest.
         egui::ScrollArea::both().show(ui, |ui| {
-            // The early reflections are the Mega's two tap engines, drawn as the Mega draws
-            // them: a box each, with the medium and the sweep they share beside them rather
-            // than inside either. A row of their own, because two grids are wider than a
-            // column and narrower than the panel.
+            // The matrix beside the early reflections, which are the Mega's two tap engines
+            // drawn as the Mega draws them: a box each, with the medium and the sweep they
+            // share beside them rather than inside either.
             ui.horizontal_top(|ui| {
+                section(ui, "Signal path", None, |ui| {
+                    ui.horizontal_top(|ui| {
+                        feed_matrix(ui, p, setter);
+                        // How much of what the early stage is given is the mono sum. Beside
+                        // the grid and not in it, being no feed: it shapes the Early row.
+                        knob(ui, "Early Input", &p.early.delay_input_focus, setter);
+                    });
+                });
                 ui.vertical(|ui| {
                     for (label, e, level, near, far, cross) in [
                         (
@@ -247,60 +268,16 @@ pub(crate) fn layout(
             });
             ui.add_space(PANEL_GAP);
 
+            // The other stages, a column each in the order the signal meets them, the late
+            // one taking two: pitch first, tremolo last. Each picture is as tall as the
+            // dials beside it.
             ui.horizontal_top(|ui| {
                 column(ui, |ui| {
-                    // Above the delay rather than away in the last column: ducking is
-                    // set against the dry signal going in, which is what the panel
-                    // under it is the start of.
-                    section(ui, "Ducking", Some(PANEL_WIDTH), |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Duck", &p.dynamics.duck_amount, setter);
-                            knob(ui, "Swell", &p.dynamics.swell, setter);
-                            knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
-                            knob(ui, "Release", &p.dynamics.duck_release, setter);
-                            // Onto a second row, four knobs being the whole of one here:
-                            // a column is a panel wide and a panel is four cells.
-                            meter_pair(
-                                ui,
-                                &Detector {
-                                    label: "Duck",
-                                    key_db: p.meters.duck.level_db(),
-                                    key_window: (METER_FLOOR_DB, METER_CEILING_DB),
-                                    threshold_db: p.dynamics.duck_threshold.value(),
-                                    reduction_db: p.meters.duck.reduction_db(),
-                                    gr_window: (GR_FLOOR_DB, 0.0),
-                                },
-                            );
-                        });
+                    section(ui, "Micropitch", Some(PANEL_WIDTH), |ui| {
+                        pitch_voices(ui, &p.pitch, setter);
                     });
-
-                    // The one stage in the suite with no plugin of its own, so the Lab
-                    // is where it is set or it is set nowhere. Under Ducking because the
-                    // two are the stage's dynamics, both keyed on the dry and both acting
-                    // on the wet.
-                    section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Threshold", &p.gate.gate_threshold, setter);
-                            knob(ui, "Range", &p.gate.gate_range, setter);
-                            knob(ui, "Ratio", &p.gate.gate_ratio, setter);
-                            knob(ui, "Attack", &p.gate.gate_attack, setter);
-                            knob(ui, "Hold", &p.gate.gate_hold, setter);
-                            knob(ui, "Release", &p.gate.gate_release, setter);
-                            // The seventh cell of a run that already wrapped at four, so
-                            // it costs the column nothing. Its reduction reads to the
-                            // meter floor, Range reaching 80 dB (`crate::meters`).
-                            meter_pair(
-                                ui,
-                                &Detector {
-                                    label: "Gate",
-                                    key_db: p.meters.gate.level_db(),
-                                    key_window: (METER_FLOOR_DB, METER_CEILING_DB),
-                                    threshold_db: p.gate.gate_threshold.value(),
-                                    reduction_db: p.meters.gate.reduction_db(),
-                                    gr_window: (METER_FLOOR_DB, 0.0),
-                                },
-                            );
-                        });
+                    section(ui, "Pitch LFO", Some(PANEL_WIDTH), |ui| {
+                        pitch_lfo(ui, &p.pitch, setter, cells(4, 2));
                     });
                 });
 
@@ -327,22 +304,14 @@ pub(crate) fn layout(
                             knob(ui, "Input Focus", &p.network_shape.late_input_focus, setter);
                         });
                     });
-
-                    // Every control here is a `late_*` one: this shapes the
-                    // FDN and nothing else.
                 });
 
                 column(ui, |ui| {
-                    // Here rather than beside the rest of the network: the matrix
-                    // and spread sweeps are in the group the Reverb front end
-                    // holds, so the Lab is the only panel that draws them. The
-                    // early sweep is the engines', and sits beside them.
                     section(ui, "Late LFO", None, |ui| {
                         late_lfo(ui, &p.tail, &p.late, setter);
                     });
-
-                    // Last, in the column with the most room under it: a paragraph has
-                    // no stage of its own and goes wherever the layout can carry it.
+                    // A paragraph has no stage of its own and goes wherever the layout can
+                    // carry it, which is the column with the most room left under it.
                     section(ui, "Notes", Some(PANEL_WIDTH), |ui| {
                         ui.label(secondary(
                             ui,
@@ -355,9 +324,77 @@ pub(crate) fn layout(
                         ui.add_space(8.0);
                     });
                 });
+
+                column(ui, |ui| {
+                    // No medium of its own, which the Tremolo plugin has: the Medium here
+                    // is the delays'.
+                    section(ui, "Tremolo", Some(PANEL_WIDTH), |ui| {
+                        trem_bands(ui, &p.tremolo, setter);
+                    });
+                    section(ui, "Tremolo LFO", Some(PANEL_WIDTH), |ui| {
+                        trem_lfo(ui, &p.tremolo, setter, bpm, cells(4, 3));
+                    });
+                });
             });
         });
     })
+}
+
+/// The stages a feed can leave, in the order the signal meets them: the grid's columns.
+const SOURCES: [&str; 5] = ["In", "Pitch", "Early", "Late", "Trem"];
+
+/// Where a feed can arrive: the grid's rows. An arrow on each, so a cell reads across its
+/// two edges as the feed it is, "In" and "-> Late".
+const DESTINATIONS: [&str; 5] = ["-> Pitch", "-> Early", "-> Late", "-> Trem", "-> Out"];
+
+/// The level from source `from` into destination `to`, where there is one.
+///
+/// A stage feeds only what comes after it, so the grid is a triangle and the corner above
+/// it is empty. A feed the other way would close a loop between two stages that each hold
+/// delay, and `no_feed_runs_backwards_through_the_chain` in the core is what keeps there
+/// being none to draw.
+fn feed(p: &LabParams, to: usize, from: usize) -> Option<&FloatParam> {
+    let (f, r, e) = (&p.feeds, &p.routing, &p.early_mix);
+    let rows: [&[&FloatParam]; 5] = [
+        &[&f.input_to_pitch],
+        &[&r.input_to_delay, &f.pitch_to_delay],
+        // Early's is the send, taken ahead of the stage's own level: muting the early stage
+        // to listen to the tail must not also stop feeding the tail.
+        &[&r.input_to_reverb, &f.pitch_to_reverb, &e.delay_send],
+        &[
+            &f.input_to_trem,
+            &f.pitch_to_trem,
+            &f.delay_to_trem,
+            &f.late_to_trem,
+        ],
+        &[
+            &r.input_to_out,
+            &f.pitch_level,
+            &e.delay_level,
+            &p.late_mix.late_level,
+            &f.trem_level,
+        ],
+    ];
+    rows[to].get(from).copied()
+}
+
+/// Every feed there is, as one triangle. `feed` is which parameter each cell turns.
+///
+/// No mutes: a feed turned to zero is the same silence. They are still parameters and the
+/// host can still automate them.
+fn feed_matrix(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
+    let edges = |names: [&'static str; 5]| names.map(Edge::new);
+    let grid = Grid {
+        down: &edges(DESTINATIONS),
+        across: &edges(SOURCES),
+        transposed: false,
+    };
+    knob_grid(ui, &grid, |ui, to, from| {
+        if let Some(param) = feed(p, to, from) {
+            // Every cell runs from silence to unity, so no cell says so.
+            knob_cell(ui, param, setter, KnobCell::bare().ends(false));
+        }
+    });
 }
 
 impl NiceEguiApp for LabApp {
@@ -681,4 +718,46 @@ fn late_mod_traces(tail: &TailGroup, late: &LateGroup) -> (Vec<Vec<f32>>, f32) {
         rows.push(row);
     }
     (rows, window_secs * 1000.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every cell of the grid turns the feed its two edges say it is.
+    ///
+    /// The cells carry no name of their own, so a pair swapped in `feed` would draw a panel
+    /// that looks right and routes wrong. The parameters name both their ends, which is what
+    /// this reads. A host's list says Delay and Reverb where the grid says Early and Late,
+    /// and the one feed taken inside a stage says it is a send.
+    #[test]
+    fn every_cell_of_the_grid_is_the_feed_its_edges_name() {
+        let p = LabParams::default();
+        let host = |stage: &str| {
+            match stage {
+                "Early" => "Delay",
+                "Late" => "Reverb",
+                "Trem" => "Tremolo",
+                other => return other.to_owned(),
+            }
+            .to_owned()
+        };
+
+        let mut cells = 0;
+        for (to, destination) in DESTINATIONS.iter().enumerate() {
+            let destination = host(destination.trim_start_matches("-> "));
+            for (from, source) in SOURCES.iter().enumerate() {
+                let Some(param) = feed(&p, to, from) else {
+                    assert!(from > to, "{source} has no feed into {destination}");
+                    continue;
+                };
+                assert!(from <= to, "{source} feeds backwards into {destination}");
+                let name = param.name().trim_end_matches(" Send");
+                let name = name.replace("Input ->", "In ->");
+                assert_eq!(name, format!("{} -> {destination}", host(source)));
+                cells += 1;
+            }
+        }
+        assert_eq!(cells, 15, "a triangle of five has fifteen cells");
+    }
 }

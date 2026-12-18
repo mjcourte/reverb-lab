@@ -40,7 +40,7 @@ use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::Levels;
 use crate::instrument::settings::{Channels, DuckSettings, GateSettings};
 use crate::util::db_to_lin;
-use crate::{LfoShape, Settings, Tap, Topology, MAX_TAPS};
+use crate::{LfoShape, PitchSetting, Settings, Tap, Topology, TremoloSetting, MAX_TAPS};
 
 /// A named point in the space, with the sentence that says what it is for.
 #[derive(Clone, Debug)]
@@ -521,8 +521,8 @@ fn sides(d: DelaySetting) -> [DelaySetting; 2] {
 /// both input channels to its one side.
 const SIDE_LEVEL: f32 = 0.5;
 
-/// The Lab's own: the delay and the reverb together, in series or side by side, which no
-/// other panel has.
+/// The Lab's own: the delay and the reverb together, in series or side by side, and the two
+/// inserts wherever the matrix puts them, which no other panel has.
 pub fn lab() -> Vec<Preset> {
     vec![
         Preset {
@@ -884,6 +884,243 @@ pub fn lab() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // The four below are what the inserts and the matrix are for, each a routing that
+        // the two halves alone cannot say.
+        Preset {
+            name: "Halo",
+            note: "The tail never hears the note. It hears two detuned voices of it, so the \
+                   wash is a little out of tune with itself while what you played stays \
+                   clean in front of it.",
+            settings: Settings {
+                decay_secs: 7.0,
+                density: 0.93,
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    input_to_reverb: 0.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.45,
+                    output_gain: db_to_lin(4.4),
+                    input_to_pitch: 1.0,
+                    pitch_to_reverb: 1.0,
+                    ..Levels::default()
+                },
+                pitch: PitchSetting {
+                    cents: [-14.0, 11.0],
+                    delay_ms: [22.0, 31.0],
+                    level: [1.0, 0.8],
+                    pan: [-0.7, 0.7],
+                    mod_depth: 5.0,
+                    mod_rate_hz: 0.17,
+                    mod_shape: 0.3,
+                    mod_skew: 0.3,
+                    mod_bias: 0.2,
+                    mod_jitter: 0.35,
+                },
+                post_hp_hz: 160.0,
+                post_lp_hz: 9000.0,
+                predelay_ms: 35.0,
+                size: 1.7,
+                tone: 0.5,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Lighthouse",
+            note: "The tail turns. Its low half and its high half swell in opposition and \
+                   its two sides a quarter turn apart, so a held chord goes round the room \
+                   about every three seconds.",
+            settings: Settings {
+                decay_secs: 8.0,
+                density: 0.92,
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    // A little of the tail around the tremolo, so the dark side of the turn
+                    // is a tail further off rather than a hole.
+                    late_level: 0.2,
+                    mix: 0.5,
+                    output_gain: db_to_lin(4.8),
+                    late_to_trem: 1.0,
+                    trem_level: 1.0,
+                    ..Levels::default()
+                },
+                tremolo: TremoloSetting {
+                    rate_hz: 0.33,
+                    depth: 1.0,
+                    skew: 0.3,
+                    stereo_turns: 0.25,
+                    band_turns: 0.5,
+                    crossover_hz: 650.0,
+                    ..TremoloSetting::default()
+                },
+                post_hp_hz: 110.0,
+                post_lp_hz: 8000.0,
+                predelay_ms: 30.0,
+                size: 1.8,
+                tone: 0.5,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Motel",
+            note: "An amplifier with its tremolo on, in a small room. The note reaches you \
+                   only through the cycle, with two voices a few cents off it for \
+                   thickness, and the room behind holds still.",
+            settings: Settings {
+                decay_secs: 0.9,
+                density: 0.75,
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    delay_level: 0.0,
+                    late_level: 0.3,
+                    // Wholly wet, which is what makes the dry's one way out the tremolo.
+                    mix: 1.0,
+                    output_gain: db_to_lin(3.2),
+                    input_to_pitch: 1.0,
+                    pitch_to_trem: 0.45,
+                    input_to_trem: 1.0,
+                    trem_level: 1.0,
+                    ..Levels::default()
+                },
+                pitch: PitchSetting {
+                    cents: [-5.0, 5.0],
+                    delay_ms: [9.0, 14.0],
+                    pan: [-0.5, 0.5],
+                    ..PitchSetting::default()
+                },
+                tremolo: TremoloSetting {
+                    rate_hz: 5.2,
+                    depth: 0.7,
+                    // Toward the triangle and mostly open, as a bias-wobble stage is, with
+                    // enough jitter that it is a circuit and not a clock.
+                    shape: -0.35,
+                    bias: 0.2,
+                    jitter: 0.08,
+                    ..TremoloSetting::default()
+                },
+                post_hp_hz: 80.0,
+                post_lp_hz: 9000.0,
+                predelay_ms: 6.0,
+                size: 0.7,
+                tone: 0.55,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Loom",
+            note: "Two grids of four taps, one in straight time and one in threes, each \
+                   throwing some of its repeats into the other. Two detuned voices thread \
+                   through the repeats, and a square tremolo cuts the weave.",
+            settings: Settings {
+                decay_secs: 3.2,
+                density: 0.88,
+                delay_input_focus: 0.5,
+                early: loom(),
+                levels: Levels {
+                    input_to_delay: 0.75,
+                    input_to_reverb: 0.0,
+                    send: 0.35,
+                    early_a: 0.8,
+                    early_b: 0.65,
+                    delay_level: 0.35,
+                    late_level: 0.6,
+                    mix: 0.45,
+                    output_gain: db_to_lin(2.8),
+                    input_to_pitch: 1.0,
+                    pitch_to_delay: 0.6,
+                    pitch_level: 0.25,
+                    delay_to_trem: 0.8,
+                    trem_level: 1.0,
+                    ..Levels::default()
+                },
+                pitch: PitchSetting {
+                    cents: [-8.0, 12.0],
+                    delay_ms: [12.0, 19.0],
+                    level: [0.9, 0.9],
+                    pan: [-0.8, 0.8],
+                    ..PitchSetting::default()
+                },
+                tremolo: TremoloSetting {
+                    // Four to one of engine A's 480 ms.
+                    rate_hz: 8.33,
+                    depth: 0.6,
+                    shape: 0.7,
+                    stereo_turns: 0.5,
+                    ..TremoloSetting::default()
+                },
+                post_hp_hz: 130.0,
+                post_lp_hz: 9000.0,
+                predelay_ms: 15.0,
+                size: 1.2,
+                tone: 0.55,
+                ..Settings::base()
+            },
+        },
+    ]
+}
+
+/// Loom's two grids: engine A in quarters of 480 ms and engine B in thirds of 720, with a
+/// fourth tap on its half.
+///
+/// Every tap sends some of itself round its own loop and some into the other's, which is
+/// one budget (`Tap::cross`), so eight taps recirculating decay as one line would.
+fn loom() -> [DelaySetting; 2] {
+    let tap = |at: f32, gain: f32, pan: f32, send: f32, cross: f32, depth: f32, phase: f32| Tap {
+        spacing: at - 1.0,
+        gain,
+        pan,
+        send,
+        cross,
+        depth_scale: depth,
+        phase_turns: phase,
+    };
+    let line = |time: f32, feedback: f32, damping_hz: f32, taps: [Tap; MAX_TAPS]| DelaySetting {
+        time_ms: (time, time),
+        feedback: (feedback, feedback),
+        damping_hz,
+        diffusion: 0.3,
+        flavour: Flavour::Analog,
+        character: 0.35,
+        taps,
+        tap_count: MAX_TAPS,
+        tap_spread: 1.0,
+        // One sweep across both, as the panel has one.
+        mod_depth_ms: 1.5,
+        mod_rate_hz: 0.6,
+        mod_bias: 0.25,
+        mod_jitter: 0.2,
+        mod_stereo_phase_turns: 0.0,
+        ..DelaySetting::default()
+    };
+    [
+        line(
+            480.0,
+            0.45,
+            6_000.0,
+            [
+                tap(0.25, 0.9, -0.8, 0.2, 0.1, 0.4, 0.125),
+                tap(0.5, 0.6, 0.3, 0.3, 0.2, 0.6, 0.25),
+                tap(0.75, 0.75, -0.3, 0.2, 0.3, 0.8, 0.5),
+                tap(1.0, 0.5, 0.8, 0.5, 0.2, 0.9, 0.75),
+            ],
+        ),
+        line(
+            720.0,
+            0.4,
+            4_500.0,
+            [
+                tap(1.0 / 3.0, 0.8, 0.9, 0.2, 0.2, 0.5, 0.5),
+                tap(0.5, 0.35, 0.0, 0.1, 0.3, 0.7, 0.625),
+                tap(2.0 / 3.0, 0.65, -0.9, 0.3, 0.2, 0.8, 0.75),
+                tap(1.0, 0.5, 0.4, 0.4, 0.3, 0.9, 0.875),
+            ],
+        ),
     ]
 }
 
@@ -989,8 +1226,8 @@ mod tests {
     ///
     /// True of every one, and worth holding: it is what lets a Reverb front end carry no
     /// delay controls at all rather than carrying them set to zero (ADR-0053). The Lab's
-    /// own go the other way, every one of them running both halves, which is what the Lab
-    /// is for and why the two lists are two functions.
+    /// own go the other way, reaching for the delay and the inserts as well as the tail, which
+    /// is what the Lab is for and why the two lists are two functions.
     #[test]
     fn no_reverb_preset_reaches_for_the_delay() {
         for p in reverb() {

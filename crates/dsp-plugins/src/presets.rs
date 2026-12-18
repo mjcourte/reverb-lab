@@ -17,9 +17,9 @@ use dsp_core::instrument::presets as core;
 use dsp_core::Settings;
 use nice_plug::prelude::*;
 
-use crate::engine::EarlyParams;
+use crate::engine::{EarlyParams, InsertParams};
 use crate::params::taps::sweep_ceiling_ms;
-use crate::units::Medium;
+use crate::units::{Medium, HALF_TURN_DEGREES};
 use crate::{
     ContinuumGroup, DynamicsGroup, GateGroup, InputMode, LateGroup, LateMixGroup, LimiterGroup,
     LineCount, MixTopology, NetworkShapeGroup, OutputGroup, OutputMode, RoutingGroup, TailGroup,
@@ -160,7 +160,7 @@ impl Preset {
         set!(setter, &g.late_group_separation, s.group_separation);
     }
 
-    /// The feed matrix, for as long as there is one.
+    /// The cells of the feed matrix that leave the input, short of the inserts' own.
     pub fn apply_routing(&self, g: &RoutingGroup, setter: &ParamSetter) {
         let s = &self.settings;
 
@@ -168,6 +168,60 @@ impl Preset {
         set!(setter, &g.input_to_reverb, s.levels.input_to_reverb);
 
         set!(setter, &g.input_to_out, s.levels.input_to_out);
+    }
+
+    /// The two inserts and the cells of the matrix that feed or leave them.
+    ///
+    /// The tremolo's sync is written off and its division back to the default, for the
+    /// reason `write_engine` gives for a delay's.
+    pub(crate) fn apply_inserts(&self, i: &InsertParams, setter: &ParamSetter) {
+        let l = &self.settings.levels;
+        set!(setter, &i.feeds.input_to_pitch, l.input_to_pitch);
+        set!(setter, &i.feeds.pitch_to_delay, l.pitch_to_delay);
+        set!(setter, &i.feeds.pitch_to_reverb, l.pitch_to_reverb);
+        set!(setter, &i.feeds.pitch_to_trem, l.pitch_to_trem);
+        set!(setter, &i.feeds.pitch_level, l.pitch_level);
+        set!(setter, &i.feeds.input_to_trem, l.input_to_trem);
+        set!(setter, &i.feeds.delay_to_trem, l.delay_to_trem);
+        set!(setter, &i.feeds.late_to_trem, l.late_to_trem);
+        set!(setter, &i.feeds.trem_level, l.trem_level);
+
+        let (g, s) = (i.pitch, &self.settings.pitch);
+        set!(setter, &g.cents_1, s.cents[0]);
+        set!(setter, &g.cents_2, s.cents[1]);
+        set!(setter, &g.delay_1, s.delay_ms[0]);
+        set!(setter, &g.delay_2, s.delay_ms[1]);
+        set!(setter, &g.level_1, s.level[0]);
+        set!(setter, &g.level_2, s.level[1]);
+        set!(setter, &g.pan_1, s.pan[0]);
+        set!(setter, &g.pan_2, s.pan[1]);
+        set!(setter, &g.mod_depth, s.mod_depth);
+        set!(setter, &g.mod_rate, s.mod_rate_hz);
+        set!(setter, &g.mod_shape, s.mod_shape);
+        set!(setter, &g.mod_skew, s.mod_skew);
+        set!(setter, &g.mod_bias, s.mod_bias);
+        set!(setter, &g.mod_jitter, s.mod_jitter);
+
+        let (g, s) = (i.tremolo, &self.settings.tremolo);
+        set!(setter, &g.rate, s.rate_hz);
+        set!(setter, &g.sync, false);
+        set!(setter, &g.rate_div, g.rate_div.default_plain_value());
+        set!(setter, &g.depth, s.depth);
+        set!(
+            setter,
+            &g.stereo_phase,
+            s.stereo_turns * 2.0 * HALF_TURN_DEGREES
+        );
+        set!(
+            setter,
+            &g.band_phase,
+            s.band_turns * 2.0 * HALF_TURN_DEGREES
+        );
+        set!(setter, &g.crossover, s.crossover_hz);
+        set!(setter, &g.shape, s.shape);
+        set!(setter, &g.skew, s.skew);
+        set!(setter, &g.bias, s.bias);
+        set!(setter, &g.jitter, s.jitter);
     }
 
     /// The output stage, which a preset would otherwise leave at whatever the last one
@@ -255,7 +309,7 @@ pub fn all() -> Vec<Preset> {
     dressed(core::all())
 }
 
-/// The Lab's own: the delay and the reverb together, in series or side by side.
+/// The Lab's own: the whole chain, inserts and all.
 pub fn lab() -> Vec<Preset> {
     dressed(core::lab())
 }

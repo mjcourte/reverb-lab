@@ -11,7 +11,7 @@ use nice_plug::prelude::*;
 
 use super::params::*;
 use super::*;
-use crate::editor::SCOPE_POINTS;
+use crate::editor::{gain_trace, SCOPE_POINTS, TREM_SCOPE_CYCLES};
 use crate::presets::Recorder;
 use dsp_core::controls::character::Flavour;
 use dsp_core::effects::tremolo::DEFAULT_CROSSOVER_HZ;
@@ -349,7 +349,7 @@ fn the_picture_is_the_gain_the_audio_gets() {
         },
         spine: Medium::Clean.spine(0.0),
     };
-    let trace = gain_trace(&s);
+    let trace = gain_trace(&s.trem);
     assert_eq!(trace.rows.len(), 2, "two sides, one band");
 
     let mut trem = Tremolo::new(SCOPE_POINTS as f32 * s.trem.rate_hz);
@@ -382,7 +382,7 @@ fn the_picture_has_one_curve_per_gain_that_differs() {
             c.band_turns = band;
         });
         assert_eq!(
-            gain_trace(&s).rows.len(),
+            gain_trace(&s.trem).rows.len(),
             want,
             "stereo {stereo}, bands {band}"
         );
@@ -444,11 +444,11 @@ fn a_harmonic_tremolo_pulses_far_less_than_the_plain_one() {
 /// A silent control is a flat line, and the scope must still be able to draw it.
 #[test]
 fn zero_depth_is_a_flat_trace_at_unity() {
-    let trace = gain_trace(&clean(0.0));
+    let trace = gain_trace(&clean(0.0).trem);
     assert_eq!(trace.rows.len(), 1);
     assert!(trace.rows[0].iter().all(|&g| g == 1.0));
     assert_eq!(trace.mean, 1.0);
-    assert_eq!(trace.rows[0].len(), SCOPE_POINTS * cycle::SCOPE_CYCLES + 1);
+    assert_eq!(trace.rows[0].len(), SCOPE_POINTS * TREM_SCOPE_CYCLES + 1);
 }
 
 /// The reference line is where Depth and Bias put it, and nothing else moves it.
@@ -469,10 +469,13 @@ fn the_reference_line_is_where_depth_and_bias_put_it() {
         let want = 1.0 - depth * 0.5;
         for shape in [-1.0f32, -0.5, 0.0, 0.5, 1.0] {
             for skew in [-0.9f32, 0.0, 0.9] {
-                let mean = gain_trace(&cycled(depth, |c| {
-                    c.shape = shape;
-                    c.skew = skew;
-                }))
+                let mean = gain_trace(
+                    &cycled(depth, |c| {
+                        c.shape = shape;
+                        c.skew = skew;
+                    })
+                    .trem,
+                )
                 .mean;
                 assert!(
                     (mean - want).abs() < 2e-3,
@@ -483,14 +486,20 @@ fn the_reference_line_is_where_depth_and_bias_put_it() {
     }
 
     // And bias, which is the control that does move it, in both directions.
-    let flat = gain_trace(&clean(1.0)).mean;
-    let open = gain_trace(&cycled(1.0, |c| {
-        c.bias = 0.8;
-    }))
+    let flat = gain_trace(&clean(1.0).trem).mean;
+    let open = gain_trace(
+        &cycled(1.0, |c| {
+            c.bias = 0.8;
+        })
+        .trem,
+    )
     .mean;
-    let shut = gain_trace(&cycled(1.0, |c| {
-        c.bias = -0.8;
-    }))
+    let shut = gain_trace(
+        &cycled(1.0, |c| {
+            c.bias = -0.8;
+        })
+        .trem,
+    )
     .mean;
     assert!(
         open > flat + 0.05 && shut < flat - 0.05,

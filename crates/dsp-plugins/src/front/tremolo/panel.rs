@@ -1,16 +1,15 @@
 //! The panel, and the editor that opens it.
 
-use super::cycle::{self, cycle_setting, gain_trace};
 use super::params::{Medium, TremoloParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 
 use crate::editor::{
-    choice, chrome, knob, knob_enabled, knob_row, knob_switched, knobs, lfo_body, meter,
-    preset_menu, scope, section, section_row, title, user_bank_row, MeterOrigin, Osc, Scope, Trace,
-    UserBank, Wave, LFO, PRESET_MENU_NARROW,
+    choice, chrome, knob, knob_enabled, knob_row, meter, preset_menu, section, section_row, title,
+    trem_bands, trem_lfo, user_bank_row, MeterOrigin, UserBank, LFO, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
+use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -115,15 +114,7 @@ pub fn panel(
             // Its own section rather than two more knobs in the LFO box: these two are
             // about how the signal is divided before the cycle reaches it, and the box is
             // about the cycle itself.
-            row.section("Bands", |ui| {
-                knobs(ui, |ui| {
-                    knob(ui, "Bands", &p.tremolo.band_phase, setter);
-                    // One band and the crossover decides nothing, which the component
-                    // makes literally true by never running the filter.
-                    let split = p.tremolo.band_phase.value() > 0.0;
-                    knob_enabled(ui, "Split", &p.tremolo.crossover, setter, split);
-                });
-            });
+            row.section("Bands", |ui| trem_bands(ui, &p.tremolo, setter));
             row.section("Medium", |ui| {
                 ui.horizontal_top(|ui| {
                     choice(ui, "Flavour", &p.medium, setter);
@@ -150,62 +141,8 @@ pub fn panel(
         // The oscillator is the effect, so its box is the LFO box every panel has, and the
         // signal's level is the one target Depth names.
         section(ui, LFO, None, |ui| {
-            let osc = Osc {
-                name: "Tremolo",
-                wave: Wave {
-                    shape: &p.tremolo.shape,
-                    skew: &p.tremolo.skew,
-                    bias: &p.tremolo.bias,
-                    jitter: &p.tremolo.jitter,
-                },
-            };
-            let side = |ui: &mut egui::Ui| {
-                knob(ui, "Depth", &p.tremolo.depth, setter);
-                knob_switched(
-                    ui,
-                    "Rate",
-                    &p.tremolo.rate,
-                    &p.tremolo.rate_div,
-                    &p.tremolo.sync,
-                    setter,
-                );
-                knob(ui, "Stereo", &p.tremolo.stereo_phase, setter);
-            };
-            lfo_body(
-                ui,
-                None,
-                &[osc],
-                side,
-                |ui| {
-                    let trace = gain_trace(&cycle_setting(p));
-                    // The first curve is the subject and the rest are context, so they fade
-                    // rather than compete. There are as many as there are *different* gains:
-                    // with the sides together and one band there is one, and a second curve
-                    // drawn exactly under the first would say otherwise.
-                    let traces: Vec<Trace<'_>> = trace
-                        .rows
-                        .iter()
-                        .enumerate()
-                        .map(|(i, points)| Trace::fading(points, i))
-                        .collect();
-                    scope(
-                        ui,
-                        &traces,
-                        &Scope {
-                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                            // Fixed at the whole of the gain's range rather than fitted to the
-                            // trace. A box that auto-ranged would make every depth fill it
-                            // equally, which is to say the Depth knob would change the numbers
-                            // beside the picture and nothing inside it.
-                            y_range: (0.0, 1.0),
-                            baseline: trace.mean,
-                            x_span: trace.cycle_ms * cycle::SCOPE_CYCLES as f32,
-                            y_unit: "",
-                        },
-                    );
-                },
-                setter,
-            );
+            let size = egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT);
+            trem_lfo(ui, &p.tremolo, setter, host_tempo(&p.tempo), size);
         });
     })
 }

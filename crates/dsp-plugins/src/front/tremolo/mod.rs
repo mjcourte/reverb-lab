@@ -20,7 +20,7 @@ mod presets;
 #[cfg(test)]
 mod tests;
 
-pub use cycle::{cycle_setting, gain_trace, CycleSetting, GainTrace, MEDIA, SCOPE_CYCLES};
+pub use cycle::{cycle_setting, CycleSetting, MEDIA};
 pub(crate) use panel::MIN_SIZE;
 pub use panel::{default_state, panel};
 pub use params::TremoloParams;

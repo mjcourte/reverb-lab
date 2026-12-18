@@ -14,6 +14,8 @@
 //! | `scope` | the modulation picture |
 //! | `sweep` | the sweep picture |
 //! | `taps` | a tap engine's box, its medium and its sweep, for any panel that nests one |
+//! | `tremolo` | a tremolo's bands and its cycle, for any panel that nests one |
+//! | `micropitch` | a micropitch's voices and their wobble, for any panel that nests one |
 //! | `userbank` | the player's own presets, saved and recalled |
 //!
 //! `README.md`.
@@ -29,10 +31,12 @@ mod layout;
 mod lfo;
 mod meter;
 mod metrics;
+mod micropitch;
 mod scope;
 mod sweep;
 mod taps;
 mod theme;
+mod tremolo;
 mod userbank;
 mod widgets;
 
@@ -48,10 +52,12 @@ pub(crate) use layout::{grid_row, knob_grid, Edge, Grid};
 pub(crate) use lfo::{lfo_body, Osc, Wave, LFO};
 pub(crate) use meter::{meter, meter_pair, Detector, MeterOrigin};
 pub(crate) use metrics::{cells, PRESET_MENU_NARROW, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP};
+pub(crate) use micropitch::{pitch_lfo, pitch_voices};
 pub(crate) use scope::{lfo_cycle, scope, Scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_view, Sweep, SweepVoice};
 pub(crate) use taps::{engine_body, engine_box, engine_medium, engine_mod};
 pub(crate) use theme::{tinted, visuals, Tint};
+pub(crate) use tremolo::{trem_bands, trem_lfo};
 pub(crate) use userbank::user_bank_row;
 pub(crate) use widgets::{
     choice, choice_row, group, knob, knob_cell, knob_enabled, knob_linked, knob_row, knob_switched,
@@ -64,3 +70,7 @@ pub(crate) use widgets::{
 pub(crate) use chrome::{clear_panel_widths, panel_widths};
 #[cfg(test)]
 pub(crate) use metrics::PANEL_GAP;
+#[cfg(test)]
+pub(crate) use micropitch::detune_trace;
+#[cfg(test)]
+pub(crate) use tremolo::{gain_trace, TREM_SCOPE_CYCLES};

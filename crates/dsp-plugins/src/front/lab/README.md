@@ -20,14 +20,41 @@ The early stage is two `TapEngine`s, A and B, with one medium and one sweep betw
 
 The Reverb holds no early group at all: its early feed resolves to nothing, so it carries no smoothers that would sleep.
 
+## The matrix is a triangle, and the inserts sit at its two ends
+
+Four stages in one order, micropitch, early, late, tremolo, and a level from each into every one after it and out. The Signal path box draws all of it as one `knob_grid`: the columns are where a feed leaves, the rows where it arrives, and a cell reads across its two edges, "In" and "-> Late". The empty corner is the feeds that would run backwards, which the core has none of (`dsp-core/src/instrument/README.md`). A triangle and not a row of knobs, because a row has to name both ends of every feed in every cell and the triangle names each end once.
+
+**Early Input is beside the grid and not in it.** It shapes what the Early row adds up to and is no feed, so a cell for it would be the one that does not mean what its edges say.
+
+**An insert needs both its ends up.** Every cell that feeds or leaves one opens at zero, so a saved session that carries none of their ids opens as it was saved, and turning up Tremolo's own controls is silent until something is fed to it. A player meets that as a knob that does nothing, which is the cost of the matrix being the whole routing and not a second switch beside it.
+
+**The host's list says Delay and Reverb where the grid says Early and Late.** The names that shipped are the stages' own, and a list with no grid beside it has to say which.
+
+**The Lab's tremolo has no medium.** The Tremolo plugin puts an amplifier after its cycle. Here the one Medium is the delays', and a second would be two sets of the same pills deciding two different things.
+
+The inserts are drawn by the same code as their own plugins, `../../editor/tremolo.rs` and `../../editor/micropitch.rs`, so a panel differs only in what it puts around them. They nest with the prefixes `t` and `p`, and the nine cells they brought are `InsertFeedGroup`, apart from the older feeds because the Reverb holds those.
+
+## Where the panel puts things
+
+The band across the top is what acts on the wet once it is summed: Output, Ducking and Gate, a row of cells each. Under it the matrix stands beside the early reflections, and the last row is a column for each remaining stage in the order the signal meets them, the late one taking two. The stages read in order and the window stays wider than it is tall.
+
 ## Controls no preset here demonstrates
 
-Controls this panel draws that none of its presets reach are listed in `tests.rs` as `UNDEMONSTRATED` and checked both ways, so the list shrinks as the gap is filled. **The list is longer here than on any other panel and that follows from what the Lab is**: it shows every control in the suite, and its own menu is the delay and the reverb together, in series or side by side. Most of them are a control some other panel owns and demonstrates in its own list, so what is missing is a Lab patch that makes the control the point, not a sound nobody can reach.
+Controls this panel draws that none of its presets reach are listed in `tests.rs` as `UNDEMONSTRATED` and checked both ways, so the list shrinks as the gap is filled. Most of them are a control some other panel owns and demonstrates in its own list, so what is missing is a Lab patch that makes the control the point, not a sound nobody can reach.
 
-They fall in four groups. **The tap grid and its cross sends**, which every preset but one leaves at one tap a side because the presets were written for a dual delay. `Concert Hall` plays engine A's grid, and the tap names stay listed because engine B leaves them where they open. The engine's line controls, Sync, Division, Offset and Diffusion, with the sweep's Bias and Jitter and Delay Input, which the Mega and the Multitap demonstrate. The two engines share their control names and the list is of names, so a name is on it when either engine leaves that control where it opens: Lilt offsets engine B, and Offset is listed for A. The Late LFO's shape row on Matrix and Spread, which nothing in the suite demonstrates and that `../reverb/README.md` lists as well, and Line's Bias and Jitter, which the Reverb's `Driftwood` moves where `Shatter` here moves only Shape and Skew. And some that another list does reach: Matrix Mod's depth and rate, which the Reverb's presets move, Width, which Keyhole is written to show, and Ring Separation, which `--bin topology` measures as flat across every ring count at sixteen lines. Input -> Delay is the odd one out, being a feed rather than a control over a sound: every preset here runs both halves, so every one of them leaves it where it opens.
+They fall in three groups. **The synced times**, the engines' Sync and Division and the tremolo's, which no preset here can move: a preset is resolved settings, and a resolved time carries no division. **The Late LFO's other waves**: the shape row on Matrix and Spread, which nothing in the suite demonstrates and `../reverb/README.md` lists as well, Line's Bias and Jitter, which the Reverb's `Driftwood` moves, and Matrix Mod's depth and rate, which the Reverb's presets move. And three on their own: Offset, which Lilt moves on engine B and is listed for A, the two engines sharing their control names and the list being of names; Width, which Keyhole is written to show; and Ring Separation, which `--bin topology` measures as flat across every ring count at sixteen lines.
 
 Four are exempt rather than missing, and are a decision: the **channel menu** says what arrives, which is the host's question and not the patch's; the **two mutes** are monitoring, and `../../presets.rs` is why a preset that cleared them would break auditioning; and **Freeze** holds whatever is in the tank, so a preset recalled into an empty one would arrive silent.
 
 ## Concert Hall
 
 The PCM70's hall, and the Lab's because its early reflections sum at the output **beside** the tank rather than feeding it, which needs the delay and the reverb at once with the send at zero. They are four taps on engine A with no feedback, each placed at its own time, level and side, so the cluster is a figure of independent arrivals as the hardware's was, and engine B is silent. Two things are knowingly short of the original: the bass multiplier and its crossover ride on Tone rather than being set apart from the top, and the taps hear the input before any diffusion where the hardware diffused first.
+
+## The four that play the matrix
+
+Each is a routing the delay and the reverb cannot say between them, and each makes one part of it the whole character of the sound.
+
+- **Halo** feeds the tail the detuned voices and nothing else.
+- **Lighthouse** takes the tail out through the tremolo, its two bands in opposition.
+- **Motel** is wholly wet, so the dry's only way out is the tremolo, with the room beside it untouched.
+- **Loom** plays both engines' grids with their cross sends, the voices feeding the repeats and the tremolo cutting them. It is the one preset that plays both grids whole.

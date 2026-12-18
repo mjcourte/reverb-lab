@@ -129,6 +129,7 @@ impl ReverbParams {
     pub(crate) fn engine_params(&self) -> EngineParams<'_> {
         EngineParams {
             early: None,
+            inserts: None,
             continuum: &self.continuum,
             network_shape: &self.network_shape,
             late_mix: &self.late_mix,

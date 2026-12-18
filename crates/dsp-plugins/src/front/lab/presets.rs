@@ -10,12 +10,9 @@
 //! function rather than filtering a tag is what makes ownership structural: a preset is in
 //! that list or in the Reverb's, and there is nowhere else to put it (ADR-0053).
 //!
-//! **A load writes the groups this front end nests and no others.** The tremolo, the
-//! detuner and the tap spine are held, so a write to one of them reaches a parameter the
-//! host never registered: CLAP and VST3 both answer that with a debug assertion and no
-//! write at all, which is a preset that loads as something nobody chose. Calling only the
-//! writers for the groups it composes is what makes that structural rather than a rule
-//! somebody remembers, as the Delay's module header says.
+//! **A load writes the groups this front end nests and no others**, which here is every
+//! group there is. A write to a group a front end only holds would reach a parameter the
+//! host never registered, which is why the writers are per group (`crate::presets`).
 
 use nice_plug::prelude::*;
 
@@ -38,6 +35,7 @@ pub(crate) fn apply(preset: &Preset, p: &LabParams, setter: &ParamSetter) {
     preset.apply_late(&p.late, setter);
     preset.apply_late_mix(&p.late_mix, setter);
     preset.apply_routing(&p.routing, setter);
+    preset.apply_inserts(&p.insert_params(), setter);
     preset.apply_gate(&p.gate, setter);
     preset.apply_dynamics(&p.dynamics, setter);
     preset.apply_limiter(&p.limiter, setter);

@@ -8,14 +8,15 @@
 use crate::meters::{Balance, Meters};
 use crate::params::taps::{publish_engine_time, tap_engine_setting};
 use crate::params::{
-    audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LateGroup,
-    LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup,
-    TailGroup, TapCross, TapEngine, TapMedium, TapSweep, GAIN_SMOOTH_MS,
+    audible_halves, pitch_setting, tremolo_setting, ContinuumGroup, DynamicsGroup, EarlyGroup,
+    EarlyMixGroup, GateGroup, InsertFeedGroup, LateGroup, LateMixGroup, LimiterGroup,
+    MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup,
+    TapCross, TapEngine, TapMedium, TapSweep, TremoloGroup, GAIN_SMOOTH_MS,
 };
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
 use dsp_core::controls::delay::DelaySetting;
 use dsp_core::util::lin_to_db;
-use dsp_core::{Engine, Settings};
+use dsp_core::{Engine, PitchSetting, Settings, TremoloSetting};
 use nice_plug::prelude::*;
 
 /// Fallback scratch size before the host tells us its real maximum block size.
@@ -214,10 +215,16 @@ impl EngineState {
                 .early
                 .as_ref()
                 .map_or(0.0, |e| e.stage.delay_input_focus.value()),
-            // No panel draws either insert yet, so nothing feeds them and what they are set
+            // No inserts on this panel: the levels below feed neither, so what they are set
             // to is never heard.
-            pitch: dsp_core::PitchSetting::default(),
-            tremolo: dsp_core::TremoloSetting::default(),
+            pitch: ep
+                .inserts
+                .as_ref()
+                .map_or_else(PitchSetting::default, |i| pitch_setting(i.pitch)),
+            tremolo: ep
+                .inserts
+                .as_ref()
+                .map_or_else(TremoloSetting::default, |i| tremolo_setting(i.tremolo, bpm)),
 
             predelay_ms: ep.tail.late_predelay.value(),
             density,
@@ -313,6 +320,21 @@ impl EngineState {
                 ramps.mix[k] = ep.output.mix.smoothed.next();
                 ramps.output_gain[k] = ep.output.output_gain.smoothed.next();
                 ramps.input_to_out[k] = ep.routing.input_to_out.smoothed.next();
+                // Unfed when there are no inserts, which the engine answers by not running
+                // them. Written rather than left, because a row holds the last block's.
+                let feeds = ep.inserts.as_ref().map(|i| i.feeds);
+                let next = |pick: fn(&InsertFeedGroup) -> &FloatParam| {
+                    feeds.map_or(0.0, |f| pick(f).smoothed.next())
+                };
+                ramps.input_to_pitch[k] = next(|f| &f.input_to_pitch);
+                ramps.pitch_to_delay[k] = next(|f| &f.pitch_to_delay);
+                ramps.pitch_to_reverb[k] = next(|f| &f.pitch_to_reverb);
+                ramps.pitch_to_trem[k] = next(|f| &f.pitch_to_trem);
+                ramps.pitch_level[k] = next(|f| &f.pitch_level);
+                ramps.input_to_trem[k] = next(|f| &f.input_to_trem);
+                ramps.delay_to_trem[k] = next(|f| &f.delay_to_trem);
+                ramps.late_to_trem[k] = next(|f| &f.late_to_trem);
+                ramps.trem_level[k] = next(|f| &f.trem_level);
             }
         }
 
@@ -355,15 +377,18 @@ impl EngineState {
 ///
 /// A front end that does not put a group on its panel holds one at its defaults and lends
 /// it here. That is not a special case: the feed matrix defaults to unity into both the
-/// delay and the network with the tremolo rows silent, so a front end with no tremolo and
-/// no routing row still plays through one chain, and what the network contributes is
-/// decided by `late_level`, which is a continuum control and so always on the panel.
+/// delay and the network, so a front end with no routing row still plays through one chain,
+/// and what the network contributes is decided by `late_level`, which is a continuum
+/// control and so always on the panel.
 pub(crate) struct EngineParams<'a> {
     /// The early stage, which only the Lab has. `None` is a front end with no delay in
     /// front of its tail, and it holds none of these groups rather than holding them at
     /// defaults: a held group's smoothers have to be woken by hand, and a group that is
     /// not there has nothing to wake.
     pub early: Option<EarlyParams<'a>>,
+    /// The pitch voices, the tremolo and their cells of the matrix, which only the Lab has.
+    /// `None` for the reason `early` is.
+    pub inserts: Option<InsertParams<'a>>,
     pub continuum: &'a ContinuumGroup,
     pub network_shape: &'a NetworkShapeGroup,
     pub late_mix: &'a LateMixGroup,
@@ -406,6 +431,21 @@ impl EarlyParams<'_> {
             self.medium,
             self.sweep,
         ]
+    }
+}
+
+/// The two inserts, and the nine cells of the matrix that feed or leave them.
+pub(crate) struct InsertParams<'a> {
+    pub feeds: &'a InsertFeedGroup,
+    pub pitch: &'a MicropitchGroup,
+    pub tremolo: &'a TremoloGroup,
+}
+
+impl InsertParams<'_> {
+    /// Every group, as `Params`, for walking their parameters.
+    #[cfg(test)]
+    pub(crate) fn groups(&self) -> [&dyn Params; 3] {
+        [self.feeds, self.pitch, self.tremolo]
     }
 }
 
