@@ -6,11 +6,10 @@
 //! own state does.
 //!
 //! A [`Pair`] is a level and the reduction over it, which is the shape every device that
-//! moves gain reports in: the output and its compressor, the gate, the ducker. One
-//! implementation of the ballistics, three of them in a [`Meters`], and
-//! [`editor::meter_pair`](crate::editor) draws one. A gate and a ducker report the key
-//! their detector heard rather than a level leaving, because the key is what their
-//! threshold is compared against.
+//! moves gain reports in: the compressor, the gate, the ducker. One implementation of the
+//! ballistics, one per device in a [`Meters`], and [`editor::meter_pair`](crate::editor)
+//! draws one. The level is the key the detector heard rather than a level leaving,
+//! because the key is what the threshold is compared against.
 //!
 //! `editor/README.md` is why this is not a parameter, and why the ballistics are here.
 //!
@@ -146,8 +145,8 @@ impl Pair {
     /// Hand over one block: a linear amplitude, the reduction in force at the end of it,
     /// and how long it was.
     ///
-    /// The amplitude is the block's peak for an output and the detector's envelope for a
-    /// gate or a ducker. The reduction is already decibels at or below zero, which is what
+    /// The amplitude is the detector's envelope, the key its threshold is compared against.
+    /// The reduction is already decibels at or below zero, which is what
     /// [`dsp_core::Compressor::gain_reduction_db`] reports and what `lin_to_db` of a
     /// gate's gain comes to. Both rise at once and fall by the elapsed time, so a block of
     /// any length leaves the bars where a block of another length would have.
@@ -188,13 +187,13 @@ impl Pair {
 
 /// Every reading one plugin instance publishes.
 ///
-/// Three pairs and a difference. A front end draws whichever of them its panel has a
-/// device for and leaves the rest at rest, which costs the four atomics it does not use
-/// and keeps one shape for every plugin in the suite.
+/// A pair per detector and a difference. A front end draws whichever of them its panel has
+/// a device for and leaves the rest at rest, which costs the atomics it does not use and
+/// keeps one shape for every plugin in the suite.
 #[derive(Debug)]
 pub struct Meters {
-    /// What leaves the plugin, and what its compressor is taking off.
-    pub output: Pair,
+    /// What the compressor's detector hears, and what it is taking off.
+    pub comp: Pair,
     /// What the gate's detector hears, and how far the gate has shut.
     pub gate: Pair,
     /// What the ducker's detector hears, and how far the wet has stepped back.
@@ -216,7 +215,7 @@ impl Meters {
     /// widget draws the absence as an empty bar.
     pub fn new() -> Self {
         Self {
-            output: Pair::new(),
+            comp: Pair::new(),
             gate: Pair::new(),
             duck: Pair::new(),
             balance_db: AtomicU32::new(f32::NAN.to_bits()),
@@ -225,7 +224,7 @@ impl Meters {
 
     /// Back to rest, every bar of it.
     pub fn reset(&self) {
-        self.output.reset();
+        self.comp.reset();
         self.gate.reset();
         self.duck.reset();
         self.balance_db.store(f32::NAN.to_bits(), Ordering::Relaxed);
@@ -441,11 +440,11 @@ mod tests {
     #[test]
     fn reset_puts_every_bar_back() {
         let m = Meters::new();
-        for pair in [&m.output, &m.gate, &m.duck] {
+        for pair in [&m.comp, &m.gate, &m.duck] {
             pair.feed(1.0, -9.0, FRAMES, SR);
         }
         m.reset();
-        for pair in [&m.output, &m.gate, &m.duck] {
+        for pair in [&m.comp, &m.gate, &m.duck] {
             assert_eq!(pair.level_db(), METER_FLOOR_DB);
             assert_eq!(pair.reduction_db(), 0.0);
         }
@@ -457,7 +456,7 @@ mod tests {
 
     /// One device's bars are its own.
     ///
-    /// Three pairs of the same type in one struct is three chances to write the gate's
+    /// Pairs of one type in one struct are so many chances to write the gate's
     /// reduction into the ducker's bar, and a panel drawing both would show the same
     /// picture twice without ever looking wrong.
     #[test]
@@ -466,9 +465,13 @@ mod tests {
         m.gate.feed(0.5, -9.0, FRAMES, SR);
         assert!((m.gate.reduction_db() + 9.0).abs() < 0.01);
         assert_eq!(m.duck.reduction_db(), 0.0, "the gate wrote the duck's bar");
-        assert_eq!(m.output.reduction_db(), 0.0, "the gate wrote the output's");
+        assert_eq!(
+            m.comp.reduction_db(),
+            0.0,
+            "the gate wrote the compressor's"
+        );
         assert_eq!(m.duck.level_db(), METER_FLOOR_DB);
-        assert_eq!(m.output.level_db(), METER_FLOOR_DB);
+        assert_eq!(m.comp.level_db(), METER_FLOOR_DB);
     }
 
     /// Nothing has played, so there is no balance to report.

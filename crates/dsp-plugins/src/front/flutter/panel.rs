@@ -4,9 +4,9 @@ use super::params::FlutterParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, centred, chrome, group, knob, knob_row, knobs, lfo_cycle, meter, preset_menu,
-    scope, section, section_row, title, user_bank_row, MeterOrigin, Scope, Trace, UserBank,
-    PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    cell_width, centred, chrome, group, knob, knob_row, knobs, lfo_cycle, meter, meter_pair,
+    preset_menu, scope, section, section_row, title, user_bank_row, Detector, MeterOrigin, Scope,
+    Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
@@ -101,32 +101,29 @@ pub fn panel(
                         knob(ui, "Attack", &p.attack, setter);
                         knob(ui, "Release", &p.release, setter);
                     });
+                    // In the box whose knobs it answers to, as a gate's and a ducker's
+                    // are. The tick is the threshold at rest: Sweep walks the one in
+                    // force about it, which the Flutter box draws.
+                    meter_pair(
+                        ui,
+                        &Detector {
+                            label: "Comp",
+                            key_db: p.meters.comp.level_db(),
+                            key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                            threshold_db: p.threshold.value(),
+                            reduction_db: p.meters.comp.reduction_db(),
+                            gr_window: (GR_FLOOR_DB, 0.0),
+                        },
+                    );
                 });
             });
 
             row.compact("Output", |ui| {
-                // The two bars in the row with the two knobs that move them: Out Gain
-                // raises the level bar directly, and Mix decides how much of the
-                // compressed signal, and so how much of the reduction, reaches the bar. A
-                // meter section of its own would have put the readings a panel away from
-                // the controls they answer to.
+                // Balance in the row with the two knobs that move it: Out Gain directly,
+                // and Mix by deciding how much of the compressed signal reaches it.
                 knob_row(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
-                    meter(
-                        ui,
-                        "Out",
-                        p.meters.output.level_db(),
-                        (METER_FLOOR_DB, METER_CEILING_DB),
-                        MeterOrigin::Bottom,
-                    );
-                    meter(
-                        ui,
-                        "Reduction",
-                        p.meters.output.reduction_db(),
-                        (GR_FLOOR_DB, 0.0),
-                        MeterOrigin::Top,
-                    );
                     meter(
                         ui,
                         "Balance",

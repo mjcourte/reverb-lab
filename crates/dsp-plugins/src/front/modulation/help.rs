@@ -40,7 +40,7 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
         "Sweep Feedback" => {
             "Returns the swept output to its own input, which is what turns a chorus \
              into a flanger: the comb's peaks stop being gentle and start to ring. One \
-             loop, fed by one read, which sweeps at the deepest voice's depth. Stops \
+             loop, fed by one read, which sweeps at the deepest heard voice's depth. Stops \
              short of unity because the loop has to stay stable."
         }
         "Sweep Flavour" => {

@@ -44,13 +44,19 @@ pub struct SweepSetting {
 impl SweepSetting {
     /// What the one read that feeds the loop sweeps by, in milliseconds.
     ///
-    /// The deepest voice's figure. The voices are reads taken off the line and each may
-    /// move as it likes, but the feedback is a single read written back, so it has to
+    /// The deepest heard voice's figure. The voices are reads taken off the line and each
+    /// may move as it likes, but the feedback is a single read written back, so it has to
     /// pick one, and the deepest is the only choice that never has a voice reaching
-    /// somewhere the loop never went. Zero when every voice is still, which is a delay
-    /// that does not move: the right answer rather than a special case.
+    /// somewhere the loop never went. A silent voice reaches nowhere, so its depth is not
+    /// counted, which is what lets the panel grey it out. Zero when every voice is still,
+    /// which is a delay that does not move: the right answer rather than a special case.
     pub fn base_depth_ms(&self) -> f32 {
-        let deepest = self.voices.iter().map(|v| v.2).fold(0.0f32, f32::max);
+        let deepest = self
+            .voices
+            .iter()
+            .filter(|v| v.0 > 0.0)
+            .map(|v| v.2)
+            .fold(0.0f32, f32::max);
         self.centre_ms * deepest
     }
 

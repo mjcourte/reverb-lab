@@ -108,11 +108,6 @@ impl Plugin for BitShopFlutter {
             p.flutter_jitter.value(),
         );
 
-        // The peak of what leaves, and the reduction in force when the block ends. Both
-        // are taken here rather than inside the compressor, because the level the panel
-        // should show is the one the host receives: output gain included, and after the
-        // mix has put the dry signal back.
-        let mut peak = 0.0f32;
         let mut frames = 0usize;
         for mut frame in buffer.iter_samples() {
             let (l, r) = {
@@ -123,15 +118,15 @@ impl Plugin for BitShopFlutter {
             };
             let (wl, wr) = self.comp.process_sample(l, r);
             let gain = p.output_gain.smoothed.next();
-            let (out_l, out_r) = (wl * gain, wr * gain);
-            peak = peak.max(out_l.abs()).max(out_r.abs());
             frames += 1;
             let mut it = frame.iter_mut();
-            *it.next().unwrap() = out_l;
-            *it.next().unwrap() = out_r;
+            *it.next().unwrap() = wl * gain;
+            *it.next().unwrap() = wr * gain;
         }
-        p.meters.output.feed(
-            peak,
+        // What the detector heard and the reduction in force when the block ends. The
+        // reduction is the compressor's own, before Mix puts the dry back.
+        p.meters.comp.feed(
+            self.comp.key_level(),
             self.comp.gain_reduction_db(),
             frames,
             self.sample_rate,

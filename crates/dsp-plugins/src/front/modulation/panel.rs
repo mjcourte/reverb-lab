@@ -157,20 +157,32 @@ pub fn panel(
                             });
                         }
                     });
+                    // A level is the voice's on switch, as a tap's is on the Multitap, so
+                    // what a silent voice has of its own is drawn dead. The levels always
+                    // turn, being how a voice is brought in, and the dry's balance goes
+                    // dead with the dry.
+                    let heard: Vec<bool> = voices.iter().map(|v| v.0.value() > 0.0).collect();
                     grid_row(ui, 0.0, |ui| {
-                        knob(ui, "Bal", &p.dry_pan, setter);
+                        let dry = p.dry_level.value() > 0.0;
+                        knob_enabled(ui, "Bal", &p.dry_pan, setter, dry);
                         for (i, (_, pan, _, _)) in voices.iter().enumerate() {
-                            tinted(ui, Tint::voice(i), |ui| knob(ui, "Pan", *pan, setter));
+                            tinted(ui, Tint::voice(i), |ui| {
+                                knob_enabled(ui, "Pan", *pan, setter, heard[i])
+                            });
                         }
                     });
                     grid_row(ui, KNOB_WIDTH, |ui| {
                         for (i, (_, _, depth, _)) in voices.iter().enumerate() {
-                            tinted(ui, Tint::voice(i), |ui| knob(ui, "Depth", *depth, setter));
+                            tinted(ui, Tint::voice(i), |ui| {
+                                knob_enabled(ui, "Depth", *depth, setter, heard[i])
+                            });
                         }
                     });
                     grid_row(ui, KNOB_WIDTH, |ui| {
                         for (i, (_, _, _, phase)) in voices.iter().enumerate() {
-                            tinted(ui, Tint::voice(i), |ui| knob(ui, "Phase", *phase, setter));
+                            tinted(ui, Tint::voice(i), |ui| {
+                                knob_enabled(ui, "Phase", *phase, setter, heard[i])
+                            });
                         }
                     });
                 });
