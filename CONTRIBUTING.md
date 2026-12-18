@@ -53,7 +53,11 @@ cargo run --release -p dsp-measure --bin topology
 
 **Always run a measurement bin `--release`.** Debug-build DSP measurement is unusably slow. Output goes to `out/`, which is gitignored.
 
-**There is no CI.** The bar is yours to meet before you open a pull request, and "clean" means all five of: tests pass, zero warnings, `cargo doc` clean, `fmt` clean, and whichever measurement bins your change touches re-run and the figures reported.
+**There is no CI.** The bar is yours to meet before you open a pull request, and "clean" means all five of: tests pass, zero warnings, `cargo doc` clean, `fmt` clean, and whichever measurement bins your change touches re-run and the figures reported. `cargo xtask check` runs the first four, plus a build on the `rust-version` toolchain, and stops at the first failure. The bins stay yours, because only you know which ones a change touches. To run the check before every push:
+
+```sh
+git config core.hooksPath .githooks
+```
 
 Always format before committing, and just run the command rather than first checking whether it would do anything.
 
