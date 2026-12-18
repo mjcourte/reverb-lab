@@ -89,17 +89,14 @@ impl Plugin for BitShopSpring {
         self.tank.set_mix(p.mix.value());
 
         for mut frame in buffer.iter_samples() {
-            let (l, r) = {
-                let mut it = frame.iter_mut();
-                let l = it.next().unwrap();
-                let r = it.next().unwrap();
-                (*l, *r)
+            let mut channels = frame.iter_mut();
+            let (Some(l), Some(r)) = (channels.next(), channels.next()) else {
+                continue;
             };
-            let (wl, wr) = self.tank.process(l, r);
+            let (wl, wr) = self.tank.process(*l, *r);
             let gain = p.output_gain.smoothed.next();
-            let mut it = frame.iter_mut();
-            *it.next().unwrap() = wl * gain;
-            *it.next().unwrap() = wr * gain;
+            *l = wl * gain;
+            *r = wr * gain;
         }
 
         self.balance.observe_output(buffer, &p.meters);

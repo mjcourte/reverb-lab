@@ -221,7 +221,7 @@ fn the_reverb_passes_audio_at_its_default_setting() {
 ///
 /// This is also the only run-time check the pair of engine-backed front ends have on the
 /// observing in `engine::EngineState::render`: the eleven others call it from their own
-/// `process`, which no test here can drive.
+/// `process`, which only `tests::no_front_end_allocates_inside_process` drives.
 #[test]
 fn the_balance_bar_reads_the_gain_the_plugin_is_adding() {
     const WANT_DB: f32 = 6.0;
