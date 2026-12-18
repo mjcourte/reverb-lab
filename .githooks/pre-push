@@ -1,3 +1,10 @@
 #!/bin/sh
 # Opt in once with `git config core.hooksPath .githooks`. Skip a push with `--no-verify`.
-exec cargo xtask check
+#
+# Git writes one line per ref on stdin, and a deletion's local object is all zeros. A push
+# that only deletes sends no code, so there is nothing to check.
+while read -r _ local_oid _ _; do
+    case $local_oid in
+        *[!0]*) exec cargo xtask check </dev/null ;;
+    esac
+done
