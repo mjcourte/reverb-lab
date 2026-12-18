@@ -77,6 +77,9 @@ fn check() -> nice_plug_xtask::Result<()> {
         anyhow::bail!("check failed at `msrv`: the workspace does not build on {MSRV}");
     }
 
+    for warning in FrontEnd::ALL.into_iter().filter_map(FrontEnd::tall_warning) {
+        println!("{warning}");
+    }
     println!("== check: clean. Re-run the measurement bins the change touches.");
     Ok(())
 }
@@ -144,6 +147,9 @@ fn render() -> nice_plug_xtask::Result<()> {
         path.display(),
         png.len() / 1024
     );
+    if let Some(warning) = fe.tall_warning() {
+        println!("{warning}");
+    }
     Ok(())
 }
 

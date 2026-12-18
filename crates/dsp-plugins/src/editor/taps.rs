@@ -255,7 +255,7 @@ fn tap_sweep(ui: &mut egui::Ui, e: &TapEngine, s: &TapSweep, bpm: f32) {
 
     sweep_view(
         ui,
-        SCOPE_SIZE,
+        egui::vec2(SCOPE_SIZE.x.min(ui.available_width()), SCOPE_SIZE.y),
         &voices,
         &Sweep {
             depth_ms: s.mod_depth.value() * sweep_ceiling_ms(time),

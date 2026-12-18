@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 /// The Lab's name on its panel and in the host.
 ///
-/// Not `BitShop <module>`, because it is not one module: ADR-0056.
-pub const TITLE: &str = "The Lab";
+/// `The` because it is no one module, `BitShop` so a host lists it with them.
+pub const TITLE: &str = "BitShop The Lab";
 
 pub struct BitShopLab {
     params: Arc<LabParams>,

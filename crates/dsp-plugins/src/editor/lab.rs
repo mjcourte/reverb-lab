@@ -24,8 +24,8 @@ use super::theme::Tint;
 use super::tremolo::{trem_bands, trem_lfo};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
-    dropdown, dropdown_compact, group, knob, knob_cell, knob_row, knobs, output_mode, quad,
-    secondary, toggle, uncaptioned, KnobCell, QuadDial,
+    dropdown, dropdown_compact, group, knob, knob_cell, knob_row, output_mode, quad, secondary,
+    toggle, uncaptioned, KnobCell, QuadDial, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
@@ -147,6 +147,13 @@ pub(crate) fn layout(
                 dropdown_compact(ui, &p.output.channel_mode, setter);
                 ui.add_space(24.0);
                 output_mode(ui, &p.output_mode, &send, setter);
+                ui.add_space(24.0);
+                ui.label(secondary(
+                    ui,
+                    "Hover a control to read what it does. Double-click or Ctrl+click \
+                     resets it, Shift+drag is fine, and the wheel turns it. Click a \
+                     value to type one.",
+                ));
             });
         });
         ui.add_space(PANEL_GAP);
@@ -221,24 +228,47 @@ pub(crate) fn layout(
                     );
                 });
             });
+            // No wet stage, and here for its height: the band is as tall as it is, and it
+            // stands over the early sweep.
+            engine_medium(ui, &p.medium, setter);
         });
         ui.add_space(PANEL_GAP);
 
         // Still a scroll area, though the window opens big enough to need none: it is
         // what keeps a window dragged smaller than that honest.
         egui::ScrollArea::both().show(ui, |ui| {
-            // The matrix beside the early reflections, which are the Mega's two tap engines
-            // drawn as the Mega draws them: a box each, with the medium and the sweep they
-            // share beside them rather than inside either.
+            // Four columns cut to one height, because a screen is wider than it is tall and
+            // `headless::MAX_HEIGHT` is what one can show. Each oscillator is next to what
+            // it moves.
             ui.horizontal_top(|ui| {
-                section(ui, "Signal path", None, |ui| {
-                    ui.horizontal_top(|ui| {
-                        feed_matrix(ui, p, setter);
-                        // How much of what the early stage is given is the mono sum. Beside
-                        // the grid and not in it, being no feed: it shapes the Early row.
-                        knob(ui, "Early Input", &p.early.delay_input_focus, setter);
+                ui.vertical(|ui| {
+                    section(ui, "Signal path", Some(MATRIX_WIDTH), |ui| {
+                        let grid = ui.scope(|ui| feed_matrix(ui, p, setter)).response.rect;
+                        // How much of what the early stage is given is the mono sum. In the
+                        // corner the triangle leaves, and half a row off it so it reads
+                        // as no feed: it shapes the Early row.
+                        let corner = egui::Rect::from_min_size(
+                            egui::pos2(
+                                grid.right() - KNOB_WIDTH,
+                                grid.top() + KNOB_CELL_HEIGHT * 0.5,
+                            ),
+                            egui::vec2(KNOB_WIDTH, KNOB_CELL_HEIGHT),
+                        );
+                        let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(corner));
+                        knob(
+                            &mut corner,
+                            "Early Input",
+                            &p.early.delay_input_focus,
+                            setter,
+                        );
+                    });
+                    section(ui, "Late LFO", Some(MATRIX_WIDTH), |ui| {
+                        late_lfo(ui, &p.tail, &p.late, setter);
                     });
                 });
+
+                // The early reflections, which are the Mega's two tap engines drawn as the
+                // Mega draws them, over the reverb they can feed.
                 ui.vertical(|ui| {
                     for (label, e, level, near, far, cross) in [
                         (
@@ -260,18 +290,18 @@ pub(crate) fn layout(
                     ] {
                         engine_box(ui, label, e, Some(level), Some((near, far, cross)), setter);
                     }
+                    section(ui, "Late Reflections (Reverb)", Some(ENGINE_WIDTH), |ui| {
+                        late_reflections(ui, p, setter);
+                    });
                 });
-                ui.vertical(|ui| {
-                    engine_medium(ui, &p.medium, setter);
-                    engine_mod(ui, "Early LFO", &p.engine_a, &p.sweep, setter, bpm);
-                });
-            });
-            ui.add_space(PANEL_GAP);
 
-            // The other stages, a column each in the order the signal meets them, the late
-            // one taking two: pitch first, tremolo last. Each picture is as tall as the
-            // dials beside it.
-            ui.horizontal_top(|ui| {
+                column(ui, |ui| {
+                    engine_mod(ui, "Early LFO", &p.engine_a, &p.sweep, setter, bpm);
+                    section(ui, "Tremolo LFO", Some(PANEL_WIDTH), |ui| {
+                        trem_lfo(ui, &p.tremolo, setter, bpm, cells(4, 3));
+                    });
+                });
+
                 column(ui, |ui| {
                     section(ui, "Micropitch", Some(PANEL_WIDTH), |ui| {
                         pitch_voices(ui, &p.pitch, setter);
@@ -279,65 +309,47 @@ pub(crate) fn layout(
                     section(ui, "Pitch LFO", Some(PANEL_WIDTH), |ui| {
                         pitch_lfo(ui, &p.pitch, setter, cells(4, 2));
                     });
-                });
-
-                column(ui, |ui| {
-                    section(ui, "Late Reflections (Reverb)", Some(PANEL_WIDTH), |ui| {
-                        toggle(ui, "Freeze", &p.late.late_freeze, setter);
-                        knobs(ui, |ui| {
-                            knob(ui, "Density", &p.continuum.late_density, setter);
-                            knob(ui, "Decay (T60)", &p.continuum.late_decay, setter);
-                            knob(ui, "Size", &p.continuum.late_size, setter);
-                            knob(ui, "Width", &p.late.late_width, setter);
-                            knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
-                            knob(ui, "Tone", &p.continuum.late_tone, setter);
-                        });
-                        region_row(ui, p);
-                        go_to_row(ui, p, setter);
-                        // The network's shape, last because it is set once rather
-                        // than played. No topology menu and no ring controls: a
-                        // reverb here scatters, as the Reverb front end's does. The
-                        // core keeps both walks and `dsp-measure --bin topology`
-                        // measures them.
-                        dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
-                        knobs(ui, |ui| {
-                            knob(ui, "Input Focus", &p.network_shape.late_input_focus, setter);
-                        });
-                    });
-                });
-
-                column(ui, |ui| {
-                    section(ui, "Late LFO", None, |ui| {
-                        late_lfo(ui, &p.tail, &p.late, setter);
-                    });
-                    // A paragraph has no stage of its own and goes wherever the layout can
-                    // carry it, which is the column with the most room left under it.
-                    section(ui, "Notes", Some(PANEL_WIDTH), |ui| {
-                        ui.label(secondary(
-                            ui,
-                            "Hover any control to read what it does. \
-                             Double-click or Ctrl+click to reset it, \
-                             Shift+drag for fine adjustment, or click a \
-                             value to type one. Knobs also turn to the \
-                             wheel, without clicking them first.",
-                        ));
-                        ui.add_space(8.0);
-                    });
-                });
-
-                column(ui, |ui| {
                     // No medium of its own, which the Tremolo plugin has: the Medium here
                     // is the delays'.
                     section(ui, "Tremolo", Some(PANEL_WIDTH), |ui| {
                         trem_bands(ui, &p.tremolo, setter);
                     });
-                    section(ui, "Tremolo LFO", Some(PANEL_WIDTH), |ui| {
-                        trem_lfo(ui, &p.tremolo, setter, bpm, cells(4, 3));
-                    });
                 });
             });
         });
     })
+}
+
+/// How wide the Signal path box is inside: its grid, a gutter and five cells.
+const MATRIX_WIDTH: f32 = GRID_LABEL_WIDTH + 5.0 * KNOB_WIDTH;
+
+/// How wide an engine box is inside, seven cells with no gap, for the box under them.
+const ENGINE_WIDTH: f32 = 7.0 * KNOB_WIDTH;
+
+/// The reverb's controls, wide and short: what is played in a row, what is set under it.
+fn late_reflections(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
+    knob_row(ui, |ui| {
+        knob(ui, "Density", &p.continuum.late_density, setter);
+        knob(ui, "Decay (T60)", &p.continuum.late_decay, setter);
+        knob(ui, "Size", &p.continuum.late_size, setter);
+        knob(ui, "Width", &p.late.late_width, setter);
+        knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
+        knob(ui, "Tone", &p.continuum.late_tone, setter);
+    });
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(PANEL_WIDTH);
+            toggle(ui, "Freeze", &p.late.late_freeze, setter);
+            region_row(ui, p);
+            go_to_row(ui, p, setter);
+            // The network's shape, last because it is set once rather than played. No
+            // topology menu and no ring controls: a reverb here scatters, as the Reverb
+            // front end's does. The core keeps both walks and `dsp-measure --bin topology`
+            // measures them.
+            dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
+        });
+        knob(ui, "Input Focus", &p.network_shape.late_input_focus, setter);
+    });
 }
 
 /// The stages a feed can leave, in the order the signal meets them: the grid's columns.
