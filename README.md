@@ -11,6 +11,7 @@ Reverb, delay, and modulation (etc.) plugins for VST3 and CLAP, written in Rust.
 ## Recommended reading
 
 - [Julius O. Smith III's "Physical Audio Signal Processing"](https://www.dsprelated.com/freebooks/pasp/), the source of almost all of the math implemented here.
+- [Stephen W. Smith's "The Scientist and Engineer's Guide to Digital Signal Processing](https://www.dspguide.com/), the one that got me through grad school.
 - Sean Costello's (aka Valhalla DSP) [blog](https://valhalladsp.com/blog/)
 - The [Relab Learning Center](https://relabdevelopment.com/lc-article-taxonomy/lx480-dual-engine-reverb/) for some insights on Lexicon algorithms.
 - Forum discussions of your favorite oldschool digital rack gear's classic presets.
