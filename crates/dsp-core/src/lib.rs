@@ -19,6 +19,19 @@
 //! * Denormals are the caller's responsibility at the boundary: install a
 //!   [`denormal::DenormalGuard`] for the duration of the audio callback.
 
+// Slice indexing panics too and no lint here covers it: the delay lines are built on it.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 pub mod controls;
 pub mod denormal;
 pub mod dynamics;

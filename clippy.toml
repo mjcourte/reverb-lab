@@ -1,0 +1,11 @@
+# Nothing that can block its caller may reach `process`. An exception carries an `#[allow]`
+# whose reason says why the audio thread never touches it.
+disallowed-types = [
+    { path = "std::sync::Mutex", reason = "a lock can stall the audio thread" },
+    { path = "std::sync::RwLock", reason = "a lock can stall the audio thread" },
+    { path = "std::sync::Condvar", reason = "waiting stalls the audio thread" },
+    { path = "std::sync::Barrier", reason = "waiting stalls the audio thread" },
+    { path = "std::sync::mpsc::Sender", reason = "sending allocates" },
+    { path = "std::sync::mpsc::SyncSender", reason = "sending can block" },
+    { path = "std::sync::mpsc::Receiver", reason = "receiving can block" },
+]

@@ -44,15 +44,16 @@ pub fn nearest_prime(n: usize) -> usize {
     if n <= 2 {
         return 2;
     }
-    for offset in 0.. {
+    let mut offset = 0;
+    loop {
         if is_prime(n + offset) {
             return n + offset;
         }
         if offset < n && is_prime(n - offset) {
             return n - offset;
         }
+        offset += 1;
     }
-    unreachable!()
 }
 
 /// Smallest prime strictly greater than `n`. Used to break ties when two

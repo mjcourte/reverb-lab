@@ -106,6 +106,36 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
     }
 }
 
+/// `$check` for each front end, as an array of functions.
+///
+/// The count is asserted against `FrontEnd::ALL`, so a front end exported and left out here
+/// fails rather than going unchecked.
+macro_rules! for_every_front_end {
+    ($check:ident) => {{
+        let checks = [
+            $check::<BitShopLab>,
+            $check::<crate::front::delay::BitShopDelay>,
+            $check::<crate::front::flutter::BitShopFlutter>,
+            $check::<crate::front::tremolo::BitShopTremolo>,
+            $check::<crate::front::micropitch::BitShopMicropitch>,
+            $check::<crate::front::mega::BitShopMega>,
+            $check::<crate::front::mono::BitShopMono>,
+            $check::<crate::front::multitap::BitShopMultitap>,
+            $check::<crate::front::reverb::BitShopReverb>,
+            $check::<crate::front::modulation::BitShopModulation>,
+            $check::<crate::front::phaser::BitShopPhaser>,
+            $check::<crate::front::spring::BitShopSpring>,
+            $check::<crate::front::ring::BitShopRing>,
+        ];
+        assert_eq!(
+            checks.len(),
+            crate::headless::FrontEnd::ALL.len(),
+            "a front end is exported but not checked here"
+        );
+        checks
+    }};
+}
+
 /// Play `P` with every parameter moving, and name the first block that called the allocator.
 fn first_allocating_block<P: Plugin + Default>() -> Option<String> {
     const MAX_BLOCK: usize = 512;
@@ -155,41 +185,10 @@ fn first_allocating_block<P: Plugin + Default>() -> Option<String> {
 /// `engine::EngineState::render` without a context.
 #[test]
 fn no_front_end_allocates_inside_process() {
-    use crate::front::delay::BitShopDelay;
-    use crate::front::flutter::BitShopFlutter;
-    use crate::front::mega::BitShopMega;
-    use crate::front::micropitch::BitShopMicropitch;
-    use crate::front::modulation::BitShopModulation;
-    use crate::front::mono::BitShopMono;
-    use crate::front::multitap::BitShopMultitap;
-    use crate::front::phaser::BitShopPhaser;
-    use crate::front::reverb::BitShopReverb;
-    use crate::front::ring::BitShopRing;
-    use crate::front::spring::BitShopSpring;
-    use crate::front::tremolo::BitShopTremolo;
-
-    let checks = [
-        first_allocating_block::<BitShopLab>,
-        first_allocating_block::<BitShopDelay>,
-        first_allocating_block::<BitShopFlutter>,
-        first_allocating_block::<BitShopTremolo>,
-        first_allocating_block::<BitShopMicropitch>,
-        first_allocating_block::<BitShopMega>,
-        first_allocating_block::<BitShopMono>,
-        first_allocating_block::<BitShopMultitap>,
-        first_allocating_block::<BitShopReverb>,
-        first_allocating_block::<BitShopModulation>,
-        first_allocating_block::<BitShopPhaser>,
-        first_allocating_block::<BitShopSpring>,
-        first_allocating_block::<BitShopRing>,
-    ];
-    assert_eq!(
-        checks.len(),
-        crate::headless::FrontEnd::ALL.len(),
-        "a front end is exported but its `process` is not checked here"
-    );
-
-    let failures: Vec<String> = checks.iter().filter_map(|check| check()).collect();
+    let failures: Vec<String> = for_every_front_end!(first_allocating_block)
+        .iter()
+        .filter_map(|check| check())
+        .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
@@ -226,41 +225,10 @@ fn containment_gap<P: crate::containment::Contained + Default>() -> Option<Strin
 /// and is named for playing on.
 #[test]
 fn a_panic_in_any_front_end_is_contained() {
-    use crate::front::delay::BitShopDelay;
-    use crate::front::flutter::BitShopFlutter;
-    use crate::front::mega::BitShopMega;
-    use crate::front::micropitch::BitShopMicropitch;
-    use crate::front::modulation::BitShopModulation;
-    use crate::front::mono::BitShopMono;
-    use crate::front::multitap::BitShopMultitap;
-    use crate::front::phaser::BitShopPhaser;
-    use crate::front::reverb::BitShopReverb;
-    use crate::front::ring::BitShopRing;
-    use crate::front::spring::BitShopSpring;
-    use crate::front::tremolo::BitShopTremolo;
-
-    let checks = [
-        containment_gap::<BitShopLab>,
-        containment_gap::<BitShopDelay>,
-        containment_gap::<BitShopFlutter>,
-        containment_gap::<BitShopTremolo>,
-        containment_gap::<BitShopMicropitch>,
-        containment_gap::<BitShopMega>,
-        containment_gap::<BitShopMono>,
-        containment_gap::<BitShopMultitap>,
-        containment_gap::<BitShopReverb>,
-        containment_gap::<BitShopModulation>,
-        containment_gap::<BitShopPhaser>,
-        containment_gap::<BitShopSpring>,
-        containment_gap::<BitShopRing>,
-    ];
-    assert_eq!(
-        checks.len(),
-        crate::headless::FrontEnd::ALL.len(),
-        "a front end is exported but its containment is not checked here"
-    );
-
-    let gaps: Vec<String> = checks.iter().filter_map(|check| check()).collect();
+    let gaps: Vec<String> = for_every_front_end!(containment_gap)
+        .iter()
+        .filter_map(|check| check())
+        .collect();
     assert!(gaps.is_empty(), "{}", gaps.join("\n"));
 }
 
@@ -317,4 +285,111 @@ mod export_tests {
             "the two formats export different plugins, so one of them is missing a front end"
         );
     }
+}
+
+/// What a host may do to a front end between two blocks, and what it feeds the next one.
+#[derive(Clone, Copy, Debug)]
+enum Abuse {
+    /// Every parameter at one end of its range or the other, jumping between them.
+    Corners,
+    /// The tempo jumping, to values no musician would choose and some that are not numbers.
+    Tempo,
+    /// Samples that are not finite, or far past full scale.
+    Samples,
+}
+
+/// Play `P` under `abuse` at every rate, and name each rate at which it did not survive.
+fn breaks_under<P: crate::containment::Contained + Default>(abuse: Abuse) -> Vec<String> {
+    const MAX_BLOCK: usize = 256;
+    const BLOCKS: usize = 96;
+    const SIZES: [usize; 4] = [MAX_BLOCK, 1, 64, 77];
+    const TEMPI: [Option<f64>; 9] = [
+        Some(120.0),
+        Some(0.0),
+        Some(999.0),
+        None,
+        Some(1e-9),
+        Some(-60.0),
+        Some(f64::NAN),
+        Some(f64::INFINITY),
+        Some(1e300),
+    ];
+    const SAMPLES: [f32; 6] = [
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::MAX,
+        1e-40,
+        1e6,
+    ];
+
+    let mut broke = Vec::new();
+    for rate in [8_000.0, 32_000.0, 44_100.0, 192_000.0, 384_000.0] {
+        let mut rig = crate::headless::Rig::<P>::new(rate, MAX_BLOCK);
+        let mut seed = 0x9e37_79b9u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1u32 << 24) as f32
+        };
+        let (mut left, mut right) = (vec![0.0f32; MAX_BLOCK], vec![0.0f32; MAX_BLOCK]);
+        for block in 0..BLOCKS {
+            if block % 3 == 1 {
+                match abuse {
+                    Abuse::Corners => rig.move_every_parameter(|| next().round()),
+                    Abuse::Tempo | Abuse::Samples => rig.move_every_parameter(&mut next),
+                }
+            }
+            if matches!(abuse, Abuse::Tempo) {
+                rig.set_tempo(TEMPI[block % TEMPI.len()]);
+            }
+            let n = SIZES[block % SIZES.len()];
+            for x in left[..n].iter_mut().chain(&mut right[..n]) {
+                *x = next() - 0.5;
+            }
+            if matches!(abuse, Abuse::Samples) {
+                left[n / 2] = SAMPLES[block % SAMPLES.len()];
+                right[n / 3] = SAMPLES[block / 2 % SAMPLES.len()];
+            }
+            if rig.fails_silent(&left[..n], &right[..n]) {
+                broke.push(format!("{} at {rate} Hz: block {block} panicked", P::NAME));
+                break;
+            }
+            let (l, r) = rig.last();
+            if !matches!(abuse, Abuse::Samples) && l.iter().chain(r).any(|x| !x.is_finite()) {
+                broke.push(format!(
+                    "{} at {rate} Hz: block {block} was not finite",
+                    P::NAME
+                ));
+                break;
+            }
+        }
+    }
+    broke
+}
+
+fn assert_survives(abuse: Abuse) {
+    let broke: Vec<String> = for_every_front_end!(breaks_under)
+        .iter()
+        .flat_map(|check| check(abuse))
+        .collect();
+    assert!(broke.is_empty(), "{}", broke.join("\n"));
+}
+
+/// Slice indexing is the panic no lint here can see, and a parameter at the end of its
+/// range is where an index goes past one.
+#[test]
+fn no_front_end_breaks_with_its_parameters_at_the_ends_of_their_ranges() {
+    assert_survives(Abuse::Corners);
+}
+
+/// A tempo reaches every synced time as a divisor, and nothing upstream checks it.
+#[test]
+fn no_front_end_breaks_when_the_tempo_jumps_or_is_not_a_number() {
+    assert_survives(Abuse::Tempo);
+}
+
+/// Only panics are checked: what a filter makes of a NaN is not a claim anyone has made.
+#[test]
+fn no_front_end_panics_on_samples_that_are_not_finite() {
+    assert_survives(Abuse::Samples);
 }
