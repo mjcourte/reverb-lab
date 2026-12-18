@@ -121,7 +121,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and the
     /// reason it is longer here than on any other panel.
-    const UNDEMONSTRATED: [&str; 47] = [
+    const UNDEMONSTRATED: [&str; 43] = [
         "Delay Sync",
         "Delay Div",
         "Delay Offset",
@@ -152,14 +152,10 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
         "Delay Input",
         "Input -> Delay",
         "Ring Separation",
-        "Reverb Mod Shape",
-        "Reverb Mod Skew",
         "Reverb Mod Bias",
         "Reverb Mod Jitter",
         "Matrix Mod Depth",
         "Matrix Mod Rate",
-        "Spread Mod Depth",
-        "Spread Mod Rate",
         "Matrix Mod Shape",
         "Matrix Mod Skew",
         "Matrix Mod Bias",
