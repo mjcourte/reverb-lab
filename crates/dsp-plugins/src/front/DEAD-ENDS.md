@@ -122,3 +122,35 @@ Found by ear twice, by a test never. **The lesson is narrow: a guard over a plug
 ### The resolve reads the control, not the atomic beside it
 
 `range_state` exists for the two time formatters, which are closures with no parameters to read. Resolving through it made every millisecond played depend on something else having refreshed it first, and it cost a preset in exactly that way: `Circular Delays` asks for 876 ms on the Long range and landed at 175 ms, which is the same fraction of Short, with the knob reading 876 throughout. The test leaves the atomic deliberately wrong.
+
+### Two lines in front of the tank as the Reverb's early section
+
+**The idea.** The Reverb holds a twenty-two parameter stereo delay and draws none of it, so give it an early column: two lines reading once each, with offsets, feedback, cross-feed and damping, which is the stage `Engine` already runs. No DSP change, panel and preset work only. The bar was that a room, a hall and a plate measure apart from each other through it and that a reader can hear which is which.
+
+**Why it is closed.** It shifts the three names rather than spreading them. Measured as mean normalised echo density over the first eighty milliseconds, at three time layouts a name with the whole spread beside the mean:
+
+```text
+  preset   case                0-80 ms            30-100            mixing
+  Room     tail alone            0.661             0.723               218
+  Room     early, in band        0.386 +-0.026     0.598 +-0.028       201 +-85
+  Room     early, as wanted      0.399 +-0.035     0.653 +-0.081       228 +-30
+  Plate    tail alone            0.805             0.962                48
+  Plate    early, in band        0.514 +-0.004     0.732 +-0.036       112 +-40
+  Plate    early, as wanted      0.731 +-0.025     0.959 +-0.015        59 +-20
+  Hall     tail alone            0.475             0.630               118
+  Hall     early, in band        0.167 +-0.113     0.337 +-0.061       161 +-85
+```
+
+The tank alone already orders the three at gaps of 0.186 and 0.144. With the early stage every row falls by about 0.29 and the gaps come to 0.219 and 0.128, so the stage adds an early pattern without making a room measure more like a room and less like a hall. **Mixing time separates them not at all**: 201 +-85, 161 +-85 and 112 +-40 overlap, so one of the two metrics the question was posed in has nothing to say.
+
+Two further findings, each worth more than the headline.
+
+**The time control floors at 20 ms** and only the plate is held by it, `units.rs` naming the band and saying why it starts there. The plate's own figures are what settle that: at the times it wants, below the band, it measures 0.731 against its tail alone's 0.805 and mixes in 59 ms against 48, both inside the spread. **What the floor blocks is a pattern the plate did not want.** A room measures the same in band and below it.
+
+**Lowering the band is not the cheap change it looks.** `delay_time_l` is a plain 0.0 to 1.0 parameter and the band is applied downstream in the resolve, so the stored value is the normalised figure and moving the floor re-reads every saved session: a session holding 0.5 means 200 ms on today's band and 44.7 ms on a band starting at 1 ms, silently, on the Lab as much as the Reverb. `MAX_MOD_DEPTH_MS` is 60 ms and its own reasoning stops holding there too. A short early band would have to be a second pair of ids, not a wider one.
+
+**The general lesson.** A stage the chain already runs is not thereby a stage a panel is owed. `dsp-core/src/instrument/DEAD-ENDS.md` says a stage earns its place in a shared chain from the panels that draw it; this is the same rule read from the other end, that a panel earns a column from what the column measures and not from what the chain happens to hold.
+
+The gate was the other half of the same proposal and is not closed with it: that one is six controls over a stage the tank already is, and two named sounds in the catalogue were waiting on it.
+
+**Re-run it with** `--bin early`, `--bin presets`.
