@@ -5,6 +5,7 @@
 //! | `metrics` | every size, and the height model the window comes from |
 //! | `theme` | every colour, and the `Visuals` the panels read them through |
 //! | `chrome` | the window, the ground, and the box a run of rows sits in |
+//! | `diagram` | the delay line picture: where each arrival lands |
 //! | `layout` | a row of sections ending level, a centred run, and a grid that labels its edges |
 //! | `widgets` | the controls a parameter gets |
 //! | `lab` | the Lab's panel, and the editor that opens it |
@@ -20,6 +21,7 @@
 // See the note in Cargo.toml, and ADR-0021 for what its absence looks like.
 
 mod chrome;
+mod diagram;
 mod lab;
 mod layout;
 mod meter;
@@ -34,6 +36,7 @@ pub use lab::{create, default_state, LabApp};
 pub use userbank::UserBank;
 
 pub(crate) use chrome::{chrome, measuring, section, title, while_measuring};
+pub(crate) use diagram::{delay_line, Axis, Diagram, Line, Mark};
 pub(crate) use lab::{late_mod_traces, layout};
 pub(crate) use layout::{centred, section_row};
 pub(crate) use layout::{grid_row, knob_grid, Edge, Grid};
