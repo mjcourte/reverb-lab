@@ -46,6 +46,7 @@ cargo bench -p dsp-bench --no-default-features --bench core          # without b
 | `stage/loudness`, one side of the balance meter | 11 |
 | `meters/balance`, both sides | 25 |
 | `engine/default` | 1043 |
+| `engine/delays unfed`, against the row above in the same run | about -110 |
 
 ## Front ends
 
@@ -69,7 +70,7 @@ An open editor costs the 25 ns back. The columns are two builds, and the second 
 
 ## What the first run found
 
-**The Reverb runs two delays nobody hears.** It has no early stage, and `EngineState::render` runs the pair and multiplies it by zero. By `delay/pair` that is about 123 ns, some 12 % of the plugin.
+**The Reverb ran two delays nobody heard.** It has no early stage, yet the engine ran the pair and multiplied it by zero. The engine now steps over a pair nothing has fed. `engine/default` against `engine/delays unfed` is about 110 ns, some 11 % of the engine: the median of eight alternating pairs in one build, six of them between 93 and 228 and the other two, 47 and -98, on a machine whose speed was drifting.
 
 **Small blocks cost the Lab 1.7 times as much.** 1898 ns a sample at 64 against 1120 at 512, which is about 57 µs of work done once a block. Applying the settings is 22 µs of it, and the rest is not attributed yet.
 

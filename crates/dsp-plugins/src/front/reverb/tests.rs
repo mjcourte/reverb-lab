@@ -213,6 +213,29 @@ fn the_reverb_passes_audio_at_its_default_setting() {
     );
 }
 
+/// The engine's delays are fed nothing, which is what lets it step over them.
+///
+/// The Reverb draws no early stage, so a feed left open runs two delays nobody can hear.
+#[test]
+fn the_reverb_feeds_the_delays_it_does_not_draw_nothing() {
+    const N: usize = 64;
+    let mut plugin = BitShopReverb::default();
+    let params = Arc::clone(&plugin.params);
+    plugin.state.activate(48_000.0, N);
+    plugin.state.reset(true, true);
+    crate::headless::StereoBlock::new(N).with(&[0.5; N], &[0.5; N], |buffer| {
+        plugin.state.render(
+            &params.engine_params(),
+            buffer,
+            DEFAULT_TEMPO,
+            &params.meters,
+            false,
+        );
+    });
+    let feed = plugin.state.engine.levels_mut().input_to_delay;
+    assert!(feed.iter().all(|f| *f == 0.0), "the delays were fed");
+}
+
 /// The balance bar reads the level the plugin is adding, through the real chain.
 ///
 /// Dry only and a known Out Gain, which is the one setting where the answer is arithmetic:

@@ -208,6 +208,16 @@ fn engine(c: &mut Criterion) {
             },
         ),
         (
+            "delays unfed",
+            Settings {
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    ..base.levels
+                },
+                ..base
+            },
+        ),
+        (
             "delays heard",
             Settings {
                 early: [tapped(1); 2],
