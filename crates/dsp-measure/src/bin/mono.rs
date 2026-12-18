@@ -16,6 +16,7 @@
 //! The second is measured with the collapse turned off, because collapsing hides exactly
 //! what is being asked about.
 
+use dsp_core::controls::delay::DelaySetting;
 use dsp_core::{Channels, Settings};
 use dsp_measure::engine_for;
 use dsp_measure::preset;
@@ -97,6 +98,12 @@ fn sides(settings: &Settings) -> f32 {
     10.0 * (diff / sum).max(1e-12).log10()
 }
 
+/// The same settings with one change made to the delay the slapback plays, delay A.
+fn delay_a(mut settings: Settings, change: impl FnOnce(&mut DelaySetting)) -> Settings {
+    change(&mut settings.early[0]);
+    settings
+}
+
 fn row(name: &str, settings: &Settings) {
     let (left, right) = capture(settings);
     let times = arrivals(&left, &right);
@@ -137,65 +144,57 @@ fn main() {
     };
     row(
         "the same, Time R unlinked (115 -> 140 ms)",
-        &Settings {
-            delay_ms: (115.0, 140.0),
-            ..mono
-        },
+        &delay_a(mono, |a| {
+            a.time_ms = (115.0, 140.0);
+        }),
     );
     row(
         "the same, Offset R at 20 % of the time",
-        &Settings {
-            delay_offset: (0.0, 0.2),
-            ..mono
-        },
+        &delay_a(mono, |a| {
+            a.offset = (0.0, 0.2);
+        }),
     );
     row(
         "the same, feedback unlinked (0.0 / 0.4)",
-        &Settings {
-            feedback: (0.0, 0.4),
-            ..mono
-        },
+        &delay_a(mono, |a| {
+            a.feedback = (0.0, 0.4);
+        }),
     );
     row(
         "the same, cross-feed at 0.5",
-        &Settings {
-            crossfeed: 0.5,
-            ..mono
-        },
+        &delay_a(mono, |a| {
+            a.crossfeed = (0.5, 0.5);
+        }),
     );
     row(
         "the same, sweep 1 ms with the sides a quarter apart",
-        &Settings {
-            mod_depth_ms: 1.0,
-            mod_rate_hz: 0.5,
-            ..mono
-        },
+        &delay_a(mono, |a| {
+            a.mod_depth_ms = 1.0;
+            a.mod_rate_hz = 0.5;
+        }),
     );
     row(
         "the same, sweep 1 ms with the sides together",
-        &Settings {
-            mod_depth_ms: 1.0,
-            mod_rate_hz: 0.5,
-            mod_stereo_phase_turns: 0.0,
-            ..mono
-        },
+        &delay_a(mono, |a| {
+            a.mod_depth_ms = 1.0;
+            a.mod_rate_hz = 0.5;
+            a.mod_stereo_phase_turns = 0.0;
+        }),
     );
     // Where the shipped preset's own channel difference comes from. It is small, but a
     // single line would have none at all, so it is worth knowing which block made it.
     row(
         "the same, character off",
-        &Settings {
-            character: 0.0,
-            ..mono
-        },
+        &delay_a(mono, |a| {
+            a.character = 0.0;
+        }),
     );
     row(
         "the same, character off and no damping",
-        &Settings {
-            character: 0.0,
-            delay_damping_hz: 20_000.0,
-            ..mono
-        },
+        &delay_a(mono, |a| {
+            a.character = 0.0;
+            a.damping_hz = 20_000.0;
+        }),
     );
     row(
         "the same, the network up as well",

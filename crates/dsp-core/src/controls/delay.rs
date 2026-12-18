@@ -206,18 +206,22 @@ mod tests {
         // built the `DelaySetting` by hand would have written both fields and passed.
         for axis in [-1.0, -0.5, 0.0, 0.5, 1.0] {
             let mut engine = crate::Engine::new(48_000.0, 512, 4.0, 0.2);
-            Settings {
+            let delay = DelaySetting {
                 mod_shape_axis: axis,
                 mod_depth_ms: 2.0,
                 mod_rate_hz: 1.0,
+                ..DelaySetting::default()
+            };
+            Settings {
+                early: [delay, delay],
                 ..Settings::base()
             }
             .apply_to(&mut engine);
             assert_eq!(
-                engine.delay().mod_shape_axis(),
+                engine.delays()[0].mod_shape_axis(),
                 axis,
                 "an axis of {axis} arrived as {}",
-                engine.delay().mod_shape_axis()
+                engine.delays()[0].mod_shape_axis()
             );
         }
     }
@@ -233,19 +237,10 @@ mod tests {
         let s = crate::Settings::default();
         let d = DelaySetting::default();
 
-        assert_eq!(d.time_ms, s.delay_ms);
-        assert_eq!(d.offset, s.delay_offset);
-        assert_eq!(d.feedback, s.feedback);
-        assert_eq!(d.crossfeed, (s.crossfeed, s.crossfeed));
-        assert_eq!(d.damping_hz, s.delay_damping_hz);
-        assert_eq!(d.flavour, s.flavour);
-        assert_eq!(d.character, s.character);
-        assert_eq!(d.character_in_loop, s.character_in_loop);
-        assert_eq!(d.mod_depth_ms, s.mod_depth_ms);
-        assert_eq!(d.mod_rate_hz, s.mod_rate_hz);
-        assert_eq!(d.mod_shape_axis, s.mod_shape_axis);
-        assert_eq!(d.mod_skew, s.mod_skew);
-        assert_eq!(d.mod_stereo_phase_turns, s.mod_stereo_phase_turns);
+        assert_eq!(
+            s.early, [d; 2],
+            "both of the instrument's delays open on this default"
+        );
 
         // The spine is the Multitap and Mega panels' own and `Settings` carries none, so
         // what the engine's delay reads is this default: the one tap that was always there,
@@ -265,12 +260,12 @@ mod tests {
     #[test]
     fn a_setting_lands_where_the_instruments_own_block_puts_it() {
         let sr = 48_000.0;
-        let settings = crate::Settings {
-            delay_ms: (123.0, 231.0),
-            delay_offset: (0.25, 0.5),
+        let delay = DelaySetting {
+            time_ms: (123.0, 231.0),
+            offset: (0.25, 0.5),
             feedback: (0.4, 0.6),
-            crossfeed: 0.3,
-            delay_damping_hz: 6_000.0,
+            crossfeed: (0.3, 0.3),
+            damping_hz: 6_000.0,
             flavour: Flavour::Analog,
             character: 0.7,
             character_in_loop: false,
@@ -278,6 +273,10 @@ mod tests {
             mod_rate_hz: 2.0,
             mod_skew: 0.3,
             mod_stereo_phase_turns: 0.125,
+            ..DelaySetting::default()
+        };
+        let settings = crate::Settings {
+            early: [delay, DelaySetting::default()],
             ..crate::Settings::base()
         };
 
@@ -285,23 +284,7 @@ mod tests {
         settings.apply_to(&mut engine);
 
         let mut mine = StereoDelay::new(sr, 4.0);
-        DelaySetting {
-            time_ms: settings.delay_ms,
-            offset: settings.delay_offset,
-            feedback: settings.feedback,
-            crossfeed: (settings.crossfeed, settings.crossfeed),
-            damping_hz: settings.delay_damping_hz,
-            flavour: settings.flavour,
-            character: settings.character,
-            character_in_loop: settings.character_in_loop,
-            mod_depth_ms: settings.mod_depth_ms,
-            mod_rate_hz: settings.mod_rate_hz,
-            mod_shape_axis: settings.mod_shape_axis,
-            mod_skew: settings.mod_skew,
-            mod_stereo_phase_turns: settings.mod_stereo_phase_turns,
-            ..DelaySetting::default()
-        }
-        .apply_to(&mut mine);
+        delay.apply_to(&mut mine);
 
         // An impulse and then silence, long enough for several repeats to come round.
         let n = (sr * 1.5) as usize;
@@ -314,7 +297,7 @@ mod tests {
         };
 
         let (ml, mr) = run(&mut mine);
-        let (tl, tr) = run(engine.delay_mut());
+        let (tl, tr) = run(&mut engine.delays_mut()[0]);
 
         let worst = ml
             .iter()

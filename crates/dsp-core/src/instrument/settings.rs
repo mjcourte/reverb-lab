@@ -19,10 +19,10 @@
 //! came from — those stay with the parameters, because two settings that resolve to the
 //! same figures are the same sound however they were reached.
 
-use crate::controls::character::{Flavour, ValveKind};
+use crate::controls::character::ValveKind;
 use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::{Engine, Levels, Routing};
-use crate::{DensitySpine, LfoShape, Tone, Topology};
+use crate::{DensitySpine, Tone, Topology};
 
 /// The gate's own six numbers. Separate because they are one effect's worth of settings
 /// and a flat struct of sixty fields is harder to read than four of fifteen.
@@ -112,35 +112,13 @@ pub struct Settings {
     pub channels: Channels,
 
     // ---- the delay half ----
-    /// Left and right delay time in milliseconds, after range and tempo are resolved.
-    pub delay_ms: (f32, f32),
-    /// Output-tap offsets, as a fraction of each side's own time. A fraction rather than
-    /// milliseconds so that a synced delay's offset stays swing rather than drifting
-    /// against the tempo.
-    pub delay_offset: (f32, f32),
-    pub feedback: (f32, f32),
-    pub crossfeed: f32,
-    pub delay_damping_hz: f32,
-    pub character: f32,
-    pub flavour: Flavour,
-    pub character_in_loop: bool,
+    /// The two early delays, A then B, each completely described. One type for both and
+    /// the same one every delay front end resolves to, so what a delay time means is one
+    /// fact (`../controls/delay.rs`). How much of each is heard is in `levels`.
+    pub early: [DelaySetting; 2],
+    /// How much of the delays' input is the mono sum rather than the side's own channel.
+    /// Routing, so it is the stage's and not either delay's.
     pub delay_input_focus: f32,
-
-    /// Modulation depth in milliseconds, after the range has scaled it. The character's
-    /// own wow and flutter is added to this rather than replacing it.
-    pub mod_depth_ms: f32,
-    pub mod_rate_hz: f32,
-    /// Where the sweep sits on the shape axis: -1 triangle, 0 sine, +1 square.
-    ///
-    /// An axis rather than a named landmark, as the late sweep's shape is and as every
-    /// front end's own shape knob is: the landmark route reached the same oscillator but
-    /// `DelaySetting::apply_to` writes the axis after it, so a `Settings` that named a
-    /// square and left the axis alone was heard as a sine.
-    pub mod_shape_axis: f32,
-    /// How asymmetric the sweep is: the vintage chorus shapes are a sine that rises and
-    /// falls at different rates.
-    pub mod_skew: f32,
-    pub mod_stereo_phase_turns: f32,
 
     // ---- the network ----
     pub predelay_ms: f32,
@@ -194,20 +172,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             channels: Channels::MonoToStereo,
-            delay_ms: (250.0, 375.0),
-            delay_offset: (0.0, 0.0),
-            feedback: (0.0, 0.0),
-            crossfeed: 0.0,
-            delay_damping_hz: 8_000.0,
-            character: 0.0,
-            flavour: Flavour::Tape,
-            character_in_loop: true,
+            early: [DelaySetting::default(); 2],
             delay_input_focus: 0.0,
-            mod_depth_ms: 0.0,
-            mod_rate_hz: 0.3,
-            mod_shape_axis: 0.0,
-            mod_skew: 0.0,
-            mod_stereo_phase_turns: 0.25,
             predelay_ms: 20.0,
             density: 1.0,
             lines: 16,
@@ -284,39 +250,17 @@ impl Settings {
     pub fn apply_to(&self, engine: &mut Engine) -> Routing {
         let isolate = self.channels.isolate_sides();
 
-        // The whole delay stage, through the one implementation of it. Character, taps and
-        // the modulation sum live in `DelaySetting::apply_to` rather than here, because the
-        // Delay plugin is a chain over `StereoDelay` with no engine under it and needs the
-        // same mapping — two copies of what a delay time means is the drift `README.md` is
-        // about. Isolation is resolved on this side: a delay has no opinion about channel
-        // modes, so it is told a crossfeed rather than a mode.
-        DelaySetting {
-            time_ms: self.delay_ms,
-            offset: self.delay_offset,
-            feedback: self.feedback,
-            crossfeed: if isolate {
-                (0.0, 0.0)
-            } else {
-                // The instrument keeps one cross-feed: an asymmetric pair is a control the
-                // Dual Delay offers and `Settings` has never had an axis for
-                // (`../effects/stereo_delay/README.md`).
-                (self.crossfeed, self.crossfeed)
-            },
-            damping_hz: self.delay_damping_hz,
-            flavour: self.flavour,
-            character: self.character,
-            character_in_loop: self.character_in_loop,
-            mod_depth_ms: self.mod_depth_ms,
-            mod_rate_hz: self.mod_rate_hz,
-            // Both, agreeing: the landmark is what the named route takes and the axis is the
-            // finer statement of the same thing, which `apply_to` writes last.
-            mod_shape: LfoShape::nearest(self.mod_shape_axis),
-            mod_shape_axis: self.mod_shape_axis,
-            mod_skew: self.mod_skew,
-            mod_stereo_phase_turns: self.mod_stereo_phase_turns,
-            ..DelaySetting::default()
+        // Each delay through the one implementation of it, `DelaySetting::apply_to`, which
+        // the chain front ends use too: two copies of what a delay time means is the drift
+        // `README.md` is about. Isolation is resolved on this side, because a delay has no
+        // opinion about channel modes and is told a crossfeed rather than a mode.
+        for (setting, delay) in self.early.iter().zip(engine.delays_mut()) {
+            let mut setting = *setting;
+            if isolate {
+                setting.crossfeed = (0.0, 0.0);
+            }
+            setting.apply_to(delay);
         }
-        .apply_to(engine.delay_mut());
 
         // Swell scales the decay, and `set_t60` recomputes every line's gain, so it is
         // read here rather than per sample: a swell is far slower than a block.

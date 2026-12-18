@@ -13,8 +13,9 @@ use crate::params::{
 };
 use crate::units::{delay_time_ms, MAX_MOD_DEPTH_MS};
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
+use dsp_core::controls::delay::DelaySetting;
 use dsp_core::util::lin_to_db;
-use dsp_core::{Engine, Settings};
+use dsp_core::{Engine, LfoShape, Settings};
 use nice_plug::prelude::*;
 
 /// Fallback scratch size before the host tells us its real maximum block size.
@@ -220,27 +221,43 @@ impl EngineState {
         // stay one: a smoother in `dsp-core` would make what a preset means depend on
         // what was playing before it.
         let density = self.density_towards(ep.continuum.late_density.value(), n);
+        let crossfeed = ep.early.delay_crossfeed.value();
+        let shape_axis = ep.early.mod_shape.value();
         let settings = Settings {
             channels: ep.output.channel_mode.value().to_core(),
-            delay_ms: (time_l, time_r),
-            delay_offset: (
-                ep.early.delay_offset_l.value(),
-                ep.early.delay_offset_r.value(),
-            ),
-            feedback: (fb_l, fb_r),
-            crossfeed: ep.early.delay_crossfeed.value(),
-            delay_damping_hz: ep.early.delay_damping.value(),
-            character: ep.early.delay_character.value(),
-            flavour: ep.early.delay_device.value().to_core(),
-            // Always in the loop, as the Delay front end runs it: the switch said where
-            // the character sat, and with one place left to put it there is nothing to say.
-            character_in_loop: true,
+            // The panel's one delay is delay A. B stays at its default and silent, which
+            // the levels' own default says.
+            early: [
+                DelaySetting {
+                    time_ms: (time_l, time_r),
+                    offset: (
+                        ep.early.delay_offset_l.value(),
+                        ep.early.delay_offset_r.value(),
+                    ),
+                    feedback: (fb_l, fb_r),
+                    // One cross-feed: an asymmetric pair is a control the Dual Delay
+                    // offers and this panel has no axis for.
+                    crossfeed: (crossfeed, crossfeed),
+                    damping_hz: ep.early.delay_damping.value(),
+                    character: ep.early.delay_character.value(),
+                    flavour: ep.early.delay_device.value().to_core(),
+                    // Always in the loop, as the Delay front end runs it: the switch said
+                    // where the character sat, and with one place left to put it there is
+                    // nothing to say.
+                    character_in_loop: true,
+                    mod_depth_ms: ep.early.mod_depth.value() * MAX_MOD_DEPTH_MS,
+                    mod_rate_hz: ep.early.mod_rate.value(),
+                    // Both, agreeing: the landmark is what the named route takes and the
+                    // axis is the finer statement of the same thing, written last.
+                    mod_shape: LfoShape::nearest(shape_axis),
+                    mod_shape_axis: shape_axis,
+                    mod_skew: ep.early.mod_skew.value(),
+                    mod_stereo_phase_turns: ep.early.mod_stereo_phase.value() / 360.0,
+                    ..DelaySetting::default()
+                },
+                DelaySetting::default(),
+            ],
             delay_input_focus: ep.early.delay_input_focus.value(),
-            mod_depth_ms: ep.early.mod_depth.value() * MAX_MOD_DEPTH_MS,
-            mod_rate_hz: ep.early.mod_rate.value(),
-            mod_shape_axis: ep.early.mod_shape.value(),
-            mod_skew: ep.early.mod_skew.value(),
-            mod_stereo_phase_turns: ep.early.mod_stereo_phase.value() / 360.0,
 
             predelay_ms: ep.tail.late_predelay.value(),
             density,

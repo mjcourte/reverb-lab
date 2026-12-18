@@ -78,7 +78,11 @@ fn no_lab_preset_asks_for_a_setting_no_parameter_carries() {
     for preset in presets::all() {
         let s = &preset.settings;
         let name = preset.name;
-        if s.character_in_loop != base.character_in_loop {
+        if s.early
+            .iter()
+            .zip(&base.early)
+            .any(|(d, b)| d.character_in_loop != b.character_in_loop)
+        {
             wrong.push(format!("{name} wants character in the loop"));
         }
         if s.tank_amp != base.tank_amp {

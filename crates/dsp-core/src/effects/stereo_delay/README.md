@@ -108,7 +108,7 @@ Two faults in ring separation have the same shape, both invisible to a level or 
 
 `crossfeed[0]` is how much of the *other* line the left is written from, `crossfeed[1]` the same for the right, and `set_crossfeed` sets both, so the instrument keeps one axis. The reach the pair buys is above: at `(0, 1)` the left circulates and the right carries that same train a lap behind it with none of its own.
 
-The instrument does not get the pair. `Settings` carries one `crossfeed` and resolves it to `(c, c)`; an asymmetric figure is something the Dual Delay's panel offers and the Lab does not, which is the first control to sit that way round.
+The instrument holds the pair, since each of its delays is a `DelaySetting`, but the Lab's panel has one Cross knob and resolves it to `(c, c)`. An asymmetric figure is something the Dual Delay's panel offers and the Lab does not, which is the first control to sit that way round.
 
 ### A delay's diffusion is not the network's turned down
 
@@ -137,3 +137,9 @@ Lowering it also fixed a reading: the repeat period, taken from the envelope's a
 **Lengths in milliseconds, capped against the delay time.** What a diffuser does is set by its length against the ear's fusion window, not against the loop it sits in, so the network's fractions are wrong here: a third of a 600 ms delay is a second echo. Milliseconds do not fit at slapback times either, 42 ms of chain not going into a 20 ms repeat, and a correction larger than the delay cannot be taken at all. One cap answers both, a quarter of the delay time summed, scaling the whole chain down together rather than special-casing the short end. It is taken against the shorter of the two lines so both sides get one chain; per line, a short side and a long side would smear differently and the cap would be heard as a width.
 
 The chain is skipped entirely at zero amount, and has to be: it costs about +100 % of the delay's per-sample time. `../../primitives/allpass/README.md` forbids bypassing a chain whose stages sit at full length, because the chain then appears and disappears as the amount leaves zero. The same arithmetic permits it here, since the lengths scale from the interpolation floor, so by zero the chain has shrunk to four two-sample stages and the bypass skips a tenth of a millisecond rather than thirty. `--bin diffusers` has the delay-side section.
+
+### Two delays that trade feedback are one component, `DelayPair`
+
+The Mega ran two delays from one feed, each reading the share of feedback the other routed to it a block earlier, and the Lab's early stage is now the same two delays. The exchange is the part that is easy to get wrong: it is double-buffered, because each delay reads what the *other* wrote, so the first delay's write must not land on the buffer the second has yet to read. Two copies of that would be two places to get it wrong, so it is a component here and both callers hold one.
+
+It owns the delays and the buses and nothing else. How much of each delay is heard is the caller's, as a level is everywhere else: the Mega balances its engines with two smoothed levels, and the engine has one ramp per delay ahead of its own early level. `--bin taproute` measures the pair itself rather than a copy of its wiring.

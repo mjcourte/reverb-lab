@@ -146,37 +146,39 @@ impl Preset {
     /// The delay, its taps, its character and its modulation.
     pub fn apply_early(&self, g: &EarlyGroup, setter: &ParamSetter) {
         let s = &self.settings;
+        // The panel draws one delay, and it is delay A.
+        let a = &s.early[0];
         let surface = self.surface;
         // Normalised within the one band of delay times there is.
         // Written even on a synced preset, so that switching sync off lands on the time
         // the preset means rather than on whatever was there before.
-        set!(setter, &g.delay_time_l, delay_norm_from_ms(s.delay_ms.0));
-        set!(setter, &g.delay_time_r, delay_norm_from_ms(s.delay_ms.1));
-        set!(setter, &g.delay_offset_l, s.delay_offset.0);
-        set!(setter, &g.delay_offset_r, s.delay_offset.1);
+        set!(setter, &g.delay_time_l, delay_norm_from_ms(a.time_ms.0));
+        set!(setter, &g.delay_time_r, delay_norm_from_ms(a.time_ms.1));
+        set!(setter, &g.delay_offset_l, a.offset.0);
+        set!(setter, &g.delay_offset_r, a.offset.1);
         set!(setter, &g.delay_link, surface.link);
         set!(setter, &g.delay_sync, surface.sync);
         set!(setter, &g.delay_div_l, surface.div_l);
         set!(setter, &g.delay_div_r, surface.div_r);
-        set!(setter, &g.delay_feedback, s.feedback.0);
-        set!(setter, &g.delay_feedback_r, s.feedback.1);
+        set!(setter, &g.delay_feedback, a.feedback.0);
+        set!(setter, &g.delay_feedback_r, a.feedback.1);
         set!(setter, &g.delay_fb_link, surface.fb_link);
         set!(setter, &g.delay_input_focus, s.delay_input_focus);
 
-        set!(setter, &g.delay_crossfeed, s.crossfeed);
-        set!(setter, &g.delay_damping, s.delay_damping_hz);
-        set!(setter, &g.delay_character, s.character);
-        set!(setter, &g.delay_device, Device::from_core(s.flavour));
+        set!(setter, &g.delay_crossfeed, a.crossfeed.0);
+        set!(setter, &g.delay_damping, a.damping_hz);
+        set!(setter, &g.delay_character, a.character);
+        set!(setter, &g.delay_device, Device::from_core(a.flavour));
         // Depth is a fraction of what the band allows, so it is divided by the same
         // ceiling the block rate multiplies it by.
-        set!(setter, &g.mod_depth, s.mod_depth_ms / MAX_MOD_DEPTH_MS);
-        set!(setter, &g.mod_rate, s.mod_rate_hz);
-        set!(setter, &g.mod_shape, s.mod_shape_axis);
-        set!(setter, &g.mod_skew, s.mod_skew);
+        set!(setter, &g.mod_depth, a.mod_depth_ms / MAX_MOD_DEPTH_MS);
+        set!(setter, &g.mod_rate, a.mod_rate_hz);
+        set!(setter, &g.mod_shape, a.mod_shape_axis);
+        set!(setter, &g.mod_skew, a.mod_skew);
         set!(
             setter,
             &g.mod_stereo_phase,
-            s.mod_stereo_phase_turns * 360.0
+            a.mod_stereo_phase_turns * 360.0
         );
     }
 

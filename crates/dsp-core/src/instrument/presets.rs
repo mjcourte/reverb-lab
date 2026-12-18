@@ -37,10 +37,11 @@
 //! gives.
 
 use crate::controls::character::Flavour;
+use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::Levels;
 use crate::instrument::settings::{Channels, DuckSettings, GateSettings};
 use crate::util::db_to_lin;
-use crate::{Settings, Topology};
+use crate::{LfoShape, Settings, Topology};
 
 /// A preset's permanent identity, separate from the name shown on screen.
 ///
@@ -503,6 +504,11 @@ pub fn reverb() -> Vec<Preset> {
     ]
 }
 
+/// One delay setting on A, with B left as it opens, which is silent at its default level.
+fn one(a: DelaySetting) -> [DelaySetting; 2] {
+    [a, DelaySetting::default()]
+}
+
 /// The Lab's own: the series path, a delay into a reverb, which no other panel has.
 pub fn lab() -> Vec<Preset> {
     vec![
@@ -513,9 +519,12 @@ pub fn lab() -> Vec<Preset> {
                    nothing else, so the wash arrives in steps rather than all at once.",
             settings: Settings {
                 decay_secs: 4.0,
-                delay_ms: (375.0, 500.0),
                 density: 0.85,
-                feedback: (0.45, 0.4),
+                early: one(DelaySetting {
+                    time_ms: (375.0, 500.0),
+                    feedback: (0.45, 0.4),
+                    ..DelaySetting::default()
+                }),
                 levels: Levels {
                     input_to_delay: 1.0,
                     input_to_reverb: 0.0,
@@ -540,12 +549,15 @@ pub fn lab() -> Vec<Preset> {
                    crawls, so each pass enters the network somewhere the last one did not.",
             settings: Settings {
                 decay_secs: 7.0,
-                delay_ms: (640.0, 820.0),
                 density: 0.9,
                 dist_depth: 1.0,
                 dist_rate: 0.05,
-                feedback: (0.72, 0.68),
-                delay_damping_hz: 4500.0,
+                early: one(DelaySetting {
+                    time_ms: (640.0, 820.0),
+                    feedback: (0.72, 0.68),
+                    damping_hz: 4500.0,
+                    ..DelaySetting::default()
+                }),
                 levels: Levels {
                     input_to_delay: 1.0,
                     input_to_reverb: 0.0,
@@ -571,12 +583,15 @@ pub fn lab() -> Vec<Preset> {
                    lengths move fast and lopsided, which is what makes it ring rather \
                    than wash.",
             settings: Settings {
-                character: 0.3,
                 decay_secs: 3.0,
-                delay_ms: (90.0, 140.0),
                 density: 0.95,
-                feedback: (0.55, 0.5),
-                flavour: Flavour::Digital,
+                early: one(DelaySetting {
+                    time_ms: (90.0, 140.0),
+                    feedback: (0.55, 0.5),
+                    flavour: Flavour::Digital,
+                    character: 0.3,
+                    ..DelaySetting::default()
+                }),
                 late_mod_depth: 1.4,
                 late_mod_rate: 2.6,
                 late_mod_shape: 0.5,
@@ -606,7 +621,6 @@ pub fn lab() -> Vec<Preset> {
                    swells into every gap you leave it.",
             settings: Settings {
                 decay_secs: 6.0,
-                delay_ms: (280.0, 420.0),
                 density: 0.88,
                 duck: DuckSettings {
                     amount_db: 14.0,
@@ -614,7 +628,11 @@ pub fn lab() -> Vec<Preset> {
                     release_ms: 420.0,
                     swell: 0.7,
                 },
-                feedback: (0.35, 0.3),
+                early: one(DelaySetting {
+                    time_ms: (280.0, 420.0),
+                    feedback: (0.35, 0.3),
+                    ..DelaySetting::default()
+                }),
                 levels: Levels {
                     input_to_delay: 1.0,
                     input_to_reverb: 0.6,
@@ -640,16 +658,19 @@ pub fn lab() -> Vec<Preset> {
                    before the reverb hears it, so the wash inherits a flutter the network \
                    never put there.",
             settings: Settings {
-                character: 0.6,
-                character_in_loop: true,
                 decay_secs: 12.0,
-                delay_ms: (500.0, 750.0),
-                delay_damping_hz: 3800.0,
                 density: 0.93,
-                feedback: (0.6, 0.58),
-                flavour: Flavour::Tape,
-                mod_depth_ms: 3.0,
-                mod_rate_hz: 0.4,
+                early: one(DelaySetting {
+                    time_ms: (500.0, 750.0),
+                    feedback: (0.6, 0.58),
+                    damping_hz: 3800.0,
+                    flavour: Flavour::Tape,
+                    character: 0.6,
+                    character_in_loop: true,
+                    mod_depth_ms: 3.0,
+                    mod_rate_hz: 0.4,
+                    ..DelaySetting::default()
+                }),
                 levels: Levels {
                     input_to_delay: 1.0,
                     input_to_reverb: 0.0,
@@ -736,12 +757,23 @@ pub fn lab() -> Vec<Preset> {
                    instead of marching. The sweep over it rises faster than it falls, \
                    leaning the same way the offset does.",
             settings: Settings {
-                character: 0.5,
                 decay_secs: 2.4,
-                delay_ms: (300.0, 300.0),
-                delay_offset: (0.0, 0.34),
                 density: 0.8,
-                feedback: (0.52, 0.48),
+                early: one(DelaySetting {
+                    time_ms: (300.0, 300.0),
+                    offset: (0.0, 0.34),
+                    feedback: (0.52, 0.48),
+                    character: 0.5,
+                    mod_depth_ms: 1.8,
+                    mod_rate_hz: 0.4,
+                    // Toward the triangle, and rising faster than it falls: the sweep leans
+                    // the same way the offset does instead of sitting symmetrically across
+                    // it.
+                    mod_shape: LfoShape::nearest(-0.7),
+                    mod_shape_axis: -0.7,
+                    mod_skew: 0.55,
+                    ..DelaySetting::default()
+                }),
                 levels: Levels {
                     input_to_delay: 1.0,
                     input_to_reverb: 0.0,
@@ -752,12 +784,6 @@ pub fn lab() -> Vec<Preset> {
                     output_gain: db_to_lin(3.6),
                     ..Levels::default()
                 },
-                mod_depth_ms: 1.8,
-                mod_rate_hz: 0.4,
-                // Toward the triangle, and rising faster than it falls: the sweep leans the
-                // same way the offset does instead of sitting symmetrically across it.
-                mod_shape_axis: -0.7,
-                mod_skew: 0.55,
                 post_lp_hz: 8000.0,
                 ..Settings::base()
             },
@@ -787,6 +813,7 @@ pub fn lab() -> Vec<Preset> {
                     input_to_out: 0.55,
                     mix: 0.6,
                     output_gain: db_to_lin(5.3),
+                    ..Levels::default()
                 },
                 post_hp_hz: 80.0,
                 post_lp_hz: 6500.0,
@@ -914,12 +941,14 @@ mod tests {
                 "{n}: {} lines",
                 s.lines
             );
-            assert!(s.delay_ms.0 > 0.0 && s.delay_ms.1 > 0.0, "{n}: zero delay");
-            assert!(
-                s.feedback.0.abs() < 1.0 && s.feedback.1.abs() < 1.0,
-                "{n}: feedback {:?} does not decay",
-                s.feedback
-            );
+            for d in &s.early {
+                assert!(d.time_ms.0 > 0.0 && d.time_ms.1 > 0.0, "{n}: zero delay");
+                assert!(
+                    d.feedback.0.abs() < 1.0 && d.feedback.1.abs() < 1.0,
+                    "{n}: feedback {:?} does not decay",
+                    d.feedback
+                );
+            }
             assert!(s.decay_secs > 0.0, "{n}: no decay");
             assert!(s.size > 0.0, "{n}: zero size");
             assert!(

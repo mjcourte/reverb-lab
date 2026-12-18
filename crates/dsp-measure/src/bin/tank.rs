@@ -77,6 +77,7 @@ fn bench(size: f32) -> Settings {
             input_to_out: 0.0,
             mix: 1.0,
             output_gain: 1.0,
+            ..Default::default()
         },
         ..Settings::default()
     }

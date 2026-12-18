@@ -17,10 +17,10 @@ use dsp_measure::SAMPLE_RATE as SR;
 /// One capture of the assembled chain, from an impulse.
 fn capture(levels: Levels, routing: &Routing, secs: f32) -> (Vec<f32>, Vec<f32>) {
     let mut engine = Engine::new(SR, BLOCK, MAX_DELAY_SECS, MAX_PREDELAY_SECS);
-    engine.delay_mut().set_times_ms(250.0, 375.0);
-    engine.delay_mut().snap_times();
-    engine.delay_mut().set_feedback(0.45);
-    engine.delay_mut().set_crossfeed(0.3);
+    engine.delays_mut()[0].set_times_ms(250.0, 375.0);
+    engine.delays_mut()[0].snap_times();
+    engine.delays_mut()[0].set_feedback(0.45);
+    engine.delays_mut()[0].set_crossfeed(0.3);
     engine.late_mut().set_t60(2.0);
     engine.late_mut().set_damping_hz(6000.0);
     DensitySpine::new(0.7).apply_to(engine.late_mut());

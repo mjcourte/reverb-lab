@@ -65,11 +65,11 @@ impl Early {
     }
 
     fn on(self, mut settings: Settings) -> Settings {
-        settings.delay_ms = self.time_ms;
-        settings.delay_offset = self.offset;
-        settings.feedback = (self.feedback, self.feedback);
-        settings.crossfeed = self.crossfeed;
-        settings.delay_damping_hz = self.damping_hz;
+        settings.early[0].time_ms = self.time_ms;
+        settings.early[0].offset = self.offset;
+        settings.early[0].feedback = (self.feedback, self.feedback);
+        settings.early[0].crossfeed = (self.crossfeed, self.crossfeed);
+        settings.early[0].damping_hz = self.damping_hz;
         settings.levels.delay_level = self.level;
         settings.levels.send = self.send;
         settings

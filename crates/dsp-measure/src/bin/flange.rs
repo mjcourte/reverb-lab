@@ -51,7 +51,9 @@ fn impulse(settings: &Settings) -> Vec<f32> {
     let mut s = *settings;
     // Modulation off: a sweeping comb smears its own notches across the window, so the
     // depth read is the sweep's. The question is whether a comb exists to be swept.
-    s.mod_depth_ms = 0.0;
+    for delay in &mut s.early {
+        delay.mod_depth_ms = 0.0;
+    }
     s.late_mod_depth = 0.0;
     let (mut engine, routing) = engine_for(&s);
 

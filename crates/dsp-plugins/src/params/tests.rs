@@ -55,11 +55,11 @@ fn every_preset_can_be_written_back_into_the_controls() {
             "{n}: {} lines is between the menu's steps",
             s.lines
         );
-        let depth = s.mod_depth_ms / MAX_MOD_DEPTH_MS;
+        let depth = s.early[0].mod_depth_ms / MAX_MOD_DEPTH_MS;
         assert!(
             (0.0..=1.0).contains(&depth),
             "{n}: {} ms of sweep is more than the {MAX_MOD_DEPTH_MS} ms ceiling",
-            s.mod_depth_ms
+            s.early[0].mod_depth_ms
         );
         assert_eq!(
             MixTopology::from_core(s.topology).to_core(),
@@ -119,31 +119,31 @@ fn every_preset_value_is_inside_its_parameter_range() {
             n,
             "delay_offset_l",
             &params.early.delay_offset_l,
-            p.settings.delay_offset.0,
+            p.settings.early[0].offset.0,
         );
         check(
             n,
             "delay_offset_r",
             &params.early.delay_offset_r,
-            p.settings.delay_offset.1,
+            p.settings.early[0].offset.1,
         );
         check(
             n,
             "delay_feedback",
             &params.early.delay_feedback,
-            p.settings.feedback.0,
+            p.settings.early[0].feedback.0,
         );
         check(
             n,
             "delay_crossfeed",
             &params.early.delay_crossfeed,
-            p.settings.crossfeed,
+            p.settings.early[0].crossfeed.0,
         );
         check(
             n,
             "delay_damping",
             &params.early.delay_damping,
-            p.settings.delay_damping_hz,
+            p.settings.early[0].damping_hz,
         );
         check(
             n,
@@ -175,19 +175,19 @@ fn every_preset_value_is_inside_its_parameter_range() {
             n,
             "mod_depth",
             &params.early.mod_depth,
-            p.settings.mod_depth_ms / MAX_MOD_DEPTH_MS,
+            p.settings.early[0].mod_depth_ms / MAX_MOD_DEPTH_MS,
         );
         check(
             n,
             "mod_rate",
             &params.early.mod_rate,
-            p.settings.mod_rate_hz,
+            p.settings.early[0].mod_rate_hz,
         );
         check(
             n,
             "mod_stereo_phase",
             &params.early.mod_stereo_phase,
-            p.settings.mod_stereo_phase_turns * 360.0,
+            p.settings.early[0].mod_stereo_phase_turns * 360.0,
         );
         check(
             n,
@@ -224,8 +224,8 @@ fn every_preset_value_is_inside_its_parameter_range() {
         // Delay times are given in milliseconds and must fall inside the range the
         // preset selects, or the normalised value clamps at an end stop.
         for (label, ms) in [
-            ("delay_ms_l", p.settings.delay_ms.0),
-            ("delay_ms_r", p.settings.delay_ms.1),
+            ("delay_ms_l", p.settings.early[0].time_ms.0),
+            ("delay_ms_r", p.settings.early[0].time_ms.1),
         ] {
             let norm = delay_norm_from_ms(ms);
             assert!(
@@ -355,29 +355,31 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
     // usually a count rather than a claim: "three arrivals" is not a measurement.
     for p in presets::all() {
         let s = &p.settings;
+        // The one delay a preset sets is delay A.
+        let a = &s.early[0];
         let pct = |v: f32| v * 100.0;
         let ms: Vec<f32> = vec![
-            s.delay_ms.0,
-            s.delay_ms.1,
+            a.time_ms.0,
+            a.time_ms.1,
             s.predelay_ms,
-            s.mod_depth_ms,
+            a.mod_depth_ms,
             s.gate.attack_ms,
             s.gate.hold_ms,
             s.gate.release_ms,
             s.duck.release_ms,
         ];
         let hz: Vec<f32> = vec![
-            s.delay_damping_hz,
+            a.damping_hz,
             s.post_hp_hz,
             s.post_lp_hz,
-            s.mod_rate_hz,
+            a.mod_rate_hz,
             s.late_mod_rate,
             s.matrix_rate,
         ];
         let percent: Vec<f32> = vec![
-            s.feedback.0,
-            s.feedback.1,
-            s.crossfeed,
+            a.feedback.0,
+            a.feedback.1,
+            a.crossfeed.0,
             s.levels.mix,
             s.levels.delay_level,
             s.levels.late_level,
@@ -386,12 +388,12 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
             s.width,
             s.ring_amount,
             s.group_separation,
-            s.character,
+            a.character,
         ]
         .into_iter()
         .map(pct)
         .collect();
-        let times: Vec<f32> = vec![s.size, s.delay_ms.1 / s.delay_ms.0];
+        let times: Vec<f32> = vec![s.size, a.time_ms.1 / a.time_ms.0];
 
         for (value, unit) in figures(p.note) {
             let against: Vec<f32> = match unit.as_str() {

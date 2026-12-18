@@ -9,7 +9,7 @@ use crate::VENDOR_NAME;
 use dsp_core::dynamics::follower::Dynamics;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
 use dsp_core::util::lin_to_db;
-use dsp_core::{Biquad, DenormalGuard, StereoDelay};
+use dsp_core::{Biquad, DelayPair, DenormalGuard};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditor;
 use std::num::NonZeroU32;
@@ -20,19 +20,12 @@ pub(super) const TITLE: &str = "BitShop Mega Delay";
 pub struct BitShopMega {
     params: Arc<MegaParams>,
     balance: Balance,
-    delays: [StereoDelay; 2],
+    delays: DelayPair,
     duck: Dynamics,
     fed: (Vec<f32>, Vec<f32>),
     dry: (Vec<f32>, Vec<f32>),
     /// Engine B's wet, which cannot be written into the output buffer A already holds.
     wet_b: (Vec<f32>, Vec<f32>),
-    /// The feedback share each engine routed to the other, and where the next block's
-    /// goes. Double-buffered: both engines read the pair the previous block wrote, so a
-    /// write must not land on a buffer the other has yet to read.
-    cross_a: (Vec<f32>, Vec<f32>),
-    cross_b: (Vec<f32>, Vec<f32>),
-    next_a: (Vec<f32>, Vec<f32>),
-    next_b: (Vec<f32>, Vec<f32>),
     post_hp: [Biquad; 2],
     post_lp: [Biquad; 2],
     post_hp_hz: f32,
@@ -46,18 +39,11 @@ impl Default for BitShopMega {
         Self {
             params: Arc::new(MegaParams::default()),
             balance: Balance::new(),
-            delays: [
-                StereoDelay::new(sample_rate, MAX_DELAY_SECS),
-                StereoDelay::new(sample_rate, MAX_DELAY_SECS),
-            ],
+            delays: DelayPair::new(sample_rate, MAX_DELAY_SECS, 0),
             duck: Dynamics::new(sample_rate),
             fed: (Vec::new(), Vec::new()),
             dry: (Vec::new(), Vec::new()),
             wet_b: (Vec::new(), Vec::new()),
-            cross_a: (Vec::new(), Vec::new()),
-            cross_b: (Vec::new(), Vec::new()),
-            next_a: (Vec::new(), Vec::new()),
-            next_b: (Vec::new(), Vec::new()),
             post_hp: [Biquad::default(), Biquad::default()],
             post_lp: [Biquad::default(), Biquad::default()],
             post_hp_hz: f32::NAN,
@@ -99,11 +85,9 @@ impl Plugin for BitShopMega {
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
         self.sample_rate = buffer_config.sample_rate;
-        for d in &mut self.delays {
-            d.set_sample_rate(self.sample_rate, MAX_DELAY_SECS);
-        }
         self.duck.prepare(self.sample_rate);
         let n = (buffer_config.max_buffer_size as usize).max(1);
+        self.delays.prepare(self.sample_rate, MAX_DELAY_SECS, n);
         for buf in [
             &mut self.fed.0,
             &mut self.fed.1,
@@ -111,14 +95,6 @@ impl Plugin for BitShopMega {
             &mut self.dry.1,
             &mut self.wet_b.0,
             &mut self.wet_b.1,
-            &mut self.cross_a.0,
-            &mut self.cross_a.1,
-            &mut self.cross_b.0,
-            &mut self.cross_b.1,
-            &mut self.next_a.0,
-            &mut self.next_a.1,
-            &mut self.next_b.0,
-            &mut self.next_b.1,
         ] {
             buf.resize(n, 0.0);
         }
@@ -130,9 +106,7 @@ impl Plugin for BitShopMega {
     fn reset(&mut self) {
         self.balance.reset();
         self.params.meters.reset();
-        for d in &mut self.delays {
-            d.clear();
-        }
+        self.delays.clear();
         self.duck.reset();
         for f in self.post_hp.iter_mut().chain(self.post_lp.iter_mut()) {
             f.reset();
@@ -165,9 +139,9 @@ impl Plugin for BitShopMega {
 
         let channels = p.input.value().to_core();
         tap_engine_setting(&p.a, &p.medium, &p.sweep, Some(&p.a_cross), bpm)
-            .apply_to(&mut self.delays[0]);
+            .apply_to(&mut self.delays.delays_mut()[0]);
         tap_engine_setting(&p.b, &p.medium, &p.sweep, Some(&p.b_cross), bpm)
-            .apply_to(&mut self.delays[1]);
+            .apply_to(&mut self.delays.delays_mut()[1]);
 
         self.duck.set_amount_db(p.duck_amount.value());
         self.duck.set_threshold_db(p.duck_threshold.value());
@@ -221,36 +195,14 @@ impl Plugin for BitShopMega {
         // Both engines read the same feed: parallel, because a figure against a figure is
         // the point and a chain would make B a treatment of A.
         //
-        // What they do share is a feedback share. Each tap's Cross is weighed in the same
-        // sum as its Send, so what crosses is taken out of what circulates here rather
-        // than added on top, and it joins the other engine's feedback write rather than
-        // its input. The pair is then one two-line matrix whose column sums are still
-        // Feedback, which is why no setting of these eight knobs can run away on its own
-        // (`dsp-core/src/primitives/multitap/README.md`).
-        //
-        // The buses are a block old. A sample-accurate exchange would need the two engines
-        // to be one object, and that object is the network this project already has, which
-        // is the generalisation, not this.
-        // Double-buffered because each engine reads what the *other* wrote last block, so
-        // the first engine's write must not land on the buffer the second has yet to read.
-        self.delays[0].process_crossed(
+        // What they do share is a feedback share, block-delayed and bounded, which is the
+        // pair's own business (`dsp_core::DelayPair`).
+        self.delays.process(
             &self.fed.0[..n],
             &self.fed.1[..n],
-            Some((&self.cross_b.0[..n], &self.cross_b.1[..n])),
-            left,
-            right,
-            Some((&mut self.next_a.0[..n], &mut self.next_a.1[..n])),
+            (left, right),
+            (&mut self.wet_b.0[..n], &mut self.wet_b.1[..n]),
         );
-        self.delays[1].process_crossed(
-            &self.fed.0[..n],
-            &self.fed.1[..n],
-            Some((&self.cross_a.0[..n], &self.cross_a.1[..n])),
-            &mut self.wet_b.0[..n],
-            &mut self.wet_b.1[..n],
-            Some((&mut self.next_b.0[..n], &mut self.next_b.1[..n])),
-        );
-        std::mem::swap(&mut self.cross_a, &mut self.next_a);
-        std::mem::swap(&mut self.cross_b, &mut self.next_b);
 
         for k in 0..n {
             let (ga, gb) = (p.level_a.smoothed.next(), p.level_b.smoothed.next());

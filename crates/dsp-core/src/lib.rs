@@ -44,7 +44,7 @@ pub use effects::ringmod::{
     SIGN_CHANGE_DEPTH,
 };
 pub use effects::spring::{Dispersion, Profile, Spring, MAX_SECTIONS};
-pub use effects::stereo_delay::StereoDelay;
+pub use effects::stereo_delay::{DelayPair, StereoDelay};
 pub use effects::tremolo::Tremolo;
 pub use fdn::mixer::{Mixer, Topology, MAX_LINES};
 pub use fdn::network::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};

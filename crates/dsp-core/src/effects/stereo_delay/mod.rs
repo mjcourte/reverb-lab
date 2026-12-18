@@ -22,10 +22,13 @@
 //! diffusers are the geometry of the medium, damping the loss coming off it, the
 //! character blocks the electronics after it, the gain the level going back on.
 //!
-//! `delay` is the effect. `README.md` carries the mathematics and the references.
+//! `delay` is the effect, and `pair` is two of it trading a share of their feedback.
+//! `README.md` carries the mathematics and the references.
 
 pub mod delay;
+pub mod pair;
 #[cfg(test)]
 mod tests;
 
 pub use delay::{Placement, StereoDelay, DIFFUSERS_PER_LINE, DIFFUSER_MS};
+pub use pair::DelayPair;
