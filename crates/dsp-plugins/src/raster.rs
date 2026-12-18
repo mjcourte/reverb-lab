@@ -160,7 +160,7 @@ pub fn rasterise(
         };
         let clip = clipped.clip_rect;
 
-        for triangle in mesh.indices.chunks_exact(3) {
+        for triangle in mesh.indices.as_chunks::<3>().0 {
             let v: Vec<_> = triangle
                 .iter()
                 .map(|&i| &mesh.vertices[i as usize])

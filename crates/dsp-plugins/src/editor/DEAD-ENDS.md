@@ -22,9 +22,9 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **The idea.** A knob is a solved widget; take one off the shelf.
 
-**Why it is closed.** Two facts, both checked rather than assumed: 0.6.5 declares `rust-version` 1.95 against this workspace's 1.80, so cargo will not take it, and the version that does resolve, 0.4.0, depends on `egui ^0.35` where the editor is on 0.37. **A crate named for a widget is a different crate at a different egui version**, which is the trap the `egui` dependency comment in `Cargo.toml` already records for `default_fonts`.
+**Why it is closed.** Checked rather than assumed: the releases of it span egui versions, and 0.4.0 depends on `egui ^0.35` where the editor is on 0.37. **A crate named for a widget is a different crate at a different egui version**, which is the trap the `egui` dependency comment in `Cargo.toml` already records for `default_fonts`. Its 0.6.5 declares `rust-version` 1.95, the workspace's own floor, so the toolchain is not the obstacle.
 
-Neither is fatal alone, a `rust-version` bump being a decision available to us. What settles it is that the bar is `ParamSlider`'s gestures and none of that is drawing: a generic knob hands back an `f32`, and the gesture plumbing would have been written here anyway.
+The version question is not fatal alone. What settles it is that the bar is `ParamSlider`'s gestures and none of that is drawing: a generic knob hands back an `f32`, and the gesture plumbing would have been written here anyway.
 
 ### Keeping the photographs and redrawing them when the layout grows
 

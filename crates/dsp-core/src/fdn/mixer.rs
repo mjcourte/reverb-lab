@@ -113,7 +113,7 @@ fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
         for (p, cell) in row.iter_mut().enumerate() {
             let mut acc = 0.0f64;
             for k in 0..m {
-                let raw = if m % 2 == 0 {
+                let raw = if m.is_multiple_of(2) {
                     // Roots of -1: the signed ring, needed for even lengths.
                     std::f64::consts::PI * (2 * k + 1) as f64 / m as f64
                 } else {
@@ -146,7 +146,10 @@ fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
 /// becomes 2, and 8 over 6 becomes 3.
 fn effective_groups(n: usize, requested: usize) -> usize {
     let requested = requested.clamp(1, n.max(1));
-    (1..=requested).rev().find(|g| n % g == 0).unwrap_or(1)
+    (1..=requested)
+        .rev()
+        .find(|g| n.is_multiple_of(*g))
+        .unwrap_or(1)
 }
 
 fn identity(n: usize) -> Matrix {
@@ -370,7 +373,7 @@ impl Mixer {
             for i in 0..n {
                 let to = (i + g) % n;
                 // Wrapping means leaving the end of a ring and returning to its start.
-                let wrapped = m % 2 == 0 && m > 1 && to < g;
+                let wrapped = m.is_multiple_of(2) && m > 1 && to < g;
                 self.a[to][i] = if wrapped { -1.0 } else { 1.0 };
             }
             return;

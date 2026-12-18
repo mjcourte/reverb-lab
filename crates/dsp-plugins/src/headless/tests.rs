@@ -134,8 +134,11 @@ fn no_front_end_renders_a_blank_field() {
         // artwork behind them, so their colour count is what the widgets alone
         // produce. A dropped texture or an empty primitive list still gives a
         // handful, which is what this is set above.
-        let distinct: std::collections::HashSet<&[u8]> =
-            buf[..info.buffer_size()].chunks_exact(4).collect();
+        let distinct: std::collections::HashSet<&[u8; 4]> = buf[..info.buffer_size()]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .collect();
         assert!(
             distinct.len() > 40,
             "{name}: only {} distinct colours, so the render is a flat field",
