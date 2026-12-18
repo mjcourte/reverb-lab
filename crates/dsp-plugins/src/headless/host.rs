@@ -173,6 +173,12 @@ impl<P: Plugin + Default> Rig<P> {
         }
     }
 
+    /// The plugin itself, for a test of what a block left behind rather than what it played.
+    #[cfg(test)]
+    pub(crate) fn plugin(&mut self) -> &mut P {
+        &mut self.plugin
+    }
+
     /// Run one block and return what left. Panics if the plugin refuses it, because a
     /// refused block costs nothing and would pass for a fast one.
     pub fn process(&mut self, left: &[f32], right: &[f32]) -> (&[f32], &[f32]) {
