@@ -5,10 +5,11 @@ use super::plugin::TITLE;
 use super::presets;
 use crate::editor::{
     cell_width, centred, choice_row, chrome, group, knob, knob_row, knobs, late_mod_traces, meter,
-    picker, preset_menu, scope, section_row, tinted, title, toggle, user_bank_row, MeterOrigin,
-    Scope, Tint, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_HEIGHT, SCOPE_KNOB_GAP, SCOPE_WIDTH,
+    meter_pair, picker, preset_menu, scope, section_row, tinted, title, toggle, user_bank_row,
+    Detector, MeterOrigin, Scope, Tint, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_HEIGHT,
+    SCOPE_KNOB_GAP, SCOPE_WIDTH,
 };
-use crate::meters::BALANCE_RANGE_DB;
+use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -178,6 +179,20 @@ pub fn panel(
                     knob(ui, "Threshold", &p.gate.gate_threshold, setter);
                     knob(ui, "Range", &p.gate.gate_range, setter);
                     knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+                    // Ending the first row, beside the Threshold whose tick it draws. The
+                    // reduction reads to the meter floor rather than to the ducker's
+                    // twenty-four, Range reaching 80 dB (`crate::meters`).
+                    meter_pair(
+                        ui,
+                        &Detector {
+                            label: "Gate",
+                            key_db: p.meters.gate.level_db(),
+                            key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                            threshold_db: p.gate.gate_threshold.value(),
+                            reduction_db: p.meters.gate.reduction_db(),
+                            gr_window: (METER_FLOOR_DB, 0.0),
+                        },
+                    );
                 });
                 knobs(ui, |ui| {
                     knob(ui, "Attack", &p.gate.gate_attack, setter);
@@ -187,11 +202,26 @@ pub fn panel(
             });
 
             row.section("Ducking", |ui| {
-                knobs(ui, |ui| {
+                // `knob_row` rather than `knobs`: four knobs is the whole of a wrapping
+                // row, and the bar reporting what they did reads as a second subject once
+                // it is wrapped onto a row of its own. The Output box beside it is the
+                // same case.
+                knob_row(ui, |ui| {
                     knob(ui, "Duck", &p.dynamics.duck_amount, setter);
                     knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
                     knob(ui, "Release", &p.dynamics.duck_release, setter);
                     knob(ui, "Swell", &p.dynamics.swell, setter);
+                    meter_pair(
+                        ui,
+                        &Detector {
+                            label: "Duck",
+                            key_db: p.meters.duck.level_db(),
+                            key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                            threshold_db: p.dynamics.duck_threshold.value(),
+                            reduction_db: p.meters.duck.reduction_db(),
+                            gr_window: (GR_FLOOR_DB, 0.0),
+                        },
+                    );
                 });
             });
 

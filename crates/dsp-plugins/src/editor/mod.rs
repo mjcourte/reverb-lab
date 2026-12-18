@@ -9,7 +9,7 @@
 //! | `layout` | a row of sections ending level, a centred run, and a grid that labels its edges |
 //! | `widgets` | the controls a parameter gets |
 //! | `lab` | the Lab's panel, and the editor that opens it |
-//! | `meter` | a level, a reduction, a difference: one bar in a knob's cell |
+//! | `meter` | a level, a reduction, a difference: one bar in a knob's cell, or a detector's two |
 //! | `scope` | the modulation picture |
 //! | `sweep` | the sweep picture |
 //! | `userbank` | the player's own presets, saved and recalled |
@@ -40,7 +40,7 @@ pub(crate) use diagram::{delay_line, Axis, Diagram, Line, Mark};
 pub(crate) use lab::{late_mod_traces, layout};
 pub(crate) use layout::{centred, section_row};
 pub(crate) use layout::{grid_row, knob_grid, Edge, Grid};
-pub(crate) use meter::{meter, MeterOrigin};
+pub(crate) use meter::{meter, meter_pair, Detector, MeterOrigin};
 pub use metrics::WINDOW;
 pub(crate) use metrics::{
     cell_width, cells, PRESET_MENU_NARROW, PRESET_MENU_WIDTH, SCOPE_HEIGHT, SCOPE_KNOB_GAP,

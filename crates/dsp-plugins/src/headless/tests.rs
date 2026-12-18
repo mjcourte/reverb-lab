@@ -339,6 +339,35 @@ fn no_front_end_asks_for_a_minimum_bigger_than_it_opens_at() {
     }
 }
 
+/// Every ducker a front end holds reports what it is doing.
+///
+/// A panel drawing a pair whose plugin never feeds it shows two bars that cannot move,
+/// which reads as a device doing nothing rather than as a reading nobody published. The
+/// gate is not scanned for: it lives in the engine alone, and the pair that renders
+/// through `engine::EngineState::render` is covered by the branch below.
+///
+/// Read off the source for the reason the test below states, and the figures the call
+/// produces are checked in `meters::tests`.
+#[test]
+fn every_ducker_a_front_end_holds_reports_itself() {
+    let mut checked = 0usize;
+    for (path, source) in crate::headless::text::sources_under("front") {
+        if !path.ends_with("/plugin.rs") || !source.contains("duck: Dynamics,") {
+            continue;
+        }
+        checked += 1;
+        assert!(
+            source.contains("p.meters.duck.feed("),
+            "{path} holds a ducker whose bars nothing ever writes to"
+        );
+    }
+    assert_eq!(
+        checked, 4,
+        "{checked} front ends hold a ducker of their own: the Delay, the Mono, the Mega \
+         and the Multitap are the four, and the Reverb's is the engine's"
+    );
+}
+
 /// Every front end measures both sides of its own block.
 ///
 /// The balance bar is one call before the plugin processes and one after, in thirteen

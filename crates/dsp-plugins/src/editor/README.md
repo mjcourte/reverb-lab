@@ -154,7 +154,7 @@ The panels put their visual weight on the modulation picture and none on what th
 
 ### A meter is not a parameter, and its ballistics belong to the audio thread
 
-Meters are a separate `Arc<Meters>` held beside the parameters, carrying atomics the audio thread writes and the editor reads. The ballistics, instant rise and a stated fall in decibels a second, run in `Meters::feed`, which the audio thread calls once a block with the block's peak, the reduction in force and the frame count. `editor::meter` draws the number it is handed and decides nothing.
+Meters are a separate `Arc<Meters>` held beside the parameters, carrying atomics the audio thread writes and the editor reads. The ballistics, instant rise and a stated fall in decibels a second, run in `Pair::feed`, which the audio thread calls once a block with an amplitude, the reduction in force and the frame count. `editor::meter` draws the number it is handed and decides nothing.
 
 **A parameter is a promise to the host as much as to the panel**: it appears in automation lanes, it is written into saved state, and `the_host_sees_exactly_these_parameter_ids` pins it forever. A level is none of those things. It is not set, not saved and not recalled, and a patch that restored a meter reading would be restoring a measurement of audio that is not playing.
 
@@ -169,3 +169,17 @@ The balance bar reads how far the level leaving sits from the level arriving, so
 **The reading at rest is NaN, not zero.** Zero is a finding: it says the plugin is passing the level through. A bar that opened there would be claiming a measurement of audio that has not played, which is the same fault as a saved meter reading. The widget draws the absence as an empty track and `--`, and returns before any geometry is computed from the value, which is also what keeps a non-finite vertex out of the frame.
 
 The window is the caller's, as every other bar's is. Twelve decibels either way comes from `meters.rs` with the rest of the policy: what counts as a reading, how long it is measured over and when it is held are all decisions about the measurement, and the widget's job is to draw the number it is handed.
+
+### A detector gets one cell with two bars, and the threshold is drawn on it
+
+A gate and a ducker each report two numbers, the key their detector heard and the reduction they decided on, and `meter_pair` draws both in one knob cell rather than taking two. They are one picture: a key crossing a threshold, and what follows from it. The detectors are linked anyway, one envelope over the key pair's peak and one gain applied to both channels, so there is exactly one of each to show and no per-channel bar to leave out. Two cells would also cost every dynamics box a knob of width, and the Lab's columns are a panel wide, which is four cells and no more.
+
+**The threshold is a hairline across the key track**, which is the whole reason the pair is worth drawing: setting a gate is reading a key against a threshold, and a bar without the line is a number the player still has to compare by eye against a knob two cells away. It is drawn last, over the fill, because a key sitting over its threshold is the state the tick exists for and a fill painted on top would hide the line in exactly that state. It is drawn only when the window holds it, the rule the zero line already followed, so a gate threshold below the floor shows no tick rather than one pinned to the bottom pretending to be a reading.
+
+`paint_bar` therefore takes the one level on its scale worth marking rather than assuming zero: zero on a level or a difference, the threshold on a key. One routine still draws every bar in the editor.
+
+**The two windows differ and both are the caller's.** A ducker's Amount stops at 24 dB and a gate's Range reaches 80, so a gate reads its reduction against the meter floor and everything else against `GR_FLOOR_DB`. That constant moved from the Flutter's panel into `meters.rs` when the gate and the ducker started wanting it, because the rest of the window policy was already there.
+
+### A bypassed detector still hears
+
+`Gate` and `Dynamics` follow their key whether or not they are in circuit, and the bypass stops at applying the gain. A player finds a threshold by watching the key against it, and at Ratio 1:1 or Duck 0 dB, which are the defaults, a detector that returned early would leave both bars dead until the device was already engaged. The signal is untouched either way and `--bin gate` prints the same figures to the digit, which is what says the change was to the gain path and not to the detector. `dsp-core/src/dynamics/README.md` carries the cost.

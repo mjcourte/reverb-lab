@@ -47,7 +47,7 @@ impl SwatchPage {
     /// The size the page was drawn for, which is still only a default.
     pub fn default_size(self) -> (u32, u32) {
         match self {
-            SwatchPage::Widgets => (520, 600),
+            SwatchPage::Widgets => (520, 1000),
             SwatchPage::Quad => (520, 760),
             SwatchPage::Grid => (880, 940),
             SwatchPage::Diagram => (1060, 1450),
@@ -97,10 +97,10 @@ pub fn render_swatch_png(
 /// The shared widgets, in each state they have.
 fn widgets(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
     use crate::editor::{
-        choice_row, knob, knob_switched, knobs, meter, section, steps, tinted, toggle, MeterOrigin,
-        Tint,
+        choice_row, knob, knob_switched, knobs, meter, meter_pair, section, steps, tinted, toggle,
+        Detector, MeterOrigin, Tint,
     };
-    use crate::meters::{BALANCE_RANGE_DB, METER_CEILING_DB, METER_FLOOR_DB};
+    use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
     use nice_plug::params::InternalParamMut;
 
     let free = crate::front::phaser::PhaserParams::default();
@@ -166,6 +166,66 @@ fn widgets(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
                 meter(ui, "Balance", 3.5, window, MeterOrigin::Centre);
                 meter(ui, "Balance", -7.2, window, MeterOrigin::Centre);
                 meter(ui, "Balance", 40.0, window, MeterOrigin::Centre);
+            });
+        },
+    );
+    // A detector's two readings in one cell, in the three states that differ: nothing
+    // heard, a key under the threshold with nothing taken off, and a key over it being
+    // reduced. The threshold is the same in all three, so what moves between them is the
+    // key against a fixed tick, which is how the pair is actually read.
+    section(
+        ui,
+        "meter_pair — a key, a threshold, a reduction",
+        None,
+        |ui| {
+            let key = (METER_FLOOR_DB, METER_CEILING_DB);
+            knobs(ui, |ui| {
+                meter_pair(
+                    ui,
+                    &Detector {
+                        label: "Silent",
+                        key_db: METER_FLOOR_DB,
+                        key_window: key,
+                        threshold_db: -30.0,
+                        reduction_db: 0.0,
+                        gr_window: (GR_FLOOR_DB, 0.0),
+                    },
+                );
+                meter_pair(
+                    ui,
+                    &Detector {
+                        label: "Under",
+                        key_db: -42.0,
+                        key_window: key,
+                        threshold_db: -30.0,
+                        reduction_db: 0.0,
+                        gr_window: (GR_FLOOR_DB, 0.0),
+                    },
+                );
+                meter_pair(
+                    ui,
+                    &Detector {
+                        label: "Over",
+                        key_db: -8.0,
+                        key_window: key,
+                        threshold_db: -30.0,
+                        reduction_db: -14.0,
+                        gr_window: (GR_FLOOR_DB, 0.0),
+                    },
+                );
+                // A threshold under the bar's own floor, which is reachable: the gate's
+                // goes to -80. No tick rather than one pinned to the bottom.
+                meter_pair(
+                    ui,
+                    &Detector {
+                        label: "Off scale",
+                        key_db: -8.0,
+                        key_window: key,
+                        threshold_db: -72.0,
+                        reduction_db: -3.0,
+                        gr_window: (METER_FLOOR_DB, 0.0),
+                    },
+                );
             });
         },
     );

@@ -8,11 +8,11 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     cell_width, cells, centred, choice, chrome, grid_row, knob, knob_enabled, knob_row,
-    knob_switched, knobs, meter, picker, pills, preset_menu, quad, section, sweep_view, tinted,
-    title, user_bank_row, MeterOrigin, QuadDial, QuadFit, Sweep, SweepVoice, Tint, UserBank,
-    KNOB_WIDTH, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    knob_switched, knobs, meter, meter_pair, picker, pills, preset_menu, quad, section, sweep_view,
+    tinted, title, user_bank_row, Detector, MeterOrigin, QuadDial, QuadFit, Sweep, SweepVoice,
+    Tint, UserBank, KNOB_WIDTH, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
-use crate::meters::BALANCE_RANGE_DB;
+use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::units::host_tempo;
 use dsp_core::primitives::multitap::MAX_TAPS;
 use nice_plug::context::gui::GuiContext;
@@ -112,6 +112,20 @@ pub fn panel(
                         let ducking = p.duck_amount.value() > 0.0;
                         knob_enabled(ui, "Threshold", &p.duck_threshold, setter, ducking);
                         knob_enabled(ui, "Release", &p.duck_release, setter, ducking);
+                        // The fourth cell of the row the knobs sit in, because what it
+                        // reports is what they set. The key reads whether or not Duck is
+                        // up, so it is not greyed with the two that are.
+                        meter_pair(
+                            ui,
+                            &Detector {
+                                label: "Duck",
+                                key_db: p.meters.duck.level_db(),
+                                key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                                threshold_db: p.duck_threshold.value(),
+                                reduction_db: p.meters.duck.reduction_db(),
+                                gr_window: (GR_FLOOR_DB, 0.0),
+                            },
+                        );
                     });
                 });
 

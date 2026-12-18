@@ -147,6 +147,15 @@ impl Gate {
         self.gain
     }
 
+    /// What the detector is hearing, as a linear amplitude, for a meter.
+    ///
+    /// The key the threshold is compared against, so a panel drawing this beside the
+    /// threshold is showing the comparison the gate itself makes.
+    #[inline]
+    pub fn key_level(&self) -> f32 {
+        self.detector.value()
+    }
+
     #[inline]
     pub fn is_open(&self) -> bool {
         self.open
@@ -157,15 +166,20 @@ impl Gate {
     /// point of keeping them separate.
     #[inline]
     pub fn process_sample(&mut self, l: f32, r: f32, key_l: f32, key_r: f32) -> (f32, f32) {
-        if self.ratio <= BYPASS_RATIO {
-            self.gain = 1.0;
-            return (l, r);
-        }
-
         // One detector over both channels, so the gain is common and the image cannot
         // move when the gate opens.
         let key = key_l.abs().max(key_r.abs());
         let env = self.detector.follow(key);
+
+        // The bypass stops at the gain, not at the detector: a threshold is set by
+        // reading the key against it, and a key that only arrived once the ratio was up
+        // would have to be found in the dark. The pair returns untouched either way, and
+        // the open/hold state is left where it stood, there being nothing to hold open.
+        // `README.md`.
+        if self.ratio <= BYPASS_RATIO {
+            self.gain = 1.0;
+            return (l, r);
+        }
 
         if env >= self.open_level {
             self.open = true;
@@ -238,6 +252,28 @@ mod tests {
             assert_eq!(l, s);
             assert_eq!(r, -s);
         }
+    }
+
+    /// A bypassed gate still hears, so the threshold can be found before the ratio is up.
+    ///
+    /// Two claims in one test, and both matter: the detector has followed the key, and
+    /// the pair came back bit-identical while it did.
+    #[test]
+    fn the_key_still_reads_while_the_gate_is_bypassed() {
+        let mut g = Gate::new(SR);
+        g.set_ratio(BYPASS_RATIO);
+        let level = db_to_lin(-12.0);
+        for k in 0..(SR as usize / 10) {
+            let s = if k % 2 == 0 { level } else { -level };
+            let (l, r) = g.process_sample(s, -s, s, -s);
+            assert_eq!((l, r), (s, -s), "a bypassed gate touched the signal");
+        }
+        let key_db = lin_to_db(g.key_level());
+        assert!(
+            (key_db + 12.0).abs() < 0.5,
+            "the key read {key_db} dB where the source was at -12 dB"
+        );
+        assert_eq!(g.gain(), 1.0);
     }
 
     #[test]

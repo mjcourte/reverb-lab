@@ -13,7 +13,7 @@ use nice_plug_egui::{
 use std::sync::Arc;
 
 use super::chrome::{chrome, column, panel, section};
-use super::meter::{meter, MeterOrigin};
+use super::meter::{meter, meter_pair, Detector, MeterOrigin};
 use super::metrics::*;
 use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
 use super::theme::{tinted, Tint};
@@ -23,7 +23,7 @@ use super::widgets::{
     KNOB_WIDTH,
 };
 use crate::front::lab;
-use crate::meters::BALANCE_RANGE_DB;
+use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::{LateGroup, TailGroup};
 use crate::{presets, LabParams};
 use dsp_core::Lfo;
@@ -192,6 +192,19 @@ pub(crate) fn layout(
                             knob(ui, "Swell", &p.dynamics.swell, setter);
                             knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
                             knob(ui, "Release", &p.dynamics.duck_release, setter);
+                            // Onto a second row, four knobs being the whole of one here:
+                            // a column is a panel wide and a panel is four cells.
+                            meter_pair(
+                                ui,
+                                &Detector {
+                                    label: "Duck",
+                                    key_db: p.meters.duck.level_db(),
+                                    key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                                    threshold_db: p.dynamics.duck_threshold.value(),
+                                    reduction_db: p.meters.duck.reduction_db(),
+                                    gr_window: (GR_FLOOR_DB, 0.0),
+                                },
+                            );
                         });
                     });
 
@@ -322,6 +335,20 @@ pub(crate) fn layout(
                             knob(ui, "Attack", &p.gate.gate_attack, setter);
                             knob(ui, "Hold", &p.gate.gate_hold, setter);
                             knob(ui, "Release", &p.gate.gate_release, setter);
+                            // The seventh cell of a run that already wrapped at four, so
+                            // it costs the column nothing. Its reduction reads to the
+                            // meter floor, Range reaching 80 dB (`crate::meters`).
+                            meter_pair(
+                                ui,
+                                &Detector {
+                                    label: "Gate",
+                                    key_db: p.meters.gate.level_db(),
+                                    key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                                    threshold_db: p.gate.gate_threshold.value(),
+                                    reduction_db: p.meters.gate.reduction_db(),
+                                    gr_window: (METER_FLOOR_DB, 0.0),
+                                },
+                            );
                         });
                     });
 

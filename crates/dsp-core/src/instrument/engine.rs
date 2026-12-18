@@ -370,6 +370,10 @@ impl Engine {
         &mut self.tank
     }
 
+    pub fn gate(&self) -> &Gate {
+        &self.gate
+    }
+
     pub fn gate_mut(&mut self) -> &mut Gate {
         &mut self.gate
     }

@@ -13,6 +13,7 @@ use crate::params::{
 };
 use crate::units::{delay_time_ms, MAX_MOD_DEPTH_MS};
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
+use dsp_core::util::lin_to_db;
 use dsp_core::{Engine, Settings};
 use nice_plug::prelude::*;
 
@@ -321,6 +322,25 @@ impl EngineState {
         let (left, right) = channels.split_at_mut(1);
         self.engine
             .process_in_place(&routing, &mut left[0][..n], &mut right[0][..n]);
+
+        // What the two detectors on the wet heard and what they did about it, taken at the
+        // end of the block as the compressor's reduction is. Both key on the dry, and both
+        // follow it whether or not they are in circuit, so the bars read while a player is
+        // still looking for the threshold.
+        let gate = self.engine.gate();
+        meters.gate.feed(
+            gate.key_level(),
+            lin_to_db(gate.gain()),
+            n,
+            self.sample_rate,
+        );
+        let duck = self.engine.dynamics();
+        meters.duck.feed(
+            duck.key_level(),
+            lin_to_db(duck.gain()),
+            n,
+            self.sample_rate,
+        );
 
         self.balance.observe_output(buffer, meters);
 

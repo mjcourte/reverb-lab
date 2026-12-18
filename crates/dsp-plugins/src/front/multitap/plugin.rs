@@ -7,6 +7,7 @@ use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::dynamics::follower::Dynamics;
 use dsp_core::instrument::engine::{BUTTERWORTH_Q, POST_HP_MIN_HZ, POST_LP_MAX_HZ};
+use dsp_core::util::lin_to_db;
 use dsp_core::{Biquad, DenormalGuard, StereoDelay};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditor;
@@ -204,6 +205,16 @@ impl Plugin for BitShopMultitap {
             left[k] = (self.dry.0[k] * (1.0 - mix) + wl * mix) * gain;
             right[k] = (self.dry.1[k] * (1.0 - mix) + wr * mix) * gain;
         }
+
+        // What the ducker heard and what it did about it, taken at the end of the block.
+        // The detector follows the dry whether or not Duck is up, so the key bar reads
+        // while a player is still looking for the threshold.
+        p.meters.duck.feed(
+            self.duck.key_level(),
+            lin_to_db(self.duck.gain()),
+            n,
+            self.sample_rate,
+        );
 
         self.balance.observe_output(buffer, &p.meters);
 
