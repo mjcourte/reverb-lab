@@ -40,7 +40,7 @@ pub(crate) const KNOB_TEXT_HEIGHT: f32 = 16.0;
 const KNOB_TRACK: f32 = 4.0;
 
 /// The row of end labels under the dial.
-const END_HEIGHT: f32 = 12.0;
+pub(crate) const END_HEIGHT: f32 = 12.0;
 
 /// How many knobs fit across a panel: `KNOBS_PER_ROW * KNOB_WIDTH` plus the spacing
 /// between them must stay inside `PANEL_WIDTH`, which the layout test checks.
@@ -87,6 +87,16 @@ const END_LIFT: f32 = 10.7;
 pub(crate) const KNOB_CELL_HEIGHT: f32 =
     KNOB_DIAMETER + END_HEIGHT + 2.0 * KNOB_TEXT_HEIGHT + 3.0 * KNOB_ROW_GAP - END_LIFT;
 
+/// Between the four dials of a quad, across and down.
+const QUAD_GAP: f32 = 4.0;
+
+/// How thick a quad's track is drawn.
+///
+/// Thinner than `KNOB_TRACK`, which at a tenth of this dial's radius would close the arc
+/// into a disc. Shrinking the dial without shrinking its stroke is what makes a
+/// miniaturised control read as a blob.
+const QUAD_TRACK: f32 = 2.5;
+
 /// A run of knobs, flowing into as many rows as they need.
 ///
 /// `horizontal_wrapped` rather than a hand-rolled grid: each knob allocates a fixed
@@ -103,6 +113,82 @@ pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
         body(ui);
     });
     ui.add_space(KNOB_ROW_GAP);
+}
+
+/// What a cell draws around its dial.
+///
+/// One spelling rather than a wrapper per combination, which is the move `select.rs`
+/// already made for the five ways of picking one of a set. A grid that carries its names
+/// on its edges wants a cell with no name; a quad wants the dial and the gestures with no
+/// cell at all. Both are this struct with a field changed, where each would otherwise be
+/// another near-copy of one function.
+#[derive(Clone, Copy)]
+pub(crate) struct KnobCell<'a> {
+    /// The name under the dial, where the cell carries it rather than an edge.
+    label: Option<&'a str>,
+    /// Whether the parameter's two ends are drawn under the dial.
+    ends: bool,
+    /// Whether the value readout is drawn.
+    value: bool,
+    /// A dial that is greyed out and will not move.
+    enabled: bool,
+    /// The switch in the dial's upper-left corner.
+    switch: Option<&'a BoolParam>,
+}
+
+impl<'a> KnobCell<'a> {
+    /// The whole cell: a name, a scale and a readout.
+    pub(crate) fn named(label: &'a str) -> Self {
+        KnobCell {
+            label: Some(label),
+            ends: true,
+            value: true,
+            enabled: true,
+            switch: None,
+        }
+    }
+
+    /// The same cell with no name, for a grid whose edges carry the names instead.
+    pub(crate) fn bare() -> Self {
+        KnobCell {
+            label: None,
+            ..KnobCell::named("")
+        }
+    }
+
+    pub(crate) fn enabled(self, enabled: bool) -> Self {
+        KnobCell { enabled, ..self }
+    }
+
+    pub(crate) fn ends(self, ends: bool) -> Self {
+        KnobCell { ends, ..self }
+    }
+
+    pub(crate) fn switch(self, switch: &'a BoolParam) -> Self {
+        KnobCell {
+            switch: Some(switch),
+            ..self
+        }
+    }
+
+    /// How tall this cell comes to.
+    ///
+    /// Stated as what a full cell costs less the parts it leaves out, rather than summed
+    /// from scratch: [`KNOB_CELL_HEIGHT`] is the figure the editor's height model is built
+    /// on, and a second sum beside it is a second thing to keep true.
+    pub(crate) const fn height(&self) -> f32 {
+        let mut h = KNOB_CELL_HEIGHT;
+        if self.label.is_none() {
+            h -= KNOB_TEXT_HEIGHT;
+        }
+        if !self.value {
+            h -= KNOB_TEXT_HEIGHT;
+        }
+        if !self.ends {
+            h -= END_HEIGHT - END_LIFT;
+        }
+        h
+    }
 }
 
 /// A knob, as the sixth primitive beside `row`, `toggle`, `choice`, `dropdown` and
@@ -126,8 +212,11 @@ pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 /// * **click the value to type one**, which is the expensive one and the reason this is
 ///   not thirty lines. The entry buffer lives in egui memory keyed by the widget's own id
 ///   *and its parameter's name*, so two knobs cannot share one. See [`entry_id`].
+///
+/// The gestures themselves are [`dial`], which is what a quad reaches for: four of them in
+/// one cell is four dials, not four knobs, and the part worth sharing is this list.
 pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
-    knob_enabled(ui, label, param, setter, true);
+    knob_cell(ui, param, setter, KnobCell::named(label));
 }
 
 /// A knob that is greyed out and will not move when `enabled` is false.
@@ -143,14 +232,13 @@ pub(crate) fn knob_enabled<P: Param>(
     setter: &ParamSetter,
     enabled: bool,
 ) {
-    knob_inner(ui, label, param, setter, enabled, None);
+    knob_cell(ui, param, setter, KnobCell::named(label).enabled(enabled));
 }
 
 /// One cell holding two parameters and the switch that picks between them.
 ///
-/// [`dual_knob`] with the switch brought inside the cell it governs. The delay's Sync is a
-/// row of its own because it speaks for two knobs at once; a sweep has one rate, so a row
-/// would put the cause a column away from the effect.
+/// The delay's Sync is a row of its own because it speaks for two knobs at once; a sweep
+/// has one rate, so a row would put the cause a column away from the effect.
 ///
 /// It costs no height: the dial is a circle in a square cell, so its upper corners are
 /// space the layout has already paid for, as [`knob_ends`] takes the lower two. Nothing
@@ -163,10 +251,11 @@ pub(crate) fn knob_switched<A: Param, B: Param>(
     switch: &BoolParam,
     setter: &ParamSetter,
 ) {
+    let spec = KnobCell::named(label).switch(switch);
     if switch.value() {
-        knob_inner(ui, label, on, setter, true, Some(switch));
+        knob_cell(ui, on, setter, spec);
     } else {
-        knob_inner(ui, label, off, setter, true, Some(switch));
+        knob_cell(ui, off, setter, spec);
     }
 }
 
@@ -179,8 +268,8 @@ pub(crate) fn knob_switched<A: Param, B: Param>(
 ///
 /// The dial is disabled while linked because the value it shows is then computed, and a
 /// knob that can be turned to a number the next repaint overwrites is worse than one that
-/// visibly cannot turn. The switch stays live, which is the whole reason `knob_inner`
-/// dims the cell *after* drawing it.
+/// visibly cannot turn. The switch stays live, which is the whole reason [`knob_cell`] dims the
+/// cell *after* drawing it.
 pub(crate) fn knob_linked<P: Param>(
     ui: &mut egui::Ui,
     label: &str,
@@ -188,24 +277,24 @@ pub(crate) fn knob_linked<P: Param>(
     link: &BoolParam,
     setter: &ParamSetter,
 ) {
-    knob_inner(ui, label, param, setter, !link.value(), Some(link));
+    let spec = KnobCell::named(label).enabled(!link.value()).switch(link);
+    knob_cell(ui, param, setter, spec);
 }
 
-fn knob_inner<P: Param>(
+/// One parameter in one cell, drawn to [`KnobCell`]'s description of it.
+pub(crate) fn knob_cell<P: Param>(
     ui: &mut egui::Ui,
-    label: &str,
     param: &P,
     setter: &ParamSetter,
-    enabled: bool,
-    switch: Option<&BoolParam>,
+    spec: KnobCell<'_>,
 ) {
     // A cell of exactly the size it will occupy, rather than a `vertical` that reports its
     // width only once its contents are in. `horizontal_wrapped` decides whether the next
     // widget fits before drawing it, so a container that cannot say how wide it is never
     // wraps: six knobs run a 378-point panel out to 480.
-    let cell = egui::vec2(KNOB_WIDTH, KNOB_CELL_HEIGHT);
+    let size = egui::vec2(KNOB_WIDTH, spec.height());
     let layout = egui::Layout::top_down(egui::Align::Center);
-    ui.allocate_ui_with_layout(cell, layout, |ui| {
+    ui.allocate_ui_with_layout(size, layout, |ui| {
         // Inside the cell, never around it: `add_enabled_ui` cannot say how wide it is
         // until its contents are in, so wrapping stops happening and a four-knob row runs
         // on to six. `every_section_panel_is_the_same_width` catches it.
@@ -227,77 +316,243 @@ fn knob_inner<P: Param>(
         // Before the cell is dimmed, which is why the dimming is down here: the switch is
         // often what would *undo* the dimming, so a disabled cell including it would be a
         // knob greyed out by a link with no way to unlink it.
-        if let Some(switch) = switch {
+        if let Some(switch) = spec.switch {
             corner_switch(ui, rect, response.id, switch, setter);
         }
-        if !enabled {
+        if !spec.enabled {
             ui.disable();
         }
 
-        let mut normalized = param.modulated_normalized_value();
+        dial(ui, rect, response, KNOB_TRACK, param, setter, spec.enabled);
 
-        // The wheel turns the knob under the pointer, with no click first. Taken before
-        // the drag arm because the two are independent: you can wheel a knob you are not
-        // holding, which is the point of it.
-        //
-        // The delta is zeroed once used, or the `ScrollArea` around the columns takes it
-        // as well and the whole panel slides while the knob turns.
-        // `enabled` has to gate these by hand: the response was taken when the cell was
-        // allocated, which is before `ui.disable()` above, so a disabled dial would still
-        // report a drag and move.
-        let wheel = if enabled && response.hovered() {
-            ui.ctx().input_mut(|i| {
-                let d = i.smooth_scroll_delta.y;
-                if d != 0.0 {
-                    i.smooth_scroll_delta.y = 0.0;
-                }
-                d
-            })
-        } else {
-            0.0
-        };
+        if spec.ends {
+            knob_ends(ui, param, END_LIFT);
+        }
+        if let Some(label) = spec.label {
+            ui.add_sized(
+                [KNOB_WIDTH, KNOB_TEXT_HEIGHT],
+                egui::Label::new(secondary(ui, label)).truncate(),
+            );
+        }
+        if spec.value {
+            knob_value(ui, param, setter, None);
+        }
+    });
+}
 
-        if !enabled {
-            // Nothing to apply.
-        } else if wheel != 0.0 {
-            let fine = ui.input(|i| i.modifiers.shift_only());
-            let travel = if fine { FINE_WHEEL } else { COARSE_WHEEL };
-            normalized = knob_step(normalized, wheel, travel);
-            // A wheel notch is a complete gesture rather than the middle of one: the
-            // host gets a begin and an end around each, which is what makes it record
-            // as a value change instead of as a drag that never finishes.
-            setter.begin_set_parameter(param);
-            setter.set_parameter_normalized(param, normalized);
-            setter.end_set_parameter(param);
-        } else if response.double_clicked()
-            || (response.clicked() && ui.input(|i| i.modifiers.command))
-        {
-            setter.begin_set_parameter(param);
-            setter.set_parameter_normalized(param, param.default_normalized_value());
-            setter.end_set_parameter(param);
-        } else if response.drag_started() {
-            setter.begin_set_parameter(param);
-        } else if response.dragged() {
-            // Vertical and inverted: up is more, which is what a physical knob does
-            // under a finger even though it is rotating.
-            let fine = ui.input(|i| i.modifiers.shift_only());
-            let travel = if fine { FINE_DRAG } else { COARSE_DRAG };
-            normalized = knob_step(normalized, -response.drag_delta().y, travel);
-            setter.set_parameter_normalized(param, normalized);
-        } else if response.drag_stopped() {
-            setter.end_set_parameter(param);
+/// One dial: the gestures, the clamp and the arc, at whatever size it is handed.
+///
+/// Separate from [`knob_cell`] because a quad has four of these and one cell, so the part they
+/// share is the gesture list on [`knob`] and not the labels around it. The rect is the
+/// caller's, since a dial in a quad is placed by the block it sits in rather than by a
+/// layout of its own.
+fn dial<P: Param>(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    response: egui::Response,
+    track: f32,
+    param: &P,
+    setter: &ParamSetter,
+    enabled: bool,
+) {
+    let mut normalized = param.modulated_normalized_value();
+
+    // The wheel turns the knob under the pointer, with no click first. Taken before
+    // the drag arm because the two are independent: you can wheel a knob you are not
+    // holding, which is the point of it.
+    //
+    // The delta is zeroed once used, or the `ScrollArea` around the columns takes it
+    // as well and the whole panel slides while the knob turns.
+    // `enabled` has to gate these by hand: the response was taken when the cell was
+    // allocated, which is before the caller's `ui.disable()`, so a disabled dial would
+    // still report a drag and move.
+    let wheel = if enabled && response.hovered() {
+        ui.ctx().input_mut(|i| {
+            let d = i.smooth_scroll_delta.y;
+            if d != 0.0 {
+                i.smooth_scroll_delta.y = 0.0;
+            }
+            d
+        })
+    } else {
+        0.0
+    };
+
+    if !enabled {
+        // Nothing to apply.
+    } else if wheel != 0.0 {
+        let fine = ui.input(|i| i.modifiers.shift_only());
+        let travel = if fine { FINE_WHEEL } else { COARSE_WHEEL };
+        normalized = knob_step(normalized, wheel, travel);
+        // A wheel notch is a complete gesture rather than the middle of one: the
+        // host gets a begin and an end around each, which is what makes it record
+        // as a value change instead of as a drag that never finishes.
+        setter.begin_set_parameter(param);
+        setter.set_parameter_normalized(param, normalized);
+        setter.end_set_parameter(param);
+    } else if response.double_clicked() || (response.clicked() && ui.input(|i| i.modifiers.command))
+    {
+        setter.begin_set_parameter(param);
+        setter.set_parameter_normalized(param, param.default_normalized_value());
+        setter.end_set_parameter(param);
+    } else if response.drag_started() {
+        setter.begin_set_parameter(param);
+    } else if response.dragged() {
+        // Vertical and inverted: up is more, which is what a physical knob does
+        // under a finger even though it is rotating.
+        let fine = ui.input(|i| i.modifiers.shift_only());
+        let travel = if fine { FINE_DRAG } else { COARSE_DRAG };
+        normalized = knob_step(normalized, -response.drag_delta().y, travel);
+        setter.set_parameter_normalized(param, normalized);
+    } else if response.drag_stopped() {
+        setter.end_set_parameter(param);
+    }
+
+    paint_knob(ui, rect, normalized, &response, track);
+    explain(response, param.name());
+}
+
+/// How much room a quad's four dials are given.
+///
+/// The question the swatch exists to answer, so both answers are drawable rather than one
+/// being chosen here by eye.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum QuadFit {
+    /// Exactly one knob cell. The block gives up what the lift gives a single dial, since
+    /// four small arcs do not leave one empty triangle under them, so the cell comes to
+    /// [`KNOB_CELL_HEIGHT`] and the editor's height model is untouched.
+    Tight,
+    /// The dial's own diameter, which costs the cell what a knob's scale is lifted by.
+    Roomy,
+}
+
+impl QuadFit {
+    /// How far across the block of four is.
+    pub(crate) const fn block(self) -> f32 {
+        match self {
+            QuadFit::Tight => KNOB_DIAMETER - END_LIFT,
+            QuadFit::Roomy => KNOB_DIAMETER,
+        }
+    }
+
+    /// One of the four dials.
+    pub(crate) const fn diameter(self) -> f32 {
+        (self.block() - QUAD_GAP) * 0.5
+    }
+
+    /// What the cell comes to, which is a knob's cell for [`QuadFit::Tight`].
+    pub(crate) const fn height(self) -> f32 {
+        KNOB_CELL_HEIGHT - (KNOB_DIAMETER - self.block()) + END_LIFT
+    }
+}
+
+/// One dial of a quad: what the readout calls it, the voice that lights it, and what it
+/// turns.
+pub(crate) struct QuadDial<'a, P: Param> {
+    pub(crate) name: &'a str,
+    pub(crate) tint: theme::Tint,
+    pub(crate) param: &'a P,
+}
+
+/// Four dials in one cell, each lit by its own voice.
+///
+/// Four taps in the width of one knob. What a cell holds once is shared: the name under
+/// the block, the scale, and a single readout. What is per dial is the arc and its colour,
+/// which is the association a tint already carries, so a quad under "Level" says four
+/// levels and which tap each belongs to.
+///
+/// The scale is drawn **once, from the first parameter**, and only where all four agree on
+/// their ends: four taps' levels are one range, where a row of sends and a row of times
+/// would not be. Where they disagree the space is taken and nothing is drawn, which is
+/// what [`ends_row`] already does for a parameter whose two ends format alike.
+///
+/// The readout names the dial it reports, because at rest it has to report one of four and
+/// a bare figure under a cell called "Level" does not say whose. Which dial that is
+/// follows the pointer and outlives it: the last one crossed is held in egui memory, keyed
+/// as an entry buffer is, by the scope and the cell's own name.
+///
+/// There is no corner switch. It lifts into the margin beside a dial that fills its cell,
+/// and four dials leave no such margin.
+pub(crate) fn quad<P: Param>(
+    ui: &mut egui::Ui,
+    label: &str,
+    dials: &[QuadDial<'_, P>; 4],
+    setter: &ParamSetter,
+    fit: QuadFit,
+) {
+    let size = egui::vec2(KNOB_WIDTH, fit.height());
+    let layout = egui::Layout::top_down(egui::Align::Center);
+    ui.allocate_ui_with_layout(size, layout, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.set_min_width(KNOB_WIDTH);
+        ui.set_max_width(KNOB_WIDTH);
+
+        let block = fit.block();
+        let (rect, response) =
+            ui.allocate_exact_size(egui::Vec2::splat(block), egui::Sense::hover());
+        // Centred in the cell, as a single dial is, so a quad stands in a row of knobs.
+        let rect = egui::Rect::from_center_size(
+            egui::pos2(ui.min_rect().center().x, rect.center().y),
+            rect.size(),
+        );
+
+        let shown = shown_dial(ui, response.id, label);
+        let diameter = fit.diameter();
+        let step = diameter + QUAD_GAP;
+        for (i, d) in dials.iter().enumerate() {
+            let at = rect.left_top() + egui::vec2((i % 2) as f32 * step, (i / 2) as f32 * step);
+            let small = egui::Rect::from_min_size(at, egui::Vec2::splat(diameter));
+            // `interact` rather than another allocation: the block above is what the cell
+            // paid for, and four allocations inside it would be four more.
+            let hit = ui.interact(small, response.id.with(i), egui::Sense::click_and_drag());
+            if hit.hovered() {
+                ui.memory_mut(|m| m.data.insert_temp(hover_id(response.id, label), i));
+            }
+            theme::tinted(ui, d.tint, |ui| {
+                dial(ui, small, hit, QUAD_TRACK, d.param, setter, true);
+            });
         }
 
-        paint_knob(ui, rect, normalized, &response);
-        explain(response, param.name());
+        // No lift: the gap under a small arc is a fraction of what a knob's leaves, and
+        // two arcs side by side leave two gaps rather than one space to sit in.
+        let lo = dials[0].param.normalized_value_to_string(0.0, false);
+        let hi = dials[0].param.normalized_value_to_string(1.0, false);
+        let agree = dials.iter().all(|d| {
+            d.param.normalized_value_to_string(0.0, false) == lo
+                && d.param.normalized_value_to_string(1.0, false) == hi
+        });
+        if agree {
+            ends_row(ui, trim_end(&lo), trim_end(&hi), 0.0);
+        } else {
+            ui.add_space(END_HEIGHT);
+        }
 
-        knob_ends(ui, param);
         ui.add_sized(
             [KNOB_WIDTH, KNOB_TEXT_HEIGHT],
             egui::Label::new(secondary(ui, label)).truncate(),
         );
-        knob_value(ui, param, setter);
+        let d = &dials[shown];
+        knob_value(ui, d.param, setter, Some(d.name));
     });
+}
+
+/// Which of a quad's four dials the readout is speaking for.
+///
+/// The one the pointer last crossed, and the first until it has crossed any: a readout
+/// that emptied when the pointer left would be blank most of the time, and one that kept
+/// no memory would jump back to the same dial after every pass across the cell.
+fn shown_dial(ui: &egui::Ui, scope: egui::Id, label: &str) -> usize {
+    ui.memory(|m| m.data.get_temp(hover_id(scope, label)))
+        .unwrap_or(0usize)
+        .min(3)
+}
+
+/// Where a quad remembers which dial it is reporting.
+///
+/// The cell's own name as well as the scope, for the reason [`entry_id`] gives: two quads
+/// drawn in one row would otherwise be one widget as far as memory is concerned.
+fn hover_id(scope: egui::Id, label: &str) -> egui::Id {
+    scope.with(("quad-shown", label))
 }
 
 /// The two end values, under the knob and flanking it.
@@ -311,17 +566,18 @@ fn knob_inner<P: Param>(
 ///
 /// The unit is left off. It is on the value readout directly below, and twice in a
 /// 72-point column is noise rather than information.
-fn knob_ends<P: Param>(ui: &mut egui::Ui, param: &P) {
-    // Up into the dial's own lower corners, which the arc's gap leaves empty. `end_lift`
-    // is shared with the height model, which has to agree.
-    let lift = END_LIFT;
-
+fn knob_ends<P: Param>(ui: &mut egui::Ui, param: &P, lift: f32) {
     let lo = param.normalized_value_to_string(0.0, false);
     let hi = param.normalized_value_to_string(1.0, false);
-    // `100.0` and `0.0` on a scale are two characters of precision nobody asked for; the
-    // readout below keeps its decimal because that one is a value.
-    let lo = lo.strip_suffix(".0").unwrap_or(&lo);
-    let hi = hi.strip_suffix(".0").unwrap_or(&hi);
+    ends_row(ui, trim_end(&lo), trim_end(&hi), lift);
+}
+
+/// A scale's two numbers, flanking whatever sits above them.
+///
+/// `lift` raises them into the dial's own lower corners, which the arc's gap leaves empty,
+/// and is the caller's because a quad's four small arcs do not leave the same gap a single
+/// dial does. It is shared with the height model, which has to agree.
+fn ends_row(ui: &mut egui::Ui, lo: &str, hi: &str, lift: f32) {
     ui.add_space(-lift);
     // A parameter whose ends format the same way has nothing to say here. Freeze and the
     // mutes are the obvious case, but a percentage rounded to no decimals can do it too.
@@ -345,6 +601,14 @@ fn knob_ends<P: Param>(ui: &mut egui::Ui, param: &P) {
             });
         }
     });
+}
+
+/// A scale's number without its trailing decimal.
+///
+/// `100.0` and `0.0` on a scale are two characters of precision nobody asked for; the
+/// readout under a dial keeps its decimal, that one being a value rather than a bound.
+fn trim_end(text: &str) -> &str {
+    text.strip_suffix(".0").unwrap_or(text)
 }
 
 /// One nudge of a knob, as a normalized position.
@@ -374,7 +638,7 @@ fn entry_id(scope: egui::Id, name: &str) -> egui::Id {
 /// Separate from `knob` because the entry state machine is the whole of it: the buffer has
 /// to survive between frames, be addressed by this widget and no other, and be abandoned on
 /// Escape without writing anything.
-fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
+fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter, names: Option<&str>) {
     let id = entry_id(ui.scope_id(), param.name());
     let editing: Option<String> = ui.memory(|m| m.data.get_temp(id));
 
@@ -404,6 +668,13 @@ fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
         }
         None => {
             let shown = param.normalized_value_to_string(param.modulated_normalized_value(), true);
+            // A quad's readout speaks for whichever of its four dials the pointer last
+            // crossed, so it says which one. A knob's speaks for the dial above it and
+            // has nothing to add.
+            let shown = match names {
+                Some(name) => format!("{name} {shown}"),
+                None => shown,
+            };
             // Truncated rather than wrapped. A value that wraps makes its cell taller
             // than the others in the row, and the whole row of knobs stops lining up:
             // the offsets read "0.0 % of time", which is two lines at this width.
@@ -412,7 +683,9 @@ fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
                 egui::Button::new(secondary(ui, &shown)).truncate(),
             );
             if label.clicked() {
-                ui.memory_mut(|m| m.data.insert_temp(id, shown));
+                let typed =
+                    param.normalized_value_to_string(param.modulated_normalized_value(), true);
+                ui.memory_mut(|m| m.data.insert_temp(id, typed));
             }
         }
     }
@@ -423,7 +696,13 @@ fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter) {
 /// The gap at the bottom is deliberate and is what makes a knob readable at a glance:
 /// with a full circle there is no "off", and the eye has nothing to measure the pointer
 /// against. `KNOB_GAP_TURNS` is the fraction of a turn left open.
-fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui::Response) {
+fn paint_knob(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    normalized: f32,
+    response: &egui::Response,
+    track: f32,
+) {
     use std::f32::consts::TAU;
 
     let painter = ui.painter_at(rect.expand(2.0));
@@ -452,7 +731,7 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
     arc(
         start,
         start + sweep,
-        KNOB_TRACK,
+        track,
         radius,
         ui.visuals().widgets.inactive.bg_fill,
     );
@@ -466,7 +745,7 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
         // rather than only that it moves more than one. `theme.rs` has the argument.
         let tint = theme::current();
         let bands = tint.as_ref().map_or(1, |t| t.bands().len());
-        let width = KNOB_TRACK / bands as f32;
+        let width = track / bands as f32;
         for band in 0..bands {
             // The one colour here that is not already a widget visual, so it is the one
             // that has to be greyed by hand: `interact` hands back the disabled set for
@@ -481,14 +760,14 @@ fn paint_knob(ui: &egui::Ui, rect: egui::Rect, normalized: f32, response: &egui:
                 ui.visuals().gray_out(colour)
             };
             // Outermost band first, each one sitting inside the last.
-            let at = radius + KNOB_TRACK * 0.5 - width * (band as f32 + 0.5);
+            let at = radius + track * 0.5 - width * (band as f32 + 0.5);
             arc(start, end, width, at, colour);
         }
     }
 
     // The pointer stops short of the track so the two do not merge into a blob at the
     // small end of the size range.
-    let tip = centre + egui::vec2(end.cos(), end.sin()) * (radius - KNOB_TRACK);
+    let tip = centre + egui::vec2(end.cos(), end.sin()) * (radius - track);
     painter.line_segment(
         [centre + (tip - centre) * 0.35, tip],
         egui::Stroke::new(2.0, visuals.fg_stroke.color),
@@ -569,6 +848,85 @@ mod tests {
         // And the labels stay inside the dial: a lift past the arc's end would put the
         // scale over the stroke rather than in the gap under it.
         const { assert!(END_LIFT > 0.0 && END_LIFT < KNOB_DIAMETER * 0.5) };
+    }
+}
+
+#[cfg(test)]
+mod quad_tests {
+    use super::*;
+    use crate::headless::frame_with;
+
+    /// A tight quad stands in a row of knobs without changing what a row costs.
+    ///
+    /// Measured from a frame rather than asserted from the constants: the whole claim is
+    /// about what egui lays out, and a model of a layout is only cheaper than the layout
+    /// where the layout cannot surprise you. Break the block's size and the height moves
+    /// off the cell, which is the editor's height model quietly wrong about every row the
+    /// widget is used in.
+    #[test]
+    fn a_tight_quad_is_exactly_one_knob_cell() {
+        let p = crate::front::phaser::PhaserParams::default();
+        let drawn = |fit: QuadFit| {
+            let dials = [
+                QuadDial {
+                    name: "A",
+                    tint: theme::Tint::voice(0),
+                    param: &p.depth,
+                },
+                QuadDial {
+                    name: "B",
+                    tint: theme::Tint::voice(1),
+                    param: &p.depth,
+                },
+                QuadDial {
+                    name: "C",
+                    tint: theme::Tint::voice(2),
+                    param: &p.depth,
+                },
+                QuadDial {
+                    name: "D",
+                    tint: theme::Tint::voice(3),
+                    param: &p.depth,
+                },
+            ];
+            let (_, out, size) = frame_with((400.0, 400.0), |ui, setter| {
+                quad(ui, "Level", &dials, setter, fit);
+            });
+            let mut textures = out.textures_delta;
+            textures.clear();
+            size
+        };
+
+        // Against a knob drawn through the same harness, not against the constant: what
+        // is claimed is that the two cells are the same, and a figure of their own tells
+        // the two apart from whatever a bare frame adds to both.
+        let (_, out, cell) = frame_with((400.0, 400.0), |ui, setter| {
+            knob(ui, "Level", &p.depth, setter);
+        });
+        let mut textures = out.textures_delta;
+        textures.clear();
+
+        let tight = drawn(QuadFit::Tight);
+        assert!(
+            (tight.x - cell.x).abs() < 1.0,
+            "a quad came to {} points wide against a knob cell's {}",
+            tight.x,
+            cell.x
+        );
+        assert!(
+            (tight.y - cell.y).abs() < 1.0,
+            "a tight quad came to {} points tall against a knob cell's {}",
+            tight.y,
+            cell.y
+        );
+        // And the roomy one costs exactly what a knob's scale is lifted by, which is the
+        // whole of the trade the two fits are there to show.
+        let roomy = drawn(QuadFit::Roomy);
+        assert!(
+            (roomy.y - tight.y - END_LIFT).abs() < 1.0,
+            "a roomy quad is {} points taller than a tight one, where the lift is {END_LIFT}",
+            roomy.y - tight.y
+        );
     }
 }
 

@@ -11,7 +11,7 @@
 //! | `lab` | one frame of the Lab's panel, and that frame as a PNG |
 //! | `front` | the twelve panels that are not views of the Lab |
 //! | `text` | every string a panel can put on screen |
-//! | `swatch` | every state of one widget, side by side |
+//! | `swatch` | every state of one widget, side by side, and the sketches |
 //!
 //! `README.md`.
 
@@ -25,5 +25,5 @@ pub(crate) mod text;
 
 pub use front::FrontEnd;
 pub use lab::{frame, frame_with, render_png};
-pub use swatch::render_swatch_png;
+pub use swatch::{render_swatch_png, SwatchPage};
 pub use text::drawable_text;

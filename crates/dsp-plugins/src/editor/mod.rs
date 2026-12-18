@@ -5,7 +5,7 @@
 //! | `metrics` | every size, and the height model the window comes from |
 //! | `theme` | every colour, and the `Visuals` the panels read them through |
 //! | `chrome` | the window, the ground, and the box a run of rows sits in |
-//! | `layout` | a row of sections ending level, and a centred run |
+//! | `layout` | a row of sections ending level, a centred run, and a grid that labels its edges |
 //! | `widgets` | the controls a parameter gets |
 //! | `lab` | the Lab's panel, and the editor that opens it |
 //! | `meter` | a level, a reduction, a difference: one bar in a knob's cell |
@@ -35,8 +35,8 @@ pub use userbank::UserBank;
 
 pub(crate) use chrome::{chrome, measuring, section, title, while_measuring};
 pub(crate) use lab::{late_mod_traces, layout};
-pub(crate) use layout::grid_row;
 pub(crate) use layout::{centred, section_row};
+pub(crate) use layout::{grid_row, knob_grid, Edge, Grid};
 pub(crate) use meter::{meter, MeterOrigin};
 pub use metrics::WINDOW;
 pub(crate) use metrics::{
@@ -48,8 +48,8 @@ pub(crate) use sweep::{sweep_view, Sweep, SweepVoice};
 pub(crate) use theme::{tinted, visuals, Tint};
 pub(crate) use userbank::user_bank_row;
 pub(crate) use widgets::{
-    choice, choice_row, group, knob, knob_enabled, knob_linked, knob_switched, knobs, picker,
-    pills, preset_menu, steps, toggle, KNOB_WIDTH,
+    choice, choice_row, group, knob, knob_cell, knob_enabled, knob_linked, knob_switched, knobs,
+    picker, pills, preset_menu, quad, steps, toggle, KnobCell, QuadDial, QuadFit, KNOB_WIDTH,
 };
 
 // Reached only by a front end's own tests, which measure a layout rather than model it.

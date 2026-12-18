@@ -2,11 +2,13 @@
 //!
 //!     cargo xtask bundle dsp-plugins --release   target/bundled/<name>.{vst3,clap}
 //!     cargo xtask render [WIDTHxHEIGHT]          target/render/editor.png
+//!     cargo xtask render swatch[:PAGE]           target/render/swatches/<page>.png
 //!
 //! The `.vst3` is a proper VST3 bundle directory and the `.clap` sits alongside it. The
 //! `<name>` is read from `bundler.toml` at the workspace root rather than taken from the
 //! package, so it is not spelled here a second time (ADR-0055).
 
+use dsp_plugins::headless::SwatchPage;
 use std::path::Path;
 
 fn main() -> nice_plug_xtask::Result<()> {
@@ -33,13 +35,17 @@ fn render() -> nice_plug_xtask::Result<()> {
     // opens at, and a target, because what each front end shows is a layout question that
     // should not need a host to answer either (R48, ADR-0053).
     let mut front_end = None;
+    let mut swatch = None;
     let mut size = None;
     for arg in std::env::args().skip(2) {
-        if let Some(fe) = parse_front_end(&arg) {
-            front_end = Some(fe);
+        // Before the front ends, and before a size: an unrecognised argument falls
+        // through to `parse_size` and errors, so a page's name has to be claimed here.
+        if let Some(page) = SwatchPage::parse(&arg) {
+            swatch = Some(page);
             continue;
         }
-        if arg == "swatch" {
+        if let Some(fe) = parse_front_end(&arg) {
+            front_end = Some(fe);
             continue;
         }
         size = Some(parse_size(&arg)?);
@@ -54,11 +60,14 @@ fn render() -> nice_plug_xtask::Result<()> {
     // being replaced by; `lab:delay` asks for the column.
     // `swatch` is not a plugin: it is the shared widgets on their own, which is how a
     // change to one is looked at without rebuilding a front end that happens to use it.
-    if std::env::args().skip(2).any(|a| a == "swatch") {
-        let size = size.unwrap_or((520, 600));
-        let (w, h, png) = dsp_plugins::headless::render_swatch_png(size)
-            .map_err(|e| anyhow::anyhow!("rendering the swatch failed: {e}"))?;
-        let path = out.join("swatch.png");
+    // A page is `swatch:<name>`, as `lab:delay` names one of the Lab's columns.
+    if let Some(page) = swatch {
+        let swatches = out.join("swatches");
+        std::fs::create_dir_all(&swatches)?;
+        let size = size.unwrap_or_else(|| page.default_size());
+        let (w, h, png) = dsp_plugins::headless::render_swatch_png(page, size)
+            .map_err(|e| anyhow::anyhow!("rendering the {} swatch failed: {e}", page.label()))?;
+        let path = swatches.join(format!("{}.png", page.label()));
         std::fs::write(&path, &png)?;
         println!("{} - {w}x{h}, {} KiB", path.display(), png.len() / 1024);
         return Ok(());
