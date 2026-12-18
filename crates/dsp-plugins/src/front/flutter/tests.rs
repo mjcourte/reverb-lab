@@ -323,6 +323,6 @@ fn the_waveform_picture_moves_with_the_sweep_shut() {
 #[test]
 fn the_meters_open_with_nothing_to_report() {
     let p = FlutterParams::default();
-    assert_eq!(p.meters.output.level_db(), crate::meters::METER_FLOOR_DB);
-    assert_eq!(p.meters.output.reduction_db(), 0.0);
+    assert_eq!(p.meters.comp.level_db(), crate::meters::METER_FLOOR_DB);
+    assert_eq!(p.meters.comp.reduction_db(), 0.0);
 }

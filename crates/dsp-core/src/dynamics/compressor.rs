@@ -201,6 +201,14 @@ impl Compressor {
         self.gr_db
     }
 
+    /// What the detector is hearing, as a linear amplitude, for a meter: the level the
+    /// threshold is compared against. It reads at a ratio of one too, since the detector
+    /// runs whether or not the curve is flat.
+    #[inline]
+    pub fn key_level(&self) -> f32 {
+        self.detector.value()
+    }
+
     /// The release time currently in force, in seconds, flutter included.
     pub fn release_now_secs(&self) -> f32 {
         let octaves = self.flutter_depth * FLUTTER_OCTAVES * self.lfo.value();
@@ -316,6 +324,30 @@ mod tests {
     }
 
     /// The static curve is what a compressor's ratio means.
+    /// A threshold is set by watching the key against it, and Ratio 1:1 is where a
+    /// player starts, so the key has to read there while nothing is taken off.
+    #[test]
+    fn the_key_reads_at_a_ratio_of_one() {
+        let mut comp = Compressor::new(48_000.0);
+        comp.set_ratio(BYPASS_RATIO);
+        // A square rather than a sine: the detector's release is short enough to follow a
+        // sine down between peaks, and the key is read at whatever sample a block ends on.
+        let level = db_to_lin(-12.0);
+        for k in 0..4800 {
+            let s = if k % 2 == 0 { level } else { -level };
+            assert_eq!(
+                comp.process_sample(s, -s),
+                (s, -s),
+                "a ratio of one touched it"
+            );
+        }
+        let key_db = lin_to_db(comp.key_level());
+        assert!(
+            (key_db + 12.0).abs() < 0.5,
+            "the key read {key_db} dB where the source peaked at -12 dB"
+        );
+    }
+
     #[test]
     fn a_level_over_the_threshold_is_reduced_by_the_ratio() {
         let mut comp = Compressor::new(48_000.0);
