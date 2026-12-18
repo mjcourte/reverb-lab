@@ -15,6 +15,8 @@ pub enum SwatchPage {
     Quad,
     /// A grid that names each axis on its own edge. `editor/layout.rs`.
     Grid,
+    /// The delay line as a picture, at the worst case the suite holds. `editor/diagram.rs`.
+    Diagram,
 }
 
 impl SwatchPage {
@@ -24,6 +26,7 @@ impl SwatchPage {
             "swatch" => Some(SwatchPage::Widgets),
             "swatch:quad" => Some(SwatchPage::Quad),
             "swatch:grid" => Some(SwatchPage::Grid),
+            "swatch:diagram" => Some(SwatchPage::Diagram),
             _ => None,
         }
     }
@@ -37,6 +40,7 @@ impl SwatchPage {
             SwatchPage::Widgets => "widgets",
             SwatchPage::Quad => "quad",
             SwatchPage::Grid => "grid",
+            SwatchPage::Diagram => "diagram",
         }
     }
 
@@ -46,13 +50,15 @@ impl SwatchPage {
             SwatchPage::Widgets => (520, 600),
             SwatchPage::Quad => (520, 620),
             SwatchPage::Grid => (880, 940),
+            SwatchPage::Diagram => (1060, 1450),
         }
     }
 }
 
 /// One page of widgets, as a PNG.
 ///
-/// `cargo xtask render swatch`, and `swatch:quad` or `swatch:grid` for the two sketches. A
+/// `cargo xtask render swatch`, and `swatch:quad`, `swatch:grid` or `swatch:diagram` for the
+/// sketches. A
 /// control whose appearance depends on another control's value cannot be judged from a
 /// panel render, which shows one state per picture, and a panel costs a rebuild of the
 /// front end that holds it. This draws the states together and belongs to no plugin, so
@@ -75,6 +81,7 @@ pub fn render_swatch_png(
             SwatchPage::Widgets => widgets(ui, setter),
             SwatchPage::Quad => quads(ui, setter),
             SwatchPage::Grid => grids(ui, setter),
+            SwatchPage::Diagram => diagrams(ui),
         });
     });
 
@@ -383,6 +390,215 @@ fn grids(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
             knob_cell(ui, pick(d, a), setter, KnobCell::bare().ends(false));
         });
     });
+}
+
+/// The delay line as a picture, at the worst case the suite holds.
+///
+/// Two lines of four taps is the Mega Delay, and every question the arrangement raises is a
+/// question about that panel: eight arrivals, the repeats behind them, and four colours
+/// shared between two grids. A box per question, because what has to be settled is which
+/// reading survives at the width a panel has, not whether either can be drawn at all.
+fn diagrams(ui: &mut egui::Ui) {
+    use crate::editor::{cells, delay_line, section, Axis, Diagram};
+
+    /// Long enough for three laps of the short line and one of the long one.
+    const SPAN_MS: f32 = 1800.0;
+    const LAPS: usize = 3;
+
+    let wide = cells(8, 2);
+    let narrow = cells(4, 2);
+    let spec = |size, axis, laps, labels| Diagram {
+        size,
+        span_ms: SPAN_MS,
+        axis,
+        laps,
+        labels,
+    };
+
+    let p = sketch_engines();
+    let bpm = crate::units::host_tempo(&p.tempo);
+    let line = ["D1T1", "D1T2", "D1T3", "D1T4"];
+    let other = ["D2T1", "D2T2", "D2T3", "D2T4"];
+    let taps = ["T1", "T2", "T3", "T4"];
+
+    let (a, b) = (tap_marks(&p.a, bpm, &line), tap_marks(&p.b, bpm, &other));
+    let (a_short, b_short) = (tap_marks(&p.a, bpm, &taps), tap_marks(&p.b, bpm, &taps));
+    let both = [tap_line("D1", &p.a, bpm, &a), tap_line("D2", &p.b, bpm, &b)];
+    let short = [
+        tap_line("D1", &p.a, bpm, &a_short),
+        tap_line("D2", &p.b, bpm, &b_short),
+    ];
+
+    // The image gets the axis: an arrival sits where it is heard and its level is its size
+    // and its weight. Both widths, because what is in doubt is not whether it draws but
+    // whether it still reads at the width a panel has beside a grid.
+    section(
+        ui,
+        "delay line — the image on the y axis, wide then at a panel's width",
+        None,
+        |ui| {
+            ui.horizontal_top(|ui| {
+                delay_line(ui, &both, &spec(wide, Axis::Pan, LAPS, false));
+                delay_line(ui, &both, &spec(narrow, Axis::Pan, LAPS, false));
+            });
+        },
+    );
+
+    // The level gets it instead, and the image becomes a lean off each mark. The same eight
+    // arrivals, so the two sections are one layout under two readings.
+    section(
+        ui,
+        "delay line — the level on the y axis, the image as a lean",
+        None,
+        |ui| {
+            ui.horizontal_top(|ui| {
+                delay_line(ui, &both, &spec(wide, Axis::Level, LAPS, false));
+                delay_line(ui, &both, &spec(narrow, Axis::Level, LAPS, false));
+            });
+        },
+    );
+
+    // A box per line, which is the other way out of two lines sharing four colours: it costs
+    // the panel a second box and gives back the register, every mark in its own box being
+    // the first line there and so a disc.
+    section(
+        ui,
+        "delay line — a box a line, under both readings",
+        None,
+        |ui| {
+            ui.horizontal_top(|ui| {
+                delay_line(ui, &both[..1], &spec(narrow, Axis::Pan, LAPS, false));
+                delay_line(ui, &both[1..], &spec(narrow, Axis::Pan, LAPS, false));
+            });
+            ui.horizontal_top(|ui| {
+                delay_line(ui, &both[..1], &spec(narrow, Axis::Level, LAPS, false));
+                delay_line(ui, &both[1..], &spec(narrow, Axis::Level, LAPS, false));
+            });
+        },
+    );
+
+    // What the loop does with the pattern, which is the one thing in the picture that is not
+    // already a knob in the grid. Whether three laps of eight arrivals is a tail or a mess
+    // is the whole question.
+    section(
+        ui,
+        "feedback — the pattern alone, two laps, four",
+        None,
+        |ui| {
+            ui.horizontal_top(|ui| {
+                delay_line(ui, &both, &spec(narrow, Axis::Pan, 0, false));
+                delay_line(ui, &both, &spec(narrow, Axis::Pan, 2, false));
+                delay_line(ui, &both, &spec(narrow, Axis::Pan, 4, false));
+            });
+        },
+    );
+
+    // What naming the marks costs in text. Only the first lap is ever named, a ghost being
+    // the same tap a lap later, so this is eight words at the worst case and not twenty-four.
+    section(
+        ui,
+        "labels — none, the tap, the line and the tap",
+        None,
+        |ui| {
+            ui.horizontal_top(|ui| {
+                delay_line(ui, &both, &spec(narrow, Axis::Pan, LAPS, false));
+                delay_line(ui, &short, &spec(narrow, Axis::Pan, LAPS, true));
+                delay_line(ui, &both, &spec(narrow, Axis::Pan, LAPS, true));
+            });
+        },
+    );
+}
+
+/// What a panel would hand the picture: a mark per live tap, where its spacing puts it, in
+/// the colour its own column carries.
+///
+/// Through `engine_time` and `live_taps` rather than off the knobs, so the sketch and the
+/// panel resolve a time and a count the one way. The names are the caller's, which is what
+/// the labels section compares.
+fn tap_marks<'a>(
+    e: &crate::front::multitap::TapEngine,
+    bpm: f32,
+    names: &'a [&'a str],
+) -> Vec<crate::editor::Mark<'a>> {
+    use crate::editor::{Mark, Tint};
+    use crate::front::multitap::{engine_time, live_taps};
+
+    let time = engine_time(e, bpm);
+    e.taps()
+        .iter()
+        .take(live_taps(e))
+        .enumerate()
+        .map(|(i, (spacing, level, pan, ..))| Mark {
+            at_ms: time * (1.0 + spacing.value()),
+            level: level.value(),
+            pan: pan.value(),
+            tint: Tint::voice(i),
+            label: names[i],
+        })
+        .collect()
+}
+
+/// One engine as a line: its marks, and what its loop does with them.
+///
+/// A lap is the line's own time, which is where the feedback writes back, so the whole
+/// cluster arrives again a time later rather than each tap repeating at its own spacing.
+fn tap_line<'a>(
+    name: &'a str,
+    e: &crate::front::multitap::TapEngine,
+    bpm: f32,
+    marks: &'a [crate::editor::Mark<'a>],
+) -> crate::editor::Line<'a> {
+    crate::editor::Line {
+        name,
+        marks,
+        feedback: e.feedback.value(),
+        lap_ms: crate::front::multitap::engine_time(e, bpm),
+    }
+}
+
+/// Two engines set well apart, which is the worst case a delay picture has to hold.
+///
+/// Four taps each, at two times with two feedbacks and two images, a short bright figure
+/// against a long one as `Near and Far` is. A default engine has one tap at unity and three
+/// silent, which draws a single dot and answers none of the questions above.
+fn sketch_engines() -> crate::front::mega::MegaParams {
+    use nice_plug::params::InternalParamMut;
+
+    let p = crate::front::mega::MegaParams::default();
+    let engines = [
+        (
+            &p.a,
+            150.0,
+            0.55,
+            [0.0, 0.6, 1.4, 2.2],
+            [1.0, 0.7, 0.45, 0.3],
+            [-0.9, -0.3, 0.4, 0.95],
+        ),
+        (
+            &p.b,
+            420.0,
+            0.40,
+            [0.0, 0.5, 1.1, 1.7],
+            [0.85, 0.6, 0.4, 0.2],
+            [0.8, 0.15, -0.5, -1.0],
+        ),
+    ];
+    for (e, time, feedback, spacings, levels, pans) in engines {
+        // SAFETY: there is no host here and nothing is listening, which is the whole of
+        // what the unsafety is about, a parameter moved without telling one.
+        unsafe {
+            e.time._internal_set_plain_value(time);
+            e.feedback._internal_set_plain_value(feedback);
+        }
+        for (i, tap) in e.taps().iter().enumerate() {
+            unsafe {
+                tap.0._internal_set_plain_value(spacings[i]);
+                tap.1._internal_set_plain_value(levels[i]);
+                tap.2._internal_set_plain_value(pans[i]);
+            }
+        }
+    }
+    p
 }
 
 /// Four taps set apart from each other, so every arc in a sketch is a different length.
