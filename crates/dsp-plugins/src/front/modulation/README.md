@@ -26,7 +26,9 @@ Silent voices keep their place in the array. Closing the gap would move voice th
 
 There is no global depth. Each voice's knob is a share of Delay Time directly, so the reading means something on its own, and a sweep deeper than the time it is centred on, which would ask for a read position that does not exist, is not expressible.
 
-What goes round the feedback loop sweeps at the **deepest voice's** depth. The loop has one read and has to pick one, and the deepest is the only choice that never has a voice reaching somewhere the loop never went. Each voice's share is then taken against that, so every voice still lands where its own knob says. With every voice still, the base depth is zero and the delay does not move.
+What goes round the feedback loop sweeps at the **deepest heard voice's** depth. The loop has one read and has to pick one, and the deepest is the only choice that never has a voice reaching somewhere the loop never went. Each voice's share is then taken against that, so every voice still lands where its own knob says. With every voice still, the base depth is zero and the delay does not move.
+
+A silent voice reaches nowhere, so its depth is left out of that choice. That is what lets the panel grey out a silent voice's Pan, Depth and Phase, as the Multitap greys a silent tap's: counting it would leave a greyed Depth that still moved the loop. The level knobs always turn, being how a voice is brought in, and the dry's Bal goes grey with the dry.
 
 ## A flavour decides the mapping as well as the blocks
 

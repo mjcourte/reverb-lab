@@ -170,6 +170,22 @@ fn a_voice_at_no_level_is_off_and_is_not_drawn() {
     assert_eq!(taps[2].phase_turns, 0.5, "voice three moved down the array");
 }
 
+/// The panel greys a silent voice's Depth, so the depth must do nothing: the loop
+/// follows the deepest voice that is heard, and a deeper silent one does not move it.
+#[test]
+fn a_silent_voice_does_not_sweep_the_loop() {
+    let mut s = setting();
+    let heard = s.base_depth_ms();
+    s.voices[1] = (0.0, 0.0, 0.4, 0.5);
+    assert_eq!(
+        s.base_depth_ms(),
+        heard,
+        "a silent voice's depth moved the loop"
+    );
+    s.voices[1].0 = 0.5;
+    assert!(s.base_depth_ms() > heard, "a heard voice's depth did not");
+}
+
 /// The trace covers one whole cycle, so the curve closes rather than ending wherever
 /// the point count happened to land.
 #[test]
