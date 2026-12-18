@@ -33,8 +33,8 @@ fn the_phaser_front_end_owns_only_what_it_uses() {
         .collect();
 
     let mut expected = vec![
-        "phnotch", "phrate", "phsync", "phdiv", "phshape", "phskew", "phcentre", "phspan", "phfb",
-        "phdepth", "phphase", "outgain",
+        "phnotch", "phrate", "phsync", "phdiv", "phshape", "phskew", "phbias", "phjitter",
+        "phcentre", "phspan", "phfb", "phdepth", "phphase", "outgain",
     ];
     expected.sort_unstable();
     let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -93,6 +93,46 @@ fn every_shape_draws_a_cycle_that_closes() {
             );
         }
     }
+}
+
+/// Bias moves where the sweep rests and jitter unsettles it, through the cascade's own
+/// oscillator.
+///
+/// Read off `notch_trace`, which takes its oscillator from a `Phaser` that `configure`
+/// set up, so a setting that never reached the component would draw the plain sweep.
+/// Measured in octaves about the centre, because the sweep is geometric.
+#[test]
+fn bias_and_jitter_reach_the_sweep() {
+    let octaves = |s: &NotchSetting| -> Vec<f32> {
+        notch_trace(s).rows[0]
+            .iter()
+            .map(|hz| (hz / s.centre_hz).log2())
+            .collect()
+    };
+    let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+
+    let plain = octaves(&setting());
+    let mut s = setting();
+    s.bias = 0.8;
+    let up = mean(&octaves(&s));
+    s.bias = -0.8;
+    let down = mean(&octaves(&s));
+    let rest = mean(&plain);
+    assert!(
+        up > rest + 0.3 && down < rest - 0.3,
+        "bias left the sweep resting at {down:.2} and {up:.2} octaves against {rest:.2}"
+    );
+
+    let mut s = setting();
+    s.jitter = 1.0;
+    let moved = octaves(&s)
+        .iter()
+        .zip(&plain)
+        .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+    assert!(
+        moved > 0.1,
+        "jitter moved the sweep by {moved:.3} octaves at most"
+    );
 }
 
 /// No span is a parked cascade, and the picture says so with a straight line.
@@ -224,6 +264,8 @@ fn a_preset_written_out_reads_back_as_itself() {
             p.shape._internal_set_plain_value(preset.shape);
             p.rate._internal_set_plain_value(preset.rate_hz);
             p.skew._internal_set_plain_value(preset.skew);
+            p.bias._internal_set_plain_value(preset.bias);
+            p.jitter._internal_set_plain_value(preset.jitter);
             p.centre._internal_set_plain_value(preset.centre_hz);
             p.span._internal_set_plain_value(preset.span_octaves);
             p.feedback._internal_set_plain_value(preset.feedback);
@@ -258,9 +300,11 @@ fn a_preset_written_out_reads_back_as_itself() {
 fn every_preset_sits_inside_the_controls_own_ranges() {
     let p = PhaserParams::default();
     for preset in PRESETS {
-        let checks: [(&str, f32, &FloatParam); 7] = [
+        let checks: [(&str, f32, &FloatParam); 9] = [
             ("rate", preset.rate_hz, &p.rate),
             ("skew", preset.skew, &p.skew),
+            ("bias", preset.bias, &p.bias),
+            ("jitter", preset.jitter, &p.jitter),
             ("centre", preset.centre_hz, &p.centre),
             ("span", preset.span_octaves, &p.span),
             ("feedback", preset.feedback, &p.feedback),

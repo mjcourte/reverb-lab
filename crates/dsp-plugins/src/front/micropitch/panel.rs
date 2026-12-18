@@ -5,9 +5,9 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::voices::{detune_trace, voice_setting, VOICES};
 use crate::editor::{
-    cell_width, centred, chrome, group, knob, knob_row, knobs, meter, preset_menu, scope, section,
-    section_row, tinted, title, user_bank_row, MeterOrigin, Scope, Tint, Trace, UserBank,
-    PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    chrome, group, knob, knob_row, knobs, lfo_body, meter, preset_menu, scope, section,
+    section_row, tinted, title, user_bank_row, MeterOrigin, Osc, Scope, Tint, Trace, UserBank,
+    Wave, LFO, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
@@ -144,45 +144,56 @@ pub fn panel(
         // The picture is of the detunes themselves, signed, so a pair leaning opposite
         // ways is two curves either side of zero and the depth opens them out. Drawn
         // under the voices rather than beside them because it is about both of them.
-        section(ui, "Detune Drift", None, |ui| {
-            ui.vertical(|ui| {
-                let trace = detune_trace(&voice_setting(p));
-                let traces: Vec<Trace<'_>> = trace
-                    .voices
-                    .iter()
-                    .enumerate()
-                    // Both voices are the subject here: there are two of them and the
-                    // point is what they do to each other, so neither fades.
-                    .map(|(i, points)| Trace {
-                        weight: 1.0,
-                        ..Trace::voice(points, i)
-                    })
-                    .collect();
-                scope(
-                    ui,
-                    &traces,
-                    &Scope {
-                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                        y_range: (trace.low_cents, trace.high_cents),
-                        // Zero, which is where a voice that is not detuned sits.
-                        baseline: 0.0,
-                        x_span: trace.cycle_ms,
-                        y_unit: " \u{a2}",
-                    },
-                );
-                ui.add_space(SCOPE_KNOB_GAP);
-                // One drift for both voices, so every track carries both their
-                // colours, which is the same thing the picture above says.
-                centred(ui, SCOPE_WIDTH, cell_width(5), |ui| {
-                    tinted(ui, Tint::shared(&[0, 1]), |ui| {
-                        knob(ui, "Depth", &p.mod_depth, setter);
-                        knob(ui, "Rate", &p.mod_rate, setter);
-                        knob(ui, "Shape", &p.mod_shape, setter);
-                        knob(ui, "Skew", &p.mod_skew, setter);
-                        knob(ui, "Jitter", &p.mod_jitter, setter);
-                    });
-                });
-            });
+        // One drift for both voices, so every track carries both their colours, which is
+        // the same thing the picture says.
+        section(ui, LFO, None, |ui| {
+            let osc = Osc {
+                name: "Drift",
+                wave: Wave {
+                    shape: &p.mod_shape,
+                    skew: &p.mod_skew,
+                    bias: &p.mod_bias,
+                    jitter: &p.mod_jitter,
+                },
+            };
+            let side = |ui: &mut egui::Ui| {
+                knob(ui, "Depth", &p.mod_depth, setter);
+                knob(ui, "Rate", &p.mod_rate, setter);
+            };
+            let tint = Some(Tint::shared(&[0, 1]));
+            lfo_body(
+                ui,
+                tint,
+                &[osc],
+                side,
+                |ui| {
+                    let trace = detune_trace(&voice_setting(p));
+                    let traces: Vec<Trace<'_>> = trace
+                        .voices
+                        .iter()
+                        .enumerate()
+                        // Both voices are the subject here: there are two of them and the
+                        // point is what they do to each other, so neither fades.
+                        .map(|(i, points)| Trace {
+                            weight: 1.0,
+                            ..Trace::voice(points, i)
+                        })
+                        .collect();
+                    scope(
+                        ui,
+                        &traces,
+                        &Scope {
+                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                            y_range: (trace.low_cents, trace.high_cents),
+                            // Zero, which is where a voice that is not detuned sits.
+                            baseline: 0.0,
+                            x_span: trace.cycle_ms,
+                            y_unit: " \u{a2}",
+                        },
+                    );
+                },
+                setter,
+            );
         });
     })
 }

@@ -16,6 +16,8 @@ The split is a host-contract change. The parameter ids, ranges and defaults are 
 
 **Shape is an axis, not a menu.** The places between triangle, sine and square are the point, and ADR-0029 wants a structural obstruction before a control becomes a mode. The readout names a landmark when the knob is standing on one, so the panel still says "Triangle". It arrived from Modulation's Phase section as an enum, which made the phaser the only one of the three whose shape could not be swept; changing `phshape` is a host-contract change and was made while the plugin was new enough for that to cost nothing.
 
+**Span is the sweep's depth, and Depth is not.** The break frequency is the oscillator's one target, so Span sits in the LFO box beside Rate and Stereo, with Bias and Jitter under the picture as every other oscillator has them. Depth is how much cascade is summed against the dry, the effect's amount rather than the sweep's, so it stays with Centre and Feedback. Bias moves where the nulls rest inside the span without widening it, and both are held by `bias_and_jitter_reach_the_sweep`, which reads them off the component's own oscillator.
+
 **Stereo reads in degrees**, as the tremolo's does, that being what a player means by "the other side of the cycle". Half a turn is the whole travel, because past it the two sides simply swap.
 
 **Feedback puts a peak beside each notch**, which is what gives the sweep an edge to follow. The loop is open by default and the range stops short of unity; what bounds it is the loop gain and not a limiter, checked by `the_resonance_stays_bounded_at_the_top_of_the_feedback_range`.

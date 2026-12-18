@@ -31,6 +31,15 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
             "Leans the sweep so the climb and the fall take unequal time, without \
              putting a corner in it."
         }
+        "Notch Bias" => {
+            "Which end of the sweep the nulls loiter at. Positive sits high and dips; \
+             negative sits low and rises. It moves the resting place without widening the \
+             span, so the end it leans away from stops quite reaching."
+        }
+        "Notch Jitter" => {
+            "How much of the sweep is drift rather than oscillator. A little unsettles a \
+             cycle the ear has learned; all the way is no cycle left at all."
+        }
         "Notch Feedback" => {
             "Returns the cascade's output to its own input, which sharpens the nulls and \
              raises resonant peaks between them. The difference between a phaser you \

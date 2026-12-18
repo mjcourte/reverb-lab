@@ -38,13 +38,13 @@ It is the setting that drove the per-voice detune and the long offsets. The fixe
 
 **More than two voices.** Two is what the component is. `VOICES` is named rather than written as a literal in the panel, the presets and the write-out, so the count is one fact when it changes.
 
-## Detune Drift
+## The drift
 
 A detune that sits still is a comb the ear finds and holds on to, which is the whole reason the drift exists (`dsp-core/src/effects/README.md`).
 
 **Depth** is how far each side wanders from where its Detune knob put it, in cents, and **Rate** is how fast. Each side travels in its own direction, so a pair at +8 and −8 with a depth of 1 runs +7..+9 and −7..−9: the pair widens and narrows rather than sliding. A side set to no detune has no direction to lean and stays put. The two sides travel **in opposition**, half a cycle apart, two voices at the same point of the same wobble being one voice twice as loud.
 
-**Shape** runs the drift from a triangle, which passes through every detune between the two ends, to a square, which spends its time at the ends. **Skew** makes the widening and the narrowing take different lengths of time. **Jitter** is the one that matters most for the illusion: shape and skew change the curve, but the curve still comes round the same every cycle and the ear learns it. Jitter makes the wander arrive late and early and never twice at the same place, which is what a second player does and an oscillator does not. It perturbs the wobble's timing rather than adding one of its own, so at no Depth it does nothing.
+**Shape** runs the drift from a triangle, which passes through every detune between the two ends, to a square, which spends its time at the ends. **Skew** makes the widening and the narrowing take different lengths of time. **Bias** holds each side further out along its own detune, or closer in, without widening the swing, so a pair biased out is a widener that narrows briefly (`bias_holds_the_drift_out_or_in`). **Jitter** is the one that matters most for the illusion: shape and skew change the curve, but the curve still comes round the same every cycle and the ear learns it. Jitter makes the wander arrive late and early and never twice at the same place, which is what a second player does and an oscillator does not. It perturbs the wobble's timing rather than adding one of its own, so at no Depth it does nothing.
 
 Slow is the setting. A wander over several seconds reads as two players; the same depth at a few hertz is vibrato, which is a different effect with a different name. The picture above the knobs is drawn from the same oscillator the audio runs through, so what it shows is what is heard (`dsp-core/src/effects/README.md`).
 

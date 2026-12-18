@@ -38,6 +38,8 @@ pub struct NotchSetting {
     /// Position on the shape axis: `-1` triangle, `0` sine, `+1` square.
     pub shape: f32,
     pub skew: f32,
+    pub bias: f32,
+    pub jitter: f32,
     pub centre_hz: f32,
     pub span_octaves: f32,
     pub feedback: f32,
@@ -77,6 +79,8 @@ pub fn notch_setting(p: &PhaserParams) -> NotchSetting {
         ),
         shape: p.shape.value(),
         skew: p.skew.value(),
+        bias: p.bias.value(),
+        jitter: p.jitter.value(),
         centre_hz: p.centre.value(),
         span_octaves: p.span.value(),
         feedback: p.feedback.value(),
@@ -94,6 +98,8 @@ pub fn configure(phaser: &mut Phaser, s: &NotchSetting) {
     phaser.set_rate(s.rate_hz);
     phaser.set_shape_axis(s.shape);
     phaser.set_skew(s.skew);
+    phaser.set_bias(s.bias);
+    phaser.set_jitter(s.jitter);
     phaser.set_sweep(s.centre_hz, s.span_octaves);
     phaser.set_feedback(s.feedback);
     phaser.set_depth(s.depth);

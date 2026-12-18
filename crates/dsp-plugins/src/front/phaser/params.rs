@@ -30,6 +30,10 @@ pub struct PhaserParams {
     pub shape: FloatParam,
     #[id = "phskew"]
     pub skew: FloatParam,
+    #[id = "phbias"]
+    pub bias: FloatParam,
+    #[id = "phjitter"]
+    pub jitter: FloatParam,
     #[id = "phcentre"]
     pub centre: FloatParam,
     #[id = "phspan"]
@@ -117,6 +121,25 @@ impl Default for PhaserParams {
                 },
             )
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            bias: FloatParam::new(
+                "Notch Bias",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            jitter: FloatParam::new(
+                "Notch Jitter",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(formatters::v2s_f32_percentage(0))
+            .with_string_to_value(formatters::s2v_f32_percentage()),
 
             centre: FloatParam::new(
                 "Notch Centre",

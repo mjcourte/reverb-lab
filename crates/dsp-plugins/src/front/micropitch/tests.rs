@@ -22,7 +22,7 @@ fn the_micropitch_front_end_owns_only_what_it_uses() {
 
     let mut expected = vec![
         "pan1", "pan2", "cents1", "cents2", "dly1", "dly2", "lev1", "lev2", "mix", "outgain",
-        "mdep", "mrate", "mshape", "mskew", "mjit",
+        "mdep", "mrate", "mshape", "mskew", "mbias", "mjit",
     ];
     expected.sort_unstable();
     let mut got: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -202,6 +202,7 @@ fn every_voice_has_a_detune_and_a_distance() {
             mod_rate_hz: 0.3,
             mod_shape: 0.0,
             mod_skew: 0.0,
+            mod_bias: 0.0,
             mod_jitter: 0.0,
         },
     );
@@ -227,9 +228,15 @@ fn every_voice_has_a_detune_and_a_distance() {
 /// by hand, with nothing to say it had moved.
 #[test]
 fn every_control_is_either_a_presets_business_or_declared_exempt() {
-    // Shape and Skew are the wobble's waveform rather than its size, which is the part a
+    // Shape, Skew, Bias and Jitter are the wobble's waveform rather than its size, which is the part a
     // preset has an opinion about: Depth and Rate are written.
-    const EXEMPT: [&str; 4] = ["Out Gain", "Detune Shape", "Detune Skew", "Detune Jitter"];
+    const EXEMPT: [&str; 5] = [
+        "Out Gain",
+        "Detune Shape",
+        "Detune Skew",
+        "Detune Bias",
+        "Detune Jitter",
+    ];
 
     let p = MicropitchParams::default();
     let recorder = Recorder::default();

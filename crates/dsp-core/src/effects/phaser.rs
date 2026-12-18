@@ -166,6 +166,17 @@ impl Phaser {
         self.lfo.set_skew(skew);
     }
 
+    /// Which end of the sweep the break loiters at. The reading stays inside ±1, so the
+    /// break stays inside the span.
+    pub fn set_bias(&mut self, bias: f32) {
+        self.lfo.set_bias(bias);
+    }
+
+    /// How much of the sweep is drift rather than oscillator.
+    pub fn set_jitter(&mut self, jitter: f32) {
+        self.lfo.set_jitter(jitter);
+    }
+
     /// Where the right side reads the LFO, in turns. Half a turn is the two sides opposed.
     pub fn set_stereo_phase(&mut self, turns: f32) {
         self.stereo_phase = turns;

@@ -49,6 +49,8 @@ pub struct MicropitchParams {
     pub mod_shape: FloatParam,
     #[id = "mskew"]
     pub mod_skew: FloatParam,
+    #[id = "mbias"]
+    pub mod_bias: FloatParam,
     #[id = "mjit"]
     pub mod_jitter: FloatParam,
 }
@@ -108,6 +110,15 @@ impl Default for MicropitchParams {
             .with_string_to_value(formatters::s2v_f32_percentage()),
             mod_skew: FloatParam::new(
                 "Detune Skew",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            mod_bias: FloatParam::new(
+                "Detune Bias",
                 0.0,
                 FloatRange::Linear {
                     min: -1.0,

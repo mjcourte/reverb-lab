@@ -42,6 +42,11 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              to widen as to narrow; away from zero one of the two is quick and the other \
              is the rest of the cycle."
         }
+        "Detune Bias" => {
+            "Which end of the drift the voices loiter at. Positive holds each voice further \
+             out along its own detune and brings it back briefly; negative holds it closer \
+             in. It moves where the voices rest without widening the swing."
+        }
         "V1 Cents" | "V2 Cents" => {
             "How far this side is detuned, and which way: up above zero and down below. \
              Opposite signs make a widener; the same sign on both sides moves the whole \
