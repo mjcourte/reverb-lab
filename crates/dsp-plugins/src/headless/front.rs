@@ -28,6 +28,12 @@ pub enum FrontEnd {
     Ring,
 }
 
+/// The tallest a panel may open, in points: what a 1080-line screen has.
+pub const MAX_HEIGHT: u32 = 1080;
+
+/// Past this a panel is worth a second look, and `cargo xtask render` and `check` say so.
+pub const TALL: u32 = 720;
+
 impl FrontEnd {
     pub const ALL: [FrontEnd; 13] = [
         FrontEnd::Lab,
@@ -67,6 +73,17 @@ impl FrontEnd {
     /// The size its own window opens at.
     pub fn default_size(self) -> (u32, u32) {
         self.measured_size()
+    }
+
+    /// What to say about a panel that opens taller than [`TALL`], if this one does.
+    pub fn tall_warning(self) -> Option<String> {
+        let (_, h) = self.measured_size();
+        (h > TALL).then(|| {
+            format!(
+                "warning: the {} panel opens {h} tall, over {TALL} (the limit is {MAX_HEIGHT})",
+                self.label()
+            )
+        })
     }
 
     /// The smallest this front end may be dragged to.

@@ -139,7 +139,7 @@ pub(super) fn panel() -> egui::Frame {
         })
 }
 
-/// One of the three equal-width columns.
+/// A column one panel wide.
 ///
 /// The layout scan in `metrics.rs` counts one `column(` per column, so a column drawn
 /// conditionally wants the condition inside the body rather than around the call.

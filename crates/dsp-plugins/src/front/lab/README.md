@@ -4,7 +4,7 @@ Every column at once. The widest view of the assembly there is: `Engine`'s whole
 
 It is the workbench, not a product: anything the suite can do is reachable here, and a control that earns a panel of its own usually appears here first. The suite's other front ends are each a cut of this parameter set, so a patch built here can be read as a recipe for which plugin actually wanted it.
 
-Its host name is **The Lab** rather than `BitShop Lab`, because it is not one module among the others: ADR-0056.
+Its host name is **BitShop The Lab**: `BitShop` so a host lists it with the suite, and the article because it is not one module among the others.
 
 The layout and the column widths are `../../editor/README.md`'s subject rather than this one's. The window is measured from the layout, as every other panel's is, and `cargo xtask render` draws it to `target/render/lab.png`.
 
@@ -24,7 +24,7 @@ The Reverb holds no early group at all: its early feed resolves to nothing, so i
 
 Four stages in one order, micropitch, early, late, tremolo, and a level from each into every one after it and out. The Signal path box draws all of it as one `knob_grid`: the columns are where a feed leaves, the rows where it arrives, and a cell reads across its two edges, "In" and "-> Late". The empty corner is the feeds that would run backwards, which the core has none of (`dsp-core/src/instrument/README.md`). A triangle and not a row of knobs, because a row has to name both ends of every feed in every cell and the triangle names each end once.
 
-**Early Input is beside the grid and not in it.** It shapes what the Early row adds up to and is no feed, so a cell for it would be the one that does not mean what its edges say.
+**Early Input is in the corner the triangle leaves and is not part of the grid.** It is set half a row off every label and carries its own name, which no cell does. It shapes what the Early row adds up to and is no feed, so a cell for it would be the one that does not mean what its edges say.
 
 **An insert needs both its ends up.** Every cell that feeds or leaves one opens at zero, so a saved session that carries none of their ids opens as it was saved, and turning up Tremolo's own controls is silent until something is fed to it. A player meets that as a knob that does nothing, which is the cost of the matrix being the whole routing and not a second switch beside it.
 
@@ -36,7 +36,9 @@ The inserts are drawn by the same code as their own plugins, `../../editor/tremo
 
 ## Where the panel puts things
 
-The band across the top is what acts on the wet once it is summed: Output, Ducking and Gate, a row of cells each. Under it the matrix stands beside the early reflections, and the last row is a column for each remaining stage in the order the signal meets them, the late one taking two. The stages read in order and the window stays wider than it is tall.
+The band across the top is what acts on the wet once it is summed: Output, Ducking and Gate, a row of cells each. The Medium closes it, being no wet stage, because it is the one other box as short as the band.
+
+Under it are four columns, cut so they end near one height: the matrix over the Late LFO, the two engines over the reverb they can feed, the early and tremolo oscillators, and the pitch stage over the tremolo's bands. **The order is by what sits next to what, not by the signal.** A row per group of stages read in order and opened far taller than a screen; the matrix already says the order, so the columns keep each stage touching its own oscillator instead. The reverb is drawn wide and short, what is played in one row and what is set once under it, which is what lets it stand under the engines.
 
 ## Controls no preset here demonstrates
 

@@ -25,7 +25,7 @@ mod swatch;
 mod tests;
 pub(crate) mod text;
 
-pub use front::FrontEnd;
+pub use front::{FrontEnd, MAX_HEIGHT, TALL};
 pub use host::{Rig, StereoBlock};
 pub use lab::{frame, frame_with};
 pub use swatch::{render_swatch_png, SwatchPage};

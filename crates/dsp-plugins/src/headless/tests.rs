@@ -194,6 +194,19 @@ fn every_computed_window_is_a_fixed_point() {
     );
 }
 
+/// No front end opens taller than a common screen, where its last row would be off it.
+#[test]
+fn no_front_end_opens_taller_than_a_screen() {
+    for front in FrontEnd::ALL {
+        let (w, h) = front.measured_size();
+        assert!(
+            h <= MAX_HEIGHT,
+            "{} opens at {w}x{h}, over the {MAX_HEIGHT} a panel may be tall",
+            front.label()
+        );
+    }
+}
+
 /// No front end declares a minimum larger than the window it opens at.
 ///
 /// The host is told both numbers: open at *this* size, and never go below *that* one.
