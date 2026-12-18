@@ -1,9 +1,12 @@
-//! How a row of sections and a centred run are arranged.
+//! How a row of sections, a centred run and a grid of controls are arranged.
 //!
-//! Sizes live in `metrics`, controls in `widgets`; what is here is the two arrangements
-//! that every panel was writing out by hand. `README.md`.
+//! Sizes live in `metrics`, controls in `widgets`; what is here is the arrangements that
+//! every panel was writing out by hand. `README.md`.
 
 use super::chrome::section_sized;
+use super::metrics::{GRID_HEADING_HEIGHT, GRID_LABEL_WIDTH, ROW_HEIGHT};
+use super::theme::{tinted, Tint};
+use super::widgets::{secondary, tertiary, END_HEIGHT, KNOB_DIAMETER, KNOB_WIDTH};
 
 /// Centre content `inner` wide inside a box `outer` wide.
 ///
@@ -91,6 +94,164 @@ pub(crate) fn grid_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui
             ui.add_space(lead);
         }
         body(ui);
+    });
+}
+
+/// One end of a grid's axis: what the row or column is called, and what it carries.
+///
+/// A tint belongs to the axis rather than to a cell, which is what makes a grid safe to
+/// turn over: the voices move from the top edge to the left edge with nothing at the call
+/// site saying so.
+pub(crate) struct Edge<'a> {
+    label: &'a str,
+    tint: Option<Tint>,
+    /// The scale every cell on this axis shares, where the edge carries it rather than
+    /// each cell drawing its own.
+    ends: Option<(&'a str, &'a str)>,
+}
+
+impl<'a> Edge<'a> {
+    pub(crate) fn new(label: &'a str) -> Self {
+        Edge {
+            label,
+            tint: None,
+            ends: None,
+        }
+    }
+
+    /// The voice this row or column belongs to, which lights every cell on it.
+    pub(crate) fn voice(self, tint: Tint) -> Self {
+        Edge {
+            tint: Some(tint),
+            ..self
+        }
+    }
+
+    /// The scale for the whole axis, in place of one under every cell.
+    pub(crate) fn ends(self, lo: &'a str, hi: &'a str) -> Self {
+        Edge {
+            ends: Some((lo, hi)),
+            ..self
+        }
+    }
+}
+
+/// A grid of controls that names each axis once, on its own edge.
+///
+/// What the tap and voice grids do by hand repeats a row's name in every cell across it,
+/// `Level` four times over, and says a column's identity nowhere but in one row of labels
+/// that has to stand in for all of them. Naming each axis on its edge frees the name row
+/// inside every cell, which is what the saving actually is.
+///
+/// A cell is lit by whichever axis carries a voice, so the closure that draws it says
+/// nothing about colour and the association survives being turned over. A closure that
+/// draws nothing leaves a hole of one cell rather than closing the row up.
+///
+/// `transposed` turns the picture over. The cell closure is **always called with
+/// `(down, across)` in the caller's own terms**, whatever the picture does, so turning a
+/// grid over cannot quietly read a parameter off by an axis. That is the whole of what
+/// makes it safe to experiment with: an orientation is one word at the call site.
+pub(crate) struct Grid<'a> {
+    pub(crate) down: &'a [Edge<'a>],
+    pub(crate) across: &'a [Edge<'a>],
+    pub(crate) transposed: bool,
+}
+
+/// Draw a [`Grid`], one cell at a time.
+pub(crate) fn knob_grid(
+    ui: &mut egui::Ui,
+    grid: &Grid<'_>,
+    mut cell: impl FnMut(&mut egui::Ui, usize, usize),
+) {
+    // Which axis is drawn which way round is the only thing `transposed` changes. The
+    // indices handed out below are untouched by it.
+    let (headings, labels) = if grid.transposed {
+        (grid.down, grid.across)
+    } else {
+        (grid.across, grid.down)
+    };
+
+    ui.vertical(|ui| {
+        grid_row(ui, 0.0, |ui| {
+            ui.add_space(GRID_LABEL_WIDTH);
+            for head in headings {
+                heading(ui, head);
+            }
+        });
+        for (l, label) in labels.iter().enumerate() {
+            grid_row(ui, 0.0, |ui| {
+                edge_label(ui, label);
+                for h in 0..headings.len() {
+                    let (down, across) = if grid.transposed { (h, l) } else { (l, h) };
+                    let from = ui.cursor().left();
+                    // The axis that carries a voice lights the cell, whichever way round
+                    // the grid is drawn, so a call site states a tint once and on the
+                    // thing it actually belongs to.
+                    match grid.across[across].tint.or(grid.down[down].tint) {
+                        Some(tint) => tinted(ui, tint, |ui| cell(ui, down, across)),
+                        None => cell(ui, down, across),
+                    }
+                    // A cell that draws nothing still holds its place, so a hole in a
+                    // ragged grid keeps the cells after it under their own headings. The
+                    // Modulation panel's voice rows are two of four, which is the case.
+                    let drawn = ui.cursor().left() - from;
+                    if drawn < KNOB_WIDTH {
+                        ui.add_space(KNOB_WIDTH - drawn);
+                    }
+                }
+            });
+        }
+    });
+}
+
+/// One column's name, over the cells it belongs to.
+fn heading(ui: &mut egui::Ui, edge: &Edge<'_>) {
+    let text = secondary(ui, edge.label);
+    let text = match edge.tint {
+        Some(tint) => text.color(tint.lead()),
+        None => text,
+    };
+    ui.add_sized(
+        [KNOB_WIDTH, GRID_HEADING_HEIGHT],
+        egui::Label::new(text).truncate(),
+    );
+}
+
+/// One row's name in the gutter, with the scale its cells share where it carries one.
+///
+/// Sized to the dial rather than to the whole cell, so the name sits level with the row of
+/// arcs it reads across rather than with the text under them.
+fn edge_label(ui: &mut egui::Ui, edge: &Edge<'_>) {
+    let block = egui::vec2(GRID_LABEL_WIDTH, KNOB_DIAMETER);
+    let centred = egui::Layout::top_down(egui::Align::Center);
+    ui.allocate_ui_with_layout(block, centred, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let text = secondary(ui, edge.label);
+        let text = match edge.tint {
+            Some(tint) => text.color(tint.lead()),
+            None => text,
+        };
+        // Centred in the dial's own height, by hand: a layout that centres its contents
+        // cannot say how tall they are until they are in, which is the same trap
+        // `widgets/knob.rs` records about `add_enabled_ui`.
+        let ends = if edge.ends.is_some() { 2.0 } else { 0.0 };
+        let lines = ROW_HEIGHT + ends * END_HEIGHT;
+        ui.add_space(((KNOB_DIAMETER - lines) * 0.5).max(0.0));
+        ui.add_sized(
+            [GRID_LABEL_WIDTH, ROW_HEIGHT],
+            egui::Label::new(text).truncate(),
+        );
+        // One end to a line. A gutter wide enough to hold "-1.000x - +3.000x" across is a
+        // gutter as wide as the cell it saves, and the scales that need the room are
+        // exactly the ones a row carries because its cells all share them.
+        if let Some((lo, hi)) = edge.ends {
+            for end in [lo, hi] {
+                ui.add_sized(
+                    [GRID_LABEL_WIDTH, END_HEIGHT],
+                    egui::Label::new(tertiary(ui, end)).truncate(),
+                );
+            }
+        }
     });
 }
 
@@ -215,6 +376,106 @@ mod tests {
             "a compact section should have kept its own height, not grown to {}",
             by("Tall")
         );
+    }
+
+    /// One grid drawn both ways round, as the pairs its closure was handed and the
+    /// extent it came to.
+    fn grid_pairs(transposed: bool) -> (Vec<(usize, usize)>, egui::Vec2) {
+        let down: Vec<Edge<'_>> = ["Level", "Pan", "Send"]
+            .iter()
+            .map(|n| Edge::new(n))
+            .collect();
+        let across: Vec<Edge<'_>> = (0..4)
+            .map(|i| Edge::new(["T1", "T2", "T3", "T4"][i]).voice(Tint::voice(i)))
+            .collect();
+        let mut pairs = Vec::new();
+        let (_, out, size) = crate::headless::frame_with((800.0, 800.0), |ui, _| {
+            pairs.clear();
+            let grid = Grid {
+                down: &down,
+                across: &across,
+                transposed,
+            };
+            knob_grid(ui, &grid, |ui, d, a| {
+                pairs.push((d, a));
+                ui.allocate_space(egui::vec2(KNOB_WIDTH, 40.0));
+            });
+        });
+        let mut textures = out.textures_delta;
+        textures.clear();
+        (pairs, size)
+    }
+
+    /// Turning a grid over draws the same cells, numbered the same way.
+    ///
+    /// The whole of what makes an orientation safe to change: the closure is handed
+    /// `(down, across)` in the caller's own terms whatever the picture does, so a grid
+    /// turned over cannot quietly read a parameter off by an axis. Only the picture moves,
+    /// which is what the extent is here to say.
+    #[test]
+    fn turning_a_grid_over_draws_the_same_cells() {
+        let (upright, wide) = grid_pairs(false);
+        let (turned, tall) = grid_pairs(true);
+
+        assert_eq!(upright.len(), 12, "three rows of four is twelve cells");
+        let mut a = upright.clone();
+        let mut b = turned.clone();
+        a.sort_unstable();
+        b.sort_unstable();
+        assert_eq!(a, b, "the two orientations were handed different cells");
+        // Every pair once, so a cell cannot be drawn twice while another is missed.
+        a.dedup();
+        assert_eq!(a.len(), 12, "a cell was drawn more than once");
+        // And the two are not the same picture: four columns across becomes three.
+        assert!(
+            (wide.x - tall.x - KNOB_WIDTH).abs() < 1.0,
+            "four columns came to {} and three to {}, a column being {KNOB_WIDTH}",
+            wide.x,
+            tall.x
+        );
+    }
+
+    /// A cell that draws nothing still holds its place.
+    ///
+    /// What a ragged grid needs: the Modulation panel's last two voice rows start a column
+    /// in, and a row that closed up would put every cell after the hole under the wrong
+    /// heading. Measured as where each cell begins, not as what the grid came to: the
+    /// heading row draws every column whatever the rows below it do, so the grid's own
+    /// width says nothing about this.
+    #[test]
+    fn a_grid_cell_that_draws_nothing_still_holds_its_place() {
+        let starts = |hole: bool| {
+            let down = [Edge::new("Level"), Edge::new("Pan")];
+            let across = [Edge::new("T1"), Edge::new("T2"), Edge::new("T3")];
+            let mut left = Vec::new();
+            let (_, out, _) = crate::headless::frame_with((800.0, 800.0), |ui, _| {
+                left.clear();
+                let grid = Grid {
+                    down: &down,
+                    across: &across,
+                    transposed: false,
+                };
+                knob_grid(ui, &grid, |ui, d, a| {
+                    left.push(ui.cursor().left());
+                    if hole && (d, a) == (0, 0) {
+                        return;
+                    }
+                    ui.allocate_space(egui::vec2(KNOB_WIDTH, 40.0));
+                });
+            });
+            let mut textures = out.textures_delta;
+            textures.clear();
+            left
+        };
+        let full = starts(false);
+        let holed = starts(true);
+        assert_eq!(full.len(), 6, "two rows of three is six cells");
+        for (i, (f, h)) in full.iter().zip(&holed).enumerate() {
+            assert!(
+                (f - h).abs() < 0.5,
+                "cell {i} began at {h} with a hole in the row and at {f} without one"
+            );
+        }
     }
 
     #[test]

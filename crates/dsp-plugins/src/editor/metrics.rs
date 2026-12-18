@@ -76,6 +76,15 @@ pub(crate) const PRESET_MENU_WIDTH: f32 = 4.0 * KNOB_WIDTH;
 /// `README.md` has that case and this is the same one a row higher.
 pub(crate) const PRESET_MENU_NARROW: f32 = 180.0;
 
+/// The gutter down the left of a labelled grid, carrying a row's name and its scale.
+///
+/// Narrower than a knob cell, which is what makes the arrangement pay: a grid that spent a
+/// whole cell on its labels would give back the column it saves by not repeating them.
+pub(crate) const GRID_LABEL_WIDTH: f32 = 62.0;
+
+/// The heading over each column of a labelled grid.
+pub(crate) const GRID_HEADING_HEIGHT: f32 = 15.0;
+
 /// The four knobs that shape a sweep: Shape, Skew, Bias, Jitter.
 ///
 /// A count rather than a width, because what the panels do with it is centre a run of that

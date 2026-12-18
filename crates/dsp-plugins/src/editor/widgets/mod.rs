@@ -2,7 +2,7 @@
 //!
 //! | file | what |
 //! | --- | --- |
-//! | `knob` | the dial, its cell, its gestures, and a caption over a run of them |
+//! | `knob` | the dial, its cell, its gestures, a quad of four, and a caption over a run |
 //! | `switch` | a bool as a switch, in a row or in a dial's corner |
 //! | `select` | one of a set: segmented buttons, a drop-down, the preset menu |
 //! | `text` | the styles the panels write in, and the hover text |
@@ -17,8 +17,8 @@ mod switch;
 mod text;
 
 pub(crate) use knob::{
-    group, knob, knob_enabled, knob_linked, knob_switched, knobs, KNOB_CELL_HEIGHT, KNOB_DIAMETER,
-    KNOB_TEXT_HEIGHT, KNOB_WIDTH,
+    group, knob, knob_cell, knob_enabled, knob_linked, knob_switched, knobs, quad, KnobCell,
+    QuadDial, QuadFit, END_HEIGHT, KNOB_CELL_HEIGHT, KNOB_DIAMETER, KNOB_TEXT_HEIGHT, KNOB_WIDTH,
 };
 
 // Reached only by the two tests that check a row's width against the model.
@@ -28,4 +28,4 @@ pub(crate) use select::{
     choice, choice_row, dropdown, dropdown_compact, picker, pills, preset_menu, steps,
 };
 pub(crate) use switch::toggle;
-pub(crate) use text::secondary;
+pub(crate) use text::{secondary, tertiary};
