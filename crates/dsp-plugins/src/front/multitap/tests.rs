@@ -4,6 +4,7 @@ use nice_plug::prelude::*;
 
 use super::params::*;
 use super::*;
+use crate::params::taps::*;
 use crate::presets::Recorder;
 use dsp_core::primitives::multitap::MAX_TAPS;
 use std::sync::atomic::Ordering;

@@ -6,6 +6,7 @@
 //! | `late` | the network, its tail, and what reaches it |
 //! | `dynamics` | the gate, the expander and the limiter |
 //! | `output` | the blend, the channel menu, the post filters and the output level |
+//! | `taps` | a tap engine: a line, its four-tap grid, its medium and its sweep |
 //! | `lab` | the whole set, as the Lab registers it |
 //! | `smoothing` | how fast a control is allowed to move |
 //!
@@ -22,6 +23,7 @@ mod lab;
 mod late;
 mod output;
 mod smoothing;
+pub(crate) mod taps;
 #[cfg(test)]
 mod tests;
 
@@ -32,6 +34,7 @@ pub use late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
 pub use output::OutputGroup;
+pub use taps::{TapCross, TapEngine, TapMedium, TapRefs, TapSweep};
 
 pub(crate) use output::{audible_halves, output_gain_param};
 pub(crate) use smoothing::GAIN_SMOOTH_MS;

@@ -578,12 +578,12 @@ fn diagrams(ui: &mut egui::Ui) {
 /// panel resolve a time and a count the one way. The names are the caller's, which is what
 /// the labels section compares.
 fn tap_marks<'a>(
-    e: &crate::front::multitap::TapEngine,
+    e: &crate::params::TapEngine,
     bpm: f32,
     names: &'a [&'a str],
 ) -> Vec<crate::editor::Mark<'a>> {
     use crate::editor::{Mark, Tint};
-    use crate::front::multitap::{engine_time, live_taps};
+    use crate::params::taps::{engine_time, live_taps};
 
     let time = engine_time(e, bpm);
     e.taps()
@@ -606,7 +606,7 @@ fn tap_marks<'a>(
 /// cluster arrives again a time later rather than each tap repeating at its own spacing.
 fn tap_line<'a>(
     name: &'a str,
-    e: &crate::front::multitap::TapEngine,
+    e: &crate::params::TapEngine,
     bpm: f32,
     marks: &'a [crate::editor::Mark<'a>],
 ) -> crate::editor::Line<'a> {
@@ -614,7 +614,7 @@ fn tap_line<'a>(
         name,
         marks,
         feedback: e.feedback.value(),
-        lap_ms: crate::front::multitap::engine_time(e, bpm),
+        lap_ms: crate::params::taps::engine_time(e, bpm),
     }
 }
 

@@ -13,7 +13,7 @@
 use nice_plug::prelude::*;
 
 use super::MegaParams;
-use crate::front::multitap::{TapCross, TapEngine};
+use crate::params::{TapCross, TapEngine};
 use crate::units::{InputMode, Medium, TempoDivision};
 use dsp_core::primitives::multitap::MAX_TAPS;
 

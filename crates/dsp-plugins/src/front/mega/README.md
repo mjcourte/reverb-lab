@@ -10,7 +10,7 @@ What that leaves unreachable is a real sound: a figure at one time *against* a f
 
 Two engines reach it without reopening anything. Each holds **one** time across both its lines, so each grid is unambiguous in exactly the way the Multitap's is. The pair is the new thing, not the engine. `../README.md` carries the part where this is a duplicated path and the project treats those as a last resort.
 
-Nothing here is a copy of the Multitap's code. `TapEngine` is its parameter group, `tap_engine_setting` its resolve, and `engine_box` / `engine_mod` / `engine_medium` its panel, nested or called twice. The Multitap nests the group without an id prefix, so its controls keep the ids they shipped with.
+Nothing here is a copy of the Multitap's code. `TapEngine` is the shared parameter group, `tap_engine_setting` its resolve and `engine_box` / `engine_mod` / `engine_medium` its panel, all below `front/` in `params/taps.rs` and `editor/taps.rs`, nested or called twice. The Multitap nests the group without an id prefix, so its controls keep the ids they shipped with.
 
 Both engines read the same feed and neither hears the other. `../DEAD-ENDS.md` is why they are parallel and not a chain, and why the second grid is not behind a tab.
 

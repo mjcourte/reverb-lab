@@ -1,8 +1,9 @@
 //! The plugin: what the host loads, and what it does to a block.
 
 use super::panel::{create, MultitapApp};
-use super::params::{multitap_setting, publish_time, MultitapParams, MAX_DELAY_SECS};
+use super::params::{multitap_setting, publish_time, MultitapParams};
 use crate::meters::Balance;
+use crate::params::taps::MAX_DELAY_SECS;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::dynamics::follower::Dynamics;

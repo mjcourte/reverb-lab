@@ -12,6 +12,7 @@
 //! | `meter` | a level, a reduction, a difference: one bar in a knob's cell, or a detector's two |
 //! | `scope` | the modulation picture |
 //! | `sweep` | the sweep picture |
+//! | `taps` | a tap engine's box, its medium and its sweep, for any panel that nests one |
 //! | `userbank` | the player's own presets, saved and recalled |
 //!
 //! `README.md`.
@@ -28,6 +29,7 @@ mod meter;
 mod metrics;
 mod scope;
 mod sweep;
+mod taps;
 mod theme;
 mod userbank;
 mod widgets;
@@ -48,6 +50,7 @@ pub(crate) use metrics::{
 };
 pub(crate) use scope::{lfo_cycle, scope, Scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_view, Sweep, SweepVoice};
+pub(crate) use taps::{engine_body, engine_box, engine_medium, engine_mod};
 pub(crate) use theme::{tinted, visuals, Tint};
 pub(crate) use userbank::user_bank_row;
 pub(crate) use widgets::{

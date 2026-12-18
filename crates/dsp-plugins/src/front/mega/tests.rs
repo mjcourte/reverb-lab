@@ -4,7 +4,7 @@ use super::presets::PRESETS;
 use nice_plug::prelude::*;
 
 use super::params::*;
-use crate::front::multitap::tap_engine_setting;
+use crate::params::taps::tap_engine_setting;
 use crate::presets::Recorder;
 
 /// The two engines are independent, which is the whole claim of the plugin.
