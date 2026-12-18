@@ -47,7 +47,7 @@ impl SwatchPage {
     /// The size the page was drawn for, which is still only a default.
     pub fn default_size(self) -> (u32, u32) {
         match self {
-            SwatchPage::Widgets => (520, 1000),
+            SwatchPage::Widgets => (520, 1150),
             SwatchPage::Quad => (520, 760),
             SwatchPage::Grid => (880, 940),
             SwatchPage::Diagram => (1060, 1450),
@@ -130,6 +130,28 @@ fn widgets(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
             knob(ui, "Centre", &free.centre, setter);
         });
     });
+    // Either side of zero and on it, where the arc has no length and the tick is what says
+    // the dial is signed.
+    let skews = [-1.0, -0.4, 0.0, 0.6].map(|at| {
+        let p = crate::front::phaser::PhaserParams::default();
+        // SAFETY: as above.
+        unsafe {
+            p.skew._internal_set_plain_value(at);
+        }
+        p
+    });
+    section(
+        ui,
+        "knob — a signed range, either side of zero",
+        None,
+        |ui| {
+            knobs(ui, |ui| {
+                for p in &skews {
+                    knob(ui, "Skew", &p.skew, setter);
+                }
+            });
+        },
+    );
     // Every pill set side by side, because one routine paints all of them and
     // the gap between two pills is the thing that has to look the same here,
     // in a wrapped set of names and in a run of counts.

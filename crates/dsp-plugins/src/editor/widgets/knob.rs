@@ -97,6 +97,26 @@ const QUAD_GAP: f32 = 4.0;
 /// miniaturised control read as a blob.
 const QUAD_TRACK: f32 = 2.5;
 
+/// What a dial needs of a parameter beyond [`Param`]: where its arc grows from.
+///
+/// A trait because `Param` cannot say what its plain value is, so a generic dial has no way
+/// to ask where zero sits.
+pub(crate) trait DialParam: Param {
+    /// Where zero falls along the travel, for a range with values on both sides of it.
+    fn zero(&self) -> Option<f32> {
+        None
+    }
+}
+
+impl DialParam for FloatParam {
+    fn zero(&self) -> Option<f32> {
+        let signed = self.preview_plain(0.0) < 0.0 && self.preview_plain(1.0) > 0.0;
+        signed.then(|| self.preview_normalized(0.0))
+    }
+}
+
+impl<T: Enum + PartialEq> DialParam for EnumParam<T> {}
+
 /// A run of knobs, flowing into as many rows as they need.
 ///
 /// `horizontal_wrapped` rather than a hand-rolled grid: each knob allocates a fixed
@@ -229,7 +249,7 @@ impl<'a> KnobCell<'a> {
 ///
 /// The gestures themselves are [`dial`], which is what a quad reaches for: four of them in
 /// one cell is four dials, not four knobs, and the part worth sharing is this list.
-pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
+pub(crate) fn knob<P: DialParam>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter) {
     knob_cell(ui, param, setter, KnobCell::named(label));
 }
 
@@ -239,7 +259,7 @@ pub(crate) fn knob<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: 
 /// such as Character with the flavour on Clean. A control that turns and does nothing,
 /// saying nothing about why, is worse than one that visibly cannot turn. ADR-0029 is
 /// untouched: the editor is reporting a branch the audio code already has.
-pub(crate) fn knob_enabled<P: Param>(
+pub(crate) fn knob_enabled<P: DialParam>(
     ui: &mut egui::Ui,
     label: &str,
     param: &P,
@@ -257,7 +277,7 @@ pub(crate) fn knob_enabled<P: Param>(
 /// It costs no height: the dial is a circle in a square cell, so its upper corners are
 /// space the layout has already paid for, as [`knob_ends`] takes the lower two. Nothing
 /// here is allocated, so the height model is untouched.
-pub(crate) fn knob_switched<A: Param, B: Param>(
+pub(crate) fn knob_switched<A: DialParam, B: DialParam>(
     ui: &mut egui::Ui,
     label: &str,
     off: &A,
@@ -284,7 +304,7 @@ pub(crate) fn knob_switched<A: Param, B: Param>(
 /// knob that can be turned to a number the next repaint overwrites is worse than one that
 /// visibly cannot turn. The switch stays live, which is the whole reason [`knob_cell`] dims the
 /// cell *after* drawing it.
-pub(crate) fn knob_linked<P: Param>(
+pub(crate) fn knob_linked<P: DialParam>(
     ui: &mut egui::Ui,
     label: &str,
     param: &P,
@@ -296,7 +316,7 @@ pub(crate) fn knob_linked<P: Param>(
 }
 
 /// One parameter in one cell, drawn to [`KnobCell`]'s description of it.
-pub(crate) fn knob_cell<P: Param>(
+pub(crate) fn knob_cell<P: DialParam>(
     ui: &mut egui::Ui,
     param: &P,
     setter: &ParamSetter,
@@ -360,7 +380,7 @@ pub(crate) fn knob_cell<P: Param>(
 /// share is the gesture list on [`knob`] and not the labels around it. The rect is the
 /// caller's, since a dial in a quad is placed by the block it sits in rather than by a
 /// layout of its own.
-fn dial<P: Param>(
+fn dial<P: DialParam>(
     ui: &egui::Ui,
     rect: egui::Rect,
     response: egui::Response,
@@ -422,7 +442,7 @@ fn dial<P: Param>(
         setter.end_set_parameter(param);
     }
 
-    paint_knob(ui, rect, normalized, &response, track);
+    paint_knob(ui, rect, normalized, param.zero(), &response, track);
     explain(response, param.name());
 }
 
@@ -462,7 +482,7 @@ impl QuadFit {
 
 /// One dial of a quad: what the readout calls it, the voice that lights it, and what it
 /// turns.
-pub(crate) struct QuadDial<'a, P: Param> {
+pub(crate) struct QuadDial<'a, P: DialParam> {
     pub(crate) name: &'a str,
     pub(crate) tint: theme::Tint,
     pub(crate) param: &'a P,
@@ -496,7 +516,7 @@ pub(crate) struct QuadDial<'a, P: Param> {
 ///
 /// Fewer than four leave their places empty rather than growing the dials, so a box of
 /// three oscillators reads in the same positions as a box of four.
-pub(crate) fn quad<P: Param>(
+pub(crate) fn quad<P: DialParam>(
     ui: &mut egui::Ui,
     label: &str,
     dials: &[QuadDial<'_, P>],
@@ -602,7 +622,7 @@ fn hover_id(scope: egui::Id, label: &str) -> egui::Id {
 ///
 /// The unit is left off. It is on the value readout directly below, and twice in a
 /// 72-point column is noise rather than information.
-fn knob_ends<P: Param>(ui: &mut egui::Ui, param: &P, lift: f32) {
+fn knob_ends<P: DialParam>(ui: &mut egui::Ui, param: &P, lift: f32) {
     let lo = param.normalized_value_to_string(0.0, false);
     let hi = param.normalized_value_to_string(1.0, false);
     ends_row(ui, trim_end(&lo), trim_end(&hi), lift);
@@ -674,7 +694,12 @@ fn entry_id(scope: egui::Id, name: &str) -> egui::Id {
 /// Separate from `knob` because the entry state machine is the whole of it: the buffer has
 /// to survive between frames, be addressed by this widget and no other, and be abandoned on
 /// Escape without writing anything.
-fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter, names: Option<&str>) {
+fn knob_value<P: DialParam>(
+    ui: &mut egui::Ui,
+    param: &P,
+    setter: &ParamSetter,
+    names: Option<&str>,
+) {
     let id = entry_id(ui.scope_id(), param.name());
     let editing: Option<String> = ui.memory(|m| m.data.get_temp(id));
 
@@ -732,10 +757,14 @@ fn knob_value<P: Param>(ui: &mut egui::Ui, param: &P, setter: &ParamSetter, name
 /// The gap at the bottom is deliberate and is what makes a knob readable at a glance:
 /// with a full circle there is no "off", and the eye has nothing to measure the pointer
 /// against. `KNOB_GAP_TURNS` is the fraction of a turn left open.
+///
+/// `zero` is where a signed range's zero sits. The arc grows from there instead of from the
+/// low end, and a tick marks it, so a dial at zero shows no arc and still shows where zero is.
 fn paint_knob(
     ui: &egui::Ui,
     rect: egui::Rect,
     normalized: f32,
+    zero: Option<f32>,
     response: &egui::Response,
     track: f32,
 ) {
@@ -764,6 +793,8 @@ fn paint_knob(
 
     let filled = normalized.clamp(0.0, 1.0);
     let end = start + sweep * filled;
+    let from = zero.unwrap_or(0.0);
+    let origin = start + sweep * from;
     arc(
         start,
         start + sweep,
@@ -771,11 +802,11 @@ fn paint_knob(
         radius,
         ui.visuals().widgets.inactive.bg_fill,
     );
-    // Not at zero. A polyline whose points are all the same has zero-length segments,
+    // Not at the origin. A polyline whose points are all the same has zero-length segments,
     // and epaint takes a normal from each one: the normals come out NaN and the shape
     // rasterises as a filled square over the whole knob. Every knob at its minimum was
     // a black box until this guard went in.
-    if filled > 1e-4 {
+    if (filled - from).abs() > 1e-4 {
         // One band per voice the control moves, side by side across the track's own
         // thickness, so a knob that moves the left line and the right says which two
         // rather than only that it moves more than one. `theme.rs` has the argument.
@@ -797,8 +828,20 @@ fn paint_knob(
             };
             // Outermost band first, each one sitting inside the last.
             let at = radius + track * 0.5 - width * (band as f32 + 0.5);
-            arc(start, end, width, at, colour);
+            arc(origin, end, width, at, colour);
         }
+    }
+
+    // Over the arc, so the tick is there whichever way the arc leaves it.
+    if zero.is_some() {
+        let out = egui::vec2(origin.cos(), origin.sin());
+        painter.line_segment(
+            [
+                centre + out * (radius - track * 0.5),
+                centre + out * (radius + track * 0.5 + 1.0),
+            ],
+            egui::Stroke::new(1.5, visuals.fg_stroke.color),
+        );
     }
 
     // The pointer stops short of the track so the two do not merge into a blob at the
@@ -892,6 +935,82 @@ mod tests {
         // And the labels stay inside the dial: a lift past the arc's end would put the
         // scale over the stroke rather than in the gap under it.
         const { assert!(END_LIFT > 0.0 && END_LIFT < KNOB_DIAMETER * 0.5) };
+    }
+}
+
+#[cfg(test)]
+mod arc_tests {
+    use super::*;
+    use crate::headless::frame_with;
+    use nice_plug::params::InternalParamMut;
+
+    /// How far the lit arc reaches either side of the dial's centre, or `None` for no arc.
+    fn lit(param: &FloatParam, value: f32) -> Option<(f32, f32)> {
+        // SAFETY: there is no host here and nothing is listening.
+        unsafe {
+            param._internal_set_plain_value(value);
+        }
+        let tint = theme::Tint::voice(0);
+        let colour = tint.lead();
+        let mut middle = 0.0;
+        let (ctx, out, _) = frame_with((200.0, 200.0), |ui, setter| {
+            middle = ui.cursor().left() + KNOB_WIDTH * 0.5;
+            theme::tinted(ui, tint, |ui| knob(ui, "Dial", param, setter));
+        });
+        let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
+        let mut textures = out.textures_delta;
+        textures.clear();
+
+        let mut reach: Option<(f32, f32)> = None;
+        for clipped in &primitives {
+            let egui::epaint::Primitive::Mesh(mesh) = &clipped.primitive else {
+                continue;
+            };
+            for v in mesh.vertices.iter().filter(|v| v.color == colour) {
+                let x = v.pos.x - middle;
+                let (lo, hi) = reach.unwrap_or((x, x));
+                reach = Some((lo.min(x), hi.max(x)));
+            }
+        }
+        reach
+    }
+
+    fn dial_over(min: f32, max: f32) -> FloatParam {
+        FloatParam::new("Dial", max, FloatRange::Linear { min, max })
+    }
+
+    /// A signed dial's arc is on the side its value is, and absent at zero.
+    #[test]
+    fn a_signed_dial_is_lit_from_zero_toward_its_value() {
+        let pan = dial_over(-1.0, 1.0);
+        assert_eq!(lit(&pan, 0.0), None, "a centred pan is lit");
+
+        // The stroke has square ends, which straddle the origin by less than a point.
+        let (lo, hi) = lit(&pan, -0.5).expect("a pan to the left is not lit");
+        assert!(lo < -10.0 && hi < 1.0, "left reached {lo} to {hi}");
+        let (lo, hi) = lit(&pan, 0.5).expect("a pan to the right is not lit");
+        assert!(lo > -1.0 && hi > 10.0, "right reached {lo} to {hi}");
+    }
+
+    /// The origin is zero itself, not the middle of the travel.
+    #[test]
+    fn a_lopsided_dial_is_lit_from_its_own_zero() {
+        let makeup = dial_over(-12.0, 24.0);
+        assert_eq!(lit(&makeup, 0.0), None, "no makeup is lit");
+        // The middle of this travel is well over zero, so it is lit, and to the left.
+        let (lo, _) = lit(&makeup, 6.0).expect("6 dB of makeup is not lit");
+        assert!(lo < -10.0, "the arc starts at {lo}");
+    }
+
+    /// A range that only touches zero grows from its low end.
+    #[test]
+    fn an_unsigned_dial_is_lit_from_its_low_end() {
+        for (min, max) in [(0.0, 1.0), (-60.0, 0.0)] {
+            let dial = dial_over(min, max);
+            assert_eq!(lit(&dial, min), None, "{min}..{max} is lit at its low end");
+            let (lo, hi) = lit(&dial, max).expect("a dial at its top is not lit");
+            assert!(lo < -20.0 && hi > 20.0, "{min}..{max} reached {lo} to {hi}");
+        }
     }
 }
 

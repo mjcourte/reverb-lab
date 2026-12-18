@@ -188,6 +188,8 @@ The balance bar reads how far the level leaving sits from the level arriving, so
 
 The window is the caller's, as every other bar's is. Twelve decibels either way comes from `meters.rs` with the rest of the policy: what counts as a reading, how long it is measured over and when it is held are all decisions about the measurement, and the widget's job is to draw the number it is handed.
 
+**A knob over a signed range does the same.** Its arc grows from zero and a tick marks where zero is, because an arc from the low end draws a centred pan as half of something. The origin is the parameter's own zero rather than the middle of the travel: Makeup runs further up than down, and an arc from its midpoint would light a dial that is doing nothing. `DialParam::zero` reads it off the range, so a signed parameter needs nothing said at the call site, and a range that only touches zero, such as a threshold, still fills from its low end.
+
 ### A detector gets one cell with two bars, and the threshold is drawn on it
 
 A gate, a ducker and the Flutter's compressor each report two numbers, the key their detector heard and the reduction they decided on, and `meter_pair` draws both in one knob cell rather than taking two. They are one picture: a key crossing a threshold, and what follows from it. The detectors are linked anyway, one envelope over the key pair's peak and one gain applied to both channels, so there is exactly one of each to show and no per-channel bar to leave out. Two cells would also cost every dynamics box a knob of width, and the Lab's columns are a panel wide, which is four cells and no more.
