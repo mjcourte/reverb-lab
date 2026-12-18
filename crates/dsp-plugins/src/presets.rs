@@ -342,6 +342,7 @@ fn dressed(presets: Vec<core::Preset>) -> Vec<Preset> {
 /// gap is a failing test rather than an omission nobody sees.
 #[cfg(test)]
 #[derive(Default)]
+#[allow(clippy::disallowed_types, reason = "a test's own list")]
 pub(crate) struct Recorder {
     touched: std::sync::Mutex<Vec<String>>,
 }

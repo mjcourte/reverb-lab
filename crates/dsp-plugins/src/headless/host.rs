@@ -156,6 +156,7 @@ impl<P: Plugin + Default> Rig<P> {
     ///
     /// An enum takes its variant's index. Panics on an id the plugin does not have, because
     /// a misspelt one would measure the default and say nothing.
+    #[allow(clippy::panic, reason = "a rig is for measuring, and no host runs one")]
     pub fn set(&mut self, id: &str, plain: f32) {
         let Some((_, ptr)) = self.by_id.iter().find(|(have, _)| have == id) else {
             panic!("{} has no parameter `{id}`", P::NAME);
@@ -179,6 +180,12 @@ impl<P: Plugin + Default> Rig<P> {
         }
     }
 
+    /// Report this tempo from the next block on. `None` is a host that has none to give.
+    #[cfg(test)]
+    pub(crate) fn set_tempo(&mut self, bpm: Option<f64>) {
+        self.host.transport.tempo = bpm;
+    }
+
     /// The plugin itself, for a test of what a block left behind rather than what it played.
     #[cfg(test)]
     pub(crate) fn plugin(&mut self) -> &mut P {
@@ -187,6 +194,7 @@ impl<P: Plugin + Default> Rig<P> {
 
     /// Run one block and return what left. Panics if the plugin refuses it, because a
     /// refused block costs nothing and would pass for a fast one.
+    #[allow(clippy::panic, reason = "a rig is for measuring, and no host runs one")]
     pub fn process(&mut self, left: &[f32], right: &[f32]) -> (&[f32], &[f32]) {
         if let ProcessStatus::Error(why) = self.run(left, right) {
             panic!("{} refused a block: {why}", P::NAME);
@@ -224,6 +232,11 @@ impl<P: crate::containment::Contained + Default> Rig<P> {
         let refused = matches!(self.run(left, right), ProcessStatus::Error(_));
         let (l, r) = self.block.samples();
         refused && l.iter().chain(r).all(|x| *x == 0.0)
+    }
+
+    /// What the last block left.
+    pub(crate) fn last(&self) -> (&[f32], &[f32]) {
+        self.block.samples()
     }
 }
 

@@ -39,6 +39,19 @@
 //! given, a level decides what it returns, and a tail already ringing hears which one you
 //! moved.
 
+// The editor is held to it too, since a panic there reaches the same host.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 mod containment;
 pub mod editor;
 pub mod engine;

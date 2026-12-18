@@ -370,7 +370,7 @@ pub fn containing(at: Coord) -> Vec<(&'static Region, f32)> {
         .map(|r| (r, r.distance(at)))
         .filter(|(_, d)| *d <= 1.0)
         .collect();
-    found.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+    found.sort_by(|a, b| a.1.total_cmp(&b.1));
     found
 }
 
@@ -387,7 +387,7 @@ pub fn notate(at: Coord) -> String {
         _ => {
             let mut ranked: Vec<(&Region, f32)> =
                 REGIONS.iter().map(|r| (r, r.distance(at))).collect();
-            ranked.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+            ranked.sort_by(|a, b| a.1.total_cmp(&b.1));
             let (first, d0) = ranked[0];
             let (second, d1) = ranked[1];
             // Weight by inverse distance so the figure reads as "how far toward".
