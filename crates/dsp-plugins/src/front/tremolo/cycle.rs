@@ -6,10 +6,10 @@
 
 use super::params::Medium;
 use super::TremoloParams;
-use crate::units::{host_tempo, swept_rate_hz, HALF_TURN_DEGREES};
+use crate::params::tremolo_setting;
+use crate::units::host_tempo;
 use dsp_core::controls::character::CharacterSpine;
-use dsp_core::Tremolo;
-use nice_plug::params::Param;
+use dsp_core::{Tremolo, TremoloSetting};
 
 use crate::editor::SCOPE_POINTS;
 
@@ -21,22 +21,11 @@ use crate::editor::SCOPE_POINTS;
 /// because a sweep is a shape and nobody taps along to it.
 pub const SCOPE_CYCLES: usize = 2;
 
-/// Everything the tremolo is, read off the parameters once.
+/// Everything the tremolo is, read off the parameters once: the cycle, which is the core's
+/// own setting, and the medium this plugin puts after it.
 #[derive(Clone, Copy, Debug)]
 pub struct CycleSetting {
-    pub rate_hz: f32,
-    pub depth: f32,
-    pub shape: f32,
-    pub skew: f32,
-    pub bias: f32,
-    pub jitter: f32,
-    /// The right channel's offset, in turns, which is the unit the component takes. The
-    /// control reads in degrees and is converted here and nowhere else.
-    pub stereo_turns: f32,
-    /// The high band's offset against the low, in turns. Zero is one band, half a turn is
-    /// a harmonic tremolo, and the places between are the axis.
-    pub band_turns: f32,
-    pub crossover_hz: f32,
+    pub trem: TremoloSetting,
     pub spine: CharacterSpine,
 }
 
@@ -48,14 +37,15 @@ impl CycleSetting {
     /// says there are two of something when there is one. The component makes the same
     /// saving for the same reason, which is why a band offset of zero is bit-exact.
     pub fn distinct_offsets(&self) -> Vec<f32> {
+        let (stereo, bands) = (self.trem.stereo_turns, self.trem.band_turns);
         let mut offsets = vec![0.0];
-        if self.stereo_turns != 0.0 {
-            offsets.push(self.stereo_turns);
+        if stereo != 0.0 {
+            offsets.push(stereo);
         }
-        if self.band_turns != 0.0 {
-            offsets.push(self.band_turns);
-            if self.stereo_turns != 0.0 {
-                offsets.push(self.stereo_turns + self.band_turns);
+        if bands != 0.0 {
+            offsets.push(bands);
+            if stereo != 0.0 {
+                offsets.push(stereo + bands);
             }
         }
         offsets
@@ -65,26 +55,7 @@ impl CycleSetting {
 /// What a parameter set adds up to.
 pub fn cycle_setting(p: &TremoloParams) -> CycleSetting {
     CycleSetting {
-        rate_hz: swept_rate_hz(
-            p.tremolo.rate.value(),
-            p.tremolo.rate_div.value(),
-            p.tremolo.sync.value(),
-            host_tempo(&p.tempo),
-            (
-                p.tremolo.rate.preview_plain(0.0),
-                p.tremolo.rate.preview_plain(1.0),
-            ),
-        ),
-        depth: p.tremolo.depth.value(),
-        shape: p.tremolo.shape.value(),
-        skew: p.tremolo.skew.value(),
-        bias: p.tremolo.bias.value(),
-        jitter: p.tremolo.jitter.value(),
-        // Half a turn is the whole of this control's travel, so the divisor is a half
-        // turn in degrees and not a whole one.
-        stereo_turns: p.tremolo.stereo_phase.value() / (2.0 * HALF_TURN_DEGREES),
-        band_turns: p.tremolo.band_phase.value() / (2.0 * HALF_TURN_DEGREES),
-        crossover_hz: p.tremolo.crossover.value(),
+        trem: tremolo_setting(&p.tremolo, host_tempo(&p.tempo)),
         spine: p.medium.value().spine(p.character.value()),
     }
 }
@@ -94,15 +65,7 @@ pub fn cycle_setting(p: &TremoloParams) -> CycleSetting {
 /// Shared with the scope and the tests rather than written twice: a picture that
 /// configured its own oscillator would be a second engine that merely resembles this one.
 pub fn configure(trem: &mut Tremolo, s: &CycleSetting) {
-    trem.set_rate(s.rate_hz);
-    trem.set_depth(s.depth);
-    trem.set_shape_axis(s.shape);
-    trem.set_skew(s.skew);
-    trem.set_bias(s.bias);
-    trem.set_jitter(s.jitter);
-    trem.set_stereo_phase(s.stereo_turns);
-    trem.set_crossover_hz(s.crossover_hz);
-    trem.set_band_phase(s.band_turns);
+    s.trem.apply_to(trem);
 }
 
 /// The gains the cycle hands out, across [`SCOPE_CYCLES`] cycles.
@@ -140,7 +103,7 @@ pub struct GainTrace {
 /// since the corner and the rate scale together, down to where one cycle holds more
 /// wobbles than the box holds points. The delay's scope says the same thing about itself.
 pub fn gain_trace(s: &CycleSetting) -> GainTrace {
-    let rate = s.rate_hz.max(1e-4);
+    let rate = s.trem.rate_hz.max(1e-4);
     let mut trem = Tremolo::new(SCOPE_POINTS as f32 * rate);
     configure(&mut trem, s);
     let mut lfo = *trem.lfo();

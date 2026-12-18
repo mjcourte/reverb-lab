@@ -214,6 +214,10 @@ impl EngineState {
                 .early
                 .as_ref()
                 .map_or(0.0, |e| e.stage.delay_input_focus.value()),
+            // No panel draws either insert yet, so nothing feeds them and what they are set
+            // to is never heard.
+            pitch: dsp_core::PitchSetting::default(),
+            tremolo: dsp_core::TremoloSetting::default(),
 
             predelay_ms: ep.tail.late_predelay.value(),
             density,

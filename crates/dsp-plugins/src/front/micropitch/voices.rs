@@ -7,9 +7,10 @@
 //! meaning different things.
 
 use dsp_core::primitives::lfo::Lfo;
-use dsp_core::Micropitch;
+use dsp_core::{Micropitch, PitchSetting};
 
 use crate::editor::SCOPE_POINTS;
+use crate::params::pitch_setting;
 
 /// The smallest half-height the picture takes, in cents, so a small detune is drawn small.
 const SCOPE_MIN_CENTS: f32 = 2.0;
@@ -21,46 +22,16 @@ use super::MicropitchParams;
 /// literal because the panel, the presets and the write-out all walk the same count.
 pub const VOICES: usize = 2;
 
-/// What each voice is set to, and the blend they share.
+/// What each voice is set to, which is the core's own setting, and the blend they share.
 pub struct VoiceSetting {
-    /// Signed detune per voice, in cents. Positive raises.
-    pub cents: [f32; VOICES],
-    /// How far behind each voice starts, before any detune.
-    pub delay_ms: [f32; VOICES],
-    /// How much of each voice reaches the blend, 0..1. One at zero is a single detune
-    /// against the dry, which is a setting rather than half of this one.
-    pub level: [f32; VOICES],
-    /// Where each voice sits in the field, -1..1. Both in the centre is the setting that
-    /// survives a mono fold.
-    pub pan: [f32; VOICES],
+    pub voices: PitchSetting,
     pub mix: f32,
-    /// How far the detune wanders either side of where it was set, in cents, and how
-    /// fast. Shared by both voices: it is one wobble the pair take in opposition, not a
-    /// control each.
-    pub mod_depth: f32,
-    pub mod_rate_hz: f32,
-    /// The wobble's shape, as `Lfo` states it: where it sits between triangle and
-    /// square, and how far its rise and fall are from equal.
-    pub mod_shape: f32,
-    pub mod_skew: f32,
-    pub mod_bias: f32,
-    /// How unsteady the drift is. See `Lfo::set_jitter`.
-    pub mod_jitter: f32,
 }
 
 pub fn voice_setting(p: &MicropitchParams) -> VoiceSetting {
     VoiceSetting {
-        cents: [p.voices.cents_1.value(), p.voices.cents_2.value()],
-        delay_ms: [p.voices.delay_1.value(), p.voices.delay_2.value()],
-        level: [p.voices.level_1.value(), p.voices.level_2.value()],
-        pan: [p.voices.pan_1.value(), p.voices.pan_2.value()],
+        voices: pitch_setting(&p.voices),
         mix: p.mix.value(),
-        mod_depth: p.voices.mod_depth.value(),
-        mod_rate_hz: p.voices.mod_rate.value(),
-        mod_shape: p.voices.mod_shape.value(),
-        mod_skew: p.voices.mod_skew.value(),
-        mod_bias: p.voices.mod_bias.value(),
-        mod_jitter: p.voices.mod_jitter.value(),
     }
 }
 
@@ -70,15 +41,8 @@ pub fn voice_setting(p: &MicropitchParams) -> VoiceSetting {
 /// stop arriving everywhere at once rather than in the audio alone, where nothing here
 /// would notice.
 pub fn configure(m: &mut Micropitch, s: &VoiceSetting) {
-    for voice in 0..VOICES {
-        m.set_side_cents(voice, s.cents[voice]);
-        m.set_delay_ms(voice, s.delay_ms[voice]);
-        m.set_level(voice, s.level[voice]);
-        m.set_pan(voice, s.pan[voice]);
-    }
+    s.voices.apply_to(m);
     m.set_mix(s.mix);
-    m.set_detune_mod(s.mod_depth, s.mod_rate_hz);
-    m.set_detune_mod_shape(s.mod_shape, s.mod_skew, s.mod_bias, s.mod_jitter);
 }
 
 /// What the wobble does to each voice's detune, over one cycle.
@@ -100,12 +64,12 @@ pub struct DetuneTrace {
 }
 
 pub fn detune_trace(s: &VoiceSetting) -> DetuneTrace {
-    let rate = s.mod_rate_hz.max(1e-4);
+    let rate = s.voices.mod_rate_hz.max(1e-4);
     let mut lfo = Lfo::new(rate, SCOPE_POINTS as f32 * rate);
-    lfo.set_shape_axis(s.mod_shape);
-    lfo.set_skew(s.mod_skew);
-    lfo.set_bias(s.mod_bias);
-    lfo.set_jitter(s.mod_jitter);
+    lfo.set_shape_axis(s.voices.mod_shape);
+    lfo.set_skew(s.voices.mod_skew);
+    lfo.set_bias(s.voices.mod_bias);
+    lfo.set_jitter(s.voices.mod_jitter);
 
     let mut voices: Vec<Vec<f32>> = (0..VOICES)
         .map(|_| Vec::with_capacity(SCOPE_POINTS + 1))
@@ -114,14 +78,14 @@ pub fn detune_trace(s: &VoiceSetting) -> DetuneTrace {
         for (voice, row) in voices.iter_mut().enumerate() {
             // The half cycle between the sides, and the lean, both as `tick_mod` has them.
             let m = lfo.value_offset(0.5 * voice as f32);
-            let lean = if s.cents[voice] == 0.0 {
+            let lean = if s.voices.cents[voice] == 0.0 {
                 0.0
-            } else if s.cents[voice] < 0.0 {
+            } else if s.voices.cents[voice] < 0.0 {
                 -1.0
             } else {
                 1.0
             };
-            row.push(s.cents[voice] + lean * s.mod_depth * m);
+            row.push(s.voices.cents[voice] + lean * s.voices.mod_depth * m);
         }
         lfo.advance(1);
     }

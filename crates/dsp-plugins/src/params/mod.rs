@@ -39,10 +39,12 @@ pub use lab::LabParams;
 pub use late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
+pub(crate) use micropitch::pitch_setting;
 pub use micropitch::MicropitchGroup;
 pub use output::OutputGroup;
 pub use output_mode::OutputMode;
 pub use taps::{TapCross, TapEngine, TapMedium, TapRefs, TapSweep};
+pub(crate) use tremolo::tremolo_setting;
 pub use tremolo::TremoloGroup;
 
 pub(crate) use output::{audible_halves, output_gain_param};

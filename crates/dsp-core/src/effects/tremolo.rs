@@ -266,6 +266,60 @@ impl Tremolo {
     }
 }
 
+/// Everything a tremolo is set to, in the units the component takes.
+///
+/// One type for every caller, so what a setting means is one fact: the Tremolo plugin
+/// resolves its controls to this and the engine's insert is given one, and both reach
+/// the component through [`TremoloSetting::apply_to`] and nowhere else.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TremoloSetting {
+    pub rate_hz: f32,
+    pub depth: f32,
+    /// The shape axis: -1 triangle, 0 sine, +1 square.
+    pub shape: f32,
+    pub skew: f32,
+    pub bias: f32,
+    pub jitter: f32,
+    /// The right channel's offset, in turns.
+    pub stereo_turns: f32,
+    /// The high band's offset against the low, in turns. Zero is one band.
+    pub band_turns: f32,
+    pub crossover_hz: f32,
+}
+
+impl Default for TremoloSetting {
+    /// Half depth at four cycles a second, one band and the sides together: the
+    /// Tremolo plugin's opening point.
+    fn default() -> Self {
+        Self {
+            rate_hz: 4.0,
+            depth: 0.5,
+            shape: 0.0,
+            skew: 0.0,
+            bias: 0.0,
+            jitter: 0.0,
+            stereo_turns: 0.0,
+            band_turns: 0.0,
+            crossover_hz: DEFAULT_CROSSOVER_HZ,
+        }
+    }
+}
+
+impl TremoloSetting {
+    /// Set a tremolo up to be this, which is everything decided before audio.
+    pub fn apply_to(&self, trem: &mut Tremolo) {
+        trem.set_rate(self.rate_hz);
+        trem.set_depth(self.depth);
+        trem.set_shape_axis(self.shape);
+        trem.set_skew(self.skew);
+        trem.set_bias(self.bias);
+        trem.set_jitter(self.jitter);
+        trem.set_stereo_phase(self.stereo_turns);
+        trem.set_crossover_hz(self.crossover_hz);
+        trem.set_band_phase(self.band_turns);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -22,11 +22,13 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **The general lesson.** A stage earns its place in a shared chain from the panels that draw it, not from the suite being able to make the sound. Where one plugin owns a sound, the chain over components is where it goes.
 
+**What has changed since.** The tremolo and the detuner are back, because the Lab draws them, and the lesson is why they came back that way: no front end holds a group for a stage it does not draw (`README.md`). The tap spine stays out.
+
 **Re-run it with** `--bin trem`, `--bin presets`, `--bin chain`.
 
 ### A Reverb → Delay feed
 
-**The idea.** Three feeds exist, so complete the matrix.
+**The idea.** Every stage feeds the ones after it, so complete the matrix.
 
 **Why it is closed.** It closes a loop around both machines whose gain is the product of four controls, with no single place that bounds it (`README.md`). It is refused for want of a stability story, not for how it sounds, so it is re-openable by writing one.
 

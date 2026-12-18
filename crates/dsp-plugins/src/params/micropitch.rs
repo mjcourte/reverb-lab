@@ -7,6 +7,7 @@
 //! `../front/micropitch/README.md` is what the controls are and why they are these.
 
 use dsp_core::effects::micropitch::{MAX_CENTS, MAX_DELAY_MS, MAX_DETUNE_MOD_CENTS};
+use dsp_core::PitchSetting;
 use nice_plug::prelude::*;
 
 /// Each voice's detune, offset, level and place, and the one wobble the pair share.
@@ -190,4 +191,21 @@ fn voice_delay(name: &'static str) -> FloatParam {
     )
     .with_unit(" ms")
     .with_value_to_string(formatters::v2s_f32_rounded(1))
+}
+
+/// What a group adds up to, in the core's own terms. Every front end that nests the group
+/// resolves it through this.
+pub(crate) fn pitch_setting(g: &MicropitchGroup) -> PitchSetting {
+    PitchSetting {
+        cents: [g.cents_1.value(), g.cents_2.value()],
+        delay_ms: [g.delay_1.value(), g.delay_2.value()],
+        level: [g.level_1.value(), g.level_2.value()],
+        pan: [g.pan_1.value(), g.pan_2.value()],
+        mod_depth: g.mod_depth.value(),
+        mod_rate_hz: g.mod_rate.value(),
+        mod_shape: g.mod_shape.value(),
+        mod_skew: g.mod_skew.value(),
+        mod_bias: g.mod_bias.value(),
+        mod_jitter: g.mod_jitter.value(),
+    }
 }

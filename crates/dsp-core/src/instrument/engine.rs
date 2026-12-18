@@ -6,34 +6,32 @@
 //! one at a time. An engine over plain slices is what lets `dsp-measure` drive the
 //! instrument rather than its parts (`README.md`).
 //!
-//! **Two front ends view this and eleven do not** (ADR-0053), so every stage below is one
-//! the Lab or the Reverb draws. A stage that only one other plugin shows is that plugin's
-//! own chain over the components, which is where the tremolo, the detuner and the tap
-//! spine went (`DEAD-ENDS.md`).
+//! **Two front ends view this and the rest do not** (ADR-0053), so a stage earns its place
+//! here from a panel that draws it. Anything only one other plugin shows is that plugin's
+//! own chain over the components (`DEAD-ENDS.md`).
 //!
 //! ```text
-//!   in ──┬── × In→Delay ──►┌──────────────┐
-//!        │                 │ delays A, B  │──┬──► × Delay Level ──┐
-//!        │                 │ × A  +  × B  │  │                    │
-//!        │                 └──────────────┘  × Send               ├─► wet ─┐
-//!        │                                   │                    │        │
-//!        ├── × In→Reverb ──────────────► + ◄─┴─► predelay ─► FDN ─┘        ▼
-//!        │                                            × Late Level     Mix ──► × Out ──► out
-//!        └────────────────────────────────────────────── dry ──────────────────▲
+//!   in ─► pitch ─► delays A, B ─► predelay ─► FDN ─► tremolo
+//!                  × A  +  × B
 //! ```
 //!
-//! The `FDN` box has two stages of its own that the art has no room for: a driver on the
-//! way in and a recovery stage on the way out, so the reverb path is `predelay ─► driver
-//! ─► FDN ─► recovery ─► × Late Level` (`tank/README.md`).
+//! Four stages in a fixed order, and the line above is only that order. What each one
+//! hears is the feed matrix, a triangle that [`Levels`] draws: every stage may be fed from
+//! the input and from any stage ahead of it, and every stage has a level into the wet sum.
+//! That sum goes through the gate, the post filters and the ducker, and `Mix` blends it
+//! against the dry.
 //!
-//! Two inserts in a fixed order, with the feeds between them a triangle that [`Levels`]
-//! draws: series and parallel are positions on those feeds rather than a routing mode
-//! (ADR-0029). `the_feeds_place_the_halves_in_series_or_parallel` holds the table, and
-//! `a_feed_reaches_its_destination_and_no_other` holds the triangle.
+//! The `FDN` has two stages of its own that the art has no room for: a driver on the way
+//! in and a recovery stage on the way out, so the reverb path is `predelay ─► driver ─►
+//! FDN ─► recovery ─► × Late Level` (`tank/README.md`).
+//!
+//! Series and parallel are positions on the feeds rather than a routing mode (ADR-0029).
+//! `the_feeds_place_the_halves_in_series_or_parallel` holds those positions, and
+//! `every_cell_carries_its_source_to_its_destination` holds the triangle.
 //!
 //! The dry path is the one thing outside the matrix: `Mix` blends the *raw* input against
-//! the sum, so what it adds has been through neither insert. Routing the input through an
-//! insert and turning Mix up is not the same as turning Mix down.
+//! the sum, so what it adds has been through no stage. Routing the input through a stage
+//! and turning Mix up is not the same as turning Mix down.
 //!
 //! Settings are made on the components rather than on this, which owns the routing: the
 //! order, the feeds and the levels. Levels are ramps the
@@ -44,7 +42,9 @@
 use crate::dynamics::follower::Dynamics;
 use crate::dynamics::limiter::Limiter;
 use crate::instrument::tank::TankAmps;
-use crate::{Biquad, DelayLine, DelayPair, Fdn, Gate, StereoDelay, StereoProcessor};
+use crate::{
+    Biquad, DelayLine, DelayPair, Fdn, Gate, Micropitch, StereoDelay, StereoProcessor, Tremolo,
+};
 
 /// Lowest frequency the post high-pass can be set to, and the value at which it is off.
 pub const POST_HP_MIN_HZ: f32 = 20.0;
@@ -84,21 +84,22 @@ impl Default for Routing {
     }
 }
 
-/// The five controls that place the halves, plus mix and output gain, as one value each.
+/// The feed matrix, plus mix and output gain, as one value each.
 ///
 /// For callers that do not smooth: [`Engine::set_levels`] fills every ramp with these.
 ///
 /// # The feeds are a triangular matrix
 ///
-/// The three inserts sit in a fixed order and each may be fed from the input and from any
-/// insert *before* it, never after. Forward-only is what makes them safe to chain rather
-/// than merely simple: a feed backwards would close a loop between two modules that each
-/// hold delay, and the stability of that is nobody's to guarantee.
+/// The stages sit in a fixed order and each may be fed from the input and from any stage
+/// *before* it, never after. Forward-only is what makes them safe to chain: no feed closes
+/// a loop, so the only loops are the ones each stage already bounds (`README.md`).
 ///
 /// ```text
-///            from in    from delay        out
-///   delay    in→Delay       —         Delay Level
-///   reverb   in→Reverb     Send        Late Level
+///            from in    from pitch    from delay    from reverb       out
+///   pitch    in→Pitch        —             —              —        Pitch Level
+///   delay    in→Delay    Pitch→Delay       —              —        Delay Level
+///   reverb   in→Reverb   Pitch→Reverb     Send            —        Late Level
+///   trem     in→Trem     Pitch→Trem    Delay→Trem     Late→Trem    Trem Level
 /// ```
 ///
 /// Series and parallel are positions on these rather than a routing mode (ADR-0029):
@@ -119,12 +120,29 @@ pub struct Levels {
     pub early_b: f32,
     pub delay_level: f32,
     pub late_level: f32,
-    /// The dry's own level, the matrix's fourth output: In→Out.
+    /// The dry's own level: In→Out.
     ///
     /// It scales the dry before `mix` blends it, so the two stack rather than replace
     /// each other. At `mix` 1.0 the dry is gone whatever this is set to, the blend
     /// multiplying it by zero. The dry is also the one path the inserts do not touch.
     pub input_to_out: f32,
+
+    // ---- the pitch insert, first in the chain ----
+    pub input_to_pitch: f32,
+    pub pitch_to_delay: f32,
+    pub pitch_to_reverb: f32,
+    pub pitch_to_trem: f32,
+    /// How much of the detuned voices is heard directly.
+    pub pitch_level: f32,
+
+    // ---- the tremolo insert, last in the chain ----
+    pub input_to_trem: f32,
+    /// The early stage's balanced pair, so it pulses as the send hears it.
+    pub delay_to_trem: f32,
+    /// The network's return ahead of Late Level.
+    pub late_to_trem: f32,
+    pub trem_level: f32,
+
     pub mix: f32,
     pub output_gain: f32,
 }
@@ -141,6 +159,17 @@ impl Default for Levels {
             delay_level: 1.0,
             late_level: 1.0,
             input_to_out: 1.0,
+            // Both inserts out of circuit, so a caller that never mentions them hears the
+            // chain without them.
+            input_to_pitch: 0.0,
+            pitch_to_delay: 0.0,
+            pitch_to_reverb: 0.0,
+            pitch_to_trem: 0.0,
+            pitch_level: 0.0,
+            input_to_trem: 0.0,
+            delay_to_trem: 0.0,
+            late_to_trem: 0.0,
+            trem_level: 0.0,
             mix: 1.0,
             output_gain: 1.0,
         }
@@ -162,6 +191,15 @@ pub struct LevelRamps<'a> {
     pub mix: &'a mut [f32],
     pub output_gain: &'a mut [f32],
     pub input_to_out: &'a mut [f32],
+    pub input_to_pitch: &'a mut [f32],
+    pub pitch_to_delay: &'a mut [f32],
+    pub pitch_to_reverb: &'a mut [f32],
+    pub pitch_to_trem: &'a mut [f32],
+    pub pitch_level: &'a mut [f32],
+    pub input_to_trem: &'a mut [f32],
+    pub delay_to_trem: &'a mut [f32],
+    pub late_to_trem: &'a mut [f32],
+    pub trem_level: &'a mut [f32],
 }
 
 /// Which row of [`Engine::levels_mut`] each level is, so `process` names what it reads.
@@ -181,8 +219,17 @@ mod ramp {
     pub const INPUT_TO_OUT: usize = 7;
     pub const EARLY_A: usize = 8;
     pub const EARLY_B: usize = 9;
+    pub const INPUT_TO_PITCH: usize = 10;
+    pub const PITCH_TO_DELAY: usize = 11;
+    pub const PITCH_TO_REVERB: usize = 12;
+    pub const PITCH_TO_TREM: usize = 13;
+    pub const PITCH_LEVEL: usize = 14;
+    pub const INPUT_TO_TREM: usize = 15;
+    pub const DELAY_TO_TREM: usize = 16;
+    pub const LATE_TO_TREM: usize = 17;
+    pub const TREM_LEVEL: usize = 18;
     /// How many there are, which is the length of the array they index.
-    pub const COUNT: usize = 10;
+    pub const COUNT: usize = 19;
 }
 
 /// Every level in row order, which is the one place that order is written down.
@@ -201,6 +248,15 @@ fn level_rows(levels: Levels) -> [f32; ramp::COUNT] {
     rows[ramp::INPUT_TO_OUT] = levels.input_to_out;
     rows[ramp::EARLY_A] = levels.early_a;
     rows[ramp::EARLY_B] = levels.early_b;
+    rows[ramp::INPUT_TO_PITCH] = levels.input_to_pitch;
+    rows[ramp::PITCH_TO_DELAY] = levels.pitch_to_delay;
+    rows[ramp::PITCH_TO_REVERB] = levels.pitch_to_reverb;
+    rows[ramp::PITCH_TO_TREM] = levels.pitch_to_trem;
+    rows[ramp::PITCH_LEVEL] = levels.pitch_level;
+    rows[ramp::INPUT_TO_TREM] = levels.input_to_trem;
+    rows[ramp::DELAY_TO_TREM] = levels.delay_to_trem;
+    rows[ramp::LATE_TO_TREM] = levels.late_to_trem;
+    rows[ramp::TREM_LEVEL] = levels.trem_level;
     rows
 }
 
@@ -223,17 +279,42 @@ pub fn reverb_input(fed: f32, delayed: f32, feed: f32, send: f32) -> f32 {
     fed * feed + delayed * send
 }
 
-/// The assembled instrument: delay and network, their feeds, and the shared output stage.
+/// What an insert adds to a sum it feeds, or what reaches the tremolo from one source.
+///
+/// Every cell of the matrix past the three original feeds is this: one source, one level,
+/// added to whatever the destination already had.
+fn feed_into(into: &mut [f32], from: &[f32], level: &[f32]) {
+    for ((into, from), level) in into.iter_mut().zip(from).zip(level) {
+        *into += from * level;
+    }
+}
+
+/// The voices as an insert, fully wet.
+fn wet_pitch(sample_rate: f32) -> Micropitch {
+    let mut pitch = Micropitch::new(sample_rate);
+    pitch.set_mix(1.0);
+    pitch
+}
+
+/// How long the tremolo's band filters take to ring out once nothing feeds it, in
+/// seconds. Its lowest crossover is 20 Hz, where this is thirty time constants.
+const TREM_DRAIN_SECS: f32 = 0.25;
+
+/// The assembled instrument: the inserts in order, their feeds, and the shared output stage.
 pub struct Engine {
     sample_rate: f32,
     max_block: usize,
 
+    /// First in the chain, so what it makes can be repeated, reverberated and pulsed.
+    pitch: Micropitch,
     /// The early stage: two delays in parallel from one feed (`README.md`).
     early: DelayPair,
     predelay: [DelayLine; 2],
     late: Fdn,
     /// The driver and recovery stages the network sits between (`README.md`).
     tank: TankAmps,
+    /// Last in the chain, so it can pulse anything the others make.
+    tremolo: Tremolo,
     gate: Gate,
     dynamics: Dynamics,
     limiter: Limiter,
@@ -251,6 +332,13 @@ pub struct Engine {
     del_b: [Vec<f32>; 2],
     send: [Vec<f32>; 2],
     wet: [Vec<f32>; 2],
+    /// The voices' output, read only while `pitch_idle` says they are sounding.
+    pit: [Vec<f32>; 2],
+    /// The tremolo's input, then its output in place.
+    tre: [Vec<f32>; 2],
+    /// Samples since each insert was last fed. Past its drain an insert is stepped over.
+    pitch_idle: usize,
+    trem_idle: usize,
     ramps: [Vec<f32>; ramp::COUNT],
 }
 
@@ -270,6 +358,7 @@ impl Engine {
         Self {
             sample_rate,
             max_block,
+            pitch: wet_pitch(sample_rate),
             early: DelayPair::new(sample_rate, max_delay_secs, max_block),
             predelay: [
                 DelayLine::new(predelay_samples),
@@ -277,6 +366,7 @@ impl Engine {
             ],
             late: Fdn::new(sample_rate),
             tank: TankAmps::new(sample_rate),
+            tremolo: Tremolo::new(sample_rate),
             gate: Gate::new(sample_rate),
             dynamics: Dynamics::new(sample_rate),
             limiter: Limiter::new(sample_rate),
@@ -290,6 +380,10 @@ impl Engine {
             del_b: buffer(),
             send: buffer(),
             wet: buffer(),
+            pit: buffer(),
+            tre: buffer(),
+            pitch_idle: usize::MAX,
+            trem_idle: usize::MAX,
             // From the default levels rather than a blanket 1.0, which would put `Send` in
             // circuit for a caller that never set them.
             ramps: {
@@ -312,6 +406,13 @@ impl Engine {
     ) {
         self.sample_rate = sample_rate;
         self.max_block = max_block;
+        self.pitch.prepare(sample_rate);
+        // A new rate rebuilds the component at its own defaults, which is a mix of zero.
+        self.pitch.set_mix(1.0);
+        self.tremolo.prepare(sample_rate);
+        self.tremolo.reset();
+        self.pitch_idle = usize::MAX;
+        self.trem_idle = usize::MAX;
         self.late.prepare(sample_rate, max_block);
         self.tank.set_sample_rate(sample_rate);
         self.early.prepare(sample_rate, max_delay_secs, max_block);
@@ -331,6 +432,8 @@ impl Engine {
             .chain(self.del_b.iter_mut())
             .chain(self.send.iter_mut())
             .chain(self.wet.iter_mut())
+            .chain(self.pit.iter_mut())
+            .chain(self.tre.iter_mut())
         {
             buffer.clear();
             buffer.resize(max_block, 0.0);
@@ -362,6 +465,24 @@ impl Engine {
 
     pub fn sample_rate(&self) -> f32 {
         self.sample_rate
+    }
+
+    /// The detuned voices, first in the chain. Held fully wet: the feeds are the blend.
+    pub fn pitch(&self) -> &Micropitch {
+        &self.pitch
+    }
+
+    pub fn pitch_mut(&mut self) -> &mut Micropitch {
+        &mut self.pitch
+    }
+
+    /// The tremolo, last in the chain.
+    pub fn tremolo(&self) -> &Tremolo {
+        &self.tremolo
+    }
+
+    pub fn tremolo_mut(&mut self) -> &mut Tremolo {
+        &mut self.tremolo
     }
 
     /// The two early delays, A first.
@@ -413,7 +534,7 @@ impl Engine {
 
     /// The level ramps, to be written before each block by a caller that smooths.
     pub fn levels_mut(&mut self) -> LevelRamps<'_> {
-        let [a, b, c, d, e, f, g, h, i, j] = &mut self.ramps;
+        let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s] = &mut self.ramps;
         LevelRamps {
             input_to_delay: a,
             input_to_reverb: b,
@@ -425,6 +546,15 @@ impl Engine {
             input_to_out: h,
             early_a: i,
             early_b: j,
+            input_to_pitch: k,
+            pitch_to_delay: l,
+            pitch_to_reverb: m,
+            pitch_to_trem: n,
+            pitch_level: o,
+            input_to_trem: p,
+            delay_to_trem: q,
+            late_to_trem: r,
+            trem_level: s,
         }
     }
 
@@ -437,6 +567,10 @@ impl Engine {
 
     /// Clear every tail, so the next block starts from silence.
     pub fn clear(&mut self) {
+        self.pitch.clear();
+        self.tremolo.reset();
+        self.pitch_idle = usize::MAX;
+        self.trem_idle = usize::MAX;
         self.early.clear();
         for line in &mut self.predelay {
             line.clear();
@@ -522,6 +656,29 @@ impl Engine {
             }
         }
 
+        // The voices, first. Stepped over once nothing has fed them for as long as their
+        // line can hold a tail, so a feed turned to zero still lets that tail out and an
+        // insert nobody uses costs a comparison.
+        let pitch_on = {
+            let feed = &self.ramps[ramp::INPUT_TO_PITCH][..n];
+            if feed.iter().any(|f| *f != 0.0) {
+                self.pitch_idle = 0;
+            } else {
+                self.pitch_idle = self.pitch_idle.saturating_add(n);
+            }
+            self.pitch_idle.saturating_sub(n) <= self.pitch.tail_samples()
+        };
+        if pitch_on {
+            for k in 0..n {
+                let feed = self.ramps[ramp::INPUT_TO_PITCH][k];
+                let (l, r) = self
+                    .pitch
+                    .process_sample(self.dry[0][k] * feed, self.dry[1][k] * feed);
+                self.pit[0][k] = l;
+                self.pit[1][k] = r;
+            }
+        }
+
         // The delay's feed. Focus is applied to the pair rather than to a sum, which keeps
         // `delay_input`'s table of routing positions readable one source at a time.
         for k in 0..n {
@@ -533,6 +690,19 @@ impl Engine {
             );
             self.din[0][k] = il;
             self.din[1][k] = ir;
+        }
+        // Through the same focus, so what the voices send is collapsed as the input is.
+        if pitch_on {
+            for k in 0..n {
+                let (il, ir) = delay_input(
+                    self.pit[0][k],
+                    self.pit[1][k],
+                    routing.input_focus,
+                    self.ramps[ramp::PITCH_TO_DELAY][k],
+                );
+                self.din[0][k] += il;
+                self.din[1][k] += ir;
+            }
         }
 
         let (din, del, del_b) = (&self.din, &mut self.del, &mut self.del_b);
@@ -559,7 +729,10 @@ impl Engine {
             let feed = self.ramps[ramp::INPUT_TO_REVERB][k];
             let send = self.ramps[ramp::SEND][k];
             for ch in 0..2 {
-                let source = reverb_input(self.dry[ch][k], self.del[ch][k], feed, send);
+                let mut source = reverb_input(self.dry[ch][k], self.del[ch][k], feed, send);
+                if pitch_on {
+                    source += self.pit[ch][k] * self.ramps[ramp::PITCH_TO_REVERB][k];
+                }
                 self.predelay[ch].write(source);
                 // The driver: the last thing before the network, so what the springs are
                 // given is already clipped and what comes back is a reverb of a
@@ -590,6 +763,42 @@ impl Engine {
             }
         }
 
+        // The tremolo, last: whatever of the dry, the voices, the early pair and the
+        // network's return is sent to it, summed and then pulsed together.
+        const TREM_FEEDS: [usize; 4] = [
+            ramp::INPUT_TO_TREM,
+            ramp::PITCH_TO_TREM,
+            ramp::DELAY_TO_TREM,
+            ramp::LATE_TO_TREM,
+        ];
+        let trem_on = {
+            let fed = TREM_FEEDS
+                .iter()
+                .any(|row| self.ramps[*row][..n].iter().any(|f| *f != 0.0));
+            if fed {
+                self.trem_idle = 0;
+            } else {
+                self.trem_idle = self.trem_idle.saturating_add(n);
+            }
+            let drain = (TREM_DRAIN_SECS * self.sample_rate) as usize;
+            self.trem_idle.saturating_sub(n) <= drain
+        };
+        if trem_on {
+            for ch in 0..2 {
+                let into = &mut self.tre[ch][..n];
+                into.fill(0.0);
+                feed_into(into, &self.dry[ch], &self.ramps[ramp::INPUT_TO_TREM]);
+                if pitch_on {
+                    feed_into(into, &self.pit[ch], &self.ramps[ramp::PITCH_TO_TREM]);
+                }
+                feed_into(into, &self.del[ch], &self.ramps[ramp::DELAY_TO_TREM]);
+                feed_into(into, &self.wet[ch], &self.ramps[ramp::LATE_TO_TREM]);
+            }
+            let (l, r) = self.tre.split_at_mut(1);
+            self.tremolo
+                .process_in_place(&mut l[0][..n], &mut r[0][..n]);
+        }
+
         for k in 0..n {
             let delay_level = self.ramps[ramp::DELAY_LEVEL][k];
             let late_level = self.ramps[ramp::LATE_LEVEL][k];
@@ -599,6 +808,18 @@ impl Engine {
 
             let mut wet_l = self.del[0][k] * delay_level + self.wet[0][k] * late_level;
             let mut wet_r = self.del[1][k] * delay_level + self.wet[1][k] * late_level;
+            // Into the wet with the rest, so the gate, the filters and the ducker act on
+            // everything the matrix returns and Mix stays the one master.
+            if pitch_on {
+                let level = self.ramps[ramp::PITCH_LEVEL][k];
+                wet_l += self.pit[0][k] * level;
+                wet_r += self.pit[1][k] * level;
+            }
+            if trem_on {
+                let level = self.ramps[ramp::TREM_LEVEL][k];
+                wet_l += self.tre[0][k] * level;
+                wet_r += self.tre[1][k] * level;
+            }
 
             // Keyed on the dry rather than on the tail it is cutting: self-keying would
             // follow the tail's own decay and only shorten it. At a ratio of 1:1, which is
@@ -623,8 +844,7 @@ impl Engine {
             wet_l = ducked.0;
             wet_r = ducked.1;
 
-            // In→Out scales the dry before the blend, so it is the matrix's fourth output
-            // level and `mix` stays the master between dry and wet. Stacked rather than
+            // In→Out scales the dry before the blend, so it is the dry's own output level and `mix` stays the master between dry and wet. Stacked rather than
             // either-or, which keeps every setting that predates the control.
             let to_out = self.ramps[ramp::INPUT_TO_OUT][k];
             let mut left = (dry_l * to_out * (1.0 - mix) + wet_l * mix) * gain;
@@ -1065,6 +1285,15 @@ mod tests {
             input_to_out: 7.0,
             early_a: 8.0,
             early_b: 9.0,
+            input_to_pitch: 10.0,
+            pitch_to_delay: 11.0,
+            pitch_to_reverb: 12.0,
+            pitch_to_trem: 13.0,
+            pitch_level: 14.0,
+            input_to_trem: 15.0,
+            delay_to_trem: 16.0,
+            late_to_trem: 17.0,
+            trem_level: 18.0,
         });
 
         let rows = [
@@ -1078,6 +1307,15 @@ mod tests {
             ("input_to_out", ramp::INPUT_TO_OUT),
             ("early_a", ramp::EARLY_A),
             ("early_b", ramp::EARLY_B),
+            ("input_to_pitch", ramp::INPUT_TO_PITCH),
+            ("pitch_to_delay", ramp::PITCH_TO_DELAY),
+            ("pitch_to_reverb", ramp::PITCH_TO_REVERB),
+            ("pitch_to_trem", ramp::PITCH_TO_TREM),
+            ("pitch_level", ramp::PITCH_LEVEL),
+            ("input_to_trem", ramp::INPUT_TO_TREM),
+            ("delay_to_trem", ramp::DELAY_TO_TREM),
+            ("late_to_trem", ramp::LATE_TO_TREM),
+            ("trem_level", ramp::TREM_LEVEL),
         ];
         for (name, index) in rows {
             assert_eq!(e.ramps[index][0], index as f32, "{name} is not row {index}");
@@ -1097,6 +1335,15 @@ mod tests {
             (ramps.input_to_out, rows[7]),
             (ramps.early_a, rows[8]),
             (ramps.early_b, rows[9]),
+            (ramps.input_to_pitch, rows[10]),
+            (ramps.pitch_to_delay, rows[11]),
+            (ramps.pitch_to_reverb, rows[12]),
+            (ramps.pitch_to_trem, rows[13]),
+            (ramps.pitch_level, rows[14]),
+            (ramps.input_to_trem, rows[15]),
+            (ramps.delay_to_trem, rows[16]),
+            (ramps.late_to_trem, rows[17]),
+            (ramps.trem_level, rows[18]),
         ] {
             slot.fill(index as f32);
         }
@@ -1212,28 +1459,233 @@ mod tests {
         );
     }
 
-    /// The triangle is forward-only, which is what makes the two safe to chain.
-    #[test]
-    fn no_feed_runs_backwards_through_the_chain() {
-        let len = (SR * 0.5) as usize;
-        // The reverb heard alone, fed only from the input, with the delay running and
-        // Send at zero. Nothing the delay does may reach the output.
-        let reverb_only = Levels {
-            input_to_delay: 1.0,
-            input_to_reverb: 1.0,
-            delay_level: 0.0,
-            late_level: 1.0,
-            send: 0.0,
-            mix: 1.0,
+    /// The stages in chain order, with the input ahead of them and the output after.
+    const IN: usize = 0;
+    const PITCH: usize = 1;
+    const EARLY: usize = 2;
+    const LATE: usize = 3;
+    const TREM: usize = 4;
+    const OUT: usize = 5;
+    const STAGES: [usize; 4] = [PITCH, EARLY, LATE, TREM];
+    const NAMES: [&str; 6] = ["In", "Pitch", "Early", "Late", "Trem", "Out"];
+
+    /// Every cell there is, as source and destination. The triangle, written once.
+    fn cells() -> Vec<(usize, usize)> {
+        (IN..OUT)
+            .flat_map(|from| (from + 1..=OUT).map(move |to| (from, to)))
+            .collect()
+    }
+
+    fn cell(levels: &mut Levels, from: usize, to: usize) -> &mut f32 {
+        match (from, to) {
+            (IN, PITCH) => &mut levels.input_to_pitch,
+            (IN, EARLY) => &mut levels.input_to_delay,
+            (IN, LATE) => &mut levels.input_to_reverb,
+            (IN, TREM) => &mut levels.input_to_trem,
+            (IN, OUT) => &mut levels.input_to_out,
+            (PITCH, EARLY) => &mut levels.pitch_to_delay,
+            (PITCH, LATE) => &mut levels.pitch_to_reverb,
+            (PITCH, TREM) => &mut levels.pitch_to_trem,
+            (PITCH, OUT) => &mut levels.pitch_level,
+            (EARLY, LATE) => &mut levels.send,
+            (EARLY, TREM) => &mut levels.delay_to_trem,
+            (EARLY, OUT) => &mut levels.delay_level,
+            (LATE, TREM) => &mut levels.late_to_trem,
+            (LATE, OUT) => &mut levels.late_level,
+            (TREM, OUT) => &mut levels.trem_level,
+            _ => panic!("no cell runs from {} to {}", NAMES[from], NAMES[to]),
+        }
+    }
+
+    /// Every cell at `level`. Mix sits at a half, so the dry's cell is heard too.
+    fn matrix(level: f32) -> Levels {
+        let mut levels = Levels {
+            mix: 0.5,
             ..Levels::default()
         };
-        let mut a = engine_at(reverb_only, 50.0);
-        let mut b = engine_at(reverb_only, 311.0);
+        for (from, to) in cells() {
+            *cell(&mut levels, from, to) = level;
+        }
+        levels
+    }
+
+    /// A tone through the matrix, with one stage set differently when `altered` names it.
+    ///
+    /// Changing a stage is how its presence on a path is read: the output moves if and
+    /// only if the signal went through it.
+    fn through(levels: Levels, altered: Option<usize>) -> Vec<f32> {
+        let mut e = engine_at(levels, if altered == Some(EARLY) { 70.0 } else { 50.0 });
+        let cents = if altered == Some(PITCH) { 20.0 } else { 9.0 };
+        crate::PitchSetting {
+            cents: [-cents, cents],
+            ..Default::default()
+        }
+        .apply_to(e.pitch_mut());
+        crate::TremoloSetting {
+            rate_hz: if altered == Some(TREM) { 9.0 } else { 4.0 },
+            depth: 1.0,
+            ..Default::default()
+        }
+        .apply_to(e.tremolo_mut());
+        e.late_mut()
+            .set_size(if altered == Some(LATE) { 0.6 } else { 1.0 });
+        run_tone(&mut e, &Routing::default(), (SR * 0.3) as usize, 128)
+    }
+
+    /// Each cell carries its own source to its own destination, and nothing else.
+    ///
+    /// One path is opened at a time, from the input through the cell to the output, and
+    /// the output has to move with every stage on that path and with no stage off it. A
+    /// cell reading the wrong buffer or summing into the wrong one fails by name.
+    #[test]
+    fn every_cell_carries_its_source_to_its_destination() {
+        for (from, to) in cells() {
+            let name = format!("{} -> {}", NAMES[from], NAMES[to]);
+            let mut levels = matrix(0.0);
+            if from != IN {
+                *cell(&mut levels, IN, from) = 1.0;
+            }
+            if to != OUT {
+                *cell(&mut levels, to, OUT) = 1.0;
+            }
+            assert!(
+                through(levels, None).iter().all(|x| x.abs() < 1e-9),
+                "{name}: something was heard with the cell shut"
+            );
+
+            *cell(&mut levels, from, to) = 1.0;
+            let heard = through(levels, None);
+            assert!(
+                heard.iter().any(|x| x.abs() > 1e-4),
+                "{name} carried nothing"
+            );
+            for stage in STAGES {
+                let moved = through(levels, Some(stage)) != heard;
+                let on_the_path = stage == from || stage == to;
+                assert_eq!(
+                    moved, on_the_path,
+                    "{name}: {} on the path is {on_the_path}, heard is {moved}",
+                    NAMES[stage]
+                );
+            }
+        }
+    }
+
+    /// The triangle is forward-only, which is what makes the stages safe to chain.
+    ///
+    /// Every cell is open except one stage's own outputs. If anything that stage made
+    /// could reach an earlier one, or itself, changing it would be heard.
+    #[test]
+    fn no_feed_runs_backwards_through_the_chain() {
+        for stage in STAGES {
+            let open = matrix(1.0);
+            assert_ne!(
+                through(open, None),
+                through(open, Some(stage)),
+                "{} was not in circuit, so shutting its outputs shows nothing",
+                NAMES[stage]
+            );
+            let mut shut = open;
+            for to in stage + 1..=OUT {
+                *cell(&mut shut, stage, to) = 0.0;
+            }
+            assert_eq!(
+                through(shut, None),
+                through(shut, Some(stage)),
+                "{} was heard with every one of its outputs shut",
+                NAMES[stage]
+            );
+        }
+    }
+
+    /// An insert nothing feeds is out of the path to the last bit, whatever it is set to
+    /// and however far its outputs are up.
+    ///
+    /// What lets a front end without the two inserts share the engine: it hears the chain
+    /// as it was before they were in it.
+    #[test]
+    fn an_insert_nothing_feeds_is_not_in_the_path() {
+        let plain = Levels {
+            send: 0.7,
+            ..Levels::default()
+        };
+        let outputs_up = Levels {
+            pitch_to_delay: 1.0,
+            pitch_to_reverb: 1.0,
+            pitch_level: 1.0,
+            trem_level: 1.0,
+            ..plain
+        };
+        let reference = through(plain, None);
+        for stage in [PITCH, TREM] {
+            assert_eq!(reference, through(plain, Some(stage)), "{}", NAMES[stage]);
+        }
         assert_eq!(
-            run_tone(&mut a, &Routing::default(), len, 128),
-            run_tone(&mut b, &Routing::default(), len, 128),
-            "the delay reached the reverb with Send at zero"
+            reference,
+            through(outputs_up, None),
+            "an unfed insert's outputs added something"
         );
+    }
+
+    /// The voices stay fully wet through a change of rate, which rebuilds the component at
+    /// its own default of none.
+    #[test]
+    fn preparing_the_engine_at_a_new_rate_keeps_the_voices_wet() {
+        let mut e = engine();
+        assert_eq!(e.pitch().mix(), 1.0);
+        e.prepare(96_000.0, 256, 1.0, 0.5);
+        assert_eq!(e.pitch().mix(), 1.0);
+    }
+
+    /// A feed turned to zero lets the voices' tail out, and only then are they stepped
+    /// over.
+    ///
+    /// Against the same engine with the feed held up and the *input* silenced instead,
+    /// which never steps over anything: the two have to agree for the whole run, so
+    /// neither the tail nor the moment of stepping over can be heard.
+    #[test]
+    fn an_insert_rings_out_before_it_is_stepped_over() {
+        const BLOCK: usize = 128;
+        let levels = Levels {
+            input_to_pitch: 1.0,
+            pitch_level: 1.0,
+            ..matrix(0.0)
+        };
+        let run = |cut_the_feed: bool| {
+            let mut e = engine();
+            crate::PitchSetting {
+                delay_ms: [400.0; 2],
+                ..Default::default()
+            }
+            .apply_to(e.pitch_mut());
+            e.set_levels(levels);
+            let burst = tone(BLOCK * 8);
+            let silence = vec![0.0f32; BLOCK];
+            let mut out = Vec::new();
+            for k in 0..(SR * 1.5) as usize / BLOCK {
+                let sounding = k < 8;
+                if !sounding && cut_the_feed {
+                    e.levels_mut().input_to_pitch.fill(0.0);
+                }
+                let input = if sounding {
+                    &burst[k * BLOCK..][..BLOCK]
+                } else {
+                    &silence[..]
+                };
+                let (mut l, mut r) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
+                e.process(&Routing::default(), input, input, &mut l, &mut r);
+                out.extend(l);
+            }
+            (out, e.pitch_idle > e.pitch.tail_samples())
+        };
+        let (cut, stepped_over) = run(true);
+        let (held, never) = run(false);
+        assert!(
+            energy(&cut, 395.0, 480.0) > 1e-6,
+            "the tail was cut off with the feed"
+        );
+        assert!(stepped_over && !never, "{stepped_over}, {never}");
+        assert_eq!(cut, held);
     }
 
     /// Where the pulse goes deep and where it nulls is a fact about the delay time.

@@ -5,7 +5,7 @@ use nice_plug::prelude::*;
 use super::params::*;
 use super::*;
 use crate::presets::Recorder;
-use dsp_core::Micropitch;
+use dsp_core::{Micropitch, PitchSetting};
 
 /// The front end carries the detuner's parameters and none of the engine's.
 ///
@@ -188,18 +188,21 @@ fn the_panel_and_the_audio_are_handed_the_same_setting() {
     let p = MicropitchParams::default();
     let s = voice_setting(&p);
     assert_eq!(
-        s.cents,
+        s.voices.cents,
         [p.voices.cents_1.value(), p.voices.cents_2.value()]
     );
     assert_eq!(
-        s.delay_ms,
+        s.voices.delay_ms,
         [p.voices.delay_1.value(), p.voices.delay_2.value()]
     );
     assert_eq!(
-        s.level,
+        s.voices.level,
         [p.voices.level_1.value(), p.voices.level_2.value()]
     );
-    assert_eq!(s.pan, [p.voices.pan_1.value(), p.voices.pan_2.value()]);
+    assert_eq!(
+        s.voices.pan,
+        [p.voices.pan_1.value(), p.voices.pan_2.value()]
+    );
     assert_eq!(s.mix, p.mix.value());
 }
 
@@ -212,8 +215,8 @@ fn the_panel_and_the_audio_are_handed_the_same_setting() {
 fn every_voice_has_a_detune_and_a_distance() {
     let p = MicropitchParams::default();
     let s = voice_setting(&p);
-    assert_eq!(s.cents.len(), VOICES);
-    assert_eq!(s.delay_ms.len(), VOICES);
+    assert_eq!(s.voices.cents.len(), VOICES);
+    assert_eq!(s.voices.delay_ms.len(), VOICES);
     for preset in PRESETS {
         assert_eq!(preset.cents.len(), VOICES, "{}", preset.name);
         assert_eq!(preset.delay_ms.len(), VOICES, "{}", preset.name);
@@ -226,17 +229,19 @@ fn every_voice_has_a_detune_and_a_distance() {
     configure(
         &mut m,
         &VoiceSetting {
-            cents: [4.0, -11.0],
-            delay_ms: [20.0, 300.0],
-            level: [1.0, 0.25],
-            pan: [-0.5, 0.25],
+            voices: PitchSetting {
+                cents: [4.0, -11.0],
+                delay_ms: [20.0, 300.0],
+                level: [1.0, 0.25],
+                pan: [-0.5, 0.25],
+                mod_depth: 0.0,
+                mod_rate_hz: 0.3,
+                mod_shape: 0.0,
+                mod_skew: 0.0,
+                mod_bias: 0.0,
+                mod_jitter: 0.0,
+            },
             mix: 1.0,
-            mod_depth: 0.0,
-            mod_rate_hz: 0.3,
-            mod_shape: 0.0,
-            mod_skew: 0.0,
-            mod_bias: 0.0,
-            mod_jitter: 0.0,
         },
     );
     assert_eq!(m.side_cents(0), 4.0);
@@ -306,8 +311,8 @@ fn the_drift_reaches_both_the_audio_and_the_picture() {
         let lo = row.iter().fold(f32::MAX, |m, v| m.min(*v));
         let hi = row.iter().fold(f32::MIN, |m, v| m.max(*v));
         let (want_lo, want_hi) = (
-            s.cents[voice] - evh.drift_cents,
-            s.cents[voice] + evh.drift_cents,
+            s.voices.cents[voice] - evh.drift_cents,
+            s.voices.cents[voice] + evh.drift_cents,
         );
         assert!(
             (lo - want_lo).abs() < 0.05 && (hi - want_hi).abs() < 0.05,

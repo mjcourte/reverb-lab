@@ -22,18 +22,35 @@ The network's gain is calibrated against its own loop length, so it delivers the
 
 That is a property of the assembled chain and not of any component in it, which is why the chain has to live where `dsp-measure` can reach it.
 
-### Three feeds, and why there is no fourth
+### The feeds only run forward, so the matrix has no stability question
 
-The two sums the routing turns on are one line each:
+Each stage's input is a sum over what is ahead of it, with a level per term:
 
 ```text
-    delay_input  = fed * in_to_delay
-    reverb_input = fed * in_to_reverb + delay_out * send
+    pitch  = in * in_to_pitch
+    delay  = in * in_to_delay  + pitch * pitch_to_delay
+    reverb = in * in_to_reverb + pitch * pitch_to_reverb + delay * send
+    trem   = in * in_to_trem   + pitch * pitch_to_trem   + delay * delay_to_trem + reverb * late_to_trem
 ```
 
-Series is `in_to_reverb = 0` with the send up, parallel is the send at zero with both input feeds up, and every blend between them is a position on three continuous controls rather than a mode.
+Series is `in_to_reverb = 0` with the send up, parallel is the send at zero with both input feeds up, and every blend between them is a position on continuous controls rather than a mode.
 
-A fourth feed, reverb back into the delay, closes a loop around both machines. The gain round that loop is the product of the delay's feedback, the network's per-pass gain, the send and the new feed, and nothing in this project bounds that product: the delay's own feedback is capped by `SAFE_FEEDBACK`, and the FDN's decay is calibrated from its loop length including its allpasses, with the derived state kept unreachable so it cannot fall out of step. A path outside both calibrations and inside both loops has no single place that bounds it. **The fourth feed is not refused because it would sound bad. It is refused because it needs its own stability story before it needs a knob.**
+Order the stages and every term points one way, so no product of feeds ever comes back to where it started. The only loops are inside the stages, and each bounds its own: the delays' feedback at `SAFE_FEEDBACK`, the network's decay by calibration. **A send matrix therefore needs no normalising sum to be stable.** The Mega's cross sends do, because two lines that feed each other are a loop.
+
+What is left is level. There are sixteen routes from in to out, each stage being on a route or off it, so every cell up is loud. `--bin chain`, noise for 4 s and then silence, the tail read against the last second of the noise:
+
+```text
+                                               gain    0-1 s    3-4 s     7-8 s
+  delays and network, all feeds up            7.9 dB    -4.7    -66.0    -141.3 dB
+  every cell up, inserts as wires            20.3 dB    -5.1    -66.4    -141.7 dB
+  every cell up, inserts at their defaults   14.9 dB    -4.5    -65.2    -140.6 dB
+  delays and network, feedback at its cap    15.5 dB     0.0     -2.7      -4.6 dB
+  every cell up, feedback at its cap         27.6 dB     0.0     -2.8      -4.7 dB
+```
+
+**The tail falls at the rate it fell without the matrix**, at both feedbacks, so the cells added level and no loop. The level is the output gain's and the limiter's to deal with.
+
+A feed backwards, reverb into the delay, is the thing this argument does not cover. It closes a loop around both machines whose gain is the product of the delay's feedback, the network's per-pass gain, the send and the new feed. The delay's feedback is capped alone and the network's decay is calibrated alone, so a path outside both and inside both loops has no single place that bounds it. **It is not refused because it would sound bad. It is refused because it needs its own stability story before it needs a knob.**
 
 ### Why freeze rounds the read positions
 
@@ -78,11 +95,11 @@ The Lab's early reflections are to be the Mega's two tap engines, so the stage i
 
 `early_b` defaults to zero, so a caller that never mentions the second delay hears one, at the figures it heard before B existed. The cost is that B always runs, on the Reverb as well, whose early stage is silent anyway. A delay whose level is zero could be skipped, but the cross exchange means B can still be feeding A, so skipping it is a decision about the pair and not about a level.
 
-### Three feeds decide the routing
+### The feeds decide the routing, not a mode
 
 For a long time only one control connected the two halves: Delay → Reverb. The other two connections existed as implicit gains of 1.0, and the one on the reverb's input is the interesting one, because it meant the network heard the dry signal whatever the send was set to. Turning the send up added the repeats on top rather than replacing the dry feed, so the two halves could not be put in a line at any setting. The instrument could do parallel and parallel-plus, and it was described as though it could do series.
 
-So the two implicit gains are parameters, Input → Delay and Input → Reverb, smoothed like the levels and the send, and the arithmetic is above. No second signal path appears and nothing is duplicated, because the controls sit exactly where the code already summed.
+So the two implicit gains are parameters, Input → Delay and Input → Reverb, smoothed like the levels and the send, and the arithmetic is above. The cells around the two inserts came later and follow the same rule. No second signal path appears and nothing is duplicated, because the controls sit exactly where the code already summed.
 
 **They are inputs, and the levels remain outputs**: a feed decides what a half is given, a level decides what it returns. On a tail that is already ringing these are audibly different gestures, which is why they are not collapsed into one control per half.
 
@@ -142,13 +159,17 @@ Six presets were written to close the old list's gaps and they stay, written on 
 
 ### The engine runs no stage that no panel draws
 
-A tremolo, a detuner and a tap spine sat in the chain and in `Settings`, and no front end drew any of the three: each ships as a plugin of its own, a chain over the components with its own controls and its own table. The Lab and the Reverb *held* them, which means constructing them, resolving them every block and running them, at their defaults for the life of the instance.
+A tremolo, a detuner and a tap spine once sat in the chain while no front end drew any of the three. The Lab and the Reverb *held* them, which is not free: a held group is absent from `param_map`, so a wrapper never wakes its smoothers and they read zero however the parameter reads (`DEAD-ENDS.md`). All three left.
 
-Holding a group is not free. A held group is absent from `param_map`, so a wrapper never wakes its smoothers and they read zero for ever however the parameter reads, which the Reverb paid for in full: `input_to_reverb` and `input_to_out` are read smoothed, and the panel was silent at every Mix setting, wet and dry alike, until `wake_held_smoothers` was written to poke each smoother by hand through an unsafe call.
+### The pitch and the tremolo are back, because the Lab draws them
 
-So the three left the chain. Fourteen settings went with them, `Levels` lost four of its twelve rows and the ramp array four of its twelve, the Lab holds nothing at all and needs no waking, and the Reverb shed three of its held groups and fourteen of its held parameters. **None of it is a capability the suite lost**, each of the three being a shipped plugin, and the engine's delay reads `DelaySetting::default`'s one tap at zero spread, which is what `Settings::base` already asked for.
+The rule above is about panels, and the Lab is to draw both. They are inserts at the two ends of the chain, and where each one sits is the decision. **Pitch first** gives detuned repeats and a detuned send. **Tremolo last** can pulse the dry, the repeats, the tail or any mixture of them.
 
-The one measurement that went through the engine's tremolo was `--bin trem`'s chain table, and it is now a `Tremolo` feeding an `Engine`, which is the Tremolo plugin ahead of a delay in a host and the only arrangement a player can reach. The nulls it found are unchanged: at half a tremolo period the output's envelope depth falls to 0.200 against 0.999 at a whole period, delay alone and the dry under the repeats.
+**What that gives up** is a pulsing signal going *into* the delay or the network, which is a different sound: the repeats then pulse against the tremolo's own cycle and null at half a period (`DEAD-ENDS.md`, `--bin trem`). A player reaches it by putting the Tremolo plugin ahead in the host.
+
+Neither costs the Reverb anything. Every one of their cells defaults to zero, an insert nothing feeds is stepped over once its tail is out, and `an_insert_nothing_feeds_is_not_in_the_path` holds the rest of the chain to the last bit. So a front end that does not draw them says nothing about them and holds no group for them, which is what the first attempt got wrong.
+
+The voices run fully wet, the dry being a cell of the matrix rather than a blend inside the insert, so `PitchSetting` has no mix. Both settings live beside their components, and the two plugins configure through the same ones.
 
 ### The core's preset list is the network's reverb sounds
 
