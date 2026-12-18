@@ -42,15 +42,12 @@ pub use userbank::UserBank;
 
 pub(crate) use chrome::{chrome, measuring, section, title, while_measuring};
 pub(crate) use diagram::{delay_line, Axis, Diagram, Line, Mark};
-pub(crate) use lab::{late_mod_traces, layout};
+pub(crate) use lab::{late_lfo, layout};
 pub(crate) use layout::{centred, section_row};
 pub(crate) use layout::{grid_row, knob_grid, Edge, Grid};
 pub(crate) use lfo::{lfo_body, Osc, Wave, LFO};
 pub(crate) use meter::{meter, meter_pair, Detector, MeterOrigin};
-pub(crate) use metrics::{
-    cell_width, cells, PRESET_MENU_NARROW, PRESET_MENU_WIDTH, SCOPE_HEIGHT, SCOPE_KNOB_GAP,
-    SCOPE_WIDTH,
-};
+pub(crate) use metrics::{cells, PRESET_MENU_NARROW, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP};
 pub(crate) use scope::{lfo_cycle, scope, Scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_view, Sweep, SweepVoice};
 pub(crate) use taps::{engine_body, engine_box, engine_medium, engine_mod};

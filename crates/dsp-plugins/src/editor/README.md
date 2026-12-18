@@ -128,6 +128,8 @@ The panels had grown their oscillators separately, so the same thing was called 
 
 **Several oscillators share one box, and each cell becomes a quad.** Oscillator *i* is `Tint::voice(i)` in its trace, in every dial and in a legend naming its target under the picture, so the tint carries the routing and the box costs the same cells at three oscillators as at one. The binding is fixed, one oscillator per target. A send panel with a Depth per target lit by its source was considered and is not built: it earns its place only when one oscillator feeds several targets that live in different places, and until then it splits one oscillator across two boxes. Four is the limit, because a quad and the palette both stop there.
 
+**In a column a panel wide the wave goes under the whole box.** The side column and four shape cells are five cells across, and the Lab's columns are four. So when the picture is narrower than the wave row, which the Late LFO's picture is when it takes the room left beside its side column, `lfo_body` centres the row under the box rather than under the picture: still under the trace, at the cost of the height the side column already had. Every other box has a picture at least as wide as the row and is unchanged.
+
 ### The background is generated, so the layout decides the window's size
 
 `cargo xtask background [WIDTHxHEIGHT] [seed]` writes both finishes into `crates/dsp-plugins/res/`, and `assets::SIZE` is edited to match. The generator lives in the `background` module, beside the encoder it uses; xtask only writes files.

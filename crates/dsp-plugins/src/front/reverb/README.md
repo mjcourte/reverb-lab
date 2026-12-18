@@ -57,7 +57,7 @@ There is no limiter knob. A ceiling is a mastering control and a reverb is a sen
 A control nothing demonstrates is a control nobody finds, and this menu is the only documentation of the parameter space a player of this panel reads. Asked of `param_map` rather than of `dsp_core::Settings`, the controls below are drawn here and reached by no preset on this menu. They are listed in `tests.rs` as `UNDEMONSTRATED`, checked both ways so the list shrinks as the gap is filled and cannot outlive it.
 
 - **Ducking**, all four of it, and **Swell**. The panel draws a dynamics column and no reverb preset opens it. `Breathing Room` is the patch that would, and it is the Lab's, running both halves.
-- **The modulation shape row**: Shape, Skew, Bias and Jitter on the line sweep. Every preset takes the sine the row opens on.
+- **The LFO box's shape row**: Shape, Skew, Bias and Jitter on all three oscillators, Line, Matrix and Spread. Every preset takes the sine the row opens on.
 - **Input Spread's depth and rate.** `--bin distribution` measures what sweeping it does, 20.8 % to 27.5 % of envelope spread at full depth and 0.3 Hz, and no named sound asks for it.
 
 Two more are exempt rather than missing, and are a decision: **Lines (Max)** is a CPU ceiling and `params/late.rs` says so, and **Freeze** holds whatever is in the tank, so a preset recalled into an empty one would arrive silent.

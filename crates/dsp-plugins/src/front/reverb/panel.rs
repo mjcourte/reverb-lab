@@ -4,10 +4,9 @@ use super::params::ReverbParams;
 use super::plugin::TITLE;
 use super::presets;
 use crate::editor::{
-    cell_width, centred, choice_row, chrome, group, knob, knob_row, knobs, late_mod_traces, meter,
-    meter_pair, picker, preset_menu, scope, section_row, tinted, title, toggle, user_bank_row,
-    Detector, MeterOrigin, Scope, Tint, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_HEIGHT,
-    SCOPE_KNOB_GAP, SCOPE_WIDTH,
+    choice_row, chrome, knob, knob_row, knobs, late_lfo, meter, meter_pair, picker, preset_menu,
+    section_row, title, toggle, user_bank_row, Detector, MeterOrigin, UserBank, LFO,
+    PRESET_MENU_NARROW,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
@@ -278,85 +277,11 @@ pub fn panel(
                 toggle(ui, "Freeze", &p.late.late_freeze, setter);
             });
 
-            // The modulation keeps its own box, because the picture is what makes the
-            // four controls under it mean anything: two move the read heads and two move
-            // the matrix, and nothing but the trace says they are the same kind of thing
-            // or shows what either is doing.
-            row.section("Modulation", |ui| {
-                let (rows, window_ms) = late_mod_traces(&p.tail, &p.late);
-                // Drawn in the order the captions below read, and all at full weight:
-                // none of the three is the subject, and fading the later ones would say
-                // there is an ordering among them when there is not.
-                let traces: Vec<Trace<'_>> = rows
-                    .iter()
-                    .enumerate()
-                    .map(|(i, points)| Trace {
-                        weight: 1.0,
-                        ..Trace::voice(points, i)
-                    })
-                    .collect();
-                // Centred over the knob rows, which are wider than the picture. The box
-                // is given their exact width rather than the available one: a layout
-                // that centres by filling what it is offered measures four thousand
-                // points wide during the headless pass, where nothing bounds it.
-                centred(ui, cell_width(4), SCOPE_WIDTH, |ui| {
-                    scope(
-                        ui,
-                        &traces,
-                        &Scope {
-                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                            y_range: (-1.0, 1.0),
-                            baseline: 0.0,
-                            x_span: window_ms,
-                            y_unit: "",
-                        },
-                    );
-                });
-                ui.add_space(SCOPE_KNOB_GAP);
-                // Captioned by what each pair moves, because "Mod" and "Matrix" named
-                // neither: all three are modulation, and only one of them is the matrix.
-                // The three targets are different parts of the network and the picture
-                // above shows all three, so the names have to be the picture's names.
-                // Each pair carries the colour of its own curve above, which is what says
-                // which of three identical Depth and Rate pairs moved which line.
-                knobs(ui, |ui| {
-                    tinted(ui, Tint::voice(0), |ui| {
-                        group(ui, "Line Length", 2, |ui| {
-                            knob(ui, "Depth", &p.tail.late_mod_depth, setter);
-                            knob(ui, "Rate", &p.tail.late_mod_rate, setter);
-                        })
-                    });
-                    tinted(ui, Tint::voice(1), |ui| {
-                        group(ui, "Feedback Matrix", 2, |ui| {
-                            knob(ui, "Depth", &p.late.late_matrix_depth, setter);
-                            knob(ui, "Rate", &p.late.late_matrix_rate, setter);
-                        })
-                    });
-                });
-                knobs(ui, |ui| {
-                    tinted(ui, Tint::voice(2), |ui| {
-                        group(ui, "Input Spread", 2, |ui| {
-                            knob(ui, "Depth", &p.late.late_dist_depth, setter);
-                            knob(ui, "Rate", &p.late.late_dist_rate, setter);
-                        })
-                    });
-                });
-                knobs(ui, |ui| {
-                    // Four under one caption rather than two under it twice: they shape
-                    // one oscillator between them, and a caption repeated reads as two
-                    // groups that happen to share a name. The line length's oscillator,
-                    // which is why they carry its colour and not all three.
-                    tinted(ui, Tint::voice(0), |ui| {
-                        group(ui, "Line Shape", 4, |ui| {
-                            knobs(ui, |ui| {
-                                knob(ui, "Shape", &p.tail.late_mod_shape, setter);
-                                knob(ui, "Skew", &p.tail.late_mod_skew, setter);
-                                knob(ui, "Bias", &p.tail.late_mod_bias, setter);
-                                knob(ui, "Jitter", &p.tail.late_mod_jitter, setter);
-                            });
-                        });
-                    });
-                });
+            // The picture is what makes the controls beside and under it mean anything:
+            // one oscillator moves the read heads, one the matrix and one the input, and
+            // nothing but the trace says they are the same kind of thing.
+            row.section(LFO, |ui| {
+                late_lfo(ui, &p.tail, &p.late, setter);
             });
         });
     })

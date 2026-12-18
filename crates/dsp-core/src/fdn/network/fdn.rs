@@ -656,6 +656,17 @@ impl Fdn {
             .set_rate(self.matrix_mod_rate, self.sample_rate);
     }
 
+    /// Shape the matrix sweep: waveform, skew, bias and jitter, as [`Lfo`] takes them.
+    ///
+    /// Safe at any setting: the oscillator stays inside ±1, so the swing still fits the
+    /// reach the base is pulled in by, and the mixer is orthogonal wherever the axis sits.
+    pub fn set_matrix_modulation_shape(&mut self, axis: f32, skew: f32, bias: f32, jitter: f32) {
+        self.matrix_lfo.set_shape_axis(axis);
+        self.matrix_lfo.set_skew(skew);
+        self.matrix_lfo.set_bias(bias);
+        self.matrix_lfo.set_jitter(jitter);
+    }
+
     pub fn matrix_mod_depth(&self) -> f32 {
         self.matrix_mod_depth
     }
@@ -804,6 +815,21 @@ impl Fdn {
         self.dist_mod_depth = depth.clamp(0.0, 1.0);
         self.dist_mod_rate = rate_hz.max(0.0);
         self.dist_lfo.set_rate(self.dist_mod_rate, self.sample_rate);
+    }
+
+    /// Shape the distribution sweep, as [`Lfo`] takes it. The oscillator stays inside ±1,
+    /// so the focus it sets stays inside its range.
+    pub fn set_distribution_modulation_shape(
+        &mut self,
+        axis: f32,
+        skew: f32,
+        bias: f32,
+        jitter: f32,
+    ) {
+        self.dist_lfo.set_shape_axis(axis);
+        self.dist_lfo.set_skew(skew);
+        self.dist_lfo.set_bias(bias);
+        self.dist_lfo.set_jitter(jitter);
     }
 
     /// How far the distribution sweep reaches, as it was set.
@@ -1003,7 +1029,9 @@ impl StereoProcessor for Fdn {
         // Identical coefficients in both chains: cancellation depends on it.
         self.input_diffusers = build_diffusers();
         self.input_diffusers_side = build_diffusers();
-        self.lfo = Lfo::new(self.mod_rate, sample_rate);
+        // Re-rated and re-phased rather than rebuilt, so each keeps the wave it was given.
+        self.lfo.set_rate(self.mod_rate, sample_rate);
+        self.lfo.reset();
         self.dc = [DcBlocker::new(sample_rate); 2];
         self.mixer.set_lines(self.n);
         // The chains are freshly built at full length, so bring them to the current
@@ -1023,7 +1051,8 @@ impl StereoProcessor for Fdn {
         self.set_input_focus(self.input_focus);
         self.set_input_stereo(self.input_stereo);
         self.set_group_separation(self.group_separation);
-        self.matrix_lfo = Lfo::new(self.matrix_mod_rate, sample_rate);
+        self.matrix_lfo.set_rate(self.matrix_mod_rate, sample_rate);
+        self.matrix_lfo.reset();
         self.reset();
     }
 

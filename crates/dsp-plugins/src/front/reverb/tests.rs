@@ -14,10 +14,9 @@ use std::sync::Arc;
 
 /// The host sees the groups this panel shows and none of the ones it holds.
 ///
-/// Thirty-three of the Lab's sixty-seven, and the ids are the Lab's own: `#[nested]`
-/// without an `id_prefix` inlines a child's fields unprefixed, which is what lets a
-/// front end expose a subset without renaming anything, and is why un-holding a group
-/// leaves every saved session reading the values it saved.
+/// The ids are the Lab's own: `#[nested]` without an `id_prefix` inlines a child's fields
+/// unprefixed, which is what lets a front end expose a subset without renaming anything,
+/// and is why un-holding a group leaves every saved session reading the values it saved.
 #[test]
 fn the_reverb_front_end_shows_the_groups_it_owns() {
     let params = ReverbParams::default();
@@ -29,7 +28,7 @@ fn the_reverb_front_end_shows_the_groups_it_owns() {
 
     assert_eq!(
         ids.len(),
-        33,
+        41,
         "the panel's groups came to {} parameters, not 33: {ids:?}",
         ids.len()
     );
@@ -407,7 +406,7 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
 fn the_preset_name_clears_on_a_shown_control_and_not_a_held_one() {
     let p = ReverbParams::default();
     let before = shown_values(&p);
-    assert_eq!(before.len(), 33, "the snapshot is not the shown parameters");
+    assert_eq!(before.len(), 41, "the snapshot is not the shown parameters");
 
     unsafe {
         p.continuum.late_density._internal_set_plain_value(0.25);
@@ -639,13 +638,21 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and what
     /// each would need to be worth a preset of its own.
-    const UNDEMONSTRATED: [&str; 10] = [
+    const UNDEMONSTRATED: [&str; 18] = [
         "Reverb Mod Shape",
         "Reverb Mod Skew",
         "Reverb Mod Bias",
         "Reverb Mod Jitter",
         "Spread Mod Depth",
         "Spread Mod Rate",
+        "Matrix Mod Shape",
+        "Matrix Mod Skew",
+        "Matrix Mod Bias",
+        "Matrix Mod Jitter",
+        "Spread Mod Shape",
+        "Spread Mod Skew",
+        "Spread Mod Bias",
+        "Spread Mod Jitter",
         "Duck",
         "Duck Thresh",
         "Duck Release",

@@ -55,20 +55,32 @@ pub(crate) fn lfo_body(
         (1..=4).contains(&oscs.len()),
         "a box holds one to four oscillators"
     );
+    let wave_width = cell_width(SHAPE_KNOBS);
     let body = |ui: &mut egui::Ui| {
-        ui.horizontal_top(|ui| {
+        let top = ui.horizontal_top(|ui| {
             ui.vertical(side);
             ui.vertical(|ui| {
+                let under_picture = ui.available_width() >= wave_width;
                 let width = ui.vertical(picture).response.rect.width();
                 if oscs.len() > 1 {
                     legend(ui, width, oscs);
                 }
-                ui.add_space(SCOPE_KNOB_GAP);
-                centred(ui, width, cell_width(SHAPE_KNOBS), |ui| {
-                    wave_row(ui, oscs, setter);
-                });
-            });
+                if under_picture {
+                    ui.add_space(SCOPE_KNOB_GAP);
+                    centred(ui, width, wave_width, |ui| wave_row(ui, oscs, setter));
+                }
+                under_picture
+            })
+            .inner
         });
+        // No room for the wave beside the side column, as in a column a panel wide,
+        // puts it under the whole box: still under the trace, and the box four cells
+        // across rather than five.
+        if !top.inner {
+            ui.add_space(SCOPE_KNOB_GAP);
+            let width = top.response.rect.width();
+            centred(ui, width, wave_width, |ui| wave_row(ui, oscs, setter));
+        }
     };
     match tint {
         Some(tint) if oscs.len() == 1 => tinted(ui, tint, body),

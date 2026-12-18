@@ -121,7 +121,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and the
     /// reason it is longer here than on any other panel.
-    const UNDEMONSTRATED: [&str; 39] = [
+    const UNDEMONSTRATED: [&str; 47] = [
         "Delay Sync",
         "Delay Div",
         "Delay Offset",
@@ -160,6 +160,14 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
         "Matrix Mod Rate",
         "Spread Mod Depth",
         "Spread Mod Rate",
+        "Matrix Mod Shape",
+        "Matrix Mod Skew",
+        "Matrix Mod Bias",
+        "Matrix Mod Jitter",
+        "Spread Mod Shape",
+        "Spread Mod Skew",
+        "Spread Mod Bias",
+        "Spread Mod Jitter",
         "Width",
     ];
 

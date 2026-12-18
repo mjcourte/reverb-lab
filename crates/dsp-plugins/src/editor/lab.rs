@@ -13,15 +13,14 @@ use nice_plug_egui::{
 use std::sync::Arc;
 
 use super::chrome::{chrome, column, panel, section};
+use super::lfo::{lfo_body, Osc, Wave, LFO_FIT};
 use super::meter::{meter, meter_pair, Detector, MeterOrigin};
 use super::metrics::*;
 use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
 use super::taps::{engine_box, engine_medium, engine_mod};
-use super::theme::{tinted, Tint};
+use super::theme::Tint;
 use super::userbank::{user_bank_row, UserBank};
-use super::widgets::{
-    dropdown, dropdown_compact, group, knob, knobs, secondary, toggle, KNOB_WIDTH,
-};
+use super::widgets::{dropdown, dropdown_compact, knob, knobs, quad, secondary, toggle, QuadDial};
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::taps::publish_engine_time;
@@ -319,82 +318,8 @@ pub(crate) fn layout(
                     // and spread sweeps are in the group the Reverb front end
                     // holds, so the Lab is the only panel that draws them. The
                     // early sweep is the engines', and sits beside them.
-                    section(ui, "Late Modulation", Some(PANEL_WIDTH), |ui| {
-                        // The picture of the three late modulators, above the
-                        // three pairs that set them. Without it nothing says that line
-                        // length, matrix and spread are the same kind of thing.
-                        let (rows, window_ms) = late_mod_traces(&p.tail, &p.late);
-                        let traces: Vec<Trace<'_>> = rows
-                            .iter()
-                            .enumerate()
-                            .map(|(i, points)| Trace {
-                                weight: 1.0,
-                                ..Trace::voice(points, i)
-                            })
-                            .collect();
-                        // Given the knob row's exact width rather than the
-                        // available one: a layout that centres by filling what
-                        // it is offered measures four thousand points wide
-                        // during the headless pass, where nothing bounds it.
-                        let row_width = 4.0 * KNOB_WIDTH + 3.0 * ROW_SPACING;
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(row_width, SCOPE_HEIGHT),
-                            egui::Layout::top_down(egui::Align::Center),
-                            |ui| {
-                                scope(
-                                    ui,
-                                    &traces,
-                                    &Scope {
-                                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                                        y_range: (-1.0, 1.0),
-                                        baseline: 0.0,
-                                        x_span: window_ms,
-                                        y_unit: "",
-                                    },
-                                );
-                            },
-                        );
-                        ui.add_space(SCOPE_KNOB_GAP);
-                        // Each pair carries the colour of its own curve above.
-                        knobs(ui, |ui| {
-                            tinted(ui, Tint::voice(0), |ui| {
-                                group(ui, "Line Length", 2, |ui| {
-                                    knob(ui, "Depth", &p.tail.late_mod_depth, setter);
-                                    knob(ui, "Rate", &p.tail.late_mod_rate, setter);
-                                })
-                            });
-                            tinted(ui, Tint::voice(1), |ui| {
-                                group(ui, "Feedback Matrix", 2, |ui| {
-                                    knob(ui, "Depth", &p.late.late_matrix_depth, setter);
-                                    knob(ui, "Rate", &p.late.late_matrix_rate, setter);
-                                })
-                            });
-                        });
-                        knobs(ui, |ui| {
-                            tinted(ui, Tint::voice(2), |ui| {
-                                group(ui, "Input Spread", 2, |ui| {
-                                    knob(ui, "Depth", &p.late.late_dist_depth, setter);
-                                    knob(ui, "Rate", &p.late.late_dist_rate, setter);
-                                })
-                            });
-                        });
-                        // Two captions rather than one repeated: these four
-                        // shape one oscillator, but Wave is what the cycle
-                        // looks like and Drift is where it sits and how
-                        // steadily it keeps time. The line length's
-                        // oscillator, so both carry its colour.
-                        knobs(ui, |ui| {
-                            tinted(ui, Tint::voice(0), |ui| {
-                                group(ui, "Late Wave", 2, |ui| {
-                                    knob(ui, "Shape", &p.tail.late_mod_shape, setter);
-                                    knob(ui, "Skew", &p.tail.late_mod_skew, setter);
-                                });
-                                group(ui, "Late Drift", 2, |ui| {
-                                    knob(ui, "Bias", &p.tail.late_mod_bias, setter);
-                                    knob(ui, "Jitter", &p.tail.late_mod_jitter, setter);
-                                });
-                            });
-                        });
+                    section(ui, "Late LFO", None, |ui| {
+                        late_lfo(ui, &p.tail, &p.late, setter);
                     });
 
                     // Last, in the column with the most room under it: a paragraph has
@@ -577,11 +502,112 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
     )
 }
 
-/// The three late modulators as one picture: line length, feedback matrix, input spread.
+/// What each late oscillator's dials are called: its target.
+const LATE_TARGETS: [&str; 3] = ["Line", "Matrix", "Spread"];
+
+/// The three late oscillators, each with its own wave, in the order the picture draws them.
+fn late_oscs<'a>(tail: &'a TailGroup, late: &'a LateGroup) -> [Osc<'a>; 3] {
+    [
+        Osc {
+            name: LATE_TARGETS[0],
+            wave: Wave {
+                shape: &tail.late_mod_shape,
+                skew: &tail.late_mod_skew,
+                bias: &tail.late_mod_bias,
+                jitter: &tail.late_mod_jitter,
+            },
+        },
+        Osc {
+            name: LATE_TARGETS[1],
+            wave: Wave {
+                shape: &late.late_matrix_shape,
+                skew: &late.late_matrix_skew,
+                bias: &late.late_matrix_bias,
+                jitter: &late.late_matrix_jitter,
+            },
+        },
+        Osc {
+            name: LATE_TARGETS[2],
+            wave: Wave {
+                shape: &late.late_dist_shape,
+                skew: &late.late_dist_skew,
+                bias: &late.late_dist_bias,
+                jitter: &late.late_dist_jitter,
+            },
+        },
+    ]
+}
+
+/// One dial per late oscillator, named by its target and tinted as its trace.
+fn late_dials(params: [&FloatParam; 3]) -> [QuadDial<'_, FloatParam>; 3] {
+    std::array::from_fn(|i| QuadDial {
+        name: LATE_TARGETS[i],
+        tint: Tint::voice(i),
+        param: params[i],
+        enabled: true,
+    })
+}
+
+/// The three late oscillators in one LFO box: line length, feedback matrix, input spread.
 ///
 /// Shared, because the Lab and the Reverb draw the same three over the same two groups
-/// and a second copy of this is a second thing to keep true.
-pub(crate) fn late_mod_traces(tail: &TailGroup, late: &LateGroup) -> (Vec<Vec<f32>>, f32) {
+/// and a second copy of this is a second thing to keep true. The box's title is the
+/// caller's, the Lab holding two.
+pub(crate) fn late_lfo(
+    ui: &mut egui::Ui,
+    tail: &TailGroup,
+    late: &LateGroup,
+    setter: &ParamSetter,
+) {
+    let depths = [
+        &tail.late_mod_depth,
+        &late.late_matrix_depth,
+        &late.late_dist_depth,
+    ];
+    let rates = [
+        &tail.late_mod_rate,
+        &late.late_matrix_rate,
+        &late.late_dist_rate,
+    ];
+    let side = |ui: &mut egui::Ui| {
+        quad(ui, "Depth", &late_dials(depths), setter, LFO_FIT);
+        quad(ui, "Rate", &late_dials(rates), setter, LFO_FIT);
+    };
+    lfo_body(
+        ui,
+        None,
+        &late_oscs(tail, late),
+        side,
+        |ui| {
+            let (rows, window_ms) = late_mod_traces(tail, late);
+            // All at full weight: none of the three is the subject, and fading the later
+            // ones would say there is an ordering among them when there is not.
+            let traces: Vec<Trace<'_>> = rows
+                .iter()
+                .enumerate()
+                .map(|(i, points)| Trace {
+                    weight: 1.0,
+                    ..Trace::voice(points, i)
+                })
+                .collect();
+            scope(
+                ui,
+                &traces,
+                &Scope {
+                    size: egui::vec2(ui.available_width().min(SCOPE_WIDTH), SCOPE_HEIGHT),
+                    y_range: (-1.0, 1.0),
+                    baseline: 0.0,
+                    x_span: window_ms,
+                    y_unit: "",
+                },
+            );
+        },
+        setter,
+    );
+}
+
+/// The three late modulators as one picture, each through its own wave.
+fn late_mod_traces(tail: &TailGroup, late: &LateGroup) -> (Vec<Vec<f32>>, f32) {
     let rates = [
         tail.late_mod_rate.value(),
         late.late_matrix_rate.value(),
@@ -606,18 +632,18 @@ pub(crate) fn late_mod_traces(tail: &TailGroup, late: &LateGroup) -> (Vec<Vec<f3
         1.0
     };
 
+    let oscs = late_oscs(tail, late);
     let mut rows = Vec::with_capacity(3);
     for (i, (rate, depth)) in rates.iter().zip(depths.iter()).enumerate() {
         let rate = rate.max(1e-4);
         // One sample per scope point across the whole window, whatever the rate, so a fast
         // modulator draws its several cycles inside it.
         let mut lfo = Lfo::new(rate, SCOPE_POINTS as f32 / window_secs);
-        if i == 0 {
-            lfo.set_shape_axis(tail.late_mod_shape.value());
-            lfo.set_skew(tail.late_mod_skew.value());
-            lfo.set_bias(tail.late_mod_bias.value());
-            lfo.set_jitter(tail.late_mod_jitter.value());
-        }
+        let wave = &oscs[i].wave;
+        lfo.set_shape_axis(wave.shape.value());
+        lfo.set_skew(wave.skew.value());
+        lfo.set_bias(wave.bias.value());
+        lfo.set_jitter(wave.jitter.value());
         // Scaled by its own depth against the largest in play, so a modulator turned down
         // draws smaller than one turned up and one at zero draws flat.
         let reach = depths.iter().cloned().fold(0.0f32, f32::max).max(1e-6);
