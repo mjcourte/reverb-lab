@@ -1,10 +1,10 @@
-//! The twelve panels that are not views of the Lab, and what each one draws.
+//! Every panel in the suite, and what each one draws.
 
 use super::lab::frame_with;
 use super::text::{literals_under, param_text};
 use crate::{editor, presets, raster};
 
-/// The panels that are not views of the Lab.
+/// Every panel in the suite, the Lab first.
 ///
 /// ADR-0053 splits the plugin into front ends with panels of their own, rather than views
 /// of the Lab reached through a selector. Until this existed, `cargo xtask render` iterated
@@ -13,6 +13,7 @@ use crate::{editor, presets, raster};
 /// about, reopened by the split.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrontEnd {
+    Lab,
     Delay,
     Reverb,
     Tremolo,
@@ -28,7 +29,8 @@ pub enum FrontEnd {
 }
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 12] = [
+    pub const ALL: [FrontEnd; 13] = [
+        FrontEnd::Lab,
         FrontEnd::Delay,
         FrontEnd::Reverb,
         FrontEnd::Tremolo,
@@ -46,6 +48,7 @@ impl FrontEnd {
     /// What to type on the command line, and what the test calls it when it fails.
     pub fn label(self) -> &'static str {
         match self {
+            FrontEnd::Lab => "lab",
             FrontEnd::Delay => "delay",
             FrontEnd::Reverb => "reverb",
             FrontEnd::Tremolo => "tremolo",
@@ -74,6 +77,7 @@ impl FrontEnd {
     /// they open at.
     pub fn min_size(self) -> (u32, u32) {
         let v = match self {
+            FrontEnd::Lab => crate::editor::LAB_MIN_SIZE,
             FrontEnd::Delay => crate::front::delay::MIN_SIZE,
             FrontEnd::Reverb => crate::front::reverb::MIN_SIZE,
             FrontEnd::Tremolo => crate::front::tremolo::MIN_SIZE,
@@ -96,6 +100,7 @@ impl FrontEnd {
     /// sees what the plugin will actually be given.
     pub fn editor_state(self) -> std::sync::Arc<nice_plug_egui::EguiEditorState> {
         match self {
+            FrontEnd::Lab => crate::editor::default_state(),
             FrontEnd::Delay => crate::front::delay::default_state(),
             FrontEnd::Reverb => crate::front::reverb::default_state(),
             FrontEnd::Tremolo => crate::front::tremolo::default_state(),
@@ -113,12 +118,10 @@ impl FrontEnd {
 
     /// The window this front end needs, computed by laying its panel out and measuring it.
     ///
-    /// Not a written-down number, and not arithmetic over row counts the way the Lab sizes
-    /// itself. The Lab can count: it turned its multi-row selectors into drop-downs, so
-    /// "every multi-row selector is one row" holds and a column is a sum. These panels keep
-    /// theirs as wrapped grids of `selectable_label`, and those wrap on the width of each
-    /// variant's *text*. Thirteen note divisions come to five rows, six topologies to
-    /// four, and no constant in this crate knows that. It is the same thing the Lab's own
+    /// Not a written-down number, and not arithmetic over row counts. A selector is a
+    /// wrapped grid of `selectable_label`, and those wrap on the width of each variant's
+    /// *text*. Thirteen note divisions come to five rows, six topologies to four, and no
+    /// constant in this crate knows that. It is the same thing the Lab's own
     /// `PANEL_WIDTH` gives up on, in the same words: measured rather than added up.
     ///
     /// So the layout is the source and the number is derived from it, which is what a model
@@ -161,6 +164,13 @@ impl FrontEnd {
         let content = std::cell::Cell::new(egui::Vec2::ZERO);
 
         let (ctx, output, _) = match self {
+            // Its own frame, which already carries the presets and the measured extent.
+            FrontEnd::Lab => {
+                let params = crate::LabParams::default();
+                let (ctx, output, measured) = super::lab::frame(&params, size);
+                content.set(measured);
+                (ctx, output, measured)
+            }
             FrontEnd::Delay => {
                 let params = crate::front::delay::DelayParams::default();
                 frame_with(size, |ui, setter| {
@@ -333,6 +343,8 @@ impl FrontEnd {
     pub fn drawable_text(self) -> Vec<String> {
         let mut out = Vec::new();
         match self {
+            // Harvested whole by `text::drawable_text`, the editor scan included.
+            FrontEnd::Lab => return super::text::drawable_text(&crate::LabParams::default()),
             FrontEnd::Delay => {
                 out.extend(param_text(&crate::front::delay::DelayParams::default()));
                 for preset in crate::front::delay::PRESETS {

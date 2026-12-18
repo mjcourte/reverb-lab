@@ -1,4 +1,4 @@
-//! One frame of the Lab's panel, and that frame as a PNG.
+//! One frame of the Lab's panel, and the two-pass frame every panel is drawn through.
 //!
 //! `NiceEguiApp::ui` is handed a `baseview::Frame`, which wraps a live window and cannot be
 //! constructed off one. `editor::layout` takes only what it uses, and `ui` is the thin
@@ -8,7 +8,7 @@ use nice_plug::context::gui::GuiContext;
 use std::sync::Arc;
 
 use super::gui::OfflineGui;
-use crate::{editor, raster, LabParams};
+use crate::{editor, LabParams};
 
 /// One frame of the editor, laid out and tessellated.
 ///
@@ -23,8 +23,8 @@ pub fn frame(
     let presets = crate::front::lab::presets::all();
     let mut last_preset = None;
 
-    // The columns' measured extent, which is what `the_layout_fits_the_artwork` asks
-    // about. A cell because the closure runs twice and the second pass is the answer.
+    // What the panel came to, which is what the window is sized from. A cell because the
+    // closure runs twice and the second pass is the answer.
     let content = std::cell::Cell::new(egui::Vec2::ZERO);
 
     let (ctx, output, _) = frame_with(size, |ui, setter| {
@@ -88,28 +88,4 @@ pub fn frame_with(
     textures.append(output.textures_delta);
     output.textures_delta = textures;
     (ctx, output, content.get())
-}
-
-/// The editor as a PNG, at `size` in points, one pixel per point.
-///
-/// This is `cargo xtask render`'s whole job, and the reason it is here rather than in
-/// `xtask`: the frame has to be produced where egui and the editor are, so it leaves here
-/// as bytes a build tool can write to a file without knowing anything about either.
-///
-/// `size` is settable rather than fixed at the window's own, because the editor is
-/// resizable and what it does at another size is the question a picture answers best.
-pub fn render_png(params: &LabParams, size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String> {
-    let (width, height) = size;
-    let (ctx, output, _) = frame(params, (width as f32, height as f32));
-    let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
-    let rgba = raster::rasterise(width, height, &primitives, &output.textures_delta);
-
-    // The delta has been consumed into the picture, so say so: epaint panics on a dropped
-    // delta it believes was never applied, and that is a real guard worth not defeating
-    // by holding the frame open.
-    let mut textures = output.textures_delta;
-    textures.clear();
-
-    let png = raster::encode_png(width, height, &rgba).map_err(|e| e.to_string())?;
-    Ok((width, height, png))
 }

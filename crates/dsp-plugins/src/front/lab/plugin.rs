@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 /// The Lab's name on its panel and in the host.
 ///
-/// The front ends are `BitShop <module>`; this is the one that is all of them at once.
-pub const TITLE: &str = "BitShop Lab";
+/// Not `BitShop <module>`, because it is not one module: ADR-0056.
+pub const TITLE: &str = "The Lab";
 
 pub struct BitShopLab {
     params: Arc<LabParams>,

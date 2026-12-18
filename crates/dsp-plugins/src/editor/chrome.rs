@@ -118,7 +118,7 @@ pub(crate) fn clear_panel_widths() {
 ///
 /// A test cannot ask egui what a past frame laid out, and reading panel edges back out of
 /// the rendered picture breaks the first time the finish changes. Measured rather than
-/// modelled, which is the rule `the_layout_fits_the_window` follows.
+/// modelled, which is the rule every window size here follows.
 #[cfg(test)]
 pub(crate) fn panel_widths() -> Vec<Panel> {
     PANELS.with(|w| w.borrow().clone())

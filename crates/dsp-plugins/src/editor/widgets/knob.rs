@@ -81,9 +81,9 @@ const END_LIFT: f32 = 10.7;
 /// One row of knobs: the dial, its end labels, its name and its value, plus the gap
 /// `knobs` leaves under each wrapped row.
 ///
-/// Public because the editor's height model is a sum over rows and this is one of the
-/// terms. That is the only thing outside this file that has any business knowing a knob's
-/// dimensions, which is why it is the only one exported.
+/// Public because `metrics::cells` states a picture.s height in these. That is the only
+/// thing outside this file that has any business knowing a knob.s dimensions, which is why
+/// it is the only one exported.
 pub(crate) const KNOB_CELL_HEIGHT: f32 =
     KNOB_DIAMETER + END_HEIGHT + 2.0 * KNOB_TEXT_HEIGHT + 3.0 * KNOB_ROW_GAP - END_LIFT;
 
@@ -107,8 +107,8 @@ pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(ROW_SPACING, KNOB_ROW_GAP);
         // Wrapping at a stated width rather than at whatever the panel happens to be:
-        // the height model counts knob rows as groups of `KNOBS_PER_ROW`, and that count
-        // is only true if the layout cannot fit a fifth one in when a panel is roomy.
+        // a row holds `KNOBS_PER_ROW` and no more, which is only true if the layout
+        // cannot fit a fifth one in when a panel is roomy.
         ui.set_max_width(KNOBS_ROW_WIDTH);
         body(ui);
     });

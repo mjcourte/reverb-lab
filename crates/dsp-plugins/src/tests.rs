@@ -86,11 +86,10 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
     // drawn, rendered, or scanned for glyphs. The spring is why this changed: it was
     // written, tested and documented, then left out of `nice_export_clap!`, and the
     // whole suite passed, because the one place that counts plugins was counting a
-    // literal. Lab is the `+ 1`: it is the whole parameter set rather than a view of
-    // some of it, so it is not in the enum.
+    // literal.
     assert_eq!(
         clap_ids.len(),
-        crate::headless::FrontEnd::ALL.len() + 1,
+        crate::headless::FrontEnd::ALL.len(),
         "a front end is exported but unchecked here, or stopped being checked"
     );
 
@@ -140,10 +139,7 @@ mod export_tests {
 
         let clap = list("nice_export_clap");
         let vst3 = list("nice_export_vst3");
-
-        // Lab is the + 1: it is the whole parameter set rather than a view of some of it,
-        // so it is not in the enum.
-        let want = crate::headless::FrontEnd::ALL.len() + 1;
+        let want = crate::headless::FrontEnd::ALL.len();
         for (which, got) in [("CLAP", &clap), ("VST3", &vst3)] {
             assert_eq!(
                 got.len(),

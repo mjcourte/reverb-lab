@@ -69,12 +69,6 @@ pub(crate) use crate::params::audible_halves;
 pub use crate::suite::VENDOR_NAME;
 pub(crate) use crate::suite::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
 
-/// The size the Lab opens at, under the name a build tool knows it by.
-///
-/// `cargo xtask render` draws at this size by default, and a build tool guessing the
-/// editor size is a build tool that goes stale.
-pub use crate::editor::WINDOW as DEFAULT_EDITOR_SIZE;
-
 use nice_plug::prelude::*;
 
 nice_export_clap!(

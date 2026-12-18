@@ -1,11 +1,8 @@
-//! Every size the editor lays out against, and the height model the window comes from.
+//! Every size the editor lays out against.
 //!
 //! Labels are added with `add_sized` at a fixed `LABEL_WIDTH` and every column is the same
 //! computed `COLUMN_WIDTH`. `set_min_width` on an inner column cannot widen the window, so
 //! a width picked by eye clips its contents rather than growing the frame.
-//!
-//! The row counts are hand-written, and checked against `lab.rs` by the tests below
-//! because nothing reads the columns at run time.
 
 use super::widgets::{KNOB_CELL_HEIGHT, KNOB_WIDTH};
 
@@ -114,8 +111,6 @@ pub(super) const GROUP_CAPTION_HEIGHT: f32 = 13.0;
 /// too.
 pub(super) const END_SIZE: f32 = 9.5;
 
-/// What a panel costs a column beyond the rows inside it.
-pub(super) const PANEL_CHROME: f32 = 2.0 * PANEL_MARGIN + PANEL_GAP;
 /// What a panel's frame adds across: its margin and its hairline stroke, both sides.
 #[cfg(test)]
 pub(super) const PANEL_CHROME_X: f32 = 2.0 * (PANEL_MARGIN + PANEL_STROKE);
@@ -129,303 +124,14 @@ pub(super) const PANEL_CHROME_X: f32 = 2.0 * (PANEL_MARGIN + PANEL_STROKE);
 /// `every_section_panel_is_the_same_width` is what notices when a new value outgrows it.
 pub(super) const PANEL_WIDTH: f32 = 378.0;
 
-/// The three columns side by side, which is how wide the editor really is. The region map
-/// is capped to it so the whole thing reads as one block rather than a wide strip under a
-/// narrow one. It was four until Notes went under Structure: a column holding one
-/// paragraph spent a quarter of the window on it.
-pub(super) const COLUMNS: f32 = 3.0;
-pub(super) const COLUMNS_WIDTH: f32 = COLUMNS * COLUMN_WIDTH + (COLUMNS - 1.0) * ROW_SPACING;
-
 /// A column is one panel wide. Nothing sits outside a panel any more, so these are the
 /// same measurement seen from the two sides of the panel margin.
 pub(super) const COLUMN_WIDTH: f32 = PANEL_WIDTH + 2.0 * (PANEL_MARGIN + PANEL_STROKE);
 
-/// What the layout needs: the columns, the margin now that it is real, and an allowance
-/// for the two separators and a scrollbar. That allowance was 80 while it also stood in
-/// for a margin that was never applied, so this figure is unchanged.
-///
-/// This sizes the window no longer. [`WINDOW`] does, and this is what gets checked against
-/// it: a layout that outgrows the window has content off the edge of it, which
-/// `the_layout_fits_the_window` fails on.
-///
-/// Nothing draws from these two: they are the layout model, and their only consumer is
-/// the test that checks it fits the window. Keeping them out of `cfg(test)` keeps the
-/// arithmetic beside the constants it is made of.
-#[allow(dead_code)]
-pub(super) const CONTENT_WIDTH: u32 = (COLUMNS_WIDTH + 2.0 * WINDOW_MARGIN as f32) as u32;
-
-/// The window the Lab opens at.
-///
-/// The artwork once decided this, because a photograph cannot be resized without either
-/// softening it or leaving the window partly uncovered. With the ground generated rather
-/// than photographed, and painted rather than decoded, there is no artwork left to have an
-/// opinion: this is simply the size the columns want. `README.md`. 1021 is the first
-/// height the three columns fit in, and this rounds up from it.
-///
-/// `every_computed_window_is_a_fixed_point` is what holds it to that, the layout's own
-/// measurement has to come back to these two numbers.
-pub const WINDOW: (u32, u32) = (1260, 1024);
-pub(super) const WIDTH: u32 = WINDOW.0;
-pub(super) const HEIGHT: u32 = WINDOW.1;
-
-/// One section heading: a label plus its spacing.
-pub(super) const HEADING_HEIGHT: f32 = 26.0;
-/// The Notes block, one wrapped paragraph, the other two sitting on the controls they
-/// describe. At SECONDARY_SIZE rather than egui's
-/// 9 pt small, which makes them taller as well as legible.
-pub(super) const NOTES_HEIGHT: f32 = 88.0;
-
-/// What a column needs, from its row, knob-row and heading counts.
-pub(super) const fn column_height(
-    rows: f32,
-    knob_rows: f32,
-    group_rows: f32,
-    headings: f32,
-    extra: f32,
-) -> f32 {
-    // `headings` counts sections, and every section is now a panel: its margins, its gap
-    // to the next, and its heading. Leaving the panel out is what made the model read
-    // 61 px short of the truth when the panels went in.
-    rows * (ROW_HEIGHT + ROW_SPACING)
-        + knob_rows * KNOB_CELL_HEIGHT
-        + group_rows * (KNOB_CELL_HEIGHT + GROUP_CAPTION_HEIGHT)
-        + headings * (HEADING_HEIGHT + PANEL_CHROME)
-        + extra
-}
-
-/// Taller of two, since `f32::max` is not a `const fn`.
-pub(super) const fn taller(a: f32, b: f32) -> f32 {
-    if a > b {
-        a
-    } else {
-        b
-    }
-}
-
-/// Every column is modelled and the window takes the tallest, so a row moving between
-/// columns cannot silently pick the wrong one. `README.md` is why all three.
-///
-/// `the_column_counts_match_the_layout` reads `lab.rs` and recounts them, so a row added
-/// without updating these fails the suite rather than quietly resizing the window.
-///
-/// Knob rows count as rows of up to `KNOBS_PER_ROW`, one group at a time, because each
-/// `knobs` block wraps on its own: two groups of two are two rows, not one. Only the last
-/// column carries the Notes block, and every selector is one row.
-pub(super) const COLUMN_ROWS: [f32; 3] = [1.0, 4.0, 0.0];
-pub(super) const COLUMN_KNOB_ROWS: [f32; 3] = [4.0, 4.0, 0.0];
-pub(super) const COLUMN_GROUP_ROWS: [f32; 3] = [2.0, 1.0, 4.0];
-pub(super) const COLUMN_HEADINGS: [f32; 3] = [3.0, 3.0, 2.0];
-/// The band across the top, which the section scan sees but no column holds.
-#[cfg(test)]
-pub(super) const BAND_HEADINGS: f32 = 2.0;
-/// The band: a heading, its knob rows, and the panel around them. One row, because the
-/// feed matrix is drawn as a single run of knobs.
-#[cfg(test)]
-pub(super) const SIGNAL_PATH_ROWS: f32 = 1.0;
-#[cfg(test)]
-pub(super) const BAND_HEIGHT: f32 =
-    HEADING_HEIGHT + SIGNAL_PATH_ROWS * KNOB_CELL_HEIGHT + PANEL_CHROME;
-pub(super) const fn modelled(i: usize, extra: f32) -> f32 {
-    column_height(
-        COLUMN_ROWS[i],
-        COLUMN_KNOB_ROWS[i],
-        COLUMN_GROUP_ROWS[i],
-        COLUMN_HEADINGS[i],
-        extra,
-    )
-}
-pub(super) const COLUMN_1: f32 = modelled(0, 0.0);
-pub(super) const COLUMN_2: f32 = modelled(1, 0.0);
-// The modulation picture, which is not a row of any kind the counter knows: it is
-// drawn straight into the panel between the early sweep and the three late pairs,
-// plus the Notes paragraph, which sits under it because this is the column with the
-// room for it.
-pub(super) const COLUMN_3: f32 = modelled(2, SCOPE_HEIGHT + SCOPE_KNOB_GAP + NOTES_HEIGHT);
-pub(super) const TALLEST_COLUMN: f32 = taller(taller(COLUMN_1, COLUMN_2), COLUMN_3);
-/// The title row and the three pickers that share it: one row and no rule.
-///
-/// The window margin is counted in `CONTENT_HEIGHT` rather than here, and `SLACK` absorbs
-/// what the title row itself comes to.
-pub(super) const CHROME_HEIGHT: f32 = 22.0 + PANEL_CHROME;
-/// Slack, these being estimates of what egui will lay out. Too tall costs nothing and too
-/// short hides a section.
-pub(super) const SLACK: f32 = 40.0;
-#[allow(dead_code)]
-pub(super) const CONTENT_HEIGHT: u32 =
-    (TALLEST_COLUMN + CHROME_HEIGHT + SLACK + 2.0 * WINDOW_MARGIN as f32) as u32;
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        COLUMN_GROUP_ROWS, COLUMN_HEADINGS, COLUMN_KNOB_ROWS, COLUMN_ROWS, COLUMN_WIDTH,
-        PANEL_CHROME_X,
-    };
-    use crate::editor::widgets::KNOBS_PER_ROW;
+    use super::{COLUMN_WIDTH, PANEL_CHROME_X};
     use crate::editor::{clear_panel_widths, panel_widths};
-
-    /// Counts the rows and headings each column actually lays out, by reading `lab.rs`.
-    ///
-    /// The window height is derived from hand-written counts, and nothing reads the columns
-    /// at run time, so this reads the source instead.
-    fn counted() -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
-        let source = include_str!("lab.rs");
-        let (mut rows, mut headings) = (Vec::new(), Vec::new());
-        let mut knob_rows: Vec<f32> = Vec::new();
-        let mut group_rows: Vec<f32> = Vec::new();
-        let mut group = 0usize;
-        let mut captioned = false;
-        for line in source.lines() {
-            let body = line.trim_start();
-            // The call name and nothing more. `row(ui, "` looks safer and is not: rustfmt
-            // wraps a call that runs past `max_width`, so the fuller pattern counts one
-            // row fewer and fails pointing at the layout when the formatting moved.
-            //
-            // Definitions start with `fn ` and so cannot match. Doc comments are skipped
-            // because they describe these very patterns.
-            if line.starts_with("///") || body.starts_with("///") {
-                continue;
-            }
-            if body.starts_with("column(") {
-                if let Some(slot) = rows.len().checked_sub(1) {
-                    flush(
-                        &mut knob_rows,
-                        &mut group_rows,
-                        slot,
-                        &mut group,
-                        &mut captioned,
-                    );
-                }
-                rows.push(0.0);
-                knob_rows.push(0.0);
-                group_rows.push(0.0);
-                headings.push(0.0);
-                continue;
-            }
-            let Some(slot) = rows.len().checked_sub(1) else {
-                continue;
-            };
-            if body.starts_with("section(") {
-                headings[slot] += 1.0;
-            }
-            let is_row = [
-                "row(",
-                "toggle(",
-                "choice(",
-                "dropdown(",
-                "region_row(",
-                "go_to_row(",
-                "monitor_row(",
-                "toggle_pair(",
-            ]
-            .iter()
-            .any(|call| body.starts_with(call));
-            if is_row {
-                rows[slot] += 1.0;
-            }
-            // Each `knobs(` opens a group that wraps on its own, so the group's knobs
-            // are tallied and turned into rows when the next group or column starts.
-            // `monitor_row(` is matched above and `knobs(` below, so neither can be
-            // taken for a `knob(`. A `meter_pair(` is a cell in the run like any other,
-            // and a bar that the counter could not see would be a row the model is short.
-            if body.starts_with("knobs(") {
-                flush(
-                    &mut knob_rows,
-                    &mut group_rows,
-                    slot,
-                    &mut group,
-                    &mut captioned,
-                );
-            } else if body.starts_with("group(") {
-                captioned = true;
-            } else if body.starts_with("knob(")
-                || body.starts_with("dual_knob(")
-                || body.starts_with("meter_pair(")
-            {
-                group += 1;
-            }
-        }
-        if let Some(slot) = rows.len().checked_sub(1) {
-            flush(
-                &mut knob_rows,
-                &mut group_rows,
-                slot,
-                &mut group,
-                &mut captioned,
-            );
-        }
-        (rows, knob_rows, group_rows, headings)
-    }
-
-    /// Turn a finished run of knobs into the rows it wraps into, counting it as
-    /// captioned rows when the run held any `group`: those rows are taller.
-    fn flush(
-        knob_rows: &mut [f32],
-        group_rows: &mut [f32],
-        slot: usize,
-        group: &mut usize,
-        captioned: &mut bool,
-    ) {
-        if *group > 0 {
-            let into = if *captioned { group_rows } else { knob_rows };
-            into[slot] += group.div_ceil(KNOBS_PER_ROW) as f32;
-            *group = 0;
-        }
-        *captioned = false;
-    }
-
-    #[test]
-    fn the_column_counts_match_the_layout() {
-        let (rows, knob_rows, group_rows, headings) = counted();
-        assert_eq!(
-            rows.len(),
-            COLUMN_ROWS.len(),
-            "found {} columns in the layout but {} are modelled",
-            rows.len(),
-            COLUMN_ROWS.len()
-        );
-        assert_eq!(
-            rows.as_slice(),
-            COLUMN_ROWS.as_slice(),
-            "rows per column have changed: update COLUMN_ROWS, and check which column is \
-             now tallest"
-        );
-        assert_eq!(
-            knob_rows.as_slice(),
-            COLUMN_KNOB_ROWS.as_slice(),
-            "knob rows per column have changed: update COLUMN_KNOB_ROWS"
-        );
-        assert_eq!(
-            group_rows.as_slice(),
-            COLUMN_GROUP_ROWS.as_slice(),
-            "captioned knob rows per column have changed: update COLUMN_GROUP_ROWS"
-        );
-        assert_eq!(
-            headings.as_slice(),
-            COLUMN_HEADINGS.as_slice(),
-            "section headings per column have changed: update COLUMN_HEADINGS"
-        );
-    }
-
-    /// The reason the counts matter: the window is sized from the tallest column, so a
-    /// column being modelled short hides whatever sits at the bottom of it.
-    #[test]
-    fn the_window_is_sized_for_the_tallest_column() {
-        let tallest = super::TALLEST_COLUMN;
-        for (i, height) in [super::COLUMN_1, super::COLUMN_2, super::COLUMN_3]
-            .iter()
-            .enumerate()
-        {
-            assert!(
-                *height <= tallest,
-                "column {} needs {height} px but the window models {tallest}",
-                i + 1
-            );
-        }
-        assert!(
-            super::CONTENT_HEIGHT as f32 >= tallest,
-            "the content allowance is shorter than its tallest column"
-        );
-    }
 
     /// Every section's panel comes out the same width.
     ///
@@ -469,110 +175,22 @@ mod tests {
         );
     }
 
-    /// The layout fits the window, across and down, measured rather than modelled.
-    ///
-    /// The question is put to egui: `headless::frame` runs the real layout and reports what
-    /// the scroll area's contents came to, which is not an estimate of anything. The model
-    /// is checked against this measurement by the test below, never the other way round,
-    /// for the reason in `DEAD-ENDS.md`.
-    #[test]
-    fn the_layout_fits_the_window() {
-        let params = crate::LabParams::default();
-        let (_ctx, mut out, content) =
-            crate::headless::frame(&params, (super::WIDTH as f32, super::HEIGHT as f32));
-        // epaint panics on a dropped unapplied delta, and nothing here rasterises.
-        out.textures_delta.clear();
-
-        assert!(
-            content.x <= super::WIDTH as f32,
-            "the columns lay out {} points across but the window is {}: nothing scrolls \
-             sideways, so this is content drawn off the edge of the picture",
-            content.x,
-            super::WIDTH
-        );
-
-        let furniture =
-            super::CHROME_HEIGHT + super::BAND_HEIGHT + 2.0 * super::WINDOW_MARGIN as f32;
-        let room = super::HEIGHT as f32 - furniture;
-        assert!(
-            content.y <= room,
-            "the columns lay out {} points down, and the chrome and band leave {room} of \
-             {}: the bottom of the tallest column is off the window",
-            content.y,
-            super::HEIGHT
-        );
-    }
-
-    /// The model is a lower bound on the measurement, and within `SLACK` of it.
-    ///
-    /// Nothing outside these tests reads `TALLEST_COLUMN`, but the counts that feed it are
-    /// what notice a section added without updating the layout. Two claims:
-    ///
-    /// * It never *over*-states what the columns need, or a layout that fits would be
-    ///   reported as too tall.
-    /// * It is short by no more than `SLACK`, which is the whole of what that constant
-    ///   promises. The gap is 34.75 against a slack of 40, so if a layout change pushes it
-    ///   over, the answer is to find the row type the model undercounts rather than to
-    ///   raise `SLACK`.
-    #[test]
-    fn the_height_model_stays_within_its_own_slack_of_the_measurement() {
-        let params = crate::LabParams::default();
-        let (_ctx, mut out, content) =
-            crate::headless::frame(&params, (super::WIDTH as f32, super::HEIGHT as f32));
-        // epaint panics on a dropped unapplied delta, and nothing here rasterises.
-        out.textures_delta.clear();
-
-        let modelled = super::TALLEST_COLUMN;
-        assert!(
-            modelled <= content.y,
-            "the model says the columns need {modelled} points but they lay out in \
-             {}: it is over-stating, so a layout that fits would be called too tall",
-            content.y
-        );
-        assert!(
-            content.y - modelled <= super::SLACK,
-            "the model says {modelled} where the columns lay out {}, short by {}, which \
-             is past the {} of slack it allows itself: find the row type it undercounts",
-            content.y,
-            content.y - modelled,
-            super::SLACK
-        );
-    }
-
-    /// The section titles, read from `lab.rs` so the list cannot drift from the layout.
-    fn headings_in_source() -> Vec<String> {
-        include_str!("lab.rs")
-            .lines()
-            .map(str::trim_start)
-            .filter(|body| !body.starts_with("///"))
-            .filter_map(|body| body.strip_prefix("section(ui, "))
-            .filter_map(|rest| rest.split('"').nth(1).map(str::to_owned))
-            .collect()
-    }
-
     /// Every section heading fits its column on one line.
     ///
-    /// `ui.label` wraps rather than clips, so a heading a pixel too wide becomes two
-    /// lines, the column grows, and `HEADING_HEIGHT` is quietly wrong, the same silent
-    /// height error `COLUMN_ROWS` guards, arriving by a route that counting rows cannot
-    /// see. Two headings at 25 characters is what makes this worth measuring rather than
-    /// estimating.
+    /// `ui.label` wraps rather than clips, so a heading a pixel too wide becomes two lines
+    /// and pushes everything under it down. Measured with egui's own font stack, so it is
+    /// the width that will actually be laid out. `strong()` sets a colour and not a font,
+    /// so Body is the right style.
     ///
-    /// Measured with egui's own font stack, so it is the width that will actually be laid
-    /// out. `strong()` sets a colour and not a font, so Body is the right style.
+    /// Read from `lab.rs`, so the list cannot drift from the layout. Were rustfmt to wrap a
+    /// `section(` call the title would move to its own line and this scan would miss it,
+    /// which `the_scan_finds_every_section_the_lab_draws` is there to catch.
     #[test]
     fn every_section_heading_fits_on_one_line() {
         let found = headings_in_source();
-        let modelled: f32 = COLUMN_HEADINGS.iter().sum::<f32>() + super::BAND_HEADINGS;
-        // Ties this to the counted invariant: were rustfmt to wrap a `section(` call, the
-        // title would move to its own line and the scan above would miss it. Without this
-        // the test would then pass by measuring nothing.
-        assert_eq!(
-            found.len() as f32,
-            modelled,
-            "scanned {} section titles but {modelled} headings are modelled, so the scan \
-             is missing some: check whether a `section(` call has been wrapped",
-            found.len()
+        assert!(
+            !found.is_empty(),
+            "the scan found no section titles in `lab.rs`"
         );
 
         let ctx = egui::Context::default();
@@ -595,5 +213,39 @@ mod tests {
                  column, so it will wrap onto a second line"
             );
         }
+    }
+
+    /// The scan above sees every section the panel lays out.
+    ///
+    /// Counted against what the layout actually drew, so a `section(` call that rustfmt
+    /// wrapped cannot leave the heading test passing by measuring nothing.
+    #[test]
+    fn the_scan_finds_every_section_the_lab_draws() {
+        // Built before the record is cleared: the first `LabParams` in a process lays the
+        // panel out to measure its window, and that pass records panels too.
+        let params = crate::LabParams::default();
+        clear_panel_widths();
+        let (_ctx, out, _) = crate::headless::frame(&params, (2400.0, 1600.0));
+        let mut textures = out.textures_delta;
+        textures.clear();
+
+        // `frame_with` runs the layout twice, and each pass records every panel.
+        assert_eq!(
+            2 * headings_in_source().len(),
+            panel_widths().len(),
+            "the scan of `lab.rs` and the layout disagree on how many sections there are: \
+             check whether a `section(` call has been wrapped"
+        );
+    }
+
+    /// The section titles, read from `lab.rs`.
+    fn headings_in_source() -> Vec<String> {
+        include_str!("lab.rs")
+            .lines()
+            .map(str::trim_start)
+            .filter(|body| !body.starts_with("///"))
+            .filter_map(|body| body.strip_prefix("section(ui, "))
+            .filter_map(|rest| rest.split('"').nth(1).map(str::to_owned))
+            .collect()
     }
 }

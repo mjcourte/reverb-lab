@@ -46,7 +46,7 @@ fn every_control() -> Vec<(&'static str, String)> {
     let covered: std::collections::BTreeSet<&str> = all.iter().map(|(front, _)| *front).collect();
     assert_eq!(
         covered.len(),
-        crate::headless::FrontEnd::ALL.len() + 1,
+        crate::headless::FrontEnd::ALL.len(),
         "a front end is missing from this list: covered {covered:?}"
     );
     all

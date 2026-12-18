@@ -19,8 +19,8 @@ use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
 use super::theme::{tinted, Tint};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
-    dropdown, dropdown_compact, group, knob, knob_linked, knob_switched, knobs, secondary, toggle,
-    KNOB_WIDTH,
+    choice, dropdown, dropdown_compact, group, knob, knob_linked, knob_switched, knobs, secondary,
+    toggle, KNOB_WIDTH,
 };
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
@@ -28,10 +28,21 @@ use crate::params::{LateGroup, TailGroup};
 use crate::{presets, LabParams};
 use dsp_core::Lfo;
 
+/// How small the window may be dragged, a floor rather than the size it opens at.
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(560.0, 400.0);
+
+/// The editor state the Lab opens with, at the size its layout measures to.
 pub fn default_state() -> Arc<EguiEditorState> {
+    // Measuring computes the window size, so it cannot be asked for here. Any size will
+    // do: the editor state does not move a control.
+    let (w, h) = if super::measuring() {
+        (MIN_SIZE.x as u32, MIN_SIZE.y as u32)
+    } else {
+        crate::headless::FrontEnd::Lab.measured_size()
+    };
     // A logical size and an explicit zoom factor, so the state carries the host's
     // scaling rather than assuming pixels.
-    EguiEditorState::from_size(LogicalSize::new(WIDTH as f64, HEIGHT as f64), 1.0)
+    EguiEditorState::from_size(LogicalSize::new(w as f64, h as f64), 1.0)
 }
 
 /// The editor, as a value the framework drives.
@@ -64,16 +75,9 @@ pub(crate) fn layout(
     bank: &mut UserBank,
     setter: &ParamSetter,
 ) -> egui::Vec2 {
-    // What the columns actually came to, measured rather than modelled. The arithmetic
-    // model in `metrics.rs` still catches a row added without updating it, but it is
-    // optimistic by about a row, and a guard that fails permissively is worse than none.
-    // A `Cell` because the scroll area is several closures deep and cannot return
-    // through them.
-    let content = std::cell::Cell::new(egui::Vec2::ZERO);
-
     // The Lab draws its own heading rather than calling `title`: here it shares a panel
     // with the preset picker, which no other front end has.
-    chrome(ui, "bitshop-lab", egui::Vec2::new(420.0, 320.0), |ui| {
+    chrome(ui, "bitshop-lab", MIN_SIZE, |ui| {
         let p: &LabParams = params;
 
         // The title and the preset picker share one panel, the chrome above
@@ -180,7 +184,9 @@ pub(crate) fn layout(
         });
         ui.add_space(PANEL_GAP);
 
-        let scrolled = egui::ScrollArea::both().show(ui, |ui| {
+        // Still a scroll area, though the window opens big enough to need none: it is
+        // what keeps a window dragged smaller than that honest.
+        egui::ScrollArea::both().show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 column(ui, |ui| {
                     // Above the delay rather than away in the last column: ducking is
@@ -278,15 +284,15 @@ pub(crate) fn layout(
                     });
 
                     // The box every delay front end draws beside its line: what
-                    // the repeats are made of, and how much of it. A drop-down
-                    // where the suite uses a segmented row, for the reason
-                    // `metrics.rs` gives: a column here is counted, and a set of
-                    // six that wraps on its own text cannot be.
+                    // the repeats are made of, and how much of it, laid out as the
+                    // tap engines' own Medium box is.
                     section(ui, "Medium", Some(PANEL_WIDTH), |ui| {
                         ui.horizontal_top(|ui| {
-                            dropdown(ui, "Device", &p.early.delay_device, setter);
-                            knobs(ui, |ui| {
-                                knob(ui, "Character", &p.early.delay_character, setter);
+                            choice(ui, "Device", &p.early.delay_device, setter);
+                            ui.vertical(|ui| {
+                                knobs(ui, |ui| {
+                                    knob(ui, "Character", &p.early.delay_character, setter);
+                                });
                             });
                         });
                     });
@@ -305,21 +311,14 @@ pub(crate) fn layout(
                         });
                         region_row(ui, p);
                         go_to_row(ui, p, setter);
-                    });
-
-                    // Under the reverb it shapes: every control on it is a
-                    // late_* one.
-                    section(ui, "Structure", Some(PANEL_WIDTH), |ui| {
-                        dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
-                        // No topology menu and no ring controls: what this panel
-                        // is is a delay into a reverb, and a reverb here
-                        // scatters, as the Reverb front end's does. The core
-                        // keeps both walks and `dsp-measure --bin topology`
+                        // The network's shape, last because it is set once rather
+                        // than played. No topology menu and no ring controls: a
+                        // reverb here scatters, as the Reverb front end's does. The
+                        // core keeps both walks and `dsp-measure --bin topology`
                         // measures them.
+                        dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
                         knobs(ui, |ui| {
-                            group(ui, "Input", 1, |ui| {
-                                knob(ui, "Focus", &p.network_shape.late_input_focus, setter);
-                            });
+                            knob(ui, "Input Focus", &p.network_shape.late_input_focus, setter);
                         });
                     });
 
@@ -472,9 +471,7 @@ pub(crate) fn layout(
                 });
             });
         });
-        content.set(scrolled.content_size);
-    });
-    content.get()
+    })
 }
 
 impl NiceEguiApp for LabApp {
@@ -626,7 +623,7 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
         // it is this hint that tells the host it may drag the frame.
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
-                .with_min_logical_size(LogicalSize::new(560.0, 400.0)),
+                .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         LabApp {
             params,

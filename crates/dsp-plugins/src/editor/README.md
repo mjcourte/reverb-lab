@@ -1,6 +1,6 @@
 # editor
 
-The panels, and the widgets they are drawn from. `lab.rs` is the Lab's layout, what the panels are and what goes in them; `metrics.rs` is every size and the height model that has to agree with it; `theme.rs` is every colour and the `Visuals` the panels read them through; `chrome.rs` is the window and the box a run of rows sits in; `widgets/` is the primitives each panel is built from. `meter`, `scope`, `sweep`, `diagram` and `userbank` are the widgets with geometry of their own and no stake in the layout.
+The panels, and the widgets they are drawn from. `lab.rs` is the Lab's layout, what the panels are and what goes in them; `metrics.rs` is every size the panels lay out against; `theme.rs` is every colour and the `Visuals` the panels read them through; `chrome.rs` is the window and the box a run of rows sits in; `widgets/` is the primitives each panel is built from. `meter`, `scope`, `sweep`, `diagram` and `userbank` are the widgets with geometry of their own and no stake in the layout.
 
 Five primitives, and which one a parameter gets is a rule nothing enforces:
 
@@ -76,7 +76,7 @@ The router is unchanged, which is the point of having one. `mod.rs` re-exports t
 
 ### A row of sections ends level by measurement, not by counting its rows
 
-A panel's width here is set by the text inside it. A selector is a wrapped grid of `selectable_label` that breaks on the width of each variant's name, so thirteen note divisions come to five rows and six topologies to four, and no constant in this crate knows that; `headless::FrontEnd::measured_size` already gave up on the same arithmetic for the same reason. Counting rows is therefore available to the Lab, whose selectors became drop-downs, and to nothing else.
+A panel's width here is set by the text inside it. A selector is a wrapped grid of `selectable_label` that breaks on the width of each variant's name, so thirteen note divisions come to five rows and six topologies to four, and no constant in this crate knows that; `headless::FrontEnd::measured_size` already gave up on the same arithmetic for the same reason. The Lab counted its rows for as long as every selector on it was a drop-down; its Medium became a row of pills like every other panel's, and it is measured like the rest.
 
 So `layout::section_row` lays its sections out, takes the tallest, stores it and asks egui for another pass, which is how `Grid` resolves its column widths; `max_passes` is 2, so the one discard is honoured. The height it stores and feeds back is the **inner** height, inside the panel's frame. Feeding back the outer height instead grows the panel by its frame on every pass, which is a box that creeps rather than settles.
 
@@ -108,8 +108,6 @@ Three things follow from the knob being small, and each is a rule rather than a 
 
 **A target is named once.** Six knobs reading Delay Depth, Delay Rate, Reverb Depth, Reverb Rate, Matrix Depth and Matrix Rate repeat the target three times and the quantity twice, and at 78 points it is the repeated half that survives truncation. Captioned, they read Depth and Rate under a heading that says what they modulate. A caption costs a line and saves more, because a group wraps as a unit: three pairs fit two per row where six loose knobs wrapped four-and-two.
 
-`the_layout_fits_the_artwork` asserts that the tallest column fits in what the chrome, the band and the region map leave, so a section moved between columns cannot quietly push a row behind the map. The height model carries a third count, captioned rows being taller than plain ones, and `the_column_counts_match_the_layout` reads all three back out of `lab.rs`. **That test caught a miscount on every single layout change in that work**, which is the argument for counting from the source rather than by hand.
-
 ### A control is one cell, and each dial in it is a voice
 
 A tap grid is a cell per control, each holding a dial per tap. The four dials are one range, so the cell names the control once, the tint says which tap each arc belongs to, the scale is drawn once because the four agree on their ends, and the readout names the dial it is reporting. A knob each costs a row each, and a cell each costs one row: the Multitap opens at 982 by 651 where it stood at 932 by 1079, and the Mega at 1032 by 879 where it stood at 1428 by 1181, two engines being two of everything saved.
@@ -130,7 +128,7 @@ The earlier decision inverted the relationship, making the artwork the window an
 
 The picture is **two bits, four grey levels and no more**, weighted **1:2:3:4 from lightest to darkest**, so four tenths of the pixels carry the darkest level and one tenth the lightest. That weighting is what makes it read as a dark panel rather than as neutral grain, and it is the whole of the art direction. What makes it grain rather than static, and what the levels cost on disk, are in the mathematics above.
 
-Three things the earlier decision settled still hold: `assets::SIZE` is a claim written down and checked against the files rather than measured from them, both files are baked in with `include_bytes!` because a plugin has no reliable working directory, and `the_layout_fits_the_artwork` still fails the suite when a layout outgrows its window. Only the direction of the constraint is reversed.
+Three things the earlier decision settled still hold: `assets::SIZE` is a claim written down and checked against the files rather than measured from them, both files are baked in with `include_bytes!` because a plugin has no reliable working directory, and `every_computed_window_is_a_fixed_point` still fails the suite when a layout and its window disagree. Only the direction of the constraint is reversed.
 
 **The photographic reasoning returns intact if a photographic ground does.** Nothing here shows it was wrong; it was right about photographs, and this is about not having any. Should the finishes arrive as compositions with light in particular places, they cannot be generated by this scheme and the constraint goes back the way it was. That is a premise to re-examine, not a decision to re-argue.
 

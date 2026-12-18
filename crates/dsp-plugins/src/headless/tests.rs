@@ -1,125 +1,5 @@
 use super::*;
-use crate::{editor, LabParams};
-
-/// The editor can actually draw its text.
-///
-/// This is the test ADR-0021 did not have. `default_fonts` is not a default feature of
-/// egui, nothing else in the graph turns it on, and without it the whole panel renders
-/// as tofu boxes, a correct layout with no text in it, which dogfooding found and no
-/// test could see.
-///
-/// Vertex counts cannot see it either, and that is worth recording: without the fonts
-/// the frame has *more* vertices, not fewer, because a tofu box is a rectangle. Only
-/// glyph coverage distinguishes the two, so that is what this asks.
-#[test]
-fn every_character_the_editor_draws_has_a_glyph() {
-    let params = LabParams::default();
-    let size = crate::DEFAULT_EDITOR_SIZE;
-    let (ctx, out, _) = frame(&params, (size.0 as f32, size.1 as f32));
-    let mut textures = out.textures_delta;
-    textures.clear();
-
-    let text = drawable_text(&params);
-    assert!(
-        text.iter().any(|s| s.contains(crate::TITLE)),
-        "the harvester found nothing, so this test proves nothing"
-    );
-
-    let font = egui::TextStyle::Body.resolve(&ctx.global_style());
-    let mut missing: Vec<char> = Vec::new();
-    ctx.fonts_mut(|fonts| {
-        for s in &text {
-            for c in s.chars() {
-                if c.is_control() || missing.contains(&c) {
-                    continue;
-                }
-                if !fonts.has_glyph(&font, c) {
-                    missing.push(c);
-                }
-            }
-        }
-    });
-
-    assert!(
-        missing.is_empty(),
-        "{} characters have no glyph: {:?}. If that is most of them, `default_fonts` \
-         has come off the egui dependency again — see ADR-0021.",
-        missing.len(),
-        missing
-    );
-}
-/// Nothing in the editor tessellates to a non-finite vertex.
-///
-/// Written after a real one. `egui::Shape::line` takes a normal from each segment,
-/// and a polyline whose points are all identical has zero-length segments: the
-/// normals come out NaN and the shape rasterises as a filled square over the whole
-/// widget. Every knob sitting at its minimum drew as a black box, and nothing in the
-/// project could see it, because the layout was correct and the arithmetic was
-/// correct and the only symptom was in the pixels.
-#[test]
-fn no_shape_tessellates_to_a_non_finite_vertex() {
-    let params = LabParams::default();
-    let size = crate::DEFAULT_EDITOR_SIZE;
-    let (ctx, out, _) = frame(&params, (size.0 as f32, size.1 as f32));
-    let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
-    let mut textures = out.textures_delta;
-    textures.clear();
-
-    let mut checked = 0usize;
-    for clipped in &primitives {
-        let egui::epaint::Primitive::Mesh(mesh) = &clipped.primitive else {
-            continue;
-        };
-        for v in &mesh.vertices {
-            checked += 1;
-            assert!(
-                v.pos.x.is_finite() && v.pos.y.is_finite(),
-                "vertex at {:?} is not finite",
-                v.pos
-            );
-            assert!(v.uv.x.is_finite() && v.uv.y.is_finite());
-        }
-    }
-    assert!(
-        checked > 1000,
-        "only {checked} vertices: the frame is near-empty"
-    );
-}
-
-/// The render is a picture of something.
-///
-/// Cheap to fool and still worth having: every way the rasteriser has broken so far
-/// produced a flat field, because that is what a dropped texture, an inverted edge
-/// test or an empty primitive list all look like. A smaller window than the editor
-/// opens at, because the cost is per pixel and the question is not about the size.
-#[test]
-fn the_render_is_not_a_blank_field() {
-    let params = LabParams::default();
-    let (width, height, png) = render_png(&params, (640, 480)).expect("the render failed");
-    assert_eq!((width, height), (640, 480));
-
-    let mut reader = png::Decoder::new(png.as_slice())
-        .read_info()
-        .expect("the output is not a PNG");
-    let mut buf = vec![0; reader.output_buffer_size()];
-    let info = reader
-        .next_frame(&mut buf)
-        .expect("the PNG will not decode");
-    assert_eq!((info.width, info.height), (640, 480));
-
-    // The bar was 1000 while the background was a photograph. It is generated now,
-    // and two bits deep by design, so it contributes four colours instead of
-    // thousands and the whole render came to 774. The claim has not changed, a
-    // dropped texture or an empty primitive list gives one colour, or a handful,
-    // so the bar is set well above that and well below what the UI alone draws.
-    let distinct: std::collections::HashSet<&[u8]> =
-        buf[..info.buffer_size()].chunks_exact(4).collect();
-    assert!(
-        distinct.len() > 400,
-        "only {} distinct colours: the render is a flat field, not a picture",
-        distinct.len()
-    );
-}
+use crate::editor;
 
 /// Every front end's panel can actually draw its text.
 ///
@@ -405,9 +285,7 @@ fn every_front_end_measures_both_sides_of_its_own_block() {
             "{path} never measures what leaves, so its balance bar never moves"
         );
     }
-    // The Lab has no entry in `FrontEnd`, which is the twelve panels that are not views of
-    // it, so the suite is one plugin longer than that list.
-    let expected = crate::headless::FrontEnd::ALL.len() + 1;
+    let expected = crate::headless::FrontEnd::ALL.len();
     assert_eq!(
         checked, expected,
         "{checked} plugin sources were scanned and the suite exports {expected}: \
