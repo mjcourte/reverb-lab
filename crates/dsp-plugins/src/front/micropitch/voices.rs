@@ -50,17 +50,17 @@ pub struct VoiceSetting {
 
 pub fn voice_setting(p: &MicropitchParams) -> VoiceSetting {
     VoiceSetting {
-        cents: [p.cents_1.value(), p.cents_2.value()],
-        delay_ms: [p.delay_1.value(), p.delay_2.value()],
-        level: [p.level_1.value(), p.level_2.value()],
-        pan: [p.pan_1.value(), p.pan_2.value()],
+        cents: [p.voices.cents_1.value(), p.voices.cents_2.value()],
+        delay_ms: [p.voices.delay_1.value(), p.voices.delay_2.value()],
+        level: [p.voices.level_1.value(), p.voices.level_2.value()],
+        pan: [p.voices.pan_1.value(), p.voices.pan_2.value()],
         mix: p.mix.value(),
-        mod_depth: p.mod_depth.value(),
-        mod_rate_hz: p.mod_rate.value(),
-        mod_shape: p.mod_shape.value(),
-        mod_skew: p.mod_skew.value(),
-        mod_bias: p.mod_bias.value(),
-        mod_jitter: p.mod_jitter.value(),
+        mod_depth: p.voices.mod_depth.value(),
+        mod_rate_hz: p.voices.mod_rate.value(),
+        mod_shape: p.voices.mod_shape.value(),
+        mod_skew: p.voices.mod_skew.value(),
+        mod_bias: p.voices.mod_bias.value(),
+        mod_jitter: p.voices.mod_jitter.value(),
     }
 }
 

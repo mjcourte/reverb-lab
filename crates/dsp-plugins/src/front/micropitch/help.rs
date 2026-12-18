@@ -1,15 +1,11 @@
 //! Hover text for the Micropitch's controls.
 //!
-//! `Micropitch` is `MicropitchGroup`'s single cents knob, which no panel offers; this
-//! plugin states a cents figure per voice instead.
+//! The voices' controls are `MicropitchGroup` in `../../params/micropitch.rs`, which a
+//! panel other than this one may nest; the text sits here because this is the panel they
+//! were written for.
 
 pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {
-        "Micropitch" => {
-            "How far the two detuned taps sit either side of the original, in cents. The \
-             pair are reciprocals rather than mirrors, so up and down are the same \
-             musical distance. Does nothing while Micropitch Mix is at zero."
-        }
         "Micropitch Mix" => {
             "How much of the detuned pair is heard. At zero the block is bypassed and \
              Micropitch has no effect at all."

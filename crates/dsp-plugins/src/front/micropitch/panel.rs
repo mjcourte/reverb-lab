@@ -115,24 +115,40 @@ pub fn panel(
             row.section("Voices", |ui| {
                 knobs(ui, |ui| {
                     group(ui, "Detune", VOICES, |ui| {
-                        tinted(ui, Tint::voice(0), |ui| knob(ui, "V1", &p.cents_1, setter));
-                        tinted(ui, Tint::voice(1), |ui| knob(ui, "V2", &p.cents_2, setter));
+                        tinted(ui, Tint::voice(0), |ui| {
+                            knob(ui, "V1", &p.voices.cents_1, setter)
+                        });
+                        tinted(ui, Tint::voice(1), |ui| {
+                            knob(ui, "V2", &p.voices.cents_2, setter)
+                        });
                     });
                     group(ui, "Delay", VOICES, |ui| {
-                        tinted(ui, Tint::voice(0), |ui| knob(ui, "V1", &p.delay_1, setter));
-                        tinted(ui, Tint::voice(1), |ui| knob(ui, "V2", &p.delay_2, setter));
+                        tinted(ui, Tint::voice(0), |ui| {
+                            knob(ui, "V1", &p.voices.delay_1, setter)
+                        });
+                        tinted(ui, Tint::voice(1), |ui| {
+                            knob(ui, "V2", &p.voices.delay_2, setter)
+                        });
                     });
                     // One voice at zero is a single detune against the dry, which is why
                     // this is a level per voice rather than a balance between them.
                     group(ui, "Level", VOICES, |ui| {
-                        tinted(ui, Tint::voice(0), |ui| knob(ui, "V1", &p.level_1, setter));
-                        tinted(ui, Tint::voice(1), |ui| knob(ui, "V2", &p.level_2, setter));
+                        tinted(ui, Tint::voice(0), |ui| {
+                            knob(ui, "V1", &p.voices.level_1, setter)
+                        });
+                        tinted(ui, Tint::voice(1), |ui| {
+                            knob(ui, "V2", &p.voices.level_2, setter)
+                        });
                     });
                     // Both in the centre is the mono setting: a detune that is still a
                     // detune after the sides are summed.
                     group(ui, "Pan", VOICES, |ui| {
-                        tinted(ui, Tint::voice(0), |ui| knob(ui, "V1", &p.pan_1, setter));
-                        tinted(ui, Tint::voice(1), |ui| knob(ui, "V2", &p.pan_2, setter));
+                        tinted(ui, Tint::voice(0), |ui| {
+                            knob(ui, "V1", &p.voices.pan_1, setter)
+                        });
+                        tinted(ui, Tint::voice(1), |ui| {
+                            knob(ui, "V2", &p.voices.pan_2, setter)
+                        });
                     });
                 });
             });
@@ -162,15 +178,15 @@ pub fn panel(
             let osc = Osc {
                 name: "Drift",
                 wave: Wave {
-                    shape: &p.mod_shape,
-                    skew: &p.mod_skew,
-                    bias: &p.mod_bias,
-                    jitter: &p.mod_jitter,
+                    shape: &p.voices.mod_shape,
+                    skew: &p.voices.mod_skew,
+                    bias: &p.voices.mod_bias,
+                    jitter: &p.voices.mod_jitter,
                 },
             };
             let side = |ui: &mut egui::Ui| {
-                knob(ui, "Depth", &p.mod_depth, setter);
-                knob(ui, "Rate", &p.mod_rate, setter);
+                knob(ui, "Depth", &p.voices.mod_depth, setter);
+                knob(ui, "Rate", &p.voices.mod_rate, setter);
             };
             let tint = Some(Tint::shared(&[0, 1]));
             lfo_body(

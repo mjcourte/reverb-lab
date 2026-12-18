@@ -34,10 +34,10 @@ fn the_micropitch_front_end_owns_only_what_it_uses() {
 #[test]
 fn the_detune_defaults_to_the_nine_cents_the_record_is_written_around() {
     let p = MicropitchParams::default();
-    assert_eq!(p.cents_1.default_plain_value(), -9.0);
-    assert_eq!(p.cents_2.default_plain_value(), 9.0);
-    assert_eq!(p.delay_1.default_plain_value(), 0.0);
-    assert_eq!(p.delay_2.default_plain_value(), 0.0);
+    assert_eq!(p.voices.cents_1.default_plain_value(), -9.0);
+    assert_eq!(p.voices.cents_2.default_plain_value(), 9.0);
+    assert_eq!(p.voices.delay_1.default_plain_value(), 0.0);
+    assert_eq!(p.voices.delay_2.default_plain_value(), 0.0);
 }
 
 /// Every preset has a name and a note of its own.
@@ -77,14 +77,18 @@ fn a_preset_written_out_reads_back_as_itself() {
     for preset in PRESETS {
         let p = MicropitchParams::default();
         unsafe {
-            p.cents_1._internal_set_plain_value(preset.cents[0]);
-            p.cents_2._internal_set_plain_value(preset.cents[1]);
-            p.delay_1._internal_set_plain_value(preset.delay_ms[0]);
-            p.delay_2._internal_set_plain_value(preset.delay_ms[1]);
-            p.level_1._internal_set_plain_value(preset.level[0]);
-            p.level_2._internal_set_plain_value(preset.level[1]);
-            p.pan_1._internal_set_plain_value(preset.pan[0]);
-            p.pan_2._internal_set_plain_value(preset.pan[1]);
+            p.voices.cents_1._internal_set_plain_value(preset.cents[0]);
+            p.voices.cents_2._internal_set_plain_value(preset.cents[1]);
+            p.voices
+                .delay_1
+                ._internal_set_plain_value(preset.delay_ms[0]);
+            p.voices
+                .delay_2
+                ._internal_set_plain_value(preset.delay_ms[1]);
+            p.voices.level_1._internal_set_plain_value(preset.level[0]);
+            p.voices.level_2._internal_set_plain_value(preset.level[1]);
+            p.voices.pan_1._internal_set_plain_value(preset.pan[0]);
+            p.voices.pan_2._internal_set_plain_value(preset.pan[1]);
             p.mix._internal_set_plain_value(preset.mix);
         }
         assert!(
@@ -110,14 +114,34 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
         );
     };
     for preset in PRESETS {
-        within(&p.cents_1, preset.cents[0], "on V1", preset.name);
-        within(&p.cents_2, preset.cents[1], "on V2", preset.name);
-        within(&p.delay_1, preset.delay_ms[0], "of V1 delay", preset.name);
-        within(&p.delay_2, preset.delay_ms[1], "of V2 delay", preset.name);
-        within(&p.level_1, preset.level[0], "of V1 level", preset.name);
-        within(&p.level_2, preset.level[1], "of V2 level", preset.name);
-        within(&p.pan_1, preset.pan[0], "of V1 pan", preset.name);
-        within(&p.pan_2, preset.pan[1], "of V2 pan", preset.name);
+        within(&p.voices.cents_1, preset.cents[0], "on V1", preset.name);
+        within(&p.voices.cents_2, preset.cents[1], "on V2", preset.name);
+        within(
+            &p.voices.delay_1,
+            preset.delay_ms[0],
+            "of V1 delay",
+            preset.name,
+        );
+        within(
+            &p.voices.delay_2,
+            preset.delay_ms[1],
+            "of V2 delay",
+            preset.name,
+        );
+        within(
+            &p.voices.level_1,
+            preset.level[0],
+            "of V1 level",
+            preset.name,
+        );
+        within(
+            &p.voices.level_2,
+            preset.level[1],
+            "of V2 level",
+            preset.name,
+        );
+        within(&p.voices.pan_1, preset.pan[0], "of V1 pan", preset.name);
+        within(&p.voices.pan_2, preset.pan[1], "of V2 pan", preset.name);
         within(&p.mix, preset.mix, "of mix", preset.name);
     }
 }
@@ -163,10 +187,19 @@ fn the_evh_setting_is_one_the_controls_can_reach() {
 fn the_panel_and_the_audio_are_handed_the_same_setting() {
     let p = MicropitchParams::default();
     let s = voice_setting(&p);
-    assert_eq!(s.cents, [p.cents_1.value(), p.cents_2.value()]);
-    assert_eq!(s.delay_ms, [p.delay_1.value(), p.delay_2.value()]);
-    assert_eq!(s.level, [p.level_1.value(), p.level_2.value()]);
-    assert_eq!(s.pan, [p.pan_1.value(), p.pan_2.value()]);
+    assert_eq!(
+        s.cents,
+        [p.voices.cents_1.value(), p.voices.cents_2.value()]
+    );
+    assert_eq!(
+        s.delay_ms,
+        [p.voices.delay_1.value(), p.voices.delay_2.value()]
+    );
+    assert_eq!(
+        s.level,
+        [p.voices.level_1.value(), p.voices.level_2.value()]
+    );
+    assert_eq!(s.pan, [p.voices.pan_1.value(), p.voices.pan_2.value()]);
     assert_eq!(s.mix, p.mix.value());
 }
 

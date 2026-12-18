@@ -61,15 +61,15 @@ impl Preset {
             setter.set_parameter(param, v);
             setter.end_set_parameter(param);
         };
-        set(&p.rate, self.rate_hz);
-        set(&p.depth, self.depth);
-        set(&p.stereo_phase, self.stereo);
-        set(&p.band_phase, self.bands);
-        set(&p.crossover, self.crossover_hz);
-        set(&p.shape, self.shape);
-        set(&p.skew, self.skew);
-        set(&p.bias, self.bias);
-        set(&p.jitter, self.jitter);
+        set(&p.tremolo.rate, self.rate_hz);
+        set(&p.tremolo.depth, self.depth);
+        set(&p.tremolo.stereo_phase, self.stereo);
+        set(&p.tremolo.band_phase, self.bands);
+        set(&p.tremolo.crossover, self.crossover_hz);
+        set(&p.tremolo.shape, self.shape);
+        set(&p.tremolo.skew, self.skew);
+        set(&p.tremolo.bias, self.bias);
+        set(&p.tremolo.jitter, self.jitter);
         set(&p.character, self.character);
         set(&p.mix, self.mix);
 
@@ -80,9 +80,9 @@ impl Preset {
         // Left on, the division would decide the rate and `rate_hz` above would reach
         // nothing, and `knob_switched` draws the division in that cell instead, so the
         // knob holding the figure is not even on the panel to disagree with.
-        setter.begin_set_parameter(&p.sync);
-        setter.set_parameter(&p.sync, false);
-        setter.end_set_parameter(&p.sync);
+        setter.begin_set_parameter(&p.tremolo.sync);
+        setter.set_parameter(&p.tremolo.sync, false);
+        setter.end_set_parameter(&p.tremolo.sync);
     }
 
     /// Whether the patch is still this preset, control for control.
@@ -93,19 +93,19 @@ impl Preset {
 
         // A synced patch is not this preset however the Rate knob reads: the figure in
         // the table is out of the path, and the control holding it is off the panel.
-        if p.sync.value() || p.medium.value() != self.medium {
+        if p.tremolo.sync.value() || p.medium.value() != self.medium {
             return false;
         }
         [
-            (p.rate.value(), self.rate_hz),
-            (p.depth.value(), self.depth),
-            (p.stereo_phase.value(), self.stereo),
-            (p.band_phase.value(), self.bands),
-            (p.crossover.value(), self.crossover_hz),
-            (p.shape.value(), self.shape),
-            (p.skew.value(), self.skew),
-            (p.bias.value(), self.bias),
-            (p.jitter.value(), self.jitter),
+            (p.tremolo.rate.value(), self.rate_hz),
+            (p.tremolo.depth.value(), self.depth),
+            (p.tremolo.stereo_phase.value(), self.stereo),
+            (p.tremolo.band_phase.value(), self.bands),
+            (p.tremolo.crossover.value(), self.crossover_hz),
+            (p.tremolo.shape.value(), self.shape),
+            (p.tremolo.skew.value(), self.skew),
+            (p.tremolo.bias.value(), self.bias),
+            (p.tremolo.jitter.value(), self.jitter),
             (p.character.value(), self.character),
             (p.mix.value(), self.mix),
         ]

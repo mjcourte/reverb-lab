@@ -635,7 +635,7 @@ fn every_preset_takes_the_rate_knob_back_from_sync() {
     for preset in PRESETS {
         let p = TremoloParams::default();
         // Safe: there is no host here, so there is nothing to tell that a parameter moved.
-        unsafe { p.sync._internal_set_plain_value(true) };
+        unsafe { p.tremolo.sync._internal_set_plain_value(true) };
 
         let recorder = Recorder::default();
         preset.apply(&p, &ParamSetter::new(&recorder));
@@ -645,7 +645,7 @@ fn every_preset_takes_the_rate_knob_back_from_sync() {
             "{} leaves Sync wherever it found it",
             preset.name
         );
-        assert!(!p.sync.value(), "{} loads synced", preset.name);
+        assert!(!p.tremolo.sync.value(), "{} loads synced", preset.name);
         assert!(
             preset.still_applies(&p),
             "{} does not read back as itself",
@@ -654,7 +654,7 @@ fn every_preset_takes_the_rate_knob_back_from_sync() {
 
         // And the name goes the moment the division takes the rate back, because from
         // there on the patch is not this preset however the Rate knob reads.
-        unsafe { p.sync._internal_set_plain_value(true) };
+        unsafe { p.tremolo.sync._internal_set_plain_value(true) };
         assert!(
             !preset.still_applies(&p),
             "{} still claims a synced patch",

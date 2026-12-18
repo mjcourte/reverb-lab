@@ -7,10 +7,9 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::output_gain_param;
-use crate::units::{TempoDivision, DEFAULT_TEMPO, HALF_TURN_DEGREES};
+use crate::params::TremoloGroup;
+use crate::units::DEFAULT_TEMPO;
 use dsp_core::controls::character::{CharacterSpine, Flavour};
-use dsp_core::effects::tremolo::{DEFAULT_CROSSOVER_HZ, MAX_RATE_HZ};
-use dsp_core::LfoShape;
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use std::sync::atomic::AtomicU32;
@@ -81,29 +80,9 @@ impl Medium {
 pub struct TremoloParams {
     pub editor_state: Arc<EguiEditorState>,
 
-    #[id = "rate"]
-    pub rate: FloatParam,
-    #[id = "trsync"]
-    pub sync: BoolParam,
-    #[id = "trdiv"]
-    pub rate_div: EnumParam<TempoDivision>,
-    #[id = "depth"]
-    pub depth: FloatParam,
-    #[id = "phase"]
-    pub stereo_phase: FloatParam,
-    #[id = "bands"]
-    pub band_phase: FloatParam,
-    #[id = "xover"]
-    pub crossover: FloatParam,
-
-    #[id = "shapeax"]
-    pub shape: FloatParam,
-    #[id = "skew"]
-    pub skew: FloatParam,
-    #[id = "bias"]
-    pub bias: FloatParam,
-    #[id = "jitter"]
-    pub jitter: FloatParam,
+    /// The cycle itself, nested without a prefix so every id is the one it shipped with.
+    #[nested]
+    pub tremolo: TremoloGroup,
 
     #[id = "medium"]
     pub medium: EnumParam<Medium>,
@@ -129,131 +108,7 @@ impl Default for TremoloParams {
         Self {
             editor_state: default_state(),
 
-            // Skewed, because the musically useful half of a tremolo's range is the slow
-            // half and a linear control spends most of its travel above it.
-            rate: FloatParam::new(
-                "Trem Rate",
-                4.0,
-                FloatRange::Skewed {
-                    min: 0.05,
-                    max: MAX_RATE_HZ,
-                    factor: FloatRange::skew_factor(-1.5),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            sync: BoolParam::new("Trem Sync", false),
-            rate_div: EnumParam::new("Trem Div", TempoDivision::Quarter),
-
-            depth: FloatParam::new("Trem Depth", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_unit(" %")
-                .with_value_to_string(formatters::v2s_f32_percentage(0))
-                .with_string_to_value(formatters::s2v_f32_percentage()),
-
-            // Half a turn is the two channels in opposition, which is an auto-pan rather
-            // than a tremolo: the same control reaching a different effect, so the range
-            // goes all the way there deliberately.
-            stereo_phase: FloatParam::new(
-                "Trem Stereo",
-                0.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: HALF_TURN_DEGREES,
-                },
-            )
-            .with_unit(" \u{b0}")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
-
-            // The other offset, and the one that reaches a different effect rather than a
-            // different placement of this one. Half a turn is the two bands in
-            // opposition, which is a harmonic tremolo: the balance between them swings
-            // while the level barely moves. Degrees, as Stereo is, because the two are
-            // the same quantity about different things.
-            band_phase: FloatParam::new(
-                "Trem Bands",
-                0.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: HALF_TURN_DEGREES,
-                },
-            )
-            .with_unit(" \u{b0}")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
-
-            // Skewed, because where a crossover is heard is a ratio and not a distance:
-            // the step from 200 to 400 Hz moves the sound far more than 2 to 2.2 kHz.
-            crossover: FloatParam::new(
-                "Trem Split",
-                DEFAULT_CROSSOVER_HZ,
-                FloatRange::Skewed {
-                    min: 100.0,
-                    max: 3_000.0,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
-
-            // The axis, with the three named shapes as places to stand on it: -1
-            // triangle, 0 sine, +1 square. A knob and not a menu, because the places
-            // between them are the point. The readout names a landmark when it is
-            // standing on one, so the panel can still say "Sine".
-            shape: FloatParam::new(
-                "Trem Shape",
-                0.0,
-                FloatRange::Linear {
-                    min: -1.0,
-                    max: 1.0,
-                },
-            )
-            .with_value_to_string(Arc::new(|v| {
-                let name = LfoShape::nearest(v);
-                if (v - name.position()).abs() < 1e-3 {
-                    format!("{name:?}")
-                } else {
-                    format!("{v:+.2}")
-                }
-            })),
-
-            // On a delay this decides which way a sweep leans. On a gain it is the
-            // difference between a shape that opens quickly and shuts slowly and one that
-            // does the reverse, which is most of what separates one tremolo circuit from
-            // another: an optical cell dies faster than it recovers, and a bias-wobble
-            // stage does neither.
-            skew: FloatParam::new(
-                "Trem Skew",
-                0.0,
-                FloatRange::Linear {
-                    min: -1.0,
-                    max: 1.0,
-                },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            // Which end of the cycle the gain loiters at. Positive is mostly open and
-            // dips; negative is mostly shut and pulses. It does not widen the excursion,
-            // and what that costs is in `Tremolo::set_bias`.
-            bias: FloatParam::new(
-                "Trem Bias",
-                0.0,
-                FloatRange::Linear {
-                    min: -1.0,
-                    max: 1.0,
-                },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            // A blend into the cycle and not an addition to it: at one there is no
-            // oscillator left and the gain wanders on its own.
-            jitter: FloatParam::new(
-                "Trem Jitter",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(0))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            tremolo: TremoloGroup::default(),
 
             medium: EnumParam::new("Trem Medium", Medium::Clean),
 
