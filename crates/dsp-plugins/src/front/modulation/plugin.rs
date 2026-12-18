@@ -3,6 +3,7 @@
 use super::panel::{create, ModulationApp};
 use super::params::{configure, ModulationParams, BASE_DAMPING_HZ, MAX_SWEEP_SECS};
 use super::sweep::sweep_setting;
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
@@ -19,6 +20,7 @@ pub(super) const TITLE: &str = "BitShop Modulation";
 
 pub struct BitShopModulation {
     params: Arc<ModulationParams>,
+    fault: Fault,
     balance: Balance,
     sweep: StereoDelay,
     /// The input, kept so the voices can be heard against it and so the delay reads from a
@@ -44,6 +46,7 @@ impl Default for BitShopModulation {
         let sample_rate = 48_000.0;
         Self {
             params: Arc::new(ModulationParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             sweep: StereoDelay::new(sample_rate, MAX_SWEEP_SECS),
             dry: (Vec::new(), Vec::new()),
@@ -89,6 +92,7 @@ impl Plugin for BitShopModulation {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.sweep
             .set_sample_rate(buffer_config.sample_rate, MAX_SWEEP_SECS);
         self.sample_rate = buffer_config.sample_rate;
@@ -125,6 +129,20 @@ impl Plugin for BitShopModulation {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopModulation {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

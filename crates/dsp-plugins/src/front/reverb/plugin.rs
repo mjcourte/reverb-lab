@@ -2,6 +2,7 @@
 
 use super::panel::{create, ReverbApp};
 use super::params::ReverbParams;
+use crate::containment::{contain, Contained, Fault};
 use crate::units::DEFAULT_TEMPO;
 use crate::{audible_halves, EngineState, VENDOR_NAME};
 use dsp_core::DenormalGuard;
@@ -14,6 +15,7 @@ pub(super) const TITLE: &str = "BitShop Reverb";
 
 pub struct BitShopReverb {
     pub(super) params: Arc<ReverbParams>,
+    fault: Fault,
     pub(super) state: EngineState,
 }
 
@@ -21,6 +23,7 @@ impl Default for BitShopReverb {
     fn default() -> Self {
         Self {
             params: Arc::new(ReverbParams::new()),
+            fault: Fault::default(),
             state: EngineState::new(),
         }
     }
@@ -57,6 +60,7 @@ impl Plugin for BitShopReverb {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.params.wake_held_smoothers(buffer_config.sample_rate);
         self.state.activate(
             buffer_config.sample_rate,
@@ -75,6 +79,20 @@ impl Plugin for BitShopReverb {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopReverb {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

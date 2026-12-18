@@ -2,6 +2,7 @@
 
 use super::panel::{create, MegaApp};
 use super::params::MegaParams;
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::params::taps::{publish_engine_time, tap_engine_setting, MAX_DELAY_SECS};
 use crate::units::{host_tempo, set_host_tempo, DEFAULT_TEMPO};
@@ -19,6 +20,7 @@ pub(super) const TITLE: &str = "BitShop Mega Delay";
 
 pub struct BitShopMega {
     params: Arc<MegaParams>,
+    fault: Fault,
     balance: Balance,
     delays: DelayPair,
     duck: Dynamics,
@@ -38,6 +40,7 @@ impl Default for BitShopMega {
         let sample_rate = 44_100.0;
         Self {
             params: Arc::new(MegaParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             delays: DelayPair::new(sample_rate, MAX_DELAY_SECS, 0),
             duck: Dynamics::new(sample_rate),
@@ -84,6 +87,7 @@ impl Plugin for BitShopMega {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.sample_rate = buffer_config.sample_rate;
         self.duck.prepare(self.sample_rate);
         let n = (buffer_config.max_buffer_size as usize).max(1);
@@ -117,6 +121,20 @@ impl Plugin for BitShopMega {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopMega {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

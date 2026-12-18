@@ -3,6 +3,7 @@
 use super::notch::{configure, notch_setting};
 use super::panel::{create, PhaserApp};
 use super::params::PhaserParams;
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
@@ -17,6 +18,7 @@ pub(super) const TITLE: &str = "BitShop Phaser";
 
 pub struct BitShopPhaser {
     params: Arc<PhaserParams>,
+    fault: Fault,
     balance: Balance,
     phase: Phaser,
 }
@@ -25,6 +27,7 @@ impl Default for BitShopPhaser {
     fn default() -> Self {
         Self {
             params: Arc::new(PhaserParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             phase: Phaser::new(48_000.0),
         }
@@ -62,6 +65,7 @@ impl Plugin for BitShopPhaser {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.phase.prepare(buffer_config.sample_rate);
         self.balance.prepare(buffer_config.sample_rate);
         self.params.meters.reset();
@@ -78,6 +82,20 @@ impl Plugin for BitShopPhaser {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopPhaser {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

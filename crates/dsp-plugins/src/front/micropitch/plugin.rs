@@ -3,6 +3,7 @@
 use super::panel::{create, MicropitchApp};
 use super::params::MicropitchParams;
 use super::voices::{configure, voice_setting};
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::VENDOR_NAME;
 use dsp_core::{DenormalGuard, Micropitch};
@@ -16,6 +17,7 @@ pub(super) const TITLE: &str = "BitShop Micropitch";
 
 pub struct BitShopMicropitch {
     params: Arc<MicropitchParams>,
+    fault: Fault,
     balance: Balance,
     micropitch: Micropitch,
     /// The input, copied so the component can read it while writing the host's buffer.
@@ -30,6 +32,7 @@ impl Default for BitShopMicropitch {
         let sample_rate = 48_000.0;
         Self {
             params: Arc::new(MicropitchParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             micropitch: Micropitch::new(sample_rate),
             scratch: (Vec::new(), Vec::new()),
@@ -69,6 +72,7 @@ impl Plugin for BitShopMicropitch {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.sample_rate = buffer_config.sample_rate;
         self.micropitch.prepare(buffer_config.sample_rate);
         let max_block = (buffer_config.max_buffer_size as usize).max(1);
@@ -89,6 +93,20 @@ impl Plugin for BitShopMicropitch {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopMicropitch {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

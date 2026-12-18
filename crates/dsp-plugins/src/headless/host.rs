@@ -107,7 +107,7 @@ pub struct Rig<P: Plugin> {
 impl<P: Plugin + Default> Rig<P> {
     /// Activate `P` at its defaults, as a host would, with a transport playing at 120 bpm.
     pub fn new(sample_rate: f32, max_block: usize) -> Self {
-        let mut plugin = P::default();
+        let plugin = P::default();
         let params = plugin.params();
         let by_id: Vec<_> = params
             .param_map()
@@ -122,28 +122,34 @@ impl<P: Plugin + Default> Rig<P> {
         let mut transport = Transport::new(sample_rate);
         transport.playing = true;
         transport.tempo = Some(120.0);
-        let mut host = StubHost { transport };
-        let config = BufferConfig {
-            sample_rate,
-            min_buffer_size: None,
-            max_buffer_size: max_block as u32,
-            process_mode: ProcessMode::Realtime,
-        };
-        assert!(
-            plugin.activate(&P::AUDIO_IO_LAYOUTS[0], &config, &mut host),
-            "{} refused to activate",
-            P::NAME
-        );
-        plugin.reset();
-
-        Self {
+        let mut rig = Self {
             plugin,
             _params: params,
             by_id,
-            host,
+            host: StubHost { transport },
             block: StereoBlock::new(max_block),
             sample_rate,
-        }
+        };
+        rig.activate();
+        rig
+    }
+
+    /// Activate and reset, as a host does before the first block and after any change of
+    /// rate or block size.
+    pub(crate) fn activate(&mut self) {
+        let config = BufferConfig {
+            sample_rate: self.sample_rate,
+            min_buffer_size: None,
+            max_buffer_size: self.block.left.len() as u32,
+            process_mode: ProcessMode::Realtime,
+        };
+        assert!(
+            self.plugin
+                .activate(&P::AUDIO_IO_LAYOUTS[0], &config, &mut self.host),
+            "{} refused to activate",
+            P::NAME
+        );
+        self.plugin.reset();
     }
 
     /// Set one parameter by its id, in its own units, with the smoother already arrived.
@@ -182,23 +188,42 @@ impl<P: Plugin + Default> Rig<P> {
     /// Run one block and return what left. Panics if the plugin refuses it, because a
     /// refused block costs nothing and would pass for a fast one.
     pub fn process(&mut self, left: &[f32], right: &[f32]) -> (&[f32], &[f32]) {
+        if let ProcessStatus::Error(why) = self.run(left, right) {
+            panic!("{} refused a block: {why}", P::NAME);
+        }
+        self.block.samples()
+    }
+
+    /// Run one block and return what the plugin told the host.
+    fn run(&mut self, left: &[f32], right: &[f32]) -> ProcessStatus {
         let Self {
             plugin,
             host,
             block,
             ..
         } = self;
-        let status = block.with(left, right, |buffer| {
+        block.with(left, right, |buffer| {
             let mut aux = AuxiliaryBuffers {
                 inputs: &mut [],
                 outputs: &mut [],
             };
             plugin.process(buffer, &mut aux, host)
-        });
-        if let ProcessStatus::Error(why) = status {
-            panic!("{} refused a block: {why}", P::NAME);
-        }
-        self.block.samples()
+        })
+    }
+}
+
+#[cfg(test)]
+impl<P: crate::containment::Contained + Default> Rig<P> {
+    /// Have the plugin panic inside its next block.
+    pub(crate) fn fail_next_block(&mut self) {
+        self.plugin.fault().fail_next = true;
+    }
+
+    /// Run one block, and say whether the plugin reported an error and left silence.
+    pub(crate) fn fails_silent(&mut self, left: &[f32], right: &[f32]) -> bool {
+        let refused = matches!(self.run(left, right), ProcessStatus::Error(_));
+        let (l, r) = self.block.samples();
+        refused && l.iter().chain(r).all(|x| *x == 0.0)
     }
 }
 

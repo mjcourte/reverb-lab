@@ -2,6 +2,7 @@
 
 use super::panel::{create, SpringApp};
 use super::params::SpringParams;
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::VENDOR_NAME;
 use dsp_core::{DenormalGuard, SpringTank};
@@ -15,6 +16,7 @@ pub(super) const TITLE: &str = "BitShop Spring";
 
 pub struct BitShopSpring {
     params: Arc<SpringParams>,
+    fault: Fault,
     balance: Balance,
     tank: SpringTank,
 }
@@ -23,6 +25,7 @@ impl Default for BitShopSpring {
     fn default() -> Self {
         Self {
             params: Arc::new(SpringParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             tank: SpringTank::new(48_000.0),
         }
@@ -60,6 +63,7 @@ impl Plugin for BitShopSpring {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.tank.prepare(buffer_config.sample_rate);
         self.balance.prepare(buffer_config.sample_rate);
         self.params.meters.reset();
@@ -76,6 +80,20 @@ impl Plugin for BitShopSpring {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopSpring {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

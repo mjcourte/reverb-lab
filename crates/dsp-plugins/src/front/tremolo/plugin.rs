@@ -4,6 +4,7 @@ use super::cycle;
 use super::cycle::cycle_setting;
 use super::panel::{create, TremoloApp};
 use super::params::{TremoloParams, BASE_DAMPING_HZ};
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
@@ -18,6 +19,7 @@ pub(super) const TITLE: &str = "BitShop Tremolo";
 
 pub struct BitShopTremolo {
     params: Arc<TremoloParams>,
+    fault: Fault,
     balance: Balance,
     tremolo: Tremolo,
     /// The amplifier the cycle drives, per channel inside one block. Stateful, a valve
@@ -40,6 +42,7 @@ impl Default for BitShopTremolo {
         let sample_rate = 48_000.0;
         Self {
             params: Arc::new(TremoloParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             tremolo: Tremolo::new(sample_rate),
             character: Character::with_sample_rate(sample_rate),
@@ -82,6 +85,7 @@ impl Plugin for BitShopTremolo {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.sample_rate = buffer_config.sample_rate;
         self.tremolo.prepare(buffer_config.sample_rate);
         self.character.set_sample_rate(buffer_config.sample_rate);
@@ -110,6 +114,20 @@ impl Plugin for BitShopTremolo {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopTremolo {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

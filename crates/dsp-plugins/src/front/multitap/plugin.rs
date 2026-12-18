@@ -2,6 +2,7 @@
 
 use super::panel::{create, MultitapApp};
 use super::params::{multitap_setting, publish_time, MultitapParams};
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::params::taps::MAX_DELAY_SECS;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
@@ -20,6 +21,7 @@ pub(super) const TITLE: &str = "BitShop Multitap Delay";
 
 pub struct BitShopMultitap {
     params: Arc<MultitapParams>,
+    fault: Fault,
     balance: Balance,
     delay: StereoDelay,
     duck: Dynamics,
@@ -37,6 +39,7 @@ impl Default for BitShopMultitap {
         let sample_rate = 44_100.0;
         Self {
             params: Arc::new(MultitapParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             delay: StereoDelay::new(sample_rate, MAX_DELAY_SECS),
             duck: Dynamics::new(sample_rate),
@@ -82,6 +85,7 @@ impl Plugin for BitShopMultitap {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.sample_rate = buffer_config.sample_rate;
         self.delay.set_sample_rate(self.sample_rate, MAX_DELAY_SECS);
         self.duck.prepare(self.sample_rate);
@@ -113,6 +117,20 @@ impl Plugin for BitShopMultitap {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopMultitap {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

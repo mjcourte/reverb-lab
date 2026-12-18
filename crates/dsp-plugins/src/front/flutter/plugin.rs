@@ -2,6 +2,7 @@
 
 use super::panel::{create, FlutterApp};
 use super::params::FlutterParams;
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::VENDOR_NAME;
 use dsp_core::{Compressor, DenormalGuard};
@@ -15,6 +16,7 @@ pub(super) const TITLE: &str = "BitShop Flutter";
 
 pub struct BitShopFlutter {
     params: Arc<FlutterParams>,
+    fault: Fault,
     balance: Balance,
     comp: Compressor,
     /// The rate the host last activated at, which the meters need to turn a block into an
@@ -27,6 +29,7 @@ impl Default for BitShopFlutter {
     fn default() -> Self {
         Self {
             params: Arc::new(FlutterParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             // Both from the same guess, and both replaced the moment a host activates
             // this: a plugin that has never been activated has processed nothing, so the
@@ -68,6 +71,7 @@ impl Plugin for BitShopFlutter {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.comp.prepare(buffer_config.sample_rate);
         self.sample_rate = buffer_config.sample_rate;
         self.params.meters.reset();
@@ -85,6 +89,20 @@ impl Plugin for BitShopFlutter {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopFlutter {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();
