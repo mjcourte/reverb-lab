@@ -98,7 +98,7 @@ Two settings that resolve to the same figures are the same sound however they we
 
 **The plugin resolves rather than applies.** `process` builds a `Settings` from its parameters each block, working out ranges, divisions and links where they belong, and then calls the same `apply_to`. There is one implementation of "settings to components", and the measured path and the played path are both that implementation. A second one is how the drift this exists to remove gets back in.
 
-What stays with the parameters is what only a control surface needs: which range a time was typed into, whether a side was linked, which division a synced time came from. A resolved preset cannot be inverted back into those, since several ranges can express 320 ms and nothing in the figures says whether 250 ms was meant as a number or as a beat, so the plugin keeps them alongside as the annex that lets a preset write parameters back.
+What stays with the parameters is what only a control surface needs, such as which division a synced time came from. A resolved preset cannot be inverted back into that, since nothing in the figures says whether 250 ms was meant as a number or as a beat. The plugin once kept an annex per preset for the range, the divisions and the link flags of the old dual delay; the tap engines have one band of times and no links, so a preset writes back as typed times with sync off and the annex is gone.
 
 A preset is complete rather than sparse, because one that set only some settings would leave the rest wherever the last preset put them. The literals are written as `Settings::base()` plus overrides, which keeps the source short while the result stays whole.
 

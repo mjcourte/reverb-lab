@@ -2,7 +2,7 @@ use nice_plug::prelude::*;
 
 use super::*;
 use crate::presets;
-use crate::units::{delay_norm_from_ms, delay_time_ms, LineCount, MixTopology, MAX_MOD_DEPTH_MS};
+use crate::units::{LineCount, MixTopology};
 
 /// The exact set of parameter IDs the host sees, pinned.
 ///
@@ -12,19 +12,74 @@ use crate::units::{delay_norm_from_ms, delay_time_ms, LineCount, MixTopology, MA
 /// keeps passing (ADR-0053).
 ///
 /// Deliberately the whole list rather than a count: a count cannot tell a rename from a
-/// reorder, and it was a count alone that let `Surface::for_name` go wrong.
+/// reorder, and a count alone once let a preset's controls go wrong unnoticed.
 #[test]
 fn the_host_sees_exactly_these_parameter_ids() {
-    const PINNED: [&str; 67] = [
-        "chanmode", "dchar", "dcross", "ddamp", "ddivl", "ddivr", "dfb", "dfblink", "dfbr",
-        "dflav", "dinfocus", "dlevel", "dlink", "dmute", "doffl", "doffr", "dsend", "dsync",
-        "dtimel", "dtimer", "duckamt", "duckrel", "duckthr", "gateatk", "gatehld", "gaterat",
-        "gaterel", "gaterng", "gatethr", "infeedd", "infeedr", "inout", "ldecay", "ldensity",
-        "ldstdep", "ldstrate", "lfreeze", "lgsep", "linfocus", "llevel", "llines", "lmoddep",
-        "lmodbia", "lmodjit", "lmodshp", "lmodskw", "lmodrate", "lmtxdep", "lmtxrate", "lmute",
-        "lpre", "lringamt", "lsize", "ltone", "ltopo", "lwidth", "mix", "moddepth", "modphase",
-        "modrate", "modshape", "modskew", "outceil", "outgain", "posthp", "postlp", "swell",
+    const PINNED: [&str; 57] = [
+        "chanmode",
+        "dinfocus",
+        "dlevel",
+        "dlvla",
+        "dlvlb",
+        "dmute",
+        "dsend",
+        "duckamt",
+        "duckrel",
+        "duckthr",
+        "e_mchar",
+        "e_mflav",
+        "e_modaxis",
+        "e_modbias",
+        "e_moddepth",
+        "e_modjit",
+        "e_modrate",
+        "e_modskew",
+        "gateatk",
+        "gatehld",
+        "gaterat",
+        "gaterel",
+        "gaterng",
+        "gatethr",
+        "infeedd",
+        "infeedr",
+        "inout",
+        "ldecay",
+        "ldensity",
+        "ldstdep",
+        "ldstrate",
+        "lfreeze",
+        "lgsep",
+        "linfocus",
+        "llevel",
+        "llines",
+        "lmodbia",
+        "lmoddep",
+        "lmodjit",
+        "lmodrate",
+        "lmodshp",
+        "lmodskw",
+        "lmtxdep",
+        "lmtxrate",
+        "lmute",
+        "lpre",
+        "lringamt",
+        "lsize",
+        "ltone",
+        "ltopo",
+        "lwidth",
+        "mix",
+        "outceil",
+        "outgain",
+        "posthp",
+        "postlp",
+        "swell",
     ];
+    // Each engine's line and grid, under its prefix: written as a pattern because it is
+    // one, and still every id, so a rename inside `TapEngine` fails here as any other does.
+    const LINE: [&str; 8] = [
+        "mdamp", "mdiff", "mdiv", "mfb", "moff", "mspread", "msync", "mtime",
+    ];
+    const PER_TAP: [&str; 7] = ["dep", "lvl", "pan", "ph", "snd", "sp", "x"];
 
     let params = LabParams::default();
     let mut got: Vec<String> = params
@@ -35,17 +90,23 @@ fn the_host_sees_exactly_these_parameter_ids() {
     got.sort_unstable();
     let got: Vec<&str> = got.iter().map(String::as_str).collect();
 
-    let mut want: Vec<&str> = PINNED.to_vec();
+    let mut want: Vec<String> = PINNED.iter().map(|s| s.to_string()).collect();
+    for engine in ["a", "b"] {
+        want.extend(LINE.iter().map(|id| format!("{engine}_{id}")));
+        for tap in 1..=4 {
+            want.extend(PER_TAP.iter().map(|id| format!("{engine}_t{tap}{id}")));
+        }
+    }
     want.sort_unstable();
+    let want: Vec<&str> = want.iter().map(String::as_str).collect();
     assert_eq!(got, want, "the parameter IDs the host is promised");
 }
 
 #[test]
 fn every_preset_can_be_written_back_into_the_controls() {
-    // A resolved preset cannot be inverted, so the annex in `presets::Surface` says
-    // which range and which divisions it was written in. What that cannot fix is a
-    // setting the controls have no way to express, such as a line count between the
-    // menu's steps: either loads as a preset that is quietly not the preset.
+    // A setting the controls have no way to express, such as a line count between the
+    // menu's steps, loads as a preset that is quietly not the preset. The early stage
+    // is checked whole by `every_lab_preset_survives_the_trip_through_the_panel`.
     for p in presets::all() {
         let n = p.name;
         let s = &p.settings;
@@ -54,12 +115,6 @@ fn every_preset_can_be_written_back_into_the_controls() {
             s.lines,
             "{n}: {} lines is between the menu's steps",
             s.lines
-        );
-        let depth = s.early[0].mod_depth_ms / MAX_MOD_DEPTH_MS;
-        assert!(
-            (0.0..=1.0).contains(&depth),
-            "{n}: {} ms of sweep is more than the {MAX_MOD_DEPTH_MS} ms ceiling",
-            s.early[0].mod_depth_ms
         );
         assert_eq!(
             MixTopology::from_core(s.topology).to_core(),
@@ -117,36 +172,6 @@ fn every_preset_value_is_inside_its_parameter_range() {
         );
         check(
             n,
-            "delay_offset_l",
-            &params.early.delay_offset_l,
-            p.settings.early[0].offset.0,
-        );
-        check(
-            n,
-            "delay_offset_r",
-            &params.early.delay_offset_r,
-            p.settings.early[0].offset.1,
-        );
-        check(
-            n,
-            "delay_feedback",
-            &params.early.delay_feedback,
-            p.settings.early[0].feedback.0,
-        );
-        check(
-            n,
-            "delay_crossfeed",
-            &params.early.delay_crossfeed,
-            p.settings.early[0].crossfeed.0,
-        );
-        check(
-            n,
-            "delay_damping",
-            &params.early.delay_damping,
-            p.settings.early[0].damping_hz,
-        );
-        check(
-            n,
             "delay_level",
             &params.early_mix.delay_level,
             p.settings.levels.delay_level,
@@ -168,26 +193,6 @@ fn every_preset_value_is_inside_its_parameter_range() {
             "input_to_reverb",
             &params.routing.input_to_reverb,
             p.settings.levels.input_to_reverb,
-        );
-        // Depth is a fraction of what the range allows, which is how it is stored and
-        // what the write-back divides by.
-        check(
-            n,
-            "mod_depth",
-            &params.early.mod_depth,
-            p.settings.early[0].mod_depth_ms / MAX_MOD_DEPTH_MS,
-        );
-        check(
-            n,
-            "mod_rate",
-            &params.early.mod_rate,
-            p.settings.early[0].mod_rate_hz,
-        );
-        check(
-            n,
-            "mod_stereo_phase",
-            &params.early.mod_stereo_phase,
-            p.settings.early[0].mod_stereo_phase_turns * 360.0,
         );
         check(
             n,
@@ -220,21 +225,6 @@ fn every_preset_value_is_inside_its_parameter_range() {
             &params.late_mix.late_level,
             p.settings.levels.late_level,
         );
-
-        // Delay times are given in milliseconds and must fall inside the range the
-        // preset selects, or the normalised value clamps at an end stop.
-        for (label, ms) in [
-            ("delay_ms_l", p.settings.early[0].time_ms.0),
-            ("delay_ms_r", p.settings.early[0].time_ms.1),
-        ] {
-            let norm = delay_norm_from_ms(ms);
-            assert!(
-                (0.0..=1.0).contains(&norm),
-                "{n}: {label} {ms} ms is outside {:.1}-{:.1} ms, norm {norm:.3}",
-                delay_time_ms(0.0),
-                delay_time_ms(1.0)
-            );
-        }
     }
 }
 
@@ -278,7 +268,7 @@ fn every_parameter_reaches_the_host() {
     let params = LabParams::new();
     let exposed = params.param_map().len();
     assert_eq!(
-        exposed, 67,
+        exposed, 129,
         "{exposed} parameters reach the host; if that is one fewer than expected, \
          look for a field whose #[id] went missing"
     );
@@ -355,14 +345,14 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
     // usually a count rather than a claim: "three arrivals" is not a measurement.
     for p in presets::all() {
         let s = &p.settings;
-        // The one delay a preset sets is delay A.
-        let a = &s.early[0];
+        let [a, b] = &s.early;
         let pct = |v: f32| v * 100.0;
         let ms: Vec<f32> = vec![
             a.time_ms.0,
-            a.time_ms.1,
+            b.time_ms.0,
             s.predelay_ms,
             a.mod_depth_ms,
+            b.mod_depth_ms,
             s.gate.attack_ms,
             s.gate.hold_ms,
             s.gate.release_ms,
@@ -370,6 +360,7 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
         ];
         let hz: Vec<f32> = vec![
             a.damping_hz,
+            b.damping_hz,
             s.post_hp_hz,
             s.post_lp_hz,
             a.mod_rate_hz,
@@ -378,8 +369,7 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
         ];
         let percent: Vec<f32> = vec![
             a.feedback.0,
-            a.feedback.1,
-            a.crossfeed.0,
+            b.feedback.0,
             s.levels.mix,
             s.levels.delay_level,
             s.levels.late_level,
@@ -389,11 +379,18 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
             s.ring_amount,
             s.group_separation,
             a.character,
+            s.levels.early_a,
+            s.levels.early_b,
         ]
         .into_iter()
         .map(pct)
         .collect();
-        let times: Vec<f32> = vec![s.size, a.time_ms.1 / a.time_ms.0];
+        // Size, the second engine against the first, and where each tap sits as a multiple of
+        // its own engine's time.
+        let mut times: Vec<f32> = vec![s.size, b.time_ms.0 / a.time_ms.0];
+        for d in [a, b] {
+            times.extend(d.taps.iter().map(|t| 1.0 + t.spacing));
+        }
 
         for (value, unit) in figures(p.note) {
             let against: Vec<f32> = match unit.as_str() {

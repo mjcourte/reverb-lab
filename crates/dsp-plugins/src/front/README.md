@@ -116,6 +116,8 @@ Three things on the two tap panels were controls that could not be used, or coul
 
 The Mega's panel went from 2212 points tall to 1646, and the two engines now sit side by side rather than stacked. Three of its presets carried a medium on engine B only, so the shared value is B's and now reaches A as well; `Near and Far` is the one where that is a real loss, and its character came down from 0.7 to 0.45 because both figures run through it.
 
+**The Lab's early reflections are this pair.** The Lab drew a dual delay with a time a side, which is the pair with one tap a side, so its early stage became the two engines, one medium and one sweep, nested with the Mega's prefixes and drawn with its boxes. `lab/README.md` has what that cost.
+
 ### The channel menu says what arrives, and nothing else
 
 Every delay panel carried a four-way menu answering three questions at once: sum the input, sum the output, keep the sides apart. Two of those are things the patch already decides. Measured one plugin at a time, by rendering the same impulse through every mode and taking the largest sample the output moves:

@@ -57,12 +57,9 @@ pub use crate::front::lab::{BitShopLab, TITLE};
 pub use crate::params::{
     ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LabParams, LateGroup,
     LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup,
-    TailGroup,
+    TailGroup, TapCross, TapEngine, TapMedium, TapSweep,
 };
-pub use crate::units::{
-    delay_norm_from_ms, delay_time_ms, Device, InputMode, LineCount, MixTopology, TempoDivision,
-    DELAY_TIME_MS, MAX_MOD_DEPTH_MS,
-};
+pub use crate::units::{InputMode, LineCount, MixTopology, TempoDivision};
 
 pub(crate) use crate::engine::EngineParams;
 pub(crate) use crate::params::audible_halves;

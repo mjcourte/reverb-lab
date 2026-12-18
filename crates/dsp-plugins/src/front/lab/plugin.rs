@@ -2,7 +2,7 @@
 
 use crate::engine::EngineState;
 use crate::params::{audible_halves, LabParams};
-use crate::units::DEFAULT_TEMPO;
+use crate::units::{host_tempo, set_host_tempo, DEFAULT_TEMPO};
 use crate::{editor, VENDOR_NAME};
 use dsp_core::DenormalGuard;
 use nice_plug::prelude::*;
@@ -98,7 +98,11 @@ impl Plugin for BitShopLab {
         let _denormals = DenormalGuard::new();
 
         let p = Arc::clone(&self.params);
-        let bpm = context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32;
+        set_host_tempo(
+            &p.tempo,
+            context.transport().tempo.unwrap_or(DEFAULT_TEMPO as f64) as f32,
+        );
+        let bpm = host_tempo(&p.tempo);
         self.state
             .render(&p.engine_params(), buffer, bpm, &p.meters)
     }

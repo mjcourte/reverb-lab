@@ -170,15 +170,17 @@ pub(crate) fn engine_box(
     });
 }
 
-/// One engine's sweep, and the picture of it.
+/// One engine's sweep, and the picture of it, under whatever the caller calls it: the
+/// Lab has a second modulation box beside it and has to say which this is.
 pub(crate) fn engine_mod(
     ui: &mut egui::Ui,
+    title: &str,
     e: &TapEngine,
     s: &TapSweep,
     setter: &ParamSetter,
     bpm: f32,
 ) {
-    section(ui, "Modulation", None, |ui| {
+    section(ui, title, None, |ui| {
         // Depth and Rate beside the picture they describe, the four that shape
         // the curve underneath it, as the Dual Delay and Modulation lay them
         // out. No Stereo here: the Phase row in the grid is where a tap says
@@ -216,7 +218,7 @@ pub(crate) fn engine_body(
     bpm: f32,
 ) {
     engine_box(ui, "Engine", e, None, None, setter);
-    engine_mod(ui, e, s, setter, bpm);
+    engine_mod(ui, "Modulation", e, s, setter, bpm);
 }
 
 /// The picture: what the sweep does to each tap, in milliseconds about where it rests.

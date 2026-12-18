@@ -2,8 +2,7 @@
 //!
 //! The presets themselves are in [`dsp_core::instrument::presets`], because a preset is a
 //! description of the instrument rather than of a control surface. What is here
-//! is the other half: the handful of facts a resolved preset cannot carry, and the code
-//! that writes a preset into the parameters.
+//! is the other half, the code that writes a preset into the parameters.
 //!
 //! **Two parameters are deliberately exempt: the two mutes.** They are monitoring rather
 //! than sound, and the workflow they exist for is auditioning one half while moving
@@ -12,17 +11,20 @@
 //! two are not invisible: the editor lights them, and leaving a preset silent is a state
 //! the user can see they caused. If that ever stops being true, the exemption is the thing
 //! to revisit.
-//!
+
+use dsp_core::controls::delay::DelaySetting;
 use dsp_core::instrument::presets as core;
-use dsp_core::instrument::presets::PresetId;
 use dsp_core::Settings;
 use nice_plug::prelude::*;
 
+use crate::engine::EarlyParams;
+use crate::params::taps::sweep_ceiling_ms;
+use crate::units::Medium;
 use crate::{
-    delay_norm_from_ms, ContinuumGroup, Device, DynamicsGroup, EarlyGroup, EarlyMixGroup,
-    GateGroup, InputMode, LateGroup, LateMixGroup, LimiterGroup, LineCount, MixTopology,
-    NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup, TempoDivision, MAX_MOD_DEPTH_MS,
+    ContinuumGroup, DynamicsGroup, GateGroup, InputMode, LateGroup, LateMixGroup, LimiterGroup,
+    LineCount, MixTopology, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup,
 };
+use crate::{TapCross, TapEngine};
 
 /// One parameter written as a complete gesture, which is what a host expects: a preset
 /// recall is an edit, and an edit the host did not see begin and end is one it cannot
@@ -35,86 +37,12 @@ macro_rules! set {
     }};
 }
 
-/// What resolving a preset throws away.
-///
-/// Several ranges can express 320 ms, and nothing in a figure says whether 250 ms was
-/// meant as a number or as a beat, so a resolved preset cannot be inverted back into the
-/// controls that would produce it. These are the choices that have to be stated
-/// separately for the write-back to land where the preset's author meant it to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Surface {
-    pub sync: bool,
-    pub div_l: TempoDivision,
-    pub div_r: TempoDivision,
-    /// The right delay time follows the left.
-    pub link: bool,
-    /// The right feedback follows the left.
-    pub fb_link: bool,
-}
-
-impl Default for Surface {
-    fn default() -> Self {
-        Self {
-            sync: false,
-            div_l: TempoDivision::Eighth,
-            div_r: TempoDivision::QuarterDotted,
-            link: false,
-            fb_link: true,
-        }
-    }
-}
-
-impl Surface {
-    /// The controls a preset was written in, keyed on its permanent id.
-    ///
-    /// Not a field of the core table, because a link flag is not a fact about the sound: a
-    /// preset whose two sides happen to hold the same delay says nothing to the engine by
-    /// sitting there, and `dsp-core` has no business knowing what a tempo division is.
-    /// See `dsp-core/src/instrument/README.md`.
-    ///
-    /// **Exhaustive, and keyed on [`PresetId`] rather than on the display name.** It was a
-    /// match on `name` with a `_` arm, which meant a preset renamed in the core silently
-    /// arrived with the default link flags. Wrong controls, no failure anywhere. Ten of
-    /// the twenty-two depended on that match. Keying on the id makes a rewording harmless
-    /// and, because there is no catch-all, makes adding a preset a compile error here until
-    /// somebody decides what it should look like (ADR-0053).
-    ///
-    fn for_id(id: PresetId) -> Self {
-        use PresetId::*;
-        match id {
-            // Written in the defaults. Listed rather than left to a catch-all, so that a
-            // preset added to the core arrives here as a compile error and not as a guess.
-            Ambience | Room | Chamber | Plate | Hall | Cathedral | Cloud | Undertow
-            | Glassworks | Driftwood | Nebula | EventHorizon | Keyhole => Self::default(),
-            // The Lab's own, where the two sides hold different delays. The feedbacks
-            // disagree, which is what keeps the sides from decaying as one voice, so the
-            // link has to be off for the panel to show what is there.
-            Shatter | Cascade | GravityWell | BreathingRoom | TapeCathedral => Self {
-                fb_link: false,
-                ..Self::default()
-            },
-            // One time on both sides, the shuffle being the right pickup's offset rather
-            // than a second time, so the link states what is there.
-            Lilt => Self {
-                link: true,
-                fb_link: false,
-                ..Self::default()
-            },
-            // No delay in them at all: a tail, a gate, a ring or a ceiling, and nothing
-            // for a link to describe. Gated Plate is the Reverb's and the rest are the
-            // Lab's, which is a fact about the menus rather than about the surface.
-            GatedPlate | Threshold | Carousel | Pressure => Self::default(),
-        }
-    }
-}
-
-/// A named preset, with the controls it was written in.
+/// A named preset.
 #[derive(Clone, Debug)]
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
     pub settings: Settings,
-    pub surface: Surface,
 }
 
 impl Preset {
@@ -133,53 +61,41 @@ impl Preset {
     // keep one chain without one panel (ADR-0053). There is no writer here for a group
     // that no front end registers, so the omission cannot be made by forgetting.
 
-    /// How loud the early stage is and how hard it drives the tail.
+    /// The early stage: both engines, what they share, and the stage around them.
     ///
-    /// Apart from the rest of the delay because a front end can want these without wanting
-    /// the delay: the Reverb panel shows both and none of the controls that make them.
-    pub fn apply_early_mix(&self, g: &EarlyMixGroup, setter: &ParamSetter) {
+    /// One writer for all of it, because no front end holds part of the stage: the Lab
+    /// draws every group in it and the Reverb holds none. The medium and the sweep are one
+    /// across both engines and are written from A; a preset that gives B another says
+    /// something this panel cannot, and `every_lab_preset_survives_the_trip_through_the_panel`
+    /// is what notices.
+    pub(crate) fn apply_early(&self, e: &EarlyParams, setter: &ParamSetter) {
         let s = &self.settings;
-        set!(setter, &g.delay_level, s.levels.delay_level);
-        set!(setter, &g.delay_send, s.levels.send);
-    }
+        set!(setter, &e.stage.delay_input_focus, s.delay_input_focus);
+        set!(setter, &e.mix.delay_level, s.levels.delay_level);
+        set!(setter, &e.mix.delay_send, s.levels.send);
+        set!(setter, &e.mix.level_a, s.levels.early_a);
+        set!(setter, &e.mix.level_b, s.levels.early_b);
 
-    /// The delay, its taps, its character and its modulation.
-    pub fn apply_early(&self, g: &EarlyGroup, setter: &ParamSetter) {
-        let s = &self.settings;
-        // The panel draws one delay, and it is delay A.
+        write_engine(e.a, e.cross_a, &s.early[0], setter);
+        write_engine(e.b, e.cross_b, &s.early[1], setter);
+
         let a = &s.early[0];
-        let surface = self.surface;
-        // Normalised within the one band of delay times there is.
-        // Written even on a synced preset, so that switching sync off lands on the time
-        // the preset means rather than on whatever was there before.
-        set!(setter, &g.delay_time_l, delay_norm_from_ms(a.time_ms.0));
-        set!(setter, &g.delay_time_r, delay_norm_from_ms(a.time_ms.1));
-        set!(setter, &g.delay_offset_l, a.offset.0);
-        set!(setter, &g.delay_offset_r, a.offset.1);
-        set!(setter, &g.delay_link, surface.link);
-        set!(setter, &g.delay_sync, surface.sync);
-        set!(setter, &g.delay_div_l, surface.div_l);
-        set!(setter, &g.delay_div_r, surface.div_r);
-        set!(setter, &g.delay_feedback, a.feedback.0);
-        set!(setter, &g.delay_feedback_r, a.feedback.1);
-        set!(setter, &g.delay_fb_link, surface.fb_link);
-        set!(setter, &g.delay_input_focus, s.delay_input_focus);
-
-        set!(setter, &g.delay_crossfeed, a.crossfeed.0);
-        set!(setter, &g.delay_damping, a.damping_hz);
-        set!(setter, &g.delay_character, a.character);
-        set!(setter, &g.delay_device, Device::from_core(a.flavour));
-        // Depth is a fraction of what the band allows, so it is divided by the same
-        // ceiling the block rate multiplies it by.
-        set!(setter, &g.mod_depth, a.mod_depth_ms / MAX_MOD_DEPTH_MS);
-        set!(setter, &g.mod_rate, a.mod_rate_hz);
-        set!(setter, &g.mod_shape, a.mod_shape_axis);
-        set!(setter, &g.mod_skew, a.mod_skew);
-        set!(
-            setter,
-            &g.mod_stereo_phase,
-            a.mod_stereo_phase_turns * 360.0
-        );
+        set!(setter, &e.medium.device, Medium::from_core(a.flavour));
+        set!(setter, &e.medium.character, a.character);
+        // Depth is a fraction of the widest sweep the time allows, so it is divided by the
+        // same ceiling the resolve multiplies it by.
+        let ceiling = sweep_ceiling_ms(a.time_ms.0);
+        let depth = if ceiling > 0.0 {
+            a.mod_depth_ms / ceiling
+        } else {
+            0.0
+        };
+        set!(setter, &e.sweep.mod_depth, depth);
+        set!(setter, &e.sweep.mod_rate, a.mod_rate_hz);
+        set!(setter, &e.sweep.mod_shape, a.mod_shape_axis);
+        set!(setter, &e.sweep.mod_skew, a.mod_skew);
+        set!(setter, &e.sweep.mod_bias, a.mod_bias);
+        set!(setter, &e.sweep.mod_jitter, a.mod_jitter);
     }
 
     /// The seven controls that walk the delay-to-cloud axis.
@@ -281,6 +197,37 @@ impl Preset {
     }
 }
 
+/// One engine's controls, from the delay setting a preset gives it: the inverse of
+/// `tap_engine_setting`, for the settings a tap engine can express.
+///
+/// A tap past `tap_count` is written silent and sending nothing, because the resolve counts
+/// live taps from the levels and sends rather than reading a count. Sync is written off,
+/// since a resolved time carries no division, and the division is put back to its default
+/// so a preset loads the same whatever was there before.
+fn write_engine(e: &TapEngine, cross: &TapCross, d: &DelaySetting, setter: &ParamSetter) {
+    set!(setter, &e.time, d.time_ms.0);
+    set!(setter, &e.sync, false);
+    set!(setter, &e.div, e.div.default_plain_value());
+    set!(setter, &e.offset, d.offset.0);
+    set!(setter, &e.feedback, d.feedback.0);
+    set!(setter, &e.damping, d.damping_hz);
+    set!(setter, &e.diffusion, d.diffusion);
+    set!(setter, &e.tap_spread, d.tap_spread);
+    for (i, ((spacing, level, pan, send, depth, phase), x)) in
+        e.taps().into_iter().zip(cross.sends()).enumerate()
+    {
+        let t = d.taps[i];
+        let live = i < d.tap_count;
+        set!(setter, spacing, t.spacing);
+        set!(setter, level, if live { t.gain } else { 0.0 });
+        set!(setter, pan, t.pan);
+        set!(setter, send, if live { t.send } else { 0.0 });
+        set!(setter, depth, t.depth_scale);
+        set!(setter, phase, t.phase_turns);
+        set!(setter, x, if live { t.cross } else { 0.0 });
+    }
+}
+
 /// Both engine-backed front ends' presets, in the core's order.
 ///
 /// A panel is handed its own list, so the only thing that wants the pair at once is the
@@ -300,7 +247,7 @@ pub fn reverb() -> Vec<Preset> {
     dressed(core::reverb())
 }
 
-/// A core preset with the surface added that a resolved `Settings` cannot carry.
+/// A core preset as this crate's menus carry it.
 fn dressed(presets: Vec<core::Preset>) -> Vec<Preset> {
     presets
         .into_iter()
@@ -308,7 +255,6 @@ fn dressed(presets: Vec<core::Preset>) -> Vec<Preset> {
             name: preset.name,
             note: preset.note,
             settings: preset.settings,
-            surface: Surface::for_id(preset.id),
         })
         .collect()
 }

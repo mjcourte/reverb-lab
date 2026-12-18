@@ -21,37 +21,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub(crate) const HALF_TURN_DEGREES: f32 = 180.0;
 use nice_plug::prelude::*;
 
-/// The band of delay times the Lab's time controls span, which is one band.
-///
-/// One band rather than the four-way selector flange, chorus, short and long were, which
-/// bought resolution at the short end because a single control covering 0.1 ms to 2 s is
-/// four decades on one slider. The selector bought resolution at the short end for
-/// the presets that lived there, and those presets are a plugin's own subject now: the
-/// Modulation front end sweeps in clock space, the Delay holds two times, and what is
-/// left here is a delay into a reverb, whose times start at a few tens of milliseconds
-/// and run to a couple of seconds. One band covers that with resolution to spare, and it
-/// costs the patch a parameter whose only job was to re-interpret another one.
-pub const DELAY_TIME_MS: (f32, f32) = (20.0, 2000.0);
-
-/// Modulation depth, in milliseconds, at a depth setting of 100 %.
-///
-/// The long band's figure. A sweep is a fraction of the delay it sits on, and nothing on
-/// this range is short enough for sixty milliseconds of it to be the wrong ceiling.
-pub const MAX_MOD_DEPTH_MS: f32 = 60.0;
-
-/// Map a normalised control value to milliseconds, logarithmically, so the control has
-/// constant *relative* resolution across the range.
-pub fn delay_time_ms(norm: f32) -> f32 {
-    let (lo, hi) = DELAY_TIME_MS;
-    lo * (hi / lo).powf(norm.clamp(0.0, 1.0))
-}
-
-/// Inverse of [`delay_time_ms`], for typed-in values.
-pub fn delay_norm_from_ms(ms: f32) -> f32 {
-    let (lo, hi) = DELAY_TIME_MS;
-    (ms.max(1e-4) / lo).log(hi / lo).clamp(0.0, 1.0)
-}
-
 /// What the plugin should assume arrives from the host.
 ///
 /// REAPER has no mono tracks, so a mono source arrives as two identical channels and the
@@ -94,11 +63,10 @@ impl InputMode {
 
 /// Which machine a swept delay is pretending to be.
 ///
-/// Beside [`Device`] rather than replacing it, and the difference is Clean. The Lab reaches
-/// a clean sound by winding Character to zero, which is a state with no button on a panel
-/// that draws the medium as a row of buttons. Clean here is the absence of a medium rather
-/// than a medium of its own, which is why it has no core flavour to map onto. Shared by
-/// Modulation and the two delays, which is why it is here and not in one of their modules.
+/// Clean is the absence of a medium rather than a medium of its own, which is why it has no
+/// core flavour to map onto: a panel that draws the medium as a row of buttons needs a
+/// button for no medium at all. Shared by Modulation, the delays and the Lab, which is why
+/// it is here and not in one of their modules.
 #[derive(Enum, Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Medium {
     #[name = "Clean"]
@@ -127,6 +95,18 @@ pub const MEDIA: [Medium; 6] = [
 ];
 
 impl Medium {
+    /// The medium that stands for a core flavour. Every flavour has one, so this is total;
+    /// Clean is reached through an amount of zero and never named by the core.
+    pub fn from_core(flavour: Flavour) -> Self {
+        match flavour {
+            Flavour::Analog => Medium::Bbd,
+            Flavour::Digital => Medium::Dig,
+            Flavour::Tape => Medium::Tape,
+            Flavour::Tube => Medium::Tube,
+            Flavour::SolidState => Medium::Solid,
+        }
+    }
+
     /// The core flavour this stands for, and `None` for the one that stands for nothing.
     pub fn to_core(self) -> Option<Flavour> {
         match self {
@@ -157,50 +137,6 @@ impl Medium {
         match self.to_core() {
             Some(core) => CharacterSpine::new(core, amount),
             None => CharacterSpine::new(Flavour::Digital, 0.0),
-        }
-    }
-}
-/// Which device the character blocks imitate.
-///
-/// A choice rather than a position on the character axis, because the media differ in
-/// kind and not in degree: a bucket brigade has no quantiser, a digital rack has no
-/// clock-coupled filter, tape has neither and has wow that neither has, and an amplifier
-/// stores nothing at all. See `dsp_core::controls::character::Flavour` and
-/// `dsp-core/src/controls/character/README.md`.
-#[derive(Enum, Debug, PartialEq, Eq, Clone, Copy)]
-pub enum Device {
-    #[name = "Analog (BBD)"]
-    Analog,
-    #[name = "Tape"]
-    Tape,
-    #[name = "Digital"]
-    Digital,
-    #[name = "Tube"]
-    Tube,
-    #[name = "Solid State"]
-    SolidState,
-}
-
-impl Device {
-    pub(crate) fn from_core(flavour: dsp_core::controls::character::Flavour) -> Self {
-        use dsp_core::controls::character::Flavour;
-        match flavour {
-            Flavour::Analog => Self::Analog,
-            Flavour::Tape => Self::Tape,
-            Flavour::Digital => Self::Digital,
-            Flavour::Tube => Self::Tube,
-            Flavour::SolidState => Self::SolidState,
-        }
-    }
-
-    pub(crate) fn to_core(self) -> dsp_core::controls::character::Flavour {
-        use dsp_core::controls::character::Flavour;
-        match self {
-            Device::Analog => Flavour::Analog,
-            Device::Tape => Flavour::Tape,
-            Device::Digital => Flavour::Digital,
-            Device::Tube => Flavour::Tube,
-            Device::SolidState => Flavour::SolidState,
         }
     }
 }
@@ -447,42 +383,6 @@ pub(crate) fn format_ms(ms: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_time_mapping_is_monotonic_and_hits_its_bounds() {
-        let (lo, hi) = DELAY_TIME_MS;
-        assert!((delay_time_ms(0.0) - lo).abs() < 1e-3, "low end");
-        assert!((delay_time_ms(1.0) - hi).abs() < hi * 1e-4, "high end");
-        let mut prev = f32::NEG_INFINITY;
-        for i in 0..=100 {
-            let v = delay_time_ms(i as f32 / 100.0);
-            assert!(v > prev, "not monotonic at {i}");
-            prev = v;
-        }
-    }
-
-    #[test]
-    fn the_time_mapping_round_trips() {
-        for i in 0..=20 {
-            let norm = i as f32 / 20.0;
-            let back = delay_norm_from_ms(delay_time_ms(norm));
-            assert!((back - norm).abs() < 1e-4, "{norm} -> {back}");
-        }
-    }
-
-    /// The band has to hold the sounds this front end is for, a delay into a reverb,
-    /// whose times run from a slap to a couple of seconds, and must not ask the lines
-    /// for more than they were allocated.
-    #[test]
-    fn the_range_is_musically_and_physically_sane() {
-        let (lo, hi) = DELAY_TIME_MS;
-        assert!(
-            lo <= 20.0,
-            "{lo} ms is too long a shortest delay for a slap"
-        );
-        assert!(hi <= MAX_DELAY_SECS * 1000.0, "{hi} ms is past the lines");
-        assert!(hi / lo >= 50.0, "less than two decades of travel");
-    }
 
     #[test]
     fn parses_typed_times() {

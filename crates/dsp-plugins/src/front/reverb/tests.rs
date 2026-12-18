@@ -50,12 +50,14 @@ fn the_reverb_front_end_shows_the_groups_it_owns() {
     }
 }
 
-/// Every parameter the Lab has is either shown by this panel or in a held group.
+/// Every parameter the Lab has outside its early stage is either shown by this panel or in
+/// a held group.
 ///
 /// `held_groups` is a hand-written list, and a hand-written list of groups is a list
 /// that falls behind the struct. It has to be one, a held group is by definition not
 /// in `param_map`, so there is nothing to derive it from, but the Lab's own parameter
-/// set is the full set, so shown plus held has to come back to it exactly.
+/// set is the full set, so shown plus held has to come back to it, less the stage this
+/// panel does not have at all.
 ///
 /// Without this, a group added to the struct and forgotten here is a group whose
 /// smoothers are never woken, which is silence rather than a wrong default.
@@ -72,9 +74,21 @@ fn every_parameter_this_panel_does_not_show_is_in_a_group_it_holds() {
     }
     reached.sort();
 
-    let mut all: Vec<String> = crate::LabParams::default()
+    // The Lab's set less its early stage, which this panel has none of and the resolve is
+    // told so (`EngineParams::early`). Matched on the parameter itself rather than on an
+    // id, because a nested group's own map does not carry the prefix the Lab gives it.
+    let lab = crate::LabParams::default();
+    let early: Vec<ParamPtr> = lab
+        .early_params()
+        .groups()
+        .iter()
+        .flat_map(|g| g.param_map())
+        .map(|(_, ptr, _)| ptr)
+        .collect();
+    let mut all: Vec<String> = lab
         .param_map()
         .into_iter()
+        .filter(|(_, ptr, _)| !early.contains(ptr))
         .map(|(id, _, _)| id)
         .collect();
     all.sort();
@@ -293,9 +307,9 @@ fn the_reverb_opens_at_the_dense_end_of_the_axis() {
     // plugin.
     assert_eq!(reverb.continuum.late_density.preview_plain(0.0), 0.0);
 
-    // And the early stage is silent, so the reverb is a tail rather than a tail with a
+    // And there is no early stage, so the reverb is a tail rather than a tail with a
     // delay in front of it.
-    assert_eq!(reverb.early_mix.delay_level.value(), 0.0);
+    assert!(reverb.engine_params().early.is_none());
 }
 
 /// No reverb-family preset needs a setting this panel cannot write.

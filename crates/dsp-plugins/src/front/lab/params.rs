@@ -3,15 +3,28 @@
 //! [`LabParams`](crate::LabParams) is registered whole rather than cut down, so
 //! `engine_params` here names every group there is. `README.md`.
 
-use crate::engine::EngineParams;
+use crate::engine::{EarlyParams, EngineParams};
 use crate::params::LabParams;
 
 impl LabParams {
+    /// The early stage's groups, which the resolve reads and a preset writes.
+    pub(crate) fn early_params(&self) -> EarlyParams<'_> {
+        EarlyParams {
+            stage: &self.early,
+            mix: &self.early_mix,
+            a: &self.engine_a,
+            b: &self.engine_b,
+            cross_a: &self.cross_a,
+            cross_b: &self.cross_b,
+            medium: &self.medium,
+            sweep: &self.sweep,
+        }
+    }
+
     /// Every group, since the Lab is the front end that shows all of them.
     pub(crate) fn engine_params(&self) -> EngineParams<'_> {
         EngineParams {
-            early: &self.early,
-            early_mix: &self.early_mix,
+            early: Some(self.early_params()),
             continuum: &self.continuum,
             network_shape: &self.network_shape,
             late_mix: &self.late_mix,

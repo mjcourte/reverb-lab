@@ -8,7 +8,10 @@ use super::late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
 use super::output::OutputGroup;
+use super::taps::{TapCross, TapEngine, TapMedium, TapSweep};
 use crate::meters::Meters;
+use crate::units::DEFAULT_TEMPO;
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 #[derive(Params)]
@@ -25,9 +28,26 @@ pub struct LabParams {
     #[nested]
     pub limiter: LimiterGroup,
 
-    // ---- Delay section ----
+    // ---- Early reflections: two tap engines ----
+    //
+    // Nested as the Mega nests them, prefixed so one declaration gives each engine its own
+    // ids. The medium and the sweep are one across both, prefixed too: unprefixed they
+    // would take `moddepth` and `modrate`, ids a saved Lab session already holds with
+    // another meaning (`../front/lab/README.md`).
     #[nested]
     pub early: EarlyGroup,
+    #[nested(id_prefix = "a", group = "Engine A")]
+    pub engine_a: TapEngine,
+    #[nested(id_prefix = "b", group = "Engine B")]
+    pub engine_b: TapEngine,
+    #[nested(id_prefix = "a", group = "Engine A")]
+    pub cross_a: TapCross,
+    #[nested(id_prefix = "b", group = "Engine B")]
+    pub cross_b: TapCross,
+    #[nested(id_prefix = "e", group = "Early")]
+    pub medium: TapMedium,
+    #[nested(id_prefix = "e", group = "Early")]
+    pub sweep: TapSweep,
     #[nested]
     pub early_mix: EarlyMixGroup,
 
@@ -63,6 +83,10 @@ pub struct LabParams {
     /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
     /// `crate::meters` says why a reading does not travel as one.
     pub meters: Arc<Meters>,
+
+    /// The host's tempo, shared back so the panel reads the same one `process` played.
+    #[persist = "tempo"]
+    pub tempo: Arc<AtomicU32>,
 }
 
 impl Default for LabParams {
@@ -81,7 +105,13 @@ impl LabParams {
 
             meters: Arc::new(Meters::new()),
 
-            early: EarlyGroup::new(),
+            early: EarlyGroup::default(),
+            engine_a: TapEngine::new(Arc::new(AtomicU32::new(300.0f32.to_bits()))),
+            engine_b: TapEngine::new(Arc::new(AtomicU32::new(300.0f32.to_bits()))),
+            cross_a: TapCross::default(),
+            cross_b: TapCross::default(),
+            medium: TapMedium::default(),
+            sweep: TapSweep::default(),
             early_mix: EarlyMixGroup::default(),
             routing: RoutingGroup::default(),
 
@@ -98,6 +128,8 @@ impl LabParams {
             gate: GateGroup::default(),
 
             dynamics: DynamicsGroup::default(),
+
+            tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
         }
     }
 }

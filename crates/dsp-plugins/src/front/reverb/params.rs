@@ -6,9 +6,8 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::{
-    ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, EngineParams, GateGroup, LateGroup,
-    LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup,
-    TailGroup,
+    ContinuumGroup, DynamicsGroup, EngineParams, GateGroup, LateGroup, LateMixGroup, LimiterGroup,
+    MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup,
 };
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -47,18 +46,16 @@ pub struct ReverbParams {
     // clips, the limiter runs, it just is not a knob here.
     // No reverb level on this panel: with no early stage to balance against it is Mix in
     // series with Mix, and every reverb preset sets it to full. Held there.
-    // No reverb mute on this panel: it is one side of the Lab's A/B pair, the other side
-    // is in a group this front end already holds, and muting the only stage is the
-    // bypass the host already provides.
-    // No early stage on this panel, and so no amount of one. `../DEAD-ENDS.md` is the
-    // measurement: two lines in front of the tank lower a room, a hall and a plate by
-    // about the same amount rather than telling them apart.
+    // No reverb mute on this panel: it is one side of the Lab's A/B pair, and muting the
+    // only stage is the bypass the host already provides.
+    // No early stage on this panel, and so none of its groups, held or shown: the
+    // resolve is told there is none. `../DEAD-ENDS.md` is the measurement: two lines in
+    // front of the tank lower a room, a hall and a plate by about the same amount rather
+    // than telling them apart.
     pub network_shape: NetworkShapeGroup,
     pub monitor: MonitorGroup,
     pub late_mix: LateMixGroup,
     pub limiter: LimiterGroup,
-    pub early: EarlyGroup,
-    pub early_mix: EarlyMixGroup,
     pub routing: RoutingGroup,
 
     /// What the audio thread is seeing, for the bars on the panel. Not a parameter:
@@ -68,14 +65,12 @@ pub struct ReverbParams {
 
 impl ReverbParams {
     /// Every group this front end holds, as `Params`, for walking their parameters.
-    pub(crate) fn held_groups(&self) -> [&dyn Params; 7] {
+    pub(crate) fn held_groups(&self) -> [&dyn Params; 5] {
         [
             &self.network_shape,
             &self.monitor,
             &self.late_mix,
             &self.limiter,
-            &self.early,
-            &self.early_mix,
             &self.routing,
         ]
     }
@@ -120,8 +115,6 @@ impl ReverbParams {
             network_shape: NetworkShapeGroup::default(),
             late_mix: LateMixGroup::default(),
             limiter: LimiterGroup::default(),
-            early: EarlyGroup::new(),
-            early_mix: EarlyMixGroup::default(),
             routing: RoutingGroup::default(),
         }
     }
@@ -129,8 +122,7 @@ impl ReverbParams {
     /// The groups the shared resolve reads, shown and held alike.
     pub(crate) fn engine_params(&self) -> EngineParams<'_> {
         EngineParams {
-            early: &self.early,
-            early_mix: &self.early_mix,
+            early: None,
             continuum: &self.continuum,
             network_shape: &self.network_shape,
             late_mix: &self.late_mix,
