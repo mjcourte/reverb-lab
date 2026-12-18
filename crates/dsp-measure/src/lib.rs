@@ -7,11 +7,13 @@
 //!
 //! [`analysis`] takes buffers and returns figures, knowing nothing about what produced the
 //! signal; [`instrument`] is the part that knows which instrument is being measured, and a
-//! bin measuring a component reaches past it. See `../README.md`.
+//! bin measuring a component reaches past it. [`reference`](mod@reference) holds the engine settings
+//! measured against that no panel ships. See `../README.md`.
 
 pub mod analysis;
 pub mod instrument;
 pub mod ir;
+pub mod reference;
 
 pub use analysis::brightness::{hf_share, post_lowpass};
 pub use analysis::decay::{

@@ -20,8 +20,10 @@
 //! the figure a long reverb settles at is worth having and so is the time it takes.
 
 use dsp_core::primitives::loudness::{AWeighting, Loudness, A_WEIGHT_REFERENCE_HZ};
+use dsp_core::Settings;
 use dsp_measure::instrument::{engine_for, preset, BLOCK, SAMPLE_RATE};
 use dsp_measure::noise_burst;
+use dsp_measure::reference;
 use std::f32::consts::TAU;
 
 /// IEC 61672-1 table 2: the A-weighting at the third-octave centres, in decibels.
@@ -62,10 +64,16 @@ const RATES: [f32; 6] = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 176_400.0, 192_
 /// Windows the reading is taken over, in milliseconds.
 const WINDOWS_MS: [f32; 4] = [100.0, 200.0, 400.0, 1_000.0];
 
-/// Presets the balance is reported through: the longest tail the core ships and one of
-/// the shortest, because the time a difference takes to settle is the time the tail takes
-/// to arrive.
-const THROUGH: [&str; 3] = ["Cathedral", "Ambience", "Slapback"];
+/// Settings the balance is reported through: the longest tail the core ships, one of the
+/// shortest, and a single repeat with no tail at all, because the time a difference takes
+/// to settle is the time the tail takes to arrive.
+fn through() -> [(&'static str, Settings); 3] {
+    [
+        ("Cathedral", preset("Cathedral")),
+        ("Ambience", preset("Ambience")),
+        ("Slapback", reference::slapback()),
+    ]
+}
 
 /// Where the balance is read, in milliseconds after the source starts.
 const MARKS_MS: [f32; 6] = [100.0, 200.0, 400.0, 800.0, 1_600.0, 3_200.0];
@@ -158,8 +166,7 @@ fn balance() {
     }
     println!("{:>9}", "settled");
 
-    for name in THROUGH {
-        let settings = preset(name);
+    for (name, settings) in through() {
         let (mut engine, routing) = engine_for(&settings);
         let mut arriving = Loudness::new(0.4, SAMPLE_RATE);
         let mut leaving = Loudness::new(0.4, SAMPLE_RATE);

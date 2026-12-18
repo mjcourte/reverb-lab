@@ -28,7 +28,7 @@
 
 use dsp_core::{Levels, LfoShape, Settings, StereoDelay, Tap};
 use dsp_measure::engine_for;
-use dsp_measure::preset;
+use dsp_measure::reference;
 use dsp_measure::SAMPLE_RATE as SR;
 use realfft::RealFftPlanner;
 
@@ -454,11 +454,11 @@ fn main() {
     );
     println!();
 
-    let chorus = preset("Chorus");
+    let chorus = reference::chorus();
     row("Chorus preset (the stereo delay)", &read(&chorus));
-    let symphonic = preset("Symphonic");
+    let symphonic = reference::symphonic();
     row("Symphonic preset (the network)", &read(&symphonic));
-    let tristereo = preset("Tri-Stereo");
+    let tristereo = reference::tri_stereo();
     row("Tri-Stereo preset (four rings)", &read(&tristereo));
 
     for depth in [0.2f32, 0.6, 1.5] {
