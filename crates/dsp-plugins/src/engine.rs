@@ -197,8 +197,8 @@ impl EngineState {
                     tap_engine_setting(e.b, e.medium, e.sweep, Some(e.cross_b), bpm),
                 ]
             }
-            // No early stage on this panel: the delays sit at their defaults, and the
-            // levels below keep them out of everything that is heard.
+            // No early stage on this panel: the delays sit at their defaults, and with no
+            // feed below they do not run.
             None => [DelaySetting::default(); 2],
         };
 
@@ -303,19 +303,20 @@ impl EngineState {
             } = self;
             let ramps = engine.levels_mut();
             for k in 0..n {
-                ramps.input_to_delay[k] = ep.routing.input_to_delay.smoothed.next();
                 ramps.input_to_reverb[k] = ep.routing.input_to_reverb.smoothed.next();
-                // With no early stage every one of its levels is zero, so the delays run
-                // and nothing they do reaches a sum.
-                let (send, level, a, b) = match &ep.early {
+                // With no early stage nothing feeds the delays, and the engine steps over a
+                // pair that nothing has fed.
+                let (feed, send, level, a, b) = match &ep.early {
                     Some(e) => (
+                        ep.routing.input_to_delay.smoothed.next(),
                         e.mix.delay_send.smoothed.next(),
                         e.mix.delay_level.smoothed.next(),
                         e.mix.level_a.smoothed.next(),
                         e.mix.level_b.smoothed.next(),
                     ),
-                    None => (0.0, 0.0, 0.0, 0.0),
+                    None => (0.0, 0.0, 0.0, 0.0, 0.0),
                 };
+                ramps.input_to_delay[k] = feed;
                 ramps.send[k] = send;
                 ramps.delay_level[k] = level * delay_gate.next();
                 ramps.early_a[k] = a;

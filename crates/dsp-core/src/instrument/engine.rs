@@ -339,6 +339,9 @@ pub struct Engine {
     /// Samples since each insert was last fed. Past its drain an insert is stepped over.
     pitch_idle: usize,
     trem_idle: usize,
+    /// Whether anything has fed the early pair since it was cleared. A loop has no length
+    /// after which its tail is surely out, so only a pair still empty is stepped over.
+    early_fed: bool,
     ramps: [Vec<f32>; ramp::COUNT],
 }
 
@@ -384,6 +387,7 @@ impl Engine {
             tre: buffer(),
             pitch_idle: usize::MAX,
             trem_idle: usize::MAX,
+            early_fed: false,
             // From the default levels rather than a blanket 1.0, which would put `Send` in
             // circuit for a caller that never set them.
             ramps: {
@@ -413,6 +417,7 @@ impl Engine {
         self.tremolo.reset();
         self.pitch_idle = usize::MAX;
         self.trem_idle = usize::MAX;
+        self.early_fed = false;
         self.late.prepare(sample_rate, max_block);
         self.tank.set_sample_rate(sample_rate);
         self.early.prepare(sample_rate, max_delay_secs, max_block);
@@ -571,6 +576,7 @@ impl Engine {
         self.tremolo.reset();
         self.pitch_idle = usize::MAX;
         self.trem_idle = usize::MAX;
+        self.early_fed = false;
         self.early.clear();
         for line in &mut self.predelay {
             line.clear();
@@ -705,20 +711,30 @@ impl Engine {
             }
         }
 
-        let (din, del, del_b) = (&self.din, &mut self.del, &mut self.del_b);
-        let (a_l, a_r) = del.split_at_mut(1);
-        let (b_l, b_r) = del_b.split_at_mut(1);
-        self.early.process(
-            &din[0][..n],
-            &din[1][..n],
-            (&mut a_l[0][..n], &mut a_r[0][..n]),
-            (&mut b_l[0][..n], &mut b_r[0][..n]),
-        );
-        // The pair balanced into one wet, which is what both the send and Delay Level hear.
-        for k in 0..n {
-            let (a, b) = (self.ramps[ramp::EARLY_A][k], self.ramps[ramp::EARLY_B][k]);
-            for ch in 0..2 {
-                self.del[ch][k] = self.del[ch][k] * a + self.del_b[ch][k] * b;
+        let opened = |row: usize| self.ramps[row][..n].iter().any(|f| *f != 0.0);
+        self.early_fed |=
+            opened(ramp::INPUT_TO_DELAY) || (pitch_on && opened(ramp::PITCH_TO_DELAY));
+        if self.early_fed {
+            let (din, del, del_b) = (&self.din, &mut self.del, &mut self.del_b);
+            let (a_l, a_r) = del.split_at_mut(1);
+            let (b_l, b_r) = del_b.split_at_mut(1);
+            self.early.process(
+                &din[0][..n],
+                &din[1][..n],
+                (&mut a_l[0][..n], &mut a_r[0][..n]),
+                (&mut b_l[0][..n], &mut b_r[0][..n]),
+            );
+            // The pair balanced into one wet, which is what both the send and Delay Level
+            // hear.
+            for k in 0..n {
+                let (a, b) = (self.ramps[ramp::EARLY_A][k], self.ramps[ramp::EARLY_B][k]);
+                for ch in 0..2 {
+                    self.del[ch][k] = self.del[ch][k] * a + self.del_b[ch][k] * b;
+                }
+            }
+        } else {
+            for side in &mut self.del {
+                side[..n].fill(0.0);
             }
         }
 
@@ -1625,6 +1641,51 @@ mod tests {
             through(outputs_up, None),
             "an unfed insert's outputs added something"
         );
+    }
+
+    /// An early pair nothing has fed is stepped over, and wakes as if it had been running.
+    ///
+    /// Against the same engine with the feed held open and the *input* silent instead, so
+    /// the pair runs throughout. Agreeing to the last bit says the times did not glide from
+    /// wherever they stood and nothing stale was left in the pair's output.
+    #[test]
+    fn an_early_pair_nothing_has_fed_wakes_as_if_it_had_been_running() {
+        const BLOCK: usize = 128;
+        let run = |shut_at_first: bool| {
+            let mut e = engine();
+            e.set_levels(Levels {
+                send: 0.5,
+                ..Levels::default()
+            });
+            let burst = tone(BLOCK * 8);
+            let silence = vec![0.0f32; BLOCK];
+            let mut out = Vec::new();
+            let mut ran_while_shut = false;
+            // Twice, with a clear in the middle of a repeat, so what the pair last played
+            // is there to be left behind.
+            for _ in 0..2 {
+                for k in 0..129 {
+                    let shut = k < 50;
+                    let feed = if shut && shut_at_first { 0.0 } else { 1.0 };
+                    e.levels_mut().input_to_delay.fill(feed);
+                    let input = match k {
+                        50..58 => &burst[(k - 50) * BLOCK..][..BLOCK],
+                        _ => &silence[..],
+                    };
+                    let (mut l, mut r) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
+                    e.process(&Routing::default(), input, input, &mut l, &mut r);
+                    out.extend(l);
+                    ran_while_shut |= shut && e.early_fed;
+                }
+                e.clear();
+            }
+            (out, ran_while_shut)
+        };
+        let (woken, ran) = run(true);
+        let (running, always) = run(false);
+        assert!(!ran && always, "{ran}, {always}");
+        assert!(energy(&woken, 180.0, 400.0) > 1e-6, "no repeats to compare");
+        assert_eq!(woken, running);
     }
 
     /// The voices stay fully wet through a change of rate, which rebuilds the component at

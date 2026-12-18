@@ -169,6 +169,8 @@ The rule above is about panels, and the Lab draws both. They are inserts at the 
 
 Neither costs the Reverb anything. Every one of their cells defaults to zero, an insert nothing feeds is stepped over once its tail is out, and `an_insert_nothing_feeds_is_not_in_the_path` holds the rest of the chain to the last bit. So a front end that does not draw them says nothing about them and holds no group for them, which is what the first attempt got wrong.
 
+**The early pair is stepped over too, but only until something feeds it.** An insert is dropped again once its tail is out, because it has a length after which the tail is surely gone. The pair is a loop, and a loop at its feedback cap has none, so the engine drops only a pair nothing has fed since it was last cleared, whose lines are known to be empty. That covers the Reverb, which draws no early stage and feeds it nothing. `an_early_pair_nothing_has_fed_wakes_as_if_it_had_been_running` holds the moment it wakes to the last bit.
+
 The voices run fully wet, the dry being a cell of the matrix rather than a blend inside the insert, so `PitchSetting` has no mix. Both settings live beside their components, and the two plugins configure through the same ones.
 
 ### The core's preset list is the network's reverb sounds
