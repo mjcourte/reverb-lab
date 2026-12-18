@@ -149,7 +149,7 @@ impl ClapPlugin for BitShopMicropitch {
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("A few cents of detune, opposite on each side");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = Some(crate::SUPPORT_URL);
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::AudioEffect,
         ClapFeature::Stereo,

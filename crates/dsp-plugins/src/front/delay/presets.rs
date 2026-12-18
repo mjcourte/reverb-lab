@@ -281,8 +281,9 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         name: "Pan Delays",
-        note: "The PCM70's two-tap figure: a long repeat hard left and one just over half \
-               its length hard right, both recirculating, decaying together and left bright.",
+        note: "Two taps a shade off two to one: a long repeat hard left and one \
+               just under half its length hard right, both recirculating, decaying \
+               together and left bright.",
         // The ratio is 2.04 rather than 2, and that near-miss is the push and pull that keeps
         // it from being an even ping-pong, so neither time is rounded and nothing syncs.
         time_l_ms: 768.0,

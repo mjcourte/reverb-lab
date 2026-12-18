@@ -42,14 +42,14 @@ Eight, arranged by how fast the notches travel rather than alphabetically, so th
 | --- | --- |
 | Fixed Notch | No sweep. A comb to tune by ear |
 | Wide Pad | Six notches crawling, sides apart |
-| Small Stone | The one most people picture |
+| Even Sweep | The one most people picture |
 | Script Phase | Two notches, no resonance |
 | Block Phase | The same two with the loop closed |
 | Jet | Six notches near the top of the feedback range |
 | Vibe | Narrow, quick and leaning |
 | Warble | Fast enough to be a texture |
 
-The names are of the machines these settle near, not claims to be them. A four-stage cascade with no feedback is the shape a Phase 90 has; what a particular unit did with its op-amps is not in here and is not claimed to be.
+The names say what a setting sounds like. None of them claims to be a particular unit.
 
 Figures rather than a `dsp_core::Settings`, for the reason Modulation's presets are: a front end that is a chain over components has no engine for one to resolve against. Out Gain is absent on purpose, a preset being a sound and one that reached the output level undoing a level set for the track rather than for the patch.
 

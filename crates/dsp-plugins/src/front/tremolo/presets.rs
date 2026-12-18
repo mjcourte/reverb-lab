@@ -160,7 +160,7 @@ pub const PRESETS: &[Preset] = &[
         mix: 1.0,
     },
     Preset {
-        name: "Blackface Bias",
+        name: "Amp Bias",
         note: "An amplifier wobbling its own bias, so the loud half of the cycle is the \
                dirty half.",
         rate_hz: 5.5,
@@ -229,7 +229,7 @@ pub const PRESETS: &[Preset] = &[
         mix: 1.0,
     },
     Preset {
-        name: "Brownface Harmonic",
+        name: "Amp Harmonic",
         note: "The bands in opposition: the tone sweeps and the level stays where it is.",
         rate_hz: 5.0,
         depth: 1.0,

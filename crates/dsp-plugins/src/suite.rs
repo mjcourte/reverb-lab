@@ -9,6 +9,10 @@
 /// about its own vendor is listed twice.
 pub const VENDOR_NAME: &str = "BitShop";
 
+/// Where a host sends a player for help. Every front end leaves `EMAIL` empty, so this is the
+/// only contact.
+pub const SUPPORT_URL: &str = concat!(env!("CARGO_PKG_HOMEPAGE"), "/issues");
+
 /// Delay-line allocation bound. Changing this reallocates on `initialize`, never in
 /// `process`.
 pub(crate) const MAX_DELAY_SECS: f32 = 2.0;

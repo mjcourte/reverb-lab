@@ -265,7 +265,7 @@ impl ClapPlugin for BitShopModulation {
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("Chorus, vibrato and flange over one swept delay, with up to four voices");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = Some(crate::SUPPORT_URL);
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::AudioEffect,
         ClapFeature::Stereo,

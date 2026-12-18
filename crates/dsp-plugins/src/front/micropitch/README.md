@@ -48,4 +48,4 @@ A detune that sits still is a comb the ear finds and holds on to, which is the w
 
 Slow is the setting. A wander over several seconds reads as two players; the same depth at a few hertz is vibrato, which is a different effect with a different name. The picture above the knobs is drawn from the same oscillator the audio runs through, so what it shows is what is heard (`dsp-core/src/effects/README.md`).
 
-`EVH` is the preset this was built for, and carries a cent at 0.18 Hz.
+`Wide Guitar` is the preset this was built for, and carries a cent at 0.18 Hz.
