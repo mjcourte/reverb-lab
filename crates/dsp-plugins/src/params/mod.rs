@@ -8,6 +8,8 @@
 //! | `output` | the blend, the channel menu, the post filters and the output level |
 //! | `output_mode` | Insert or Send, and what Insert had before Send |
 //! | `taps` | a tap engine: a line, its four-tap grid, its medium and its sweep |
+//! | `tremolo` | a tremolo's cycle: its rate, depth, offsets and shape |
+//! | `micropitch` | a micropitch's voices and the wobble they share |
 //! | `lab` | the whole set, as the Lab registers it |
 //! | `smoothing` | how fast a control is allowed to move |
 //!
@@ -22,12 +24,14 @@ mod dynamics;
 mod early;
 mod lab;
 mod late;
+mod micropitch;
 mod output;
 mod output_mode;
 mod smoothing;
 pub(crate) mod taps;
 #[cfg(test)]
 mod tests;
+mod tremolo;
 
 pub use dynamics::{DynamicsGroup, GateGroup, LimiterGroup};
 pub use early::{EarlyGroup, EarlyMixGroup, RoutingGroup};
@@ -35,9 +39,11 @@ pub use lab::LabParams;
 pub use late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
+pub use micropitch::MicropitchGroup;
 pub use output::OutputGroup;
 pub use output_mode::OutputMode;
 pub use taps::{TapCross, TapEngine, TapMedium, TapRefs, TapSweep};
+pub use tremolo::TremoloGroup;
 
 pub(crate) use output::{audible_halves, output_gain_param};
 pub(crate) use output_mode::SendTargets;

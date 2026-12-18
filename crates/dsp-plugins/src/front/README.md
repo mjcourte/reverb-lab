@@ -118,6 +118,8 @@ The Mega's panel went from 2212 points tall to 1646, and the two engines now sit
 
 **The Lab's early reflections are this pair.** The Lab drew a dual delay with a time a side, which is the pair with one tap a side, so its early stage became the two engines, one medium and one sweep, nested with the Mega's prefixes and drawn with its boxes. `lab/README.md` has what that cost.
 
+**The Tremolo's cycle and the Micropitch's voices are groups for the same reason.** The Lab is to draw both, so `TremoloGroup` and `MicropitchGroup` sit in `../params/` and each plugin nests its own without a prefix, keeping every id it shipped with. What stays on the plugin is what a standalone effect needs around the group and an insert in a chain does not: the Tremolo's medium, and each one's mix and output gain.
+
 ### The channel menu says what arrives, and nothing else
 
 Every delay panel carried a four-way menu answering three questions at once: sum the input, sum the output, keep the sides apart. Two of those are things the patch already decides. Measured one plugin at a time, by rendering the same impulse through every mode and taking the largest sample the output moves:

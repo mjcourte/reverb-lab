@@ -117,11 +117,11 @@ pub fn panel(
             // about the cycle itself.
             row.section("Bands", |ui| {
                 knobs(ui, |ui| {
-                    knob(ui, "Bands", &p.band_phase, setter);
+                    knob(ui, "Bands", &p.tremolo.band_phase, setter);
                     // One band and the crossover decides nothing, which the component
                     // makes literally true by never running the filter.
-                    let split = p.band_phase.value() > 0.0;
-                    knob_enabled(ui, "Split", &p.crossover, setter, split);
+                    let split = p.tremolo.band_phase.value() > 0.0;
+                    knob_enabled(ui, "Split", &p.tremolo.crossover, setter, split);
                 });
             });
             row.section("Medium", |ui| {
@@ -153,16 +153,23 @@ pub fn panel(
             let osc = Osc {
                 name: "Tremolo",
                 wave: Wave {
-                    shape: &p.shape,
-                    skew: &p.skew,
-                    bias: &p.bias,
-                    jitter: &p.jitter,
+                    shape: &p.tremolo.shape,
+                    skew: &p.tremolo.skew,
+                    bias: &p.tremolo.bias,
+                    jitter: &p.tremolo.jitter,
                 },
             };
             let side = |ui: &mut egui::Ui| {
-                knob(ui, "Depth", &p.depth, setter);
-                knob_switched(ui, "Rate", &p.rate, &p.rate_div, &p.sync, setter);
-                knob(ui, "Stereo", &p.stereo_phase, setter);
+                knob(ui, "Depth", &p.tremolo.depth, setter);
+                knob_switched(
+                    ui,
+                    "Rate",
+                    &p.tremolo.rate,
+                    &p.tremolo.rate_div,
+                    &p.tremolo.sync,
+                    setter,
+                );
+                knob(ui, "Stereo", &p.tremolo.stereo_phase, setter);
             };
             lfo_body(
                 ui,

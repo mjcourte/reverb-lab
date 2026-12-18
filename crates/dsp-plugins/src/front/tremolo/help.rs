@@ -1,17 +1,11 @@
 //! Hover text for the Tremolo's controls.
 //!
-//! `Tremolo` and the shape and rate beside it are also `TremGroup` in `params.rs`, which
-//! no panel offers; `Trem Phase` is that group's name for `Trem Stereo`.
+//! The cycle's controls are `TremoloGroup` in `../../params/tremolo.rs`, which a panel
+//! other than this one may nest; the text sits here because this is the panel they were
+//! written for.
 
 pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {
-        "Tremolo" => {
-            "Where the tremolo sits, and the two places are different devices. Input \
-             puts it in front of everything, so the dry you hear under the effects pulses \
-             with them, a tremolo pedal. Into Effects pulses only what the delay and the \
-             network are fed, leaving the dry steady underneath. At full wet the two are \
-             the same thing."
-        }
         "Trem Rate" => "How fast the level pulses.",
         "Trem Sync" => {
             "Take the rate from the host's tempo instead of the Rate knob. The knob then \
@@ -31,7 +25,7 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              one end, square at the other, sine in the middle. The square is steep rather \
              than instant, because a true one would click."
         }
-        "Trem Phase" | "Trem Stereo" => {
+        "Trem Stereo" => {
             "How far apart the two sides pulse. At zero both duck together, which is a \
              tremolo; half a turn puts them in opposition, which is an auto-pan."
         }

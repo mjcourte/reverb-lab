@@ -66,22 +66,25 @@ impl CycleSetting {
 pub fn cycle_setting(p: &TremoloParams) -> CycleSetting {
     CycleSetting {
         rate_hz: swept_rate_hz(
-            p.rate.value(),
-            p.rate_div.value(),
-            p.sync.value(),
+            p.tremolo.rate.value(),
+            p.tremolo.rate_div.value(),
+            p.tremolo.sync.value(),
             host_tempo(&p.tempo),
-            (p.rate.preview_plain(0.0), p.rate.preview_plain(1.0)),
+            (
+                p.tremolo.rate.preview_plain(0.0),
+                p.tremolo.rate.preview_plain(1.0),
+            ),
         ),
-        depth: p.depth.value(),
-        shape: p.shape.value(),
-        skew: p.skew.value(),
-        bias: p.bias.value(),
-        jitter: p.jitter.value(),
+        depth: p.tremolo.depth.value(),
+        shape: p.tremolo.shape.value(),
+        skew: p.tremolo.skew.value(),
+        bias: p.tremolo.bias.value(),
+        jitter: p.tremolo.jitter.value(),
         // Half a turn is the whole of this control's travel, so the divisor is a half
         // turn in degrees and not a whole one.
-        stereo_turns: p.stereo_phase.value() / (2.0 * HALF_TURN_DEGREES),
-        band_turns: p.band_phase.value() / (2.0 * HALF_TURN_DEGREES),
-        crossover_hz: p.crossover.value(),
+        stereo_turns: p.tremolo.stereo_phase.value() / (2.0 * HALF_TURN_DEGREES),
+        band_turns: p.tremolo.band_phase.value() / (2.0 * HALF_TURN_DEGREES),
+        crossover_hz: p.tremolo.crossover.value(),
         spine: p.medium.value().spine(p.character.value()),
     }
 }

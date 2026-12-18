@@ -61,16 +61,16 @@ impl Preset {
             setter.set_parameter(param, v);
             setter.end_set_parameter(param);
         };
-        set(&p.mod_depth, self.drift_cents);
-        set(&p.mod_rate, self.drift_hz);
-        set(&p.cents_1, self.cents[0]);
-        set(&p.cents_2, self.cents[1]);
-        set(&p.delay_1, self.delay_ms[0]);
-        set(&p.delay_2, self.delay_ms[1]);
-        set(&p.level_1, self.level[0]);
-        set(&p.level_2, self.level[1]);
-        set(&p.pan_1, self.pan[0]);
-        set(&p.pan_2, self.pan[1]);
+        set(&p.voices.mod_depth, self.drift_cents);
+        set(&p.voices.mod_rate, self.drift_hz);
+        set(&p.voices.cents_1, self.cents[0]);
+        set(&p.voices.cents_2, self.cents[1]);
+        set(&p.voices.delay_1, self.delay_ms[0]);
+        set(&p.voices.delay_2, self.delay_ms[1]);
+        set(&p.voices.level_1, self.level[0]);
+        set(&p.voices.level_2, self.level[1]);
+        set(&p.voices.pan_1, self.pan[0]);
+        set(&p.voices.pan_2, self.pan[1]);
         if !p.output_mode.is_send() {
             set(&p.mix, self.mix);
         }
@@ -80,14 +80,14 @@ impl Preset {
     /// since moved away from stops claiming to be the one in force.
     pub fn still_applies(&self, p: &MicropitchParams) -> bool {
         let same = |a: f32, b: f32| (a - b).abs() <= 1e-3 * b.abs().max(1.0);
-        same(p.cents_1.value(), self.cents[0])
-            && same(p.cents_2.value(), self.cents[1])
-            && same(p.delay_1.value(), self.delay_ms[0])
-            && same(p.delay_2.value(), self.delay_ms[1])
-            && same(p.level_1.value(), self.level[0])
-            && same(p.level_2.value(), self.level[1])
-            && same(p.pan_1.value(), self.pan[0])
-            && same(p.pan_2.value(), self.pan[1])
+        same(p.voices.cents_1.value(), self.cents[0])
+            && same(p.voices.cents_2.value(), self.cents[1])
+            && same(p.voices.delay_1.value(), self.delay_ms[0])
+            && same(p.voices.delay_2.value(), self.delay_ms[1])
+            && same(p.voices.level_1.value(), self.level[0])
+            && same(p.voices.level_2.value(), self.level[1])
+            && same(p.voices.pan_1.value(), self.pan[0])
+            && same(p.voices.pan_2.value(), self.pan[1])
             && (p.output_mode.is_send() || same(p.mix.value(), self.mix))
     }
 }
