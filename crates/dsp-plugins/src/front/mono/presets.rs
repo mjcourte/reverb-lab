@@ -139,11 +139,7 @@ impl Preset {
             (p.post_highpass.value(), self.post_hp_hz),
             (p.post_lowpass.value(), self.post_lp_hz),
         ];
-        if !scalars.iter().all(|&(now, want)| same(now, want)) {
-            return false;
-        }
-
-        true
+        scalars.iter().all(|&(now, want)| same(now, want))
     }
 }
 

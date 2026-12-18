@@ -342,9 +342,9 @@ fn circulating_walks_the_field_instead_of_decaying_in_place() {
     assert_eq!(s.tap_spread, 1.0, "the taps are not placing themselves");
 
     // Every tap feeding the loop is the whole of it.
-    for k in 0..s.tap_count {
+    for (k, tap) in s.taps[..s.tap_count].iter().enumerate() {
         assert!(
-            s.taps[k].send > 0.0,
+            tap.send > 0.0,
             "tap {k} is heard but sends nothing, so the loop cannot re-place it"
         );
     }

@@ -139,12 +139,11 @@ impl Hysteresis {
         let width = MAX_WIDTH * self.amount;
         let band = width * self.env[ch].follow(x);
         let mut sum = 0.0f32;
-        for i in 0..PLAY {
+        for (i, s) in self.state[ch].iter_mut().enumerate() {
             let r = band * hysteron(i);
             // The play operator: the state is dragged to stay within `r` of the input and
             // otherwise stands exactly still. Two compares, no branch worth predicting,
             // and the standing still is the memory.
-            let s = &mut self.state[ch][i];
             // `max`/`min` rather than `clamp`, which carries a panic on a reversed
             // range and this block runs inside `process`.
             *s = s.max(x - r).min(x + r);

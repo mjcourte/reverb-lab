@@ -397,8 +397,8 @@ fn no_diffuser_delay_ever_drops_below_the_interpolating_bound() {
             let g = k as f32 * MAX_DIFFUSION / 80.0;
             rev.set_diffusion(g);
             rev.set_input_diffusion(g);
-            for i in 0..rev.n {
-                for (d, ap) in rev.lines[i].diffusers.iter().enumerate() {
+            for (i, line) in rev.lines[..rev.n].iter().enumerate() {
+                for (d, ap) in line.diffusers.iter().enumerate() {
                     assert!(
                         ap.delay() >= MIN_INTERPOLATED_DELAY,
                         "size {size} line {i} diffuser {d} at g={g:.3}: {} is under the bound",

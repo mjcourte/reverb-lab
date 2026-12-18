@@ -763,9 +763,8 @@ impl StereoDelay {
             // (`README.md`).
             let (mut f0, mut f1) = (f0, f1);
             if diffusing {
-                for ch in 0..2 {
-                    let f = if ch == 0 { &mut f0 } else { &mut f1 };
-                    for ap in &mut self.diffusers[ch] {
+                for (f, diffusers) in [&mut f0, &mut f1].into_iter().zip(&mut self.diffusers) {
+                    for ap in diffusers {
                         *f = ap.process(*f);
                     }
                 }

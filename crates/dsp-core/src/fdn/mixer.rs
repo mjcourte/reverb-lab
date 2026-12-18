@@ -354,22 +354,24 @@ impl Mixer {
         let m = n / g;
         let t = self.ring_amount;
         self.a = [[0.0; MAX_LINES]; MAX_LINES];
-        for i in n..MAX_LINES {
-            self.a[i][i] = 1.0;
+        for (i, row) in self.a.iter_mut().enumerate().skip(n) {
+            row[i] = 1.0;
         }
 
         // Exact fast paths at the ends, so "off" and "full" are bit-exact rather than
         // merely very close, and the common case costs no trigonometry.
         if t == 0.0 {
-            for i in 0..n {
-                self.a[i][i] = 1.0;
+            for (i, row) in self.a.iter_mut().enumerate().take(n) {
+                row[i] = 1.0;
             }
             return;
         }
         if t == 1.0 {
             // Shift by `g`: the strided permutation, whose cycles are the rings. The
             // wrap-around entry carries the sign that makes the even-length ring
-            // continuously reachable, matching what cycle_power approaches.
+            // continuously reachable, matching what cycle_power approaches. Indexed
+            // rather than iterated, because each pass writes a different row.
+            #[allow(clippy::needless_range_loop)]
             for i in 0..n {
                 let to = (i + g) % n;
                 // Wrapping means leaving the end of a ring and returning to its start.
