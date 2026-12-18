@@ -130,7 +130,7 @@ impl Plugin for BitShopFlutter {
             *it.next().unwrap() = out_l;
             *it.next().unwrap() = out_r;
         }
-        p.meters.feed(
+        p.meters.output.feed(
             peak,
             self.comp.gain_reduction_db(),
             frames,

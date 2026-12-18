@@ -4,11 +4,11 @@ use super::params::MegaParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_enabled, knob_row, knobs, meter, picker, preset_menu, section_row, title,
-    user_bank_row, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
+    chrome, knob, knob_enabled, knob_row, knobs, meter, meter_pair, picker, preset_menu,
+    section_row, title, user_bank_row, Detector, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
 };
 use crate::front::multitap::{engine_box, engine_medium, engine_mod, publish_engine_time};
-use crate::meters::BALANCE_RANGE_DB;
+use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -90,6 +90,20 @@ pub fn panel(
                         let ducking = p.duck_amount.value() > 0.0;
                         knob_enabled(ui, "Threshold", &p.duck_threshold, setter, ducking);
                         knob_enabled(ui, "Release", &p.duck_release, setter, ducking);
+                        // The fourth cell of the row the knobs sit in, because what it
+                        // reports is what they set. The key reads whether or not Duck is
+                        // up, so it is not greyed with the two that are.
+                        meter_pair(
+                            ui,
+                            &Detector {
+                                label: "Duck",
+                                key_db: p.meters.duck.level_db(),
+                                key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                                threshold_db: p.duck_threshold.value(),
+                                reduction_db: p.meters.duck.reduction_db(),
+                                gr_window: (GR_FLOOR_DB, 0.0),
+                            },
+                        );
                     });
                 });
 

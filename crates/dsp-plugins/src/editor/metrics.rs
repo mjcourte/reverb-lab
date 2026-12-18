@@ -212,7 +212,7 @@ pub(super) const fn taller(a: f32, b: f32) -> f32 {
 /// `knobs` block wraps on its own: two groups of two are two rows, not one. Only the last
 /// column carries the Notes block, and every selector is one row.
 pub(super) const COLUMN_ROWS: [f32; 3] = [1.0, 4.0, 0.0];
-pub(super) const COLUMN_KNOB_ROWS: [f32; 3] = [3.0, 4.0, 0.0];
+pub(super) const COLUMN_KNOB_ROWS: [f32; 3] = [4.0, 4.0, 0.0];
 pub(super) const COLUMN_GROUP_ROWS: [f32; 3] = [2.0, 1.0, 4.0];
 pub(super) const COLUMN_HEADINGS: [f32; 3] = [3.0, 3.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
@@ -325,7 +325,8 @@ mod tests {
             // Each `knobs(` opens a group that wraps on its own, so the group's knobs
             // are tallied and turned into rows when the next group or column starts.
             // `monitor_row(` is matched above and `knobs(` below, so neither can be
-            // taken for a `knob(`.
+            // taken for a `knob(`. A `meter_pair(` is a cell in the run like any other,
+            // and a bar that the counter could not see would be a row the model is short.
             if body.starts_with("knobs(") {
                 flush(
                     &mut knob_rows,
@@ -336,7 +337,10 @@ mod tests {
                 );
             } else if body.starts_with("group(") {
                 captioned = true;
-            } else if body.starts_with("knob(") || body.starts_with("dual_knob(") {
+            } else if body.starts_with("knob(")
+                || body.starts_with("dual_knob(")
+                || body.starts_with("meter_pair(")
+            {
                 group += 1;
             }
         }

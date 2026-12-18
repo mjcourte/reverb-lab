@@ -134,6 +134,15 @@ impl Dynamics {
         self.gain
     }
 
+    /// What the detector is hearing, as a linear amplitude, for a meter.
+    ///
+    /// The key the threshold is compared against, so a panel drawing this beside the
+    /// threshold is showing the comparison the ducker itself makes.
+    #[inline]
+    pub fn key_level(&self) -> f32 {
+        self.detector.value()
+    }
+
     /// Duck one stereo sample of wet, keyed on one stereo sample of dry.
     ///
     /// The detector is the key pair's peak and the gain is shared, as everywhere else
@@ -141,12 +150,15 @@ impl Dynamics {
     /// louder.
     #[inline]
     pub fn process_sample(&mut self, l: f32, r: f32, key_l: f32, key_r: f32) -> (f32, f32) {
+        let env = self.detector.follow(key_l.abs().max(key_r.abs()));
+
+        // The bypass stops at the gain, not at the detector, as the gate's does and for
+        // the reason given there: the key is what a threshold is set against.
         if self.amount_db <= BYPASS_AMOUNT_DB && self.swell <= 0.0 {
             self.gain = 1.0;
             self.decay_scale = 1.0;
             return (l, r);
         }
-        let env = self.detector.follow(key_l.abs().max(key_r.abs()));
         let over = lin_to_db(env) - self.threshold_db;
 
         // Clamped at both ends: below the threshold there is nothing to duck, and above
@@ -204,6 +216,25 @@ mod tests {
     }
 
     /// Half way up is half the duck, which is what makes the control predictable.
+    /// A bypassed ducker still hears, for the gate's reason and tested the gate's way.
+    #[test]
+    fn the_key_still_reads_while_the_ducker_is_bypassed() {
+        let mut d = ducker(-30.0, BYPASS_AMOUNT_DB);
+        let level = db_to_lin(-12.0);
+        for k in 0..(SR as usize / 10) {
+            let s = if k % 2 == 0 { level } else { -level };
+            let (l, r) = d.process_sample(s, -s, s, -s);
+            assert_eq!((l, r), (s, -s), "a bypassed ducker touched the wet");
+        }
+        let key_db = lin_to_db(d.key_level());
+        assert!(
+            (key_db + 12.0).abs() < 0.5,
+            "the key read {key_db} dB where the source was at -12 dB"
+        );
+        assert_eq!(d.gain(), 1.0);
+        assert_eq!(d.decay_scale(), 1.0);
+    }
+
     #[test]
     fn the_duck_tracks_the_key_between_the_threshold_and_full_depth() {
         let mut d = ducker(-40.0, 12.0);

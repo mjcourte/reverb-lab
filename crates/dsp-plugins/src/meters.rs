@@ -1,10 +1,16 @@
 //! What the audio thread tells a panel about the sound going past it.
 //!
-//! Three numbers, all in decibels: the level leaving the plugin, the gain reduction its
-//! dynamics are applying, and how far the level leaving sits from the level arriving.
-//! None is a parameter. Nothing sets them, no host automates them, and a saved patch does
-//! not carry them, so they travel beside the parameters in an `Arc` of their own rather
-//! than inside them, the way the editor's own state does.
+//! Everything here is in decibels and none of it is a parameter. Nothing sets these,
+//! no host automates them, and a saved patch does not carry them, so they travel beside
+//! the parameters in an `Arc` of their own rather than inside them, the way the editor's
+//! own state does.
+//!
+//! A [`Pair`] is a level and the reduction over it, which is the shape every device that
+//! moves gain reports in: the output and its compressor, the gate, the ducker. One
+//! implementation of the ballistics, three of them in a [`Meters`], and
+//! [`editor::meter_pair`](crate::editor) draws one. A gate and a ducker report the key
+//! their detector heard rather than a level leaving, because the key is what their
+//! threshold is compared against.
 //!
 //! `editor/README.md` is why this is not a parameter, and why the ballistics are here.
 //!
@@ -19,7 +25,7 @@
 //! the thing being metered. The fall rates are the only invention in the file, and they are
 //! the two constants below.
 //!
-//! The third reading is a different kind of number and [`Balance`] is what makes it: not a
+//! The balance is a different kind of number and [`Balance`] is what makes it: not a
 //! level but the difference between two of them, taken through the A-weighting curve on
 //! both sides so that a wet signal is compared with the source the way it would be heard.
 //! The window, the gate and the hold are inventions in the same sense the fall rates are,
@@ -49,6 +55,15 @@ pub const METER_CEILING_DB: f32 = 6.0;
 /// Slow enough to read a peak that lasted one block, fast enough that the bar is following
 /// the music rather than trailing it.
 const FALL_DB_PER_SEC: f32 = 24.0;
+
+/// How deep a gain reduction bar reads before it pins.
+///
+/// Twenty-four decibels is the ducker's own Amount maximum, and it is past where a
+/// compressor is being used as a compressor and into where it is being used as an effect,
+/// so on either bar the floor is a statement rather than a scale that ran out. The gate
+/// reads against [`METER_FLOOR_DB`] instead: its Range reaches 80 dB, and a window of
+/// twenty-four would be pinned at the default forty.
+pub const GR_FLOOR_DB: f32 = -24.0;
 
 /// How far either way the balance bar reads before it pins.
 ///
@@ -94,15 +109,96 @@ fn db(amplitude: f32) -> f32 {
     20.0 * amplitude.abs().max(1e-9).log10()
 }
 
-/// The two readings a panel draws, written by the audio thread and read by the editor.
+/// A level and the reduction over it, written by the audio thread and read by the editor.
 ///
-/// Relaxed ordering throughout: each number stands alone, and nothing is published *with*
-/// them, and a panel that drew a level from one block and a reduction from the next would
-/// be showing what it would have shown a frame later anyway.
+/// Relaxed ordering: each number stands alone, nothing is published *with* it, and a panel
+/// that drew a level from one block and a reduction from the next would be showing what it
+/// would have shown a frame later anyway.
 #[derive(Debug)]
-pub struct Meters {
+pub struct Pair {
     level_db: AtomicU32,
     reduction_db: AtomicU32,
+}
+
+impl Default for Pair {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Pair {
+    /// At rest: silence, and nothing being taken off.
+    pub fn new() -> Self {
+        Self {
+            level_db: AtomicU32::new(METER_FLOOR_DB.to_bits()),
+            reduction_db: AtomicU32::new(0f32.to_bits()),
+        }
+    }
+
+    /// Back to rest, for `reset` and for a plugin that has just been handed a new sample
+    /// rate: the bars should not still be holding the last session's peak.
+    pub fn reset(&self) {
+        self.level_db
+            .store(METER_FLOOR_DB.to_bits(), Ordering::Relaxed);
+        self.reduction_db.store(0f32.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Hand over one block: a linear amplitude, the reduction in force at the end of it,
+    /// and how long it was.
+    ///
+    /// The amplitude is the block's peak for an output and the detector's envelope for a
+    /// gate or a ducker. The reduction is already decibels at or below zero, which is what
+    /// [`dsp_core::Compressor::gain_reduction_db`] reports and what `lin_to_db` of a
+    /// gate's gain comes to. Both rise at once and fall by the elapsed time, so a block of
+    /// any length leaves the bars where a block of another length would have.
+    pub fn feed(&self, amplitude: f32, reduction_db: f32, frames: usize, sample_rate: f32) {
+        let seconds = if sample_rate > 0.0 {
+            frames as f32 / sample_rate
+        } else {
+            0.0
+        };
+
+        let fallen = self.level_db() - FALL_DB_PER_SEC * seconds;
+        let level = db(amplitude)
+            .max(fallen)
+            .clamp(METER_FLOOR_DB, METER_CEILING_DB);
+        self.level_db.store(level.to_bits(), Ordering::Relaxed);
+
+        // `min` because reduction is negative: deeper is further down, and recovery walks
+        // back up towards nothing.
+        let recovered = self.reduction_db() + RECOVER_DB_PER_SEC * seconds;
+        let reduction = reduction_db
+            .min(0.0)
+            .min(recovered.min(0.0))
+            .max(METER_FLOOR_DB);
+        self.reduction_db
+            .store(reduction.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The level, in decibels at or below [`METER_CEILING_DB`].
+    pub fn level_db(&self) -> f32 {
+        f32::from_bits(self.level_db.load(Ordering::Relaxed))
+    }
+
+    /// The gain reduction in force, in decibels at or below zero.
+    pub fn reduction_db(&self) -> f32 {
+        f32::from_bits(self.reduction_db.load(Ordering::Relaxed))
+    }
+}
+
+/// Every reading one plugin instance publishes.
+///
+/// Three pairs and a difference. A front end draws whichever of them its panel has a
+/// device for and leaves the rest at rest, which costs the four atomics it does not use
+/// and keeps one shape for every plugin in the suite.
+#[derive(Debug)]
+pub struct Meters {
+    /// What leaves the plugin, and what its compressor is taking off.
+    pub output: Pair,
+    /// What the gate's detector hears, and how far the gate has shut.
+    pub gate: Pair,
+    /// What the ducker's detector hears, and how far the wet has stepped back.
+    pub duck: Pair,
     balance_db: AtomicU32,
 }
 
@@ -120,58 +216,19 @@ impl Meters {
     /// widget draws the absence as an empty bar.
     pub fn new() -> Self {
         Self {
-            level_db: AtomicU32::new(METER_FLOOR_DB.to_bits()),
-            reduction_db: AtomicU32::new(0f32.to_bits()),
+            output: Pair::new(),
+            gate: Pair::new(),
+            duck: Pair::new(),
             balance_db: AtomicU32::new(f32::NAN.to_bits()),
         }
     }
 
-    /// Back to rest, for `reset` and for a plugin that has just been handed a new sample
-    /// rate: the bars should not still be holding the last session's peak.
+    /// Back to rest, every bar of it.
     pub fn reset(&self) {
-        self.level_db
-            .store(METER_FLOOR_DB.to_bits(), Ordering::Relaxed);
-        self.reduction_db.store(0f32.to_bits(), Ordering::Relaxed);
+        self.output.reset();
+        self.gate.reset();
+        self.duck.reset();
         self.balance_db.store(f32::NAN.to_bits(), Ordering::Relaxed);
-    }
-
-    /// Hand over one block: its peak amplitude, the reduction in force at the end of it,
-    /// and how long it was.
-    ///
-    /// The peak is linear and the reduction is already decibels at or below zero, which is
-    /// what [`dsp_core::Compressor::gain_reduction_db`] reports. Both rise at once and fall
-    /// by the elapsed time, so a block of any length leaves the bars where a block of
-    /// another length would have.
-    pub fn feed(&self, peak: f32, reduction_db: f32, frames: usize, sample_rate: f32) {
-        let seconds = if sample_rate > 0.0 {
-            frames as f32 / sample_rate
-        } else {
-            0.0
-        };
-
-        let fallen = self.level_db() - FALL_DB_PER_SEC * seconds;
-        let level = db(peak).max(fallen).clamp(METER_FLOOR_DB, METER_CEILING_DB);
-        self.level_db.store(level.to_bits(), Ordering::Relaxed);
-
-        // `min` because reduction is negative: deeper is further down, and recovery walks
-        // back up towards nothing.
-        let recovered = self.reduction_db() + RECOVER_DB_PER_SEC * seconds;
-        let reduction = reduction_db
-            .min(0.0)
-            .min(recovered.min(0.0))
-            .max(METER_FLOOR_DB);
-        self.reduction_db
-            .store(reduction.to_bits(), Ordering::Relaxed);
-    }
-
-    /// The level leaving the plugin, in decibels at or below [`METER_CEILING_DB`].
-    pub fn level_db(&self) -> f32 {
-        f32::from_bits(self.level_db.load(Ordering::Relaxed))
-    }
-
-    /// The gain reduction in force, in decibels at or below zero.
-    pub fn reduction_db(&self) -> f32 {
-        f32::from_bits(self.reduction_db.load(Ordering::Relaxed))
     }
 
     /// How far the level leaving sits from the level arriving, in decibels, or NaN while
@@ -277,7 +334,7 @@ mod tests {
     /// a level the signal never reached, and the one reading anybody checks is the top.
     #[test]
     fn a_peak_arrives_whole() {
-        let m = Meters::new();
+        let m = Pair::new();
         m.feed(1.0, 0.0, FRAMES, SR);
         assert!(
             (m.level_db() - 0.0).abs() < 0.01,
@@ -289,7 +346,7 @@ mod tests {
     /// Silence empties the bar at the stated rate rather than at once.
     #[test]
     fn the_level_falls_at_the_rate_it_claims() {
-        let m = Meters::new();
+        let m = Pair::new();
         m.feed(1.0, 0.0, FRAMES, SR);
         // A tenth of a second of silence, ten blocks of it.
         for _ in 0..10 {
@@ -306,7 +363,7 @@ mod tests {
     /// The bar stops at the floor instead of running off down the number line.
     #[test]
     fn the_level_rests_on_the_floor() {
-        let m = Meters::new();
+        let m = Pair::new();
         for _ in 0..1_000 {
             m.feed(0.0, 0.0, FRAMES, SR);
         }
@@ -316,7 +373,7 @@ mod tests {
     /// Clipping is visible rather than pinned out of sight.
     #[test]
     fn a_level_over_full_scale_still_reads_over() {
-        let m = Meters::new();
+        let m = Pair::new();
         m.feed(4.0, 0.0, FRAMES, SR);
         assert!(
             m.level_db() > 0.0,
@@ -329,7 +386,7 @@ mod tests {
     /// Reduction deepens at once and lets go over time, and never reads as a boost.
     #[test]
     fn reduction_deepens_at_once_and_lets_go_slowly() {
-        let m = Meters::new();
+        let m = Pair::new();
         m.feed(0.5, -12.0, FRAMES, SR);
         assert!((m.reduction_db() + 12.0).abs() < 0.01);
 
@@ -352,7 +409,7 @@ mod tests {
     /// claiming the compressor was adding gain at the detector, which it is not.
     #[test]
     fn reduction_never_reads_above_nothing() {
-        let m = Meters::new();
+        let m = Pair::new();
         m.feed(1.0, 6.0, FRAMES, SR);
         assert_eq!(m.reduction_db(), 0.0);
     }
@@ -363,11 +420,11 @@ mod tests {
     /// as at 512 would be reporting the buffer setting.
     #[test]
     fn the_block_size_is_not_on_the_bar() {
-        let long = Meters::new();
+        let long = Pair::new();
         long.feed(1.0, 0.0, FRAMES, SR);
         long.feed(0.0, 0.0, FRAMES, SR);
 
-        let short = Meters::new();
+        let short = Pair::new();
         short.feed(1.0, 0.0, FRAMES, SR);
         short.feed(0.0, 0.0, FRAMES / 2, SR);
         short.feed(0.0, 0.0, FRAMES / 2, SR);
@@ -380,18 +437,38 @@ mod tests {
         );
     }
 
-    /// Reset is rest, not whatever was on the bar.
+    /// Reset is rest, on every bar a plugin has rather than on the one it draws first.
     #[test]
-    fn reset_puts_both_bars_back() {
+    fn reset_puts_every_bar_back() {
         let m = Meters::new();
-        m.feed(1.0, -9.0, FRAMES, SR);
+        for pair in [&m.output, &m.gate, &m.duck] {
+            pair.feed(1.0, -9.0, FRAMES, SR);
+        }
         m.reset();
-        assert_eq!(m.level_db(), METER_FLOOR_DB);
-        assert_eq!(m.reduction_db(), 0.0);
+        for pair in [&m.output, &m.gate, &m.duck] {
+            assert_eq!(pair.level_db(), METER_FLOOR_DB);
+            assert_eq!(pair.reduction_db(), 0.0);
+        }
         assert!(
             m.balance_db().is_nan(),
             "a reset meter has measured nothing"
         );
+    }
+
+    /// One device's bars are its own.
+    ///
+    /// Three pairs of the same type in one struct is three chances to write the gate's
+    /// reduction into the ducker's bar, and a panel drawing both would show the same
+    /// picture twice without ever looking wrong.
+    #[test]
+    fn each_device_writes_only_its_own_pair() {
+        let m = Meters::new();
+        m.gate.feed(0.5, -9.0, FRAMES, SR);
+        assert!((m.gate.reduction_db() + 9.0).abs() < 0.01);
+        assert_eq!(m.duck.reduction_db(), 0.0, "the gate wrote the duck's bar");
+        assert_eq!(m.output.reduction_db(), 0.0, "the gate wrote the output's");
+        assert_eq!(m.duck.level_db(), METER_FLOOR_DB);
+        assert_eq!(m.output.level_db(), METER_FLOOR_DB);
     }
 
     /// Nothing has played, so there is no balance to report.

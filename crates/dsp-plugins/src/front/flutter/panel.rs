@@ -8,7 +8,7 @@ use crate::editor::{
     scope, section, section_row, title, user_bank_row, MeterOrigin, Scope, Trace, UserBank,
     PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
-use crate::meters::{BALANCE_RANGE_DB, METER_CEILING_DB, METER_FLOOR_DB};
+use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -116,14 +116,14 @@ pub fn panel(
                     meter(
                         ui,
                         "Out",
-                        p.meters.level_db(),
+                        p.meters.output.level_db(),
                         (METER_FLOOR_DB, METER_CEILING_DB),
                         MeterOrigin::Bottom,
                     );
                     meter(
                         ui,
                         "Reduction",
-                        p.meters.reduction_db(),
+                        p.meters.output.reduction_db(),
                         (GR_FLOOR_DB, 0.0),
                         MeterOrigin::Top,
                     );
@@ -211,14 +211,6 @@ pub fn panel(
         });
     })
 }
-
-/// How deep the reduction bar goes.
-///
-/// Twenty-four decibels is past where this compressor is being used as a compressor and
-/// into where it is being used as an effect, so a bar on the floor is a statement rather
-/// than a scale that ran out. The level bar keeps the meter module\x27s own floor, which is a
-/// level and not a reduction.
-const GR_FLOOR_DB: f32 = -24.0;
 
 const SCOPE_WIDTH: f32 = 300.0;
 

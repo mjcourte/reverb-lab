@@ -109,3 +109,12 @@ One follower, one threshold and one release, with two outputs: a gain on the wet
 Swell is set per block, like matrix modulation, because `set_t60` recomputes every line's gain and a swell is orders of magnitude slower than a block. The decay scale is floored at `MIN_DECAY_SCALE`, because a decay of zero is not a reverb with a short tail: the network stops ringing and the swell has nothing to open out into.
 
 Threshold and Release are shared, so the two effects recover together. Splitting the release is the cheap half if play-testing wants them apart, and the detector would still be shared; nothing here is built on them being one number.
+
+### The bypass stops at the gain, so a bypassed detector still hears
+
+`Gate::process_sample` and `Dynamics::process_sample` follow their key before they decide whether they are in circuit, and only the gain is skipped. Both ship at their bypass, Ratio 1:1 and Amount 0 dB, so the state a player meets first is the one in which the key is most worth reading: a threshold is set by watching the key against it, and a detector that returned early would leave the panel's bars dead until the device was already engaged.
+
+The output is untouched either way, which `the_key_still_reads_while_the_gate_is_bypassed` pins by asserting equality on every sample it feeds, and `a_ratio_of_one_passes_everything_untouched` already did. What it costs is one `abs`, one compare and a multiply-add per sample on an instance using neither device. `--bin gate` prints every figure it printed before, to the digit, which is what says the change reached the gain path and nothing else.
+
+The open and hold state is left where it stood while the ratio is down. There is nothing to hold open, and a gate that spent the bypass counting a hold would arrive at its first engaged sample mid-count.
+
