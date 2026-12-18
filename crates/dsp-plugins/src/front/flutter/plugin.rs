@@ -111,18 +111,15 @@ impl Plugin for BitShopFlutter {
 
         let mut frames = 0usize;
         for mut frame in buffer.iter_samples() {
-            let (l, r) = {
-                let mut it = frame.iter_mut();
-                let l = it.next().unwrap();
-                let r = it.next().unwrap();
-                (*l, *r)
+            let mut channels = frame.iter_mut();
+            let (Some(l), Some(r)) = (channels.next(), channels.next()) else {
+                continue;
             };
-            let (wl, wr) = self.comp.process_sample(l, r);
+            let (wl, wr) = self.comp.process_sample(*l, *r);
             let gain = p.output_gain.smoothed.next();
             frames += 1;
-            let mut it = frame.iter_mut();
-            *it.next().unwrap() = wl * gain;
-            *it.next().unwrap() = wr * gain;
+            *l = wl * gain;
+            *r = wr * gain;
         }
         // What the detector heard and the reduction in force when the block ends. The
         // reduction is the compressor's own, before Mix puts the dry back.

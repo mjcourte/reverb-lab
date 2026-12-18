@@ -7,23 +7,17 @@ edition = "2021"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 
-# Tests that render audio are built optimised. `debug-assertions` and `overflow-checks` are
-# profile settings of their own and stay on, so this buys speed without buying back any of
-# the checks.
-#
-# It also narrows a gap worth narrowing. LLVM contracts `a*b+c` into one `fma` once the
-# target has FMA, and `.cargo/config.toml` says it does, so an optimised build's last bits
-# differ from an unoptimised one's. Release is what ships; a tolerance tuned against
-# opt-level 0 was tuned against arithmetic nobody runs.
+# Tests that render audio are built optimised, and `debug-assertions` and
+# `overflow-checks` stay on. LLVM contracts `a*b+c` into one `fma` only when optimising, so
+# this is also what tunes a tolerance against the arithmetic that ships.
 [profile.test]
 opt-level = 2
 # Line numbers in a backtrace, without the full debug info's link cost.
 debug = 1
 
-# This is the line that matters, and not the one above. `dsp-core`'s own tests are mostly
-# tables and structure, so optimising them changes little; the tests that render through
-# the engine are the plugin's, which reach the core as a dependency, and a dependency is
-# built under the dev profile however the test profile is set.
+# The line that matters most: the tests that render through the engine are the plugin's,
+# which reach the core as a dependency, and a dependency is built under the dev profile
+# however the test profile is set.
 [profile.dev.package.dsp-core]
 opt-level = 2
 
@@ -45,16 +39,8 @@ panic = "unwind"
 
 # The profile `cargo xtask` itself builds with.
 #
-# Not `release`, which it used to share with the bundle, and the sharing was the problem:
-# the two link the same crates differently, so a bundle invalidated the render tool and
-# the next `cargo xtask render` paid a full relink. Measured at 2m14s for a render with no
-# source change at all, against 0.6s once nothing had invalidated it. Editing a file the
-# editor is drawn from and rendering it went from about 2m30s to 16s.
-#
-# Fat LTO over a binary that links the whole GUI stack is what makes that relink expensive,
-# and nothing about a developer tool needs it: this is a picture of a panel, not a plugin
-# anyone runs in a host. `opt-level` stays at 3 so that drawing and PNG encoding are not
-# the new slow part.
+# Not `release`: sharing that with the bundle makes each invalidate the other, and every
+# render then pays a fat-LTO relink of the whole GUI stack.
 #
 # The name is not `render` on purpose. Cargo puts a profile's artifacts in `target/<name>`,
 # and `cargo xtask render` writes its PNGs to `target/render`.

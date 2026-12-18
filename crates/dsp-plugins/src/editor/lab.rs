@@ -497,9 +497,9 @@ fn region_row(ui: &mut egui::Ui, p: &LabParams) {
 pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
     create_egui_editor(
         params.editor_state.clone(),
-        // The adapter no longer repaints every frame on its own. This is how a repaint is
-        // asked for, and host-side parameter changes arrive through the poll timer, so an
-        // idle editor is no longer burning a core redrawing an unchanged window.
+        // The adapter does not repaint every frame on its own, so an idle editor costs
+        // nothing. This is how a repaint is asked for, and host-side parameter changes
+        // arrive through the poll timer.
         RepaintNotifier::new(),
         // Resizability has to be asked for now. The adapter defaults to
         // `ResizeHint::NON_RESIZABLE` to match the old fixed-size behaviour, which was

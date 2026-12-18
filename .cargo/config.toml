@@ -1,15 +1,10 @@
 # Two build targets: 64-bit x86 and aarch64.
 #
-# The level is named per architecture and not in `[build]`, which would apply it to every
-# target at once. On aarch64 that was not merely ignored: rustc dropped to a default CPU
-# with NEON off, which is not a valid AArch64 float ABI, so every f32 crossing a call
-# boundary came back wrong and the suite failed in the shape of zeroes and failed fits
-# rather than in the shape of a bug. Building here no longer needs `RUSTFLAGS=""`.
+# The level is named per architecture and not in `[build]`, which applies it to every
+# target at once. An x86 level on aarch64 drops rustc to a CPU with NEON off, which is not
+# a valid float ABI, and every f32 crossing a call boundary comes back wrong.
 #
-# `x86-64-v3` is AVX2 and FMA, which any CPU from about 2015 carries, and is explicit
-# rather than `target-cpu=native`: native does not travel. A native build on an AVX-512
-# host emits AVX-512, and a Comet Lake CPU without it died on `vcvtusi2ss` inside half a
-# minute of loading the plugin. ADR-0025.
+# `x86-64-v3` is AVX2 and FMA. Never `target-cpu=native`, which does not travel: ADR-0025.
 [target.'cfg(target_arch = "x86_64")']
 rustflags = ["-C", "target-cpu=x86-64-v3"]
 
@@ -23,5 +18,5 @@ rustflags = []
 xtask = "run --package xtask --profile xtask --"
 # Every test lives in a lib, so this is the whole suite. Plain `cargo test --workspace`
 # runs the same tests and additionally builds a libtest harness for each of the measure
-# crate's twenty-seven bins, none of which holds one.
+# crate's bins, none of which holds one.
 t = "test --workspace --lib"

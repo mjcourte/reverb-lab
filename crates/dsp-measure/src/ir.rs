@@ -158,3 +158,68 @@ pub fn capture_noise(
         sample_rate,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DELAY: usize = 37;
+
+    /// The left late by [`DELAY`] samples and the right at half level and at once.
+    #[derive(Default)]
+    struct Late {
+        held: std::collections::VecDeque<f32>,
+    }
+
+    impl StereoProcessor for Late {
+        fn prepare(&mut self, _sample_rate: f32, _max_block: usize) {}
+
+        fn reset(&mut self) {
+            self.held = vec![0.0; DELAY].into();
+        }
+
+        fn process(&mut self, in_l: &[f32], in_r: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
+            for k in 0..in_l.len() {
+                self.held.push_back(in_l[k]);
+                out_l[k] = self.held.pop_front().unwrap();
+                out_r[k] = in_r[k] * 0.5;
+            }
+        }
+    }
+
+    /// Each channel lands where it was put, whatever block the capture runs in.
+    ///
+    /// A block shorter than the delay, one longer, and one that does not divide the
+    /// length, so the last chunk is a partial one.
+    #[test]
+    fn a_capture_is_the_response_whatever_the_block() {
+        for block in [1, 16, 64, 333] {
+            let ir = capture_ir(&mut Late::default(), 48_000.0, 0.01, block);
+            assert_eq!(ir.len(), 480, "block {block}");
+            assert!((ir.duration_secs() - 0.01).abs() < 1e-6);
+            assert_eq!(ir.peak(), 1.0);
+            for k in 0..ir.len() {
+                let left = if k == DELAY { 1.0 } else { 0.0 };
+                let right = if k == 0 { 0.5 } else { 0.0 };
+                assert_eq!((ir.left[k], ir.right[k]), (left, right), "{block}: {k}");
+            }
+        }
+    }
+
+    /// Same burst every run, centred, and filling the range it is stated to.
+    #[test]
+    fn the_burst_repeats_and_is_the_uniform_noise_it_says() {
+        let burst = noise_burst(48_000.0, 1.0);
+        assert_eq!(burst.len(), 48_000);
+        assert_eq!(burst, noise_burst(48_000.0, 1.0));
+
+        let n = burst.len() as f32;
+        let mean = burst.iter().sum::<f32>() / n;
+        let rms = (burst.iter().map(|x| x * x).sum::<f32>() / n).sqrt();
+        assert!(mean.abs() < 0.005, "offset {mean}");
+        // Uniform noise of peak `p` has an RMS of `p / sqrt(3)`.
+        let want = BURST_PEAK / 3f32.sqrt();
+        assert!((rms - want).abs() / want < 0.02, "{rms} against {want}");
+        assert!(burst.iter().all(|x| x.abs() <= BURST_PEAK));
+    }
+}

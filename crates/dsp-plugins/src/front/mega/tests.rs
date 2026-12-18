@@ -179,7 +179,7 @@ fn one_medium_and_one_sweep_reach_both_engines() {
     }
 }
 
-/// `Near and Far` is still near against far, now that the medium is shared.
+/// `Near and Far` is near against far, though the two engines share a medium.
 ///
 /// The distinction is bought once, by the per-engine damping, so this checks that it
 /// carries: a bright figure in front of a dark one is a damping cutoff, not a device.

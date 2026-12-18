@@ -158,4 +158,59 @@ mod tests {
         let edc = schroeder_edc(&vec![0.0; 1000]);
         assert!(decay(&edc, 48_000.0).is_none());
     }
+
+    /// Two bands decaying at different rates each read back as their own.
+    ///
+    /// This is the whole reason a decay is quoted per band (ADR-0023). The tones are six
+    /// octaves apart, so what one leaks into the other's band stays under the fit.
+    #[test]
+    fn each_octave_band_reads_its_own_decay() {
+        let fs = 48_000.0f32;
+        let bands = [(125.0f32, 1.5f32), (8_000.0, 0.5)];
+        let ir: Vec<f32> = (0..(fs * 3.0) as usize)
+            .map(|k| {
+                let t = k as f32 / fs;
+                bands
+                    .iter()
+                    .map(|(hz, t60)| {
+                        (std::f32::consts::TAU * hz * t).sin() * 10f32.powf(-3.0 * t / t60)
+                    })
+                    .sum()
+            })
+            .collect();
+
+        for (hz, want) in bands {
+            let d = decay(&schroeder_edc(&octave_band(&ir, hz, fs)), fs).expect("fit");
+            assert!(
+                (d.t60 - want).abs() / want < 0.02,
+                "{hz} Hz: measured {} against {want}",
+                d.t60
+            );
+        }
+    }
+
+    /// Unity at the centre, and the skirt of two cascaded stages two octaves below it.
+    ///
+    /// One stage passes `1 / sqrt(1 + Q^2 (f/fc - fc/f)^2)`, so the cascade is its square.
+    #[test]
+    fn an_octave_band_has_the_skirt_of_two_stages() {
+        let (fs, centre) = (48_000.0f32, 1_000.0f32);
+        let gain_at = |hz: f32| {
+            let x: Vec<f32> = (0..fs as usize)
+                .map(|k| (std::f32::consts::TAU * hz * k as f32 / fs).sin())
+                .collect();
+            let y = octave_band(&x, centre, fs);
+            // The second half, after the filter has settled.
+            let energy = |s: &[f32]| s[s.len() / 2..].iter().map(|v| v * v).sum::<f32>();
+            (energy(&y) / energy(&x)).sqrt()
+        };
+        assert!((gain_at(centre) - 1.0).abs() < 0.01);
+
+        let (below, ratio) = (gain_at(centre / 4.0), 0.25f32);
+        let want = 1.0 / (1.0 + 2.0 * (ratio - 1.0 / ratio).powi(2));
+        assert!(
+            (below / want - 1.0).abs() < 0.05,
+            "{below} two octaves down against {want}"
+        );
+    }
 }

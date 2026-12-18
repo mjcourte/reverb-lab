@@ -3,7 +3,7 @@
 //! This tier and [`effects`](crate::effects) divide on one question. **A component below
 //! would serve a different instrument unchanged; everything here names this one, or knows
 //! the order of its stages.** It is in the core rather than in the plugin so that
-//! `dsp-measure` can play the assembled thing and not only its parts (`README.md`, R53).
+//! `dsp-measure` can play the assembled thing and not only its parts (`README.md`).
 //!
 //! **One of the suite's thirteen front ends, not the suite.** [`engine`] is the chain the
 //! Lab and the Reverb are views of and the one `dsp-measure` drives; the other eleven are

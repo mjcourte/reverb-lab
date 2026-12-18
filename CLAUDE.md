@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-**[`CONTRIBUTING.md`](CONTRIBUTING.md) is the contract. Read it first, and follow it.** It holds the orientation, the commands, the real-time contract, how to decide things, the test and documentation conventions, the layout rules, the prose rules and the commit format, for a human and an agent alike. None of that is repeated here, because one copy of each fact is itself one of the rules.
+**[`CONTRIBUTING.md`](CONTRIBUTING.md) is the contract. Read it first, and follow it.** It holds the orientation, the commands, the real-time contract, how to decide things, the test and documentation conventions, the layout rules and the commit format, for a human and an agent alike, and it points to [`docs/STYLE.md`](docs/STYLE.md) for the prose rules. None of that is repeated here, because one copy of each fact is itself one of the rules.
 
 A module's own `README.md` is the record of what has already been decided in that folder and why, and its `DEAD-ENDS.md` is what has already been tried and closed. Read the pair beside the code before changing it. Reaching for an idea that a `DEAD-ENDS.md` has already closed is the most common way to waste a session here.
 

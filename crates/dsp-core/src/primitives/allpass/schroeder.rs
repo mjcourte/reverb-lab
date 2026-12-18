@@ -97,12 +97,10 @@ impl SchroederAllpass {
         // sample, not the input — it skips the arithmetic that g = 0 annihilates and
         // nothing else, which makes it an optimisation rather than a different filter.
         //
-        // It used to return `x`, on the reasoning that running the stage would charge
-        // the signal path its full delay while smearing nothing. That reasoning expired
-        // when the callers began scaling the delay with the amount: a stage at g = 0 is
-        // now at its floor of a sample or two, so there is no full delay to avoid, and
-        // returning the input instead made the whole chain switch between absent and
-        // present as the amount left zero. `README.md`.
+        // Returning `x` instead, to save the signal path a delay that smears nothing,
+        // makes the whole chain switch between absent and present as the amount leaves
+        // zero. There is no full delay to save: the callers scale the delay with the
+        // amount, so a stage at g = 0 is at its floor of a sample or two. `README.md`.
         //
         // Read before write, exactly as the general path does. Writing first and then
         // reading is the same filter one sample shorter, which would put the branch a

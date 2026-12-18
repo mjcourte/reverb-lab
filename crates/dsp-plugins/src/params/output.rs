@@ -16,11 +16,9 @@ pub(crate) const POST_LP_MIN_HZ: f32 = 1_000.0;
 
 /// The level at the very end, as every front end in the suite states it.
 ///
-/// One range and one unit for all thirteen: linear gain under a decibel formatter, from
-/// -36 dB to +12 dB, skewed so the knob's travel is even in decibels. Eleven of them used
-/// to carry a bare 0 to 2 ratio instead, which is the same control in units nobody mixes
-/// in, and a suite whose plugins disagree about what the output knob means is a suite that
-/// has to be learned twice.
+/// One range and one unit for all of them: linear gain under a decibel formatter, from
+/// -36 dB to +12 dB, skewed so the knob's travel is even in decibels. A suite whose
+/// plugins disagree about what the output knob means has to be learned twice.
 ///
 /// Logarithmic smoothing, because a gain in decibels moves evenly in decibels and a linear
 /// ramp between two of them does not.

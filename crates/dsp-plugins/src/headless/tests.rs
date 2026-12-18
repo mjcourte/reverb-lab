@@ -258,9 +258,9 @@ fn every_ducker_a_front_end_holds_reports_itself() {
 /// calls draws a reading that is wrong rather than missing: the window on the side that is
 /// never fed stays empty, so the difference is the other side against silence.
 ///
-/// Read off the source, which is unusual here and is the honest reach. What a run-time
-/// check would need is the plugin's own meters, which sit inside the
-/// parameters each front end keeps to itself. `meters::tests` is where the figure
+/// Read off the source, which is unusual here and is the honest reach. A run-time check
+/// would need each plugin's own meters, which a front end keeps to itself, so the stub
+/// host in `host.rs` is not enough. `meters::tests` is where the figure
 /// the calls produce is checked against known gains; this is only whether the calls are
 /// there. The pair that renders through `engine::EngineState::render` is exempt, because
 /// the observing is inside that one shared routine rather than in either front end.
