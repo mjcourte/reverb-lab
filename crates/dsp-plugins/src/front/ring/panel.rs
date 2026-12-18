@@ -4,7 +4,7 @@ use super::params::{carrier_hz, configure, region, RingParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_switched, knobs, meter, preset_menu, scope, section_row, title,
+    chrome, knob, knob_row, knob_switched, knobs, meter, preset_menu, scope, section_row, title,
     user_bank_row, MeterOrigin, Scope, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
     SCOPE_POINTS,
 };
@@ -175,7 +175,7 @@ pub fn panel(
             });
 
             row.compact("Output", |ui| {
-                knobs(ui, |ui| {
+                knob_row(ui, |ui| {
                     knob(ui, "Gain", &p.output_gain, setter);
                     meter(
                         ui,

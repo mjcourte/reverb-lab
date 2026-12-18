@@ -214,7 +214,7 @@ pub(super) const fn taller(a: f32, b: f32) -> f32 {
 pub(super) const COLUMN_ROWS: [f32; 3] = [1.0, 4.0, 0.0];
 pub(super) const COLUMN_KNOB_ROWS: [f32; 3] = [3.0, 4.0, 0.0];
 pub(super) const COLUMN_GROUP_ROWS: [f32; 3] = [2.0, 1.0, 4.0];
-pub(super) const COLUMN_HEADINGS: [f32; 3] = [2.0, 3.0, 2.0];
+pub(super) const COLUMN_HEADINGS: [f32; 3] = [3.0, 3.0, 2.0];
 /// The band across the top, which the section scan sees but no column holds.
 #[cfg(test)]
 pub(super) const BAND_HEADINGS: f32 = 2.0;

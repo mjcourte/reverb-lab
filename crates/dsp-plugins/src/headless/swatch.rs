@@ -48,7 +48,7 @@ impl SwatchPage {
     pub fn default_size(self) -> (u32, u32) {
         match self {
             SwatchPage::Widgets => (520, 600),
-            SwatchPage::Quad => (520, 620),
+            SwatchPage::Quad => (520, 760),
             SwatchPage::Grid => (880, 940),
             SwatchPage::Diagram => (1060, 1450),
         }
@@ -216,29 +216,16 @@ fn quads(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
             _ => t.4,
         }
     };
-    let dials = |control: usize| {
-        [
-            QuadDial {
-                name: "T1",
-                tint: Tint::voice(0),
-                param: of(control, 0),
-            },
-            QuadDial {
-                name: "T2",
-                tint: Tint::voice(1),
-                param: of(control, 1),
-            },
-            QuadDial {
-                name: "T3",
-                tint: Tint::voice(2),
-                param: of(control, 2),
-            },
-            QuadDial {
-                name: "T4",
-                tint: Tint::voice(3),
-                param: of(control, 3),
-            },
-        ]
+    // `live` is how far the engine is reading, as `live_taps` reports it: a dial past it
+    // is drawn dead, which is most of what a panel draws.
+    let dials = |control: usize, live: usize| {
+        let names = ["T1", "T2", "T3", "T4"];
+        std::array::from_fn(|i| QuadDial {
+            name: names[i],
+            tint: Tint::voice(i),
+            param: of(control, i),
+            enabled: i < live,
+        })
     };
 
     // The two fits beside the row they replace, which is the comparison the sketch is
@@ -249,8 +236,8 @@ fn quads(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
         None,
         |ui| {
             knobs(ui, |ui| {
-                quad(ui, "Level", &dials(LEVEL), setter, QuadFit::Tight);
-                quad(ui, "Level", &dials(LEVEL), setter, QuadFit::Roomy);
+                quad(ui, "Level", &dials(LEVEL, 4), setter, QuadFit::Tight);
+                quad(ui, "Level", &dials(LEVEL, 4), setter, QuadFit::Roomy);
                 for (i, tap) in taps.iter().enumerate() {
                     tinted(ui, Tint::voice(i), |ui| {
                         knob(ui, &format!("T{}", i + 1), tap.1, setter);
@@ -268,13 +255,24 @@ fn quads(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
         None,
         |ui| {
             knobs(ui, |ui| {
-                quad(ui, "Level", &dials(LEVEL), setter, QuadFit::Roomy);
-                quad(ui, "Pan", &dials(PAN), setter, QuadFit::Roomy);
-                quad(ui, "Send", &dials(SEND), setter, QuadFit::Roomy);
-                quad(ui, "Depth", &dials(DEPTH), setter, QuadFit::Roomy);
+                quad(ui, "Level", &dials(LEVEL, 4), setter, QuadFit::Roomy);
+                quad(ui, "Pan", &dials(PAN, 4), setter, QuadFit::Roomy);
+                quad(ui, "Send", &dials(SEND, 4), setter, QuadFit::Roomy);
+                quad(ui, "Depth", &dials(DEPTH, 4), setter, QuadFit::Roomy);
             });
         },
     );
+
+    // Two taps live and two silent, which is the state a tap grid is in whenever the
+    // engine is reading fewer than four: the dead pair is faded and will not turn, and the
+    // readout still reports whichever the pointer last crossed.
+    section(ui, "quad — two taps live, two silent", None, |ui| {
+        knobs(ui, |ui| {
+            quad(ui, "Level", &dials(LEVEL, 2), setter, QuadFit::Roomy);
+            quad(ui, "Pan", &dials(PAN, 2), setter, QuadFit::Roomy);
+            quad(ui, "Depth", &dials(DEPTH, 2), setter, QuadFit::Roomy);
+        });
+    });
 
     // The other way of reading the same cell, and the state where no scale can be drawn:
     // four controls of one tap do not share a range, so the ends say nothing and the space
@@ -290,21 +288,25 @@ fn quads(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
                         name: "Lvl",
                         tint: Tint::voice(0),
                         param: taps[0].1,
+                        enabled: true,
                     },
                     QuadDial {
                         name: "Pan",
                         tint: Tint::voice(0),
                         param: taps[0].2,
+                        enabled: true,
                     },
                     QuadDial {
                         name: "Snd",
                         tint: Tint::voice(0),
                         param: taps[0].3,
+                        enabled: true,
                     },
                     QuadDial {
                         name: "Dep",
                         tint: Tint::voice(0),
                         param: taps[0].4,
+                        enabled: true,
                     },
                 ];
                 quad(ui, "T1", &one, setter, QuadFit::Roomy);

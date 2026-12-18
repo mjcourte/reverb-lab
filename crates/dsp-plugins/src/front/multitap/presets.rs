@@ -5,7 +5,7 @@
 //!
 //! These are the layouts, which is what a tap grid is for. Two came across from the core's
 //! Delay family, where they were reachable only by writing a `Settings` by hand; the rest
-//! are what the grid makes sayable now that it has six rows and not four.
+//! are what the grid makes sayable, a tap carrying a depth and a phase of its own.
 //!
 //! Out Gain is the one control no preset writes. A preset is a sound, and one that reached
 //! the output level would undo a level set for the track rather than for the patch.
