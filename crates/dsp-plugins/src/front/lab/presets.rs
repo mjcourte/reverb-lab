@@ -5,8 +5,8 @@
 //! Lab decides about them is narrower than what every other front end decides, and that
 //! narrowness is the whole of this module.
 //!
-//! The list is `dsp_core::instrument::presets::lab`, the ones that run the series path, a
-//! delay into a reverb, which is the thing no other front end can be asked for. Naming the
+//! The list is `dsp_core::instrument::presets::lab`, the ones that run the delay and the
+//! reverb together, which is the thing no other front end can be asked for. Naming the
 //! function rather than filtering a tag is what makes ownership structural: a preset is in
 //! that list or in the Reverb's, and there is nowhere else to put it (ADR-0053).
 //!

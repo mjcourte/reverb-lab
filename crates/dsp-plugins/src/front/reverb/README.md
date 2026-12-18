@@ -72,6 +72,7 @@ They are volumes in a continuous space rather than points: a name is only earned
   Room                0.80   0.96   0.89   0.79   0.57    0.723    0.918    1.002   218ms
   Chamber             1.50   1.83   1.71   1.48   1.03    0.763    1.010    1.015   108ms
   Plate               2.20   2.33   2.30   2.15   1.30    0.962    1.007    0.997    48ms
+  Rich Plate          2.80   2.86   2.98   2.63   1.53    0.933    1.002    0.998    58ms
   Hall                2.60   3.32   2.95   2.49   1.68    0.630    0.992    1.000   118ms
   Cathedral           6.00   7.74   6.70   5.44   4.08    0.473    0.950    1.009   162ms
   Cloud              14.00  17.36  15.36  11.88   7.51        -    0.919    1.014   188ms
@@ -91,6 +92,8 @@ Parts of that table are worth reading rather than skimming.
 **The decay asked for is not the decay at every band.** Every preset measures longer at 250 Hz than it asks for and shorter at 8 kHz, because the in-loop damping is what makes a tail sound like air rather than like a filter sweep. `Cathedral` asks for 6 s and runs 7.74 s at the bottom against 4.08 s at the top. That spread *is* the space.
 
 **Density early is what separates a plate from a hall.** `Plate` reaches 0.962 in the first hundred milliseconds and mixes in 48 ms: a plate has no discrete early pattern, it is dense immediately, which is what a sheet of metal does. `Cathedral` is at 0.473 over the same window and takes 162 ms to mix, a big room arrives in countable pieces first. The two sit at nearly the same place on the Density knob; the difference is `Size`, and the table is how you can tell the knob is doing what the name says.
+
+**`Rich Plate` is the PCM70's plate, and the plate is its neighbour on purpose.** It sits on Plate's coordinates and differs in what the hardware's version is known for: a longer tail and a slow chorus on the line lengths, which is the sweep's job here rather than a plate's ring. It stays dense from the start, 0.933 against Plate's 0.962, and mixes ten milliseconds later. The hardware's plate also had two early taps, one a side, and they are left out: the argument above is that an early stage does not tell a plate from a hall, and two taps is less of one.
 
 `Cloud` never crosses the threshold in the first window at all, which is the dash: at a 14-second decay the first hundred milliseconds are still filling.
 

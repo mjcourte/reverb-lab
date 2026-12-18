@@ -33,8 +33,9 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
             "Makes the right side copy the left, whether the times are synced or free."
         }
         "Delay Offset" => {
-            "A second read on the line, placed a fraction of the time past the first, so \
-             each lap arrives twice. At zero there is one arrival a lap."
+            "Moves where the line is heard later by a fraction of the time, while the loop \
+             keeps the time: the first arrival is late and the repeats keep their spacing. \
+             At zero the line is heard where it is fed back."
         }
         "Delay Offset L" => {
             "Shifts the left time by a proportion of itself. A proportion rather than a \

@@ -276,6 +276,21 @@ pub const PRESETS: &[Preset] = &[
         ..PLAIN
     },
     Preset {
+        name: "Pan Delays",
+        note: "The PCM70's two-tap figure: a long repeat hard left and one just over half \
+               its length hard right, both recirculating, decaying together and left bright.",
+        // The ratio is 2.04 rather than 2, and that near-miss is the push and pull that keeps
+        // it from being an even ping-pong, so neither time is rounded and nothing syncs.
+        time_l_ms: 768.0,
+        time_r_ms: 376.0,
+        feedback: 0.6,
+        // 0.6 to the power of 376/768, which the link computes.
+        feedback_r: 0.7787,
+        fb_link: true,
+        damping_hz: 16_000.0,
+        ..PLAIN
+    },
+    Preset {
         name: "One Way Cross",
         note: "The left keeps its own repeats; the right holds none of its own and only \
                passes the left's on, read at a longer time, so every arrival lands twice \

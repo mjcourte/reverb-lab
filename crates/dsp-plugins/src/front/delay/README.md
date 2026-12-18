@@ -10,7 +10,7 @@ A chain over `StereoDelay`, not a view of `Engine`: there is no network behind t
 | --- | --- |
 | Time L / Time R | Where each line reads, from a tenth of a millisecond to two seconds |
 | Sync, Div L / Div R | The same two times as note divisions of the host tempo |
-| Offset L / Offset R | A second read a fraction of the time past the first, so each lap arrives twice. Shown as a percentage of that side's own time |
+| Offset L / Offset R | Moves where that side is heard later by a fraction of its own time, while its loop keeps the time, so the first arrival is late and the repeats keep their spacing. One side offset against the other is how two sides at one time interleave. Shown as a percentage of that side's own time |
 | Feedback / Fb R | How much of each line is written back into itself |
 | Link Feedback | Holds the right at the gain that makes it decay at the *same rate* as the left, which at a different time is a different number |
 | Cross L / Cross R | How much of the other line each one is written from |
@@ -70,7 +70,7 @@ One consequence is not cosmetic. A nonlinearity *inside* the loop cuts the loop 
 
 ## Why the preset list is short
 
-Five presets, and all five differ across the two lines. That is not curation for its own sake: the plugin writes **both** lines from the same signal unless the source is genuinely stereo, so two lines at one time, one feedback and a cross-feed pair summing to unity hold the same samples for ever (`dsp-core/src/effects/stereo_delay/README.md`). The output is dead centre and nothing the cross-feed does can part them. Six one-line sounds left the list for that reason, Ping Pong among them; it is now a tap layout on the [Multitap Delay](../multitap/README.md), where the line is the round trip and the two sides are two reads of it.
+Six presets, and all six differ across the two lines. That is not curation for its own sake: the plugin writes **both** lines from the same signal unless the source is genuinely stereo, so two lines at one time, one feedback and a cross-feed pair summing to unity hold the same samples for ever (`dsp-core/src/effects/stereo_delay/README.md`). The output is dead centre and nothing the cross-feed does can part them. Six one-line sounds left the list for that reason, Ping Pong among them; it is now a tap layout on the [Multitap Delay](../multitap/README.md), where the line is the round trip and the two sides are two reads of it.
 
 Two guards. `every_preset_actually_uses_both_lines` compares the four pairs a preset can differ in, the times and the offsets and the feedbacks and the cross-feeds. `every_preset_measures_different_on_the_two_sides` renders each preset from a mono source and is the one that decides, the parameter check staying because it names which pair to reach for. `../DEAD-ENDS.md` is why it takes two.
 

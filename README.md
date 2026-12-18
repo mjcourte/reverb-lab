@@ -29,7 +29,7 @@ Then copy the bundle where your host looks:
 
 ## The Plugins
 
-**Lab** is the workbench with single-tap-dual-delay-line early reflections and FDN for late reflections. **Reverb** is the network opened dense. The other eleven are chains over the same components rather than views of the whole engine: Dual Delay, Mono Delay, Mega Delay, Multitap Delay, Tremolo, Flutter, Micropitch, Modulation, Phaser, Spring and Ring.
+**Lab** is the workbench: two tap engines for the early reflections and the network for the tail. **Reverb** is the network opened dense. The other eleven are chains over the same components rather than views of the whole engine: Dual Delay, Mono Delay, Mega Delay, Multitap Delay, Tremolo, Flutter, Micropitch, Modulation, Phaser, Spring and Ring.
 
 [`front/README.md`](crates/dsp-plugins/src/front/README.md) is the index, with a page for each and the measurement that placed it.
 
@@ -43,12 +43,10 @@ Three macros carry most of the sound. Each drives several things underneath, sta
 | **Character** | clean | an old machine | drive, clock coupling, word length, sample hold, hysteresis, valve, damping, wobble |
 | **Tone** | warm | even | loop damping, bass multiply, its crossover |
 
-The parameter space is continuous and mostly unnamed, which is the design but makes it hard to explore, so thirty named starting points sit along the top of the editor:
+The parameter space is continuous and mostly unnamed, which is the design but makes it hard to explore, so every plugin opens on a menu of named starting points. The Reverb and the Lab play the engine's own, listed here; every other plugin's menu is on its own page under [`front/`](crates/dsp-plugins/src/front/README.md).
 
-* **Delay**: Slapback, Ping Pong Delay, Dual Mono Delay, Tape Echo, Dotted 8th (sync), Circular Delays, Dual Digital, Bucket Brigade, Lo-Fi Digital
-* **Modulation**: Micropitch, Chorus, Symphonic, Tri-Stereo, Flange
-* **Reverb**: Ambience, Room, Chamber, Plate, Hall, Cathedral, Cloud
-* **Both halves at once**: Undertow, Glassworks, Driftwood, Nebula, Cascade, Gravity Well, Shatter, Breathing Room, Tape Cathedral
+* **Reverb**: Ambience, Room, Chamber, Plate, Rich Plate, Hall, Cathedral, Cloud, Undertow, Glassworks, Driftwood, Nebula, Event Horizon, Keyhole, Gated Plate
+* **Lab**, the delay and the reverb together: Cascade, Gravity Well, Shatter, Breathing Room, Tape Cathedral, Threshold, Carousel, Lilt, Pressure, Concert Hall
 
 Every preset carries a value for *every* parameter rather than a sparse set of overrides, so Plate sounds like Plate whatever you tried before it, and the reverb presets sit on the coordinates of the measured landmarks, so Hall here and Hall there are the same place.
 
@@ -64,6 +62,7 @@ cargo run --release -p dsp-measure --bin presets
 | Room | 0.80 | 0.96 | 0.89 | 0.79 | 0.57 | 218 ms |
 | Chamber | 1.50 | 1.83 | 1.71 | 1.48 | 1.03 | 108 ms |
 | Plate | 2.20 | 2.33 | 2.30 | 2.15 | 1.30 | 48 ms |
+| Rich Plate | 2.80 | 2.86 | 2.98 | 2.63 | 1.53 | 58 ms |
 | Hall | 2.60 | 3.32 | 2.95 | 2.49 | 1.68 | 118 ms |
 | Cathedral | 6.00 | 7.74 | 6.70 | 5.44 | 4.08 | 162 ms |
 | Cloud | 14.00 | 17.36 | 15.36 | 11.88 | 7.51 | 188 ms |

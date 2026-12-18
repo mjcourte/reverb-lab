@@ -237,7 +237,7 @@ pub fn all() -> Vec<Preset> {
     dressed(core::all())
 }
 
-/// The Lab's own: the series path, a delay into a reverb.
+/// The Lab's own: the delay and the reverb together, in series or side by side.
 pub fn lab() -> Vec<Preset> {
     dressed(core::lab())
 }
