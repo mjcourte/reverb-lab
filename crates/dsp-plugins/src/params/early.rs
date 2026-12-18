@@ -1,4 +1,4 @@
-//! The delay stage: its two lines, its tap train, the feeds around it and the tremolo.
+//! The delay stage: its two lines, what its loop does to them, and the feeds around it.
 
 use nice_plug::prelude::*;
 use std::sync::Arc;

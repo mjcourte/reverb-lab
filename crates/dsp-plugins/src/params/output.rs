@@ -1,5 +1,5 @@
-//! What leaves the chain: the post filters, the output level, and the detuner in front of
-//! them.
+//! What leaves the chain: the blend, the channel menu, the post filters and the output
+//! level.
 
 use nice_plug::prelude::*;
 

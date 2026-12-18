@@ -2,10 +2,10 @@
 //!
 //! | file | what |
 //! | --- | --- |
-//! | `early` | the delay stage: its lines, its taps, the feeds around it and the tremolo |
+//! | `early` | the delay stage: its lines, its loop and the feeds around it |
 //! | `late` | the network, its tail, and what reaches it |
 //! | `dynamics` | the gate, the expander and the limiter |
-//! | `output` | the post filters, the output level and the detuner in front of them |
+//! | `output` | the blend, the channel menu, the post filters and the output level |
 //! | `lab` | the whole set, as the Lab registers it |
 //! | `smoothing` | how fast a control is allowed to move |
 //!

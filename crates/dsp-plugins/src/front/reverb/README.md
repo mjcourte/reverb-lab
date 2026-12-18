@@ -12,6 +12,30 @@ A room's early pattern is this network walked *down* the density axis: at a low 
 
 The full early section, with its own times, belongs to the Lab, which is the front end that shows the whole parameter set rather than a view of part of it. A tap layout is neither panel's: it is the Multitap's and the Mega's, written in the grid each draws (`../README.md`).
 
+### What a conventional early section offers, and where each part lands here
+
+The argument above says why there is no early stage. It does not answer the question a player arriving from a reverb that configures its early reflections explicitly is asking, which is for a pattern, and the answer differs part by part.
+
+| What a conventional early section offers | Here |
+| --- | --- |
+| Pre-delay | `Pre-delay`, in the Reverb box, zero to half a second in front of the tank |
+| An early level, and an early-to-late send | Not on this panel. `EarlyMixGroup` is that pair and the Lab draws it |
+| Early only, tail silent | Not a position here. With no early stage, silencing the tail silences the plugin, which is the bypass the host already provides |
+| Early diffusion and early damping | The network's input and per-line diffusion, both of them `Density`'s, and `Tone` for the loop's own colour |
+| A pattern of several arrivals, each with its own time, level and pan | Not reachable |
+| A room shape, or a menu of early patterns | Not reachable, and a menu of patterns is the mode ADR-0029 refuses |
+| Size scaling the early pattern along with the tail | `Size` scales the line lengths, and the lines at a low density *are* the early pattern, so it already does |
+
+Three facts, each written where it belongs, are why the two unreachable rows are unreachable.
+
+The per-line primes, the diffuser delays derived from them, `loop_length`, the per-line gains and the matrix entries have no setter in any API, because setting one directly lets the network fall out of calibration. Per-line pan and per-line time are a tier above that, driven by the macros, and a per-line pan is silently lost if a macro runs after it. `../../README.md` is the three tiers and the hazard.
+
+The matrix is generated from scatter and rings and never exposed element-wise, because element-wise control costs the losslessness guarantee (`dsp-core/src/fdn/README.md`).
+
+And the plex region, three to eight lines at twenty to a hundred and fifty milliseconds with weak coupling, is real and is where early reflections live (ADR-0028). It is also **statistical**: dense, correct, and with no arrival anyone can name.
+
+So the honest sentence, and the one worth having, is that this suite makes a statistically correct early cluster and cannot place a figure at a named time. **Expose the generators, not the elements** is the rule the whole control surface is built on, and a conventional early section is the elements.
+
 ## The controls
 
 **Reverb** is the macro column. `Density` walks the axis; `Size` scales the line lengths; `Decay` is the tail length the preset asks for; `Tone` is the decay's colour, which floors at 7 kHz inside the loop because below that the tail throbs (`dsp-core/src/controls/README.md`).
