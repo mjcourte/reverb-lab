@@ -13,8 +13,8 @@
 //!
 //! ```text
 //!   in ──┬── × In→Delay ──►┌──────────────┐
-//!        │                 │ stereo delay │──┬──► × Delay Level ──┐
-//!        │                 │ fb/cross/damp│  │                    │
+//!        │                 │ delays A, B  │──┬──► × Delay Level ──┐
+//!        │                 │ × A  +  × B  │  │                    │
 //!        │                 └──────────────┘  × Send               ├─► wet ─┐
 //!        │                                   │                    │        │
 //!        ├── × In→Reverb ──────────────► + ◄─┴─► predelay ─► FDN ─┘        ▼
@@ -44,7 +44,7 @@
 use crate::dynamics::follower::Dynamics;
 use crate::dynamics::limiter::Limiter;
 use crate::instrument::tank::TankAmps;
-use crate::{Biquad, DelayLine, Fdn, Gate, StereoDelay, StereoProcessor};
+use crate::{Biquad, DelayLine, DelayPair, Fdn, Gate, StereoDelay, StereoProcessor};
 
 /// Lowest frequency the post high-pass can be set to, and the value at which it is off.
 pub const POST_HP_MIN_HZ: f32 = 20.0;
@@ -112,6 +112,11 @@ pub struct Levels {
     pub input_to_reverb: f32,
     /// Delay→Reverb. Named for what it was when it was the only send.
     pub send: f32,
+    /// How much of each early delay, A and B, the stage returns. Ahead of both the send and
+    /// `delay_level`, so they balance the pair rather than placing it: the send hears the
+    /// same balance the output does.
+    pub early_a: f32,
+    pub early_b: f32,
     pub delay_level: f32,
     pub late_level: f32,
     /// The dry's own level, the matrix's fourth output: In→Out.
@@ -130,6 +135,9 @@ impl Default for Levels {
             input_to_delay: 1.0,
             input_to_reverb: 1.0,
             send: 0.0,
+            early_a: 1.0,
+            // Silent, so a caller that never mentions the second delay hears one.
+            early_b: 0.0,
             delay_level: 1.0,
             late_level: 1.0,
             input_to_out: 1.0,
@@ -148,6 +156,8 @@ pub struct LevelRamps<'a> {
     pub input_to_reverb: &'a mut [f32],
     pub send: &'a mut [f32],
     pub delay_level: &'a mut [f32],
+    pub early_a: &'a mut [f32],
+    pub early_b: &'a mut [f32],
     pub late_level: &'a mut [f32],
     pub mix: &'a mut [f32],
     pub output_gain: &'a mut [f32],
@@ -169,8 +179,10 @@ mod ramp {
     pub const MIX: usize = 5;
     pub const OUTPUT_GAIN: usize = 6;
     pub const INPUT_TO_OUT: usize = 7;
+    pub const EARLY_A: usize = 8;
+    pub const EARLY_B: usize = 9;
     /// How many there are, which is the length of the array they index.
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 10;
 }
 
 /// Every level in row order, which is the one place that order is written down.
@@ -187,6 +199,8 @@ fn level_rows(levels: Levels) -> [f32; ramp::COUNT] {
     rows[ramp::MIX] = levels.mix;
     rows[ramp::OUTPUT_GAIN] = levels.output_gain;
     rows[ramp::INPUT_TO_OUT] = levels.input_to_out;
+    rows[ramp::EARLY_A] = levels.early_a;
+    rows[ramp::EARLY_B] = levels.early_b;
     rows
 }
 
@@ -214,7 +228,8 @@ pub struct Engine {
     sample_rate: f32,
     max_block: usize,
 
-    delay: StereoDelay,
+    /// The early stage: two delays in parallel from one feed (`README.md`).
+    early: DelayPair,
     predelay: [DelayLine; 2],
     late: Fdn,
     /// The driver and recovery stages the network sits between (`README.md`).
@@ -230,7 +245,10 @@ pub struct Engine {
 
     dry: [Vec<f32>; 2],
     din: [Vec<f32>; 2],
+    /// Delay A's wet, then the stage's balanced sum once both are in.
     del: [Vec<f32>; 2],
+    /// Delay B's wet, which cannot be written into the buffer A already holds.
+    del_b: [Vec<f32>; 2],
     send: [Vec<f32>; 2],
     wet: [Vec<f32>; 2],
     ramps: [Vec<f32>; ramp::COUNT],
@@ -252,7 +270,7 @@ impl Engine {
         Self {
             sample_rate,
             max_block,
-            delay: StereoDelay::new(sample_rate, max_delay_secs),
+            early: DelayPair::new(sample_rate, max_delay_secs, max_block),
             predelay: [
                 DelayLine::new(predelay_samples),
                 DelayLine::new(predelay_samples),
@@ -269,6 +287,7 @@ impl Engine {
             dry: buffer(),
             din: buffer(),
             del: buffer(),
+            del_b: buffer(),
             send: buffer(),
             wet: buffer(),
             // From the default levels rather than a blanket 1.0, which would put `Send` in
@@ -295,7 +314,7 @@ impl Engine {
         self.max_block = max_block;
         self.late.prepare(sample_rate, max_block);
         self.tank.set_sample_rate(sample_rate);
-        self.delay.set_sample_rate(sample_rate, max_delay_secs);
+        self.early.prepare(sample_rate, max_delay_secs, max_block);
         self.gate.prepare(sample_rate);
         self.limiter.prepare(sample_rate);
         self.dynamics.prepare(sample_rate);
@@ -309,6 +328,7 @@ impl Engine {
             .iter_mut()
             .chain(self.din.iter_mut())
             .chain(self.del.iter_mut())
+            .chain(self.del_b.iter_mut())
             .chain(self.send.iter_mut())
             .chain(self.wet.iter_mut())
         {
@@ -344,12 +364,13 @@ impl Engine {
         self.sample_rate
     }
 
-    pub fn delay(&self) -> &StereoDelay {
-        &self.delay
+    /// The two early delays, A first.
+    pub fn delays(&self) -> &[StereoDelay; 2] {
+        self.early.delays()
     }
 
-    pub fn delay_mut(&mut self) -> &mut StereoDelay {
-        &mut self.delay
+    pub fn delays_mut(&mut self) -> &mut [StereoDelay; 2] {
+        self.early.delays_mut()
     }
 
     pub fn late(&self) -> &Fdn {
@@ -392,7 +413,7 @@ impl Engine {
 
     /// The level ramps, to be written before each block by a caller that smooths.
     pub fn levels_mut(&mut self) -> LevelRamps<'_> {
-        let [a, b, c, d, e, f, g, h] = &mut self.ramps;
+        let [a, b, c, d, e, f, g, h, i, j] = &mut self.ramps;
         LevelRamps {
             input_to_delay: a,
             input_to_reverb: b,
@@ -402,6 +423,8 @@ impl Engine {
             mix: f,
             output_gain: g,
             input_to_out: h,
+            early_a: i,
+            early_b: j,
         }
     }
 
@@ -414,7 +437,7 @@ impl Engine {
 
     /// Clear every tail, so the next block starts from silence.
     pub fn clear(&mut self) {
-        self.delay.clear();
+        self.early.clear();
         for line in &mut self.predelay {
             line.clear();
         }
@@ -512,14 +535,22 @@ impl Engine {
             self.din[1][k] = ir;
         }
 
-        let (din, del) = (&self.din, &mut self.del);
-        let (del_l, del_r) = del.split_at_mut(1);
-        self.delay.process(
+        let (din, del, del_b) = (&self.din, &mut self.del, &mut self.del_b);
+        let (a_l, a_r) = del.split_at_mut(1);
+        let (b_l, b_r) = del_b.split_at_mut(1);
+        self.early.process(
             &din[0][..n],
             &din[1][..n],
-            &mut del_l[0][..n],
-            &mut del_r[0][..n],
+            (&mut a_l[0][..n], &mut a_r[0][..n]),
+            (&mut b_l[0][..n], &mut b_r[0][..n]),
         );
+        // The pair balanced into one wet, which is what both the send and Delay Level hear.
+        for k in 0..n {
+            let (a, b) = (self.ramps[ramp::EARLY_A][k], self.ramps[ramp::EARLY_B][k]);
+            for ch in 0..2 {
+                self.del[ch][k] = self.del[ch][k] * a + self.del_b[ch][k] * b;
+            }
+        }
 
         // Two pre-delay lines rather than one. The pre-delay is linear and both sides use
         // the same delay, so in the mono cases summing after it equals summing before. In
@@ -624,10 +655,10 @@ mod tests {
 
     fn engine() -> Engine {
         let mut e = Engine::new(SR, 512, 1.0, 0.2);
-        e.delay_mut().set_times_ms(50.0, 50.0);
-        e.delay_mut().snap_times();
-        e.delay_mut().set_feedback(0.5);
-        e.delay_mut().set_crossfeed(0.0);
+        e.delays_mut()[0].set_times_ms(50.0, 50.0);
+        e.delays_mut()[0].snap_times();
+        e.delays_mut()[0].set_feedback(0.5);
+        e.delays_mut()[0].set_crossfeed(0.0);
         e.late_mut().set_t60(1.0);
         DensitySpine::new(0.5).apply_to(e.late_mut());
         e
@@ -658,6 +689,7 @@ mod tests {
                 input_to_out: 0.0,
                 mix: 1.0,
                 output_gain: 1.0,
+                ..crate::Levels::default()
             },
             ..crate::Settings::base()
         }
@@ -873,17 +905,23 @@ mod tests {
     fn a_single_line_slapback_is_what_these_settings_reach() {
         let single = crate::Settings {
             channels: crate::Channels::MonoToMono,
-            // Equal times and equal feedback: Link R to L, and the feedback link.
-            delay_ms: (115.0, 115.0),
-            delay_offset: (0.0, 0.0),
-            feedback: (0.25, 0.25),
-            // No sweep. A sweep is allowed, but only with the sides in phase: at the
-            // default quarter turn the two copies sweep apart and the collapse sums a
-            // comb rather than one echo.
-            mod_depth_ms: 0.0,
-            // Character's tape flavour is the one block that decorrelates the sides by
-            // design — two heads are not the same head — so a single line wants it off.
-            character: 0.0,
+            early: [
+                crate::controls::delay::DelaySetting {
+                    // Equal times and equal feedback: Link R to L, and the feedback link.
+                    time_ms: (115.0, 115.0),
+                    offset: (0.0, 0.0),
+                    feedback: (0.25, 0.25),
+                    // No sweep. A sweep is allowed, but only with the sides in phase: at the
+                    // default quarter turn the two copies sweep apart and the collapse sums a
+                    // comb rather than one echo.
+                    mod_depth_ms: 0.0,
+                    // Character's tape flavour is the one block that decorrelates the sides by
+                    // design — two heads are not the same head — so a single line wants it off.
+                    character: 0.0,
+                    ..crate::controls::delay::DelaySetting::default()
+                },
+                crate::controls::delay::DelaySetting::default(),
+            ],
             levels: crate::Levels {
                 input_to_delay: 1.0,
                 input_to_reverb: 0.0,
@@ -1002,8 +1040,8 @@ mod tests {
 
     fn engine_at(levels: Levels, delay_ms: f32) -> Engine {
         let mut e = engine();
-        e.delay_mut().set_times_ms(delay_ms, delay_ms);
-        e.delay_mut().snap_times();
+        e.delays_mut()[0].set_times_ms(delay_ms, delay_ms);
+        e.delays_mut()[0].snap_times();
         e.set_levels(levels);
         e
     }
@@ -1025,6 +1063,8 @@ mod tests {
             mix: 5.0,
             output_gain: 6.0,
             input_to_out: 7.0,
+            early_a: 8.0,
+            early_b: 9.0,
         });
 
         let rows = [
@@ -1036,6 +1076,8 @@ mod tests {
             ("mix", ramp::MIX),
             ("output_gain", ramp::OUTPUT_GAIN),
             ("input_to_out", ramp::INPUT_TO_OUT),
+            ("early_a", ramp::EARLY_A),
+            ("early_b", ramp::EARLY_B),
         ];
         for (name, index) in rows {
             assert_eq!(e.ramps[index][0], index as f32, "{name} is not row {index}");
@@ -1053,6 +1095,8 @@ mod tests {
             (ramps.mix, rows[5]),
             (ramps.output_gain, rows[6]),
             (ramps.input_to_out, rows[7]),
+            (ramps.early_a, rows[8]),
+            (ramps.early_b, rows[9]),
         ] {
             slot.fill(index as f32);
         }
@@ -1113,6 +1157,58 @@ mod tests {
         assert!(
             out.iter().any(|x| x.abs() > 1e-4),
             "the feed to the delay carried nothing"
+        );
+    }
+
+    /// Each early delay is heard through its own level and no other, and B is silent by
+    /// default.
+    ///
+    /// Moving a delay's time cannot change a sample while its level is zero, and can once
+    /// it is up. Neither delay sends across, so each is the only path its time is on.
+    #[test]
+    fn each_early_delay_is_heard_through_its_own_level() {
+        let len = (SR * 0.5) as usize;
+        let run = |levels: Levels, a_ms: f32, b_ms: f32| {
+            let mut e = engine_at(levels, a_ms);
+            e.delays_mut()[1].set_times_ms(b_ms, b_ms);
+            e.delays_mut()[1].snap_times();
+            e.delays_mut()[1].set_feedback(0.5);
+            run_tone(&mut e, &Routing::default(), len, 128)
+        };
+        let a_alone = Levels {
+            input_to_delay: 1.0,
+            input_to_reverb: 0.0,
+            send: 0.0,
+            delay_level: 1.0,
+            late_level: 0.0,
+            mix: 1.0,
+            ..Levels::default()
+        };
+        assert_eq!(
+            run(a_alone, 50.0, 120.0),
+            run(a_alone, 50.0, 300.0),
+            "B was heard at the default levels"
+        );
+        assert_ne!(
+            run(a_alone, 50.0, 120.0),
+            run(a_alone, 80.0, 120.0),
+            "A was not heard at the default levels"
+        );
+
+        let b_alone = Levels {
+            early_a: 0.0,
+            early_b: 1.0,
+            ..a_alone
+        };
+        assert_eq!(
+            run(b_alone, 50.0, 120.0),
+            run(b_alone, 80.0, 120.0),
+            "A was heard with its level at zero"
+        );
+        assert_ne!(
+            run(b_alone, 50.0, 120.0),
+            run(b_alone, 50.0, 300.0),
+            "B was not heard through its own level"
         );
     }
 

@@ -9,6 +9,7 @@
 //! cents flat, so a symmetric sweep detunes equally either way and a skewed one spends less
 //! time going up than coming down. That asymmetry is what an asymmetric sweep is heard as.
 
+use dsp_core::controls::delay::DelaySetting;
 use dsp_core::{Levels, Lfo, LfoShape, Settings};
 use dsp_measure::engine_for;
 use dsp_measure::SAMPLE_RATE as SR;
@@ -156,14 +157,22 @@ fn sides(tone: &[f32]) -> (f32, f32) {
 /// A tone through a chorus-length delay, wet only, with the sweep under test.
 fn played(shape: LfoShape, skew: f32) -> Vec<f32> {
     let settings = Settings {
-        delay_ms: (12.0, 12.0),
-        feedback: (0.0, 0.0),
-        mod_depth_ms: DEPTH_MS,
-        mod_rate_hz: RATE_HZ,
-        // The axis, which is what the oscillator reads. Naming the landmark alone leaves
-        // `apply_to` to write the default axis over it, and every shape measures as a sine.
-        mod_shape_axis: shape.position(),
-        mod_skew: skew,
+        early: [
+            DelaySetting {
+                time_ms: (12.0, 12.0),
+                feedback: (0.0, 0.0),
+                mod_depth_ms: DEPTH_MS,
+                mod_rate_hz: RATE_HZ,
+                // The axis as well, which is what the oscillator reads. Naming the landmark
+                // alone leaves `apply_to` to write the default axis over it, and every shape
+                // measures as a sine.
+                mod_shape: shape,
+                mod_shape_axis: shape.position(),
+                mod_skew: skew,
+                ..DelaySetting::default()
+            },
+            DelaySetting::default(),
+        ],
         levels: Levels {
             input_to_delay: 1.0,
             input_to_reverb: 0.0,

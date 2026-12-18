@@ -318,34 +318,23 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
     for preset in presets::all() {
         let s = &preset.settings;
         let name = preset.name;
+        // The delays' own controls, which this panel does not draw. Whole settings, so a
+        // field added to a delay later is covered without a line here.
+        for (which, (got, want)) in ["A", "B"].iter().zip(s.early.iter().zip(&base.early)) {
+            if got != want {
+                wrong.push(format!("{name} wants delay {which} changed"));
+            }
+        }
         let mut differs = |what: &str, got: f32, want: f32| {
             if (got - want).abs() > 1e-6 {
                 wrong.push(format!("{name} wants {what} {got} against {want}"));
             }
         };
 
-        // The delay's own controls, which this panel does not draw.
-        differs("delay time L", s.delay_ms.0, base.delay_ms.0);
-        differs("delay time R", s.delay_ms.1, base.delay_ms.1);
-        differs("offset L", s.delay_offset.0, base.delay_offset.0);
-        differs("offset R", s.delay_offset.1, base.delay_offset.1);
-        differs("feedback L", s.feedback.0, base.feedback.0);
-        differs("feedback R", s.feedback.1, base.feedback.1);
-        differs("crossfeed", s.crossfeed, base.crossfeed);
-        differs("delay damping", s.delay_damping_hz, base.delay_damping_hz);
-        differs("character", s.character, base.character);
         differs(
             "delay input focus",
             s.delay_input_focus,
             base.delay_input_focus,
-        );
-        differs("mod depth", s.mod_depth_ms, base.mod_depth_ms);
-        differs("mod rate", s.mod_rate_hz, base.mod_rate_hz);
-        differs("mod skew", s.mod_skew, base.mod_skew);
-        differs(
-            "mod phase",
-            s.mod_stereo_phase_turns,
-            base.mod_stereo_phase_turns,
         );
         // The feed matrix, less the send, which is an early-mix control and is shown.
         differs(
@@ -378,12 +367,6 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
         );
 
         // After the closure, which holds `wrong` while it lives.
-        if s.flavour != base.flavour {
-            wrong.push(format!("{name} wants a delay flavour"));
-        }
-        if s.character_in_loop != base.character_in_loop {
-            wrong.push(format!("{name} wants character in the loop"));
-        }
         if s.topology != base.topology {
             wrong.push(format!("{name} wants a mix topology"));
         }

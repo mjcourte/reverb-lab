@@ -86,10 +86,10 @@ fn chain_depth(mix: f32, delay_ms: f32, rate: f32, late_level: f32) -> f32 {
     trem.set_depth(1.0);
 
     let mut e = Engine::new(SR, BLOCK, 1.0, 0.3);
-    e.delay_mut().set_times_ms(delay_ms, delay_ms);
-    e.delay_mut().snap_times();
-    e.delay_mut().set_feedback(0.5);
-    e.delay_mut().set_crossfeed(0.0);
+    e.delays_mut()[0].set_times_ms(delay_ms, delay_ms);
+    e.delays_mut()[0].snap_times();
+    e.delays_mut()[0].set_feedback(0.5);
+    e.delays_mut()[0].set_crossfeed(0.0);
     e.late_mut().set_t60(1.0);
     DensitySpine::new(0.5).apply_to(e.late_mut());
     e.set_levels(Levels {

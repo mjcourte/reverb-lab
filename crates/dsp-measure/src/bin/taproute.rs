@@ -16,7 +16,7 @@
 //! because the window ended before it cleared the threshold.
 
 use dsp_core::controls::delay::DelaySetting;
-use dsp_core::{StereoDelay, Tap};
+use dsp_core::{DelayPair, StereoDelay, Tap};
 use dsp_measure::echo_density;
 use dsp_measure::SAMPLE_RATE as SR;
 
@@ -24,8 +24,7 @@ use dsp_measure::SAMPLE_RATE as SR;
 const SECS: f32 = 12.0;
 const BLOCK: usize = 64;
 
-fn engine(time: f32, feedback: f32, send: f32, cross: f32, taps: usize) -> StereoDelay {
-    let mut d = StereoDelay::new(SR, 3.0);
+fn set_up(d: &mut StereoDelay, time: f32, feedback: f32, send: f32, cross: f32, taps: usize) {
     let mut grid = [Tap::default(); 4];
     for (k, t) in grid.iter_mut().enumerate() {
         t.spacing = k as f32;
@@ -43,22 +42,22 @@ fn engine(time: f32, feedback: f32, send: f32, cross: f32, taps: usize) -> Stere
         tap_spread: 1.0,
         ..DelaySetting::default()
     }
-    .apply_to(&mut d);
-    d
+    .apply_to(d);
 }
 
-/// The Mega's own wiring: two engines, each reading what the other wrote last block.
+/// The Mega's own wiring, which is the pair: two engines, each reading what the other
+/// wrote last block.
 fn render(cross: f32, feedback: f32, send: f32, taps: usize) -> Vec<f32> {
-    let mut a = engine(290.0, feedback, send, cross, taps);
-    let mut b = engine(410.0, feedback, send, cross, taps);
+    let mut pair = DelayPair::new(SR, 3.0, BLOCK);
+    let [a, b] = pair.delays_mut();
+    set_up(a, 290.0, feedback, send, cross, taps);
+    set_up(b, 410.0, feedback, send, cross, taps);
 
     let n = (SR * SECS) as usize;
     let mut out = Vec::with_capacity(n);
     let z = || vec![0.0f32; BLOCK];
     let (mut il, mut ir) = (z(), z());
     let (mut al, mut ar, mut bl, mut br) = (z(), z(), z(), z());
-    let (mut xa, mut xa1, mut xb, mut xb1) = (z(), z(), z(), z());
-    let (mut na, mut na1, mut nb, mut nb1) = (z(), z(), z(), z());
 
     let mut written = 0;
     while written < n {
@@ -67,26 +66,7 @@ fn render(cross: f32, feedback: f32, send: f32, taps: usize) -> Vec<f32> {
             *l = imp;
             *r = imp;
         }
-        a.process_crossed(
-            &il,
-            &ir,
-            Some((&xb, &xb1)),
-            &mut al,
-            &mut ar,
-            Some((&mut na, &mut na1)),
-        );
-        b.process_crossed(
-            &il,
-            &ir,
-            Some((&xa, &xa1)),
-            &mut bl,
-            &mut br,
-            Some((&mut nb, &mut nb1)),
-        );
-        std::mem::swap(&mut xa, &mut na);
-        std::mem::swap(&mut xa1, &mut na1);
-        std::mem::swap(&mut xb, &mut nb);
-        std::mem::swap(&mut xb1, &mut nb1);
+        pair.process(&il, &ir, (&mut al, &mut ar), (&mut bl, &mut br));
         for k in 0..BLOCK {
             out.push((al[k] + bl[k] + ar[k] + br[k]) * 0.25);
         }

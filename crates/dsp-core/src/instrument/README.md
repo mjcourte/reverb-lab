@@ -62,15 +62,21 @@ There is no decay control. Decay here is a consequence of the lengths, the feedb
 
 ### The chain lives with the components, not with the plugin
 
-`engine` is the chain: the delay, the two pre-delay lines, the network, and the shared output stage of post filters, ducking and limiter, in that order, over plain slices. It is the one module in the crate allowed to know the order of the stages, and the crate header says so. The plugin keeps the parameters, the panel and the host contract.
+`engine` is the chain: the two early delays, the two pre-delay lines, the network, and the shared output stage of post filters, ducking and limiter, in that order, over plain slices. It is the one module in the crate allowed to know the order of the stages, and the crate header says so. The plugin keeps the parameters, the panel and the host contract.
 
 With the core holding components and no assembly, nothing could measure what the instrument does, only what its pieces do one at a time. The gap has a shape worth naming: **the claims most likely to be wrong are precisely the ones about interaction.** Series and parallel are positions on five controls rather than a routing mode, so the routing table in the plugin's header was a set of assertions about the assembled chain that nothing could test, and the test guarding preset notes had to *forbid* measured figures rather than check them.
 
-**Settings are made on the components, through accessors, not on a config struct.** A config covering every parameter of every component would be a second copy of all of them, kept in step by hand; `delay_mut` and `late_mut` hand out the pieces instead. What the engine owns is the routing: the order, the feeds and the levels.
+**Settings are made on the components, through accessors, not on a config struct.** A config covering every parameter of every component would be a second copy of all of them, kept in step by hand; `delays_mut` and `late_mut` hand out the pieces instead. What the engine owns is the routing: the order, the feeds and the levels.
 
 **Levels are ramps the caller renders.** A host smooths its parameters its own way, and a block-linear approximation of that is audibly not the same thing on a moving fader, so the caller writes one value per sample into `levels_mut` and the engine reads them. `set_levels` fills them with a constant, which is what measurement wants.
 
 Four of the engine's properties are tests rather than prose: that the feeds place the halves in series or parallel, that Late Level at zero is bit-comparable to a bare stereo delay, that muting the delay does not stop it feeding the network, and that a 37-sample block sounds like a 512-sample one. The last is what lets measurement capture at one block size and a host run at another.
+
+### The early stage is two delays, A and B
+
+The Lab's early reflections are to be the Mega's two tap engines, so the stage is a `DelayPair` (`../effects/stereo_delay/README.md`) and `Settings` holds one `DelaySetting` for each. Both read the one delay feed, and what reaches the rest of the chain is `A * early_a + B * early_b`, two level ramps ahead of the send and of the early level. Ahead of both on purpose: the send and the early level are the stage's, and the balance between the two delays is not.
+
+`early_b` defaults to zero, so a caller that never mentions the second delay hears one, at the figures it heard before B existed. The cost is that B always runs, on the Reverb as well, whose early stage is silent anyway. A delay whose level is zero could be skipped, but the cross exchange means B can still be feeding A, so skipping it is a decision about the pair and not about a level.
 
 ### Three feeds decide the routing
 
