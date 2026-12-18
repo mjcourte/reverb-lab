@@ -28,7 +28,7 @@
 
 use dsp_core::{Levels, Settings};
 use dsp_measure::engine_for;
-use dsp_measure::preset;
+use dsp_measure::reference;
 use dsp_measure::SAMPLE_RATE as SR;
 use dsp_measure::{comb, log_spectrum};
 
@@ -153,11 +153,17 @@ fn main() {
     );
     println!("  {:-<40} {:-<7} {:-<10} {:-<9} {:-<9}", "", "", "", "", "");
 
-    row("Flange preset (the stereo delay)", &read(&preset("Flange")));
-    row("Chorus preset (the stereo delay)", &read(&preset("Chorus")));
+    row(
+        "Flange preset (the stereo delay)",
+        &read(&reference::flange()),
+    );
+    row(
+        "Chorus preset (the stereo delay)",
+        &read(&reference::chorus()),
+    );
     row(
         "Symphonic preset (the network)",
-        &read(&preset("Symphonic")),
+        &read(&reference::symphonic()),
     );
 
     println!();

@@ -19,7 +19,7 @@
 use dsp_core::controls::delay::DelaySetting;
 use dsp_core::{Channels, Settings};
 use dsp_measure::engine_for;
-use dsp_measure::preset;
+use dsp_measure::reference;
 use dsp_measure::SAMPLE_RATE as SR;
 
 fn capture(settings: &Settings) -> (Vec<f32>, Vec<f32>) {
@@ -125,7 +125,7 @@ fn main() {
     );
     println!("  {:-<42} {:-<3}  {:-<7}  {:-<20}", "", "", "", "");
 
-    let slapback = preset("Slapback");
+    let slapback = reference::slapback();
 
     row("Slapback, as shipped", &slapback);
     row(
