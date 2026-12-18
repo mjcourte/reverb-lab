@@ -34,5 +34,6 @@ Questions, bugs and requests go in [GitHub issues](https://github.com/mjcourte/r
 
 ## ~Customer~ Support
 
-- Sir, this is a free repo.
-- For serious problems please make an issue with enough detail to follow up.
+- This is a free repo of an educational project. Some level of user expertise is assumed.
+- For serious problems please make an issue with enough detail to follow up. I may or may not ever see it.
+- I will mercilessly close as wontfix issues I don't like.
