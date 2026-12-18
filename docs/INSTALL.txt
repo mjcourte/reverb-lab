@@ -1,0 +1,25 @@
+BitShop for Windows
+
+You need 64-bit Windows 10 or 11, a processor with AVX2 and FMA (Intel from 2013,
+AMD from 2015, with some budget models excepted), and a host that loads VST3 or CLAP.
+
+1. Close your host.
+2. Copy whichever format your host uses. Both hold the same plugins.
+     BitShop.vst3 (a folder, copy all of it)  to  C:\Program Files\Common Files\VST3
+     BitShop.clap                             to  C:\Program Files\Common Files\CLAP
+3. Open your host and rescan plugins. They are listed under names starting with BitShop.
+
+If the host cannot load them, install Microsoft's Visual C++ Redistributable (x64):
+     https://aka.ms/vs/17/release/vc_redist.x64.exe
+
+The files are not signed, so Windows may warn about them.
+
+To update, replace the same files. To remove, delete them. Your own presets are in
+%LOCALAPPDATA%\BitShop\presets and neither step touches them.
+
+Before 1.0 an update may change how a saved session or preset sounds. The release notes
+say when one does, so keep the old files if you have work that depends on them.
+
+BitShop is free software under the GNU GPL, version 3 or later, with no warranty.
+LICENSE.txt has the terms and THIRD-PARTY.txt covers the packages it is built from.
+The source is offered beside this download, as "Source code" on the release page.

@@ -43,6 +43,8 @@ cargo xtask bundle-universal dsp-plugins --release   # one macOS bundle, both ar
 cargo xtask render reverb                            # any panel to a PNG, without a host
 ```
 
+Putting out a version is [`docs/RELEASING.md`](docs/RELEASING.md).
+
 Measuring. `dsp-measure` has a default run plus single-purpose bins (`throb`, `chorus`, `taps`, `topology`, `presets` and the rest, listed in its README):
 
 ```sh
