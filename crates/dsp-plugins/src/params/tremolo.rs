@@ -5,7 +5,7 @@
 //! tremolo needs around the cycle rather than the cycle itself.
 //! `../front/tremolo/README.md` is what the controls are and why they are these.
 
-use crate::units::{swept_rate_hz, TempoDivision, HALF_TURN_DEGREES};
+use crate::units::{parse_shape, swept_rate_hz, TempoDivision, HALF_TURN_DEGREES};
 use dsp_core::effects::tremolo::{DEFAULT_CROSSOVER_HZ, MAX_RATE_HZ};
 use dsp_core::{LfoShape, TremoloSetting};
 use nice_plug::prelude::*;
@@ -127,7 +127,8 @@ impl Default for TremoloGroup {
                 } else {
                     format!("{v:+.2}")
                 }
-            })),
+            }))
+            .with_string_to_value(Arc::new(parse_shape)),
 
             // On a delay this decides which way a sweep leans. On a gain it is the
             // difference between a shape that opens quickly and shuts slowly and one that

@@ -10,7 +10,8 @@ use crate::meters::Meters;
 use crate::params::output_gain_param;
 use crate::params::OutputMode;
 use crate::units::{
-    format_ms, host_tempo, parse_leading_f32, InputMode, Medium, TempoDivision, DEFAULT_TEMPO,
+    format_ms, host_tempo, parse_leading_f32, parse_shape, InputMode, Medium, TempoDivision,
+    DEFAULT_TEMPO,
 };
 use dsp_core::controls::character::Flavour;
 use dsp_core::controls::delay::DelaySetting;
@@ -252,7 +253,8 @@ impl MonoParams {
                     max: 1.0,
                 },
             )
-            .with_value_to_string(Arc::new(crate::front::delay::shape_name)),
+            .with_value_to_string(Arc::new(crate::front::delay::shape_name))
+            .with_string_to_value(Arc::new(parse_shape)),
 
             mod_skew: clamp_axis("Mod Skew", 0.0),
             mod_bias: clamp_axis("Mod Bias", 0.0),

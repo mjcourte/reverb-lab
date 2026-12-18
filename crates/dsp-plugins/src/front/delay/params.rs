@@ -10,7 +10,8 @@ use crate::meters::Meters;
 use crate::params::output_gain_param;
 use crate::params::OutputMode;
 use crate::units::{
-    format_ms, host_tempo, parse_leading_f32, InputMode, Medium, TempoDivision, DEFAULT_TEMPO,
+    format_ms, host_tempo, parse_leading_f32, parse_shape, InputMode, Medium, TempoDivision,
+    DEFAULT_TEMPO,
 };
 use dsp_core::controls::character::Flavour;
 use dsp_core::controls::delay::DelaySetting;
@@ -206,15 +207,15 @@ fn time_param(name: &'static str, default_ms: f32) -> FloatParam {
 
 /// An offset control, reading in the milliseconds it comes to as well as the share it is.
 fn offset_param(name: &'static str, time: Arc<AtomicU32>) -> FloatParam {
-    FloatParam::new(name, 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_value_to_string(
-        Arc::new(move |share| {
+    FloatParam::new(name, 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+        .with_value_to_string(Arc::new(move |share| {
             let ms = f32::from_bits(time.load(Ordering::Relaxed));
             // A percentage alone: the field is narrow, and the milliseconds are already on
             // the knob above.
             let _ = ms;
             format!("{:.0} %", share * 100.0)
-        }),
-    )
+        }))
+        .with_string_to_value(formatters::s2v_f32_percentage())
 }
 
 fn crossfeed_param(name: &'static str) -> FloatParam {
@@ -337,7 +338,8 @@ impl DelayParams {
                     max: 1.0,
                 },
             )
-            .with_value_to_string(Arc::new(shape_name)),
+            .with_value_to_string(Arc::new(shape_name))
+            .with_string_to_value(Arc::new(parse_shape)),
 
             mod_skew: FloatParam::new(
                 "Mod Skew",

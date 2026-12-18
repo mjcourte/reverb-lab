@@ -457,3 +457,66 @@ fn no_front_end_holds_on_to_a_bad_sample() {
         .collect();
     assert!(left.is_empty(), "{}", left.join("\n"));
 }
+
+/// Every control can be set by typing what it shows.
+///
+/// A host and the entry field under a dial both hand back the text the control wrote, and a
+/// formatter with no parser beside it refuses that text in silence. Comparing the text
+/// rather than the value is what allows a readout to round.
+#[test]
+fn every_control_reads_back_its_own_text() {
+    use nice_plug::prelude::Params;
+
+    let suite: [(&str, Box<dyn Params>); crate::headless::FrontEnd::ALL.len()] = [
+        ("lab", Box::new(crate::LabParams::default())),
+        ("delay", Box::new(front::delay::DelayParams::default())),
+        ("reverb", Box::new(front::reverb::ReverbParams::default())),
+        (
+            "tremolo",
+            Box::new(front::tremolo::TremoloParams::default()),
+        ),
+        (
+            "micropitch",
+            Box::new(front::micropitch::MicropitchParams::default()),
+        ),
+        ("mega", Box::new(front::mega::MegaParams::default())),
+        ("mono", Box::new(front::mono::MonoParams::default())),
+        (
+            "multitap",
+            Box::new(front::multitap::MultitapParams::default()),
+        ),
+        (
+            "modulation",
+            Box::new(front::modulation::ModulationParams::default()),
+        ),
+        ("phaser", Box::new(front::phaser::PhaserParams::default())),
+        ("spring", Box::new(front::spring::SpringParams::default())),
+        (
+            "flutter",
+            Box::new(front::flutter::FlutterParams::default()),
+        ),
+        ("ring", Box::new(front::ring::RingParams::default())),
+    ];
+
+    let mut refused = std::collections::BTreeMap::new();
+    for (plugin, params) in &suite {
+        for (_, ptr, _) in params.param_map() {
+            for step in 0..=40 {
+                // SAFETY: `params` outlives every pointer its map hands out.
+                let (name, shown, back) = unsafe {
+                    let shown = ptr.normalized_value_to_string(step as f32 / 40.0, true);
+                    let back = ptr
+                        .string_to_normalized_value(&shown)
+                        .map(|at| ptr.normalized_value_to_string(at, true));
+                    (ptr.name().to_string(), shown, back)
+                };
+                if back.as_ref() != Some(&shown) {
+                    refused
+                        .entry(format!("{plugin}: {name}"))
+                        .or_insert(format!("{shown:?} came back as {back:?}"));
+                }
+            }
+        }
+    }
+    assert!(refused.is_empty(), "{refused:#?}");
+}

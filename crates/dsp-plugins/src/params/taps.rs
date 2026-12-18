@@ -8,7 +8,7 @@
 //! (`dsp-core/src/instrument/README.md`). `../front/multitap/README.md` is what the
 //! controls are and why they are these.
 
-use crate::units::{format_ms, parse_leading_f32, Medium, TempoDivision};
+use crate::units::{format_ms, parse_leading_f32, parse_shape, Medium, TempoDivision};
 use dsp_core::controls::character::Flavour;
 use dsp_core::controls::delay::DelaySetting;
 use dsp_core::primitives::multitap::{Tap, MAX_TAPS};
@@ -285,6 +285,7 @@ fn tap_params(
     time: Arc<AtomicU32>,
     unit: Arc<AtomicU32>,
 ) -> TapControls {
+    let (typed_time, typed_unit) = (Arc::clone(&time), Arc::clone(&unit));
     (
         // Reads in the multiple it is or the milliseconds it comes to, whichever the grid
         // is set to show: a multiple is what survives a time change and milliseconds is
@@ -308,6 +309,17 @@ fn tap_params(
             } else {
                 format!("{multiple:+.3}x")
             }
+        }))
+        // A typed unit is taken at its word, and a bare number is in the one on show.
+        .with_string_to_value(Arc::new(move |text| {
+            let typed = parse_leading_f32(text)?;
+            let in_ms = text.ends_with("ms")
+                || (!text.ends_with('x') && typed_unit.load(Ordering::Relaxed) == UNIT_MS);
+            if !in_ms {
+                return Some(typed);
+            }
+            let base = f32::from_bits(typed_time.load(Ordering::Relaxed));
+            (base > 0.0).then(|| typed / base - 1.0)
         })),
         FloatParam::new(
             format!("Tap {n} Level"),
@@ -591,7 +603,8 @@ impl Default for TapSweep {
                     max: 1.0,
                 },
             )
-            .with_value_to_string(Arc::new(crate::front::delay::shape_name)),
+            .with_value_to_string(Arc::new(crate::front::delay::shape_name))
+            .with_string_to_value(Arc::new(parse_shape)),
 
             mod_skew: clamp_axis("Mod Skew", 0.0),
             mod_bias: clamp_axis("Mod Bias", 0.0),
