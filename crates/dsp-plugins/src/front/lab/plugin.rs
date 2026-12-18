@@ -38,14 +38,6 @@ impl BitShopLab {
         let p = &self.params;
         audible_halves(p.early.delay_mute.value(), p.monitor.late_mute.value())
     }
-
-    /// A block through the engine as `process` runs it, without a host to lend a context.
-    #[cfg(test)]
-    pub(super) fn render_for_test(&mut self, buffer: &mut Buffer) {
-        let p = Arc::clone(&self.params);
-        self.state
-            .render(&p.engine_params(), buffer, DEFAULT_TEMPO, &p.meters);
-    }
 }
 
 impl Plugin for BitShopLab {

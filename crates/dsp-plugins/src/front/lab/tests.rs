@@ -1,9 +1,9 @@
 //! The front end's tests, in their own file so the module stays readable.
 
-use nice_plug::params::InternalParamMut;
 use nice_plug::prelude::*;
 
 use super::*;
+use crate::headless::Rig;
 use crate::presets::Recorder;
 use crate::LabParams;
 
@@ -385,51 +385,23 @@ fn in_send_a_preset_leaves_mix_and_gain_alone() {
     }
 }
 
-/// A Lab with its smoothers woken at `set`'s values, as a host's activate leaves one.
-fn awake(set: impl FnOnce(&LabParams)) -> BitShopLab {
-    let mut plugin = BitShopLab::default();
-    let params = plugin.params();
-    let lab = LabParams::default();
-    set(&lab);
-    for ((_, from, _), (_, to, _)) in lab.param_map().into_iter().zip(params.param_map()) {
-        // Safe: both parameter sets outlive this loop, and there is no host to tell.
-        unsafe {
-            to._internal_set_normalized_value(from.unmodulated_normalized_value());
-            to._internal_update_smoother(48_000.0, true);
-        }
-    }
-    plugin.state.activate(48_000.0, BLOCK);
-    plugin.state.reset(true, true);
-    plugin
-}
-
 const BLOCK: usize = 512;
 
-/// Two seconds of a held tone through the plugin, left side.
-fn played(set: impl FnOnce(&LabParams)) -> Vec<f32> {
-    let mut plugin = awake(set);
+/// Two seconds of a held tone through the Lab with `set` applied, left side.
+fn played(set: &[(&str, f32)]) -> Vec<f32> {
+    let mut rig = Rig::<BitShopLab>::new(48_000.0, BLOCK);
+    for (id, plain) in set {
+        rig.set(id, *plain);
+    }
     let mut out = Vec::new();
     for block in 0..(96_000 / BLOCK) {
         let at = |k: usize| (block * BLOCK + k) as f32;
-        let tone = |k: usize| 0.25 * (std::f32::consts::TAU * 500.0 * at(k) / 48_000.0).sin();
-        out.extend_from_slice(&render(&mut plugin, std::array::from_fn(tone)));
+        let tone: [f32; BLOCK] = std::array::from_fn(|k| {
+            0.25 * (std::f32::consts::TAU * 500.0 * at(k) / 48_000.0).sin()
+        });
+        out.extend_from_slice(rig.process(&tone, &tone).0);
     }
     out
-}
-
-/// One block through the engine as `process` runs it, left side.
-fn render(plugin: &mut BitShopLab, input: [f32; BLOCK]) -> [f32; BLOCK] {
-    let (mut l, mut r) = (input, input);
-    let mut buffer = Buffer::default();
-    unsafe {
-        buffer.set_slices(BLOCK, |slices| {
-            slices.clear();
-            slices.push(&mut l);
-            slices.push(&mut r);
-        });
-    }
-    plugin.render_for_test(&mut buffer);
-    l
 }
 
 /// Each of the inserts' nine cells reaches the engine's level of the same name.
@@ -439,44 +411,34 @@ fn render(plugin: &mut BitShopLab, input: [f32; BLOCK]) -> [f32; BLOCK] {
 /// Every cell is given a level of its own and read back off the ramp the engine plays.
 #[test]
 fn every_insert_feed_reaches_the_level_of_its_name() {
-    let mut plugin = awake(|p| {
-        let f = &p.feeds;
-        let cells = [
-            &f.input_to_pitch,
-            &f.pitch_to_delay,
-            &f.pitch_to_reverb,
-            &f.pitch_to_trem,
-            &f.pitch_level,
-            &f.input_to_trem,
-            &f.delay_to_trem,
-            &f.late_to_trem,
-            &f.trem_level,
-        ];
-        for (i, cell) in cells.into_iter().enumerate() {
-            // Safe: there is no host here to tell that a parameter moved.
-            unsafe { cell._internal_set_plain_value(0.1 * (i + 1) as f32) };
-        }
-    });
-    render(&mut plugin, [0.0; BLOCK]);
-
-    let ramps = plugin.state.engine.levels_mut();
-    let rows = [
-        ("In -> Pitch", &ramps.input_to_pitch),
-        ("Pitch -> Early", &ramps.pitch_to_delay),
-        ("Pitch -> Late", &ramps.pitch_to_reverb),
-        ("Pitch -> Trem", &ramps.pitch_to_trem),
-        ("Pitch -> Out", &ramps.pitch_level),
-        ("In -> Trem", &ramps.input_to_trem),
-        ("Early -> Trem", &ramps.delay_to_trem),
-        ("Late -> Trem", &ramps.late_to_trem),
-        ("Trem -> Out", &ramps.trem_level),
+    const CELLS: [&str; 9] = [
+        "inpitch", "pitdly", "pitrev", "pittrm", "pitlvl", "intrem", "dlytrm", "revtrm", "trmlvl",
     ];
-    for (i, (name, row)) in rows.into_iter().enumerate() {
-        let want = 0.1 * (i + 1) as f32;
+    let level = |i: usize| 0.1 * (i + 1) as f32;
+
+    let mut rig = Rig::<BitShopLab>::new(48_000.0, BLOCK);
+    for (i, id) in CELLS.into_iter().enumerate() {
+        rig.set(id, level(i));
+    }
+    rig.process(&[0.0; BLOCK], &[0.0; BLOCK]);
+
+    let ramps = rig.plugin().state.engine.levels_mut();
+    let rows = [
+        &ramps.input_to_pitch,
+        &ramps.pitch_to_delay,
+        &ramps.pitch_to_reverb,
+        &ramps.pitch_to_trem,
+        &ramps.pitch_level,
+        &ramps.input_to_trem,
+        &ramps.delay_to_trem,
+        &ramps.late_to_trem,
+        &ramps.trem_level,
+    ];
+    for (i, (id, row)) in CELLS.into_iter().zip(rows).enumerate() {
+        let (want, got) = (level(i), row[BLOCK - 1]);
         assert!(
-            (row[BLOCK - 1] - want).abs() < 1e-5,
-            "{name} is set to {want} and the engine plays {}",
-            row[BLOCK - 1]
+            (got - want).abs() < 1e-5,
+            "`{id}` is set to {want} and the engine plays {got}"
         );
     }
 }
@@ -488,45 +450,29 @@ fn every_insert_feed_reaches_the_level_of_its_name() {
 /// insert is heard alone and wet, at two settings of one of its own controls.
 #[test]
 fn an_insert_plays_its_own_controls_and_only_when_fed() {
-    let alone = |p: &LabParams| unsafe {
-        p.output.mix._internal_set_plain_value(1.0);
-        p.routing.input_to_delay._internal_set_plain_value(0.0);
-        p.routing.input_to_reverb._internal_set_plain_value(0.0);
-    };
-    let apart = |a: &[f32], b: &[f32]| {
+    // The widest the output moves between two settings of `control`, with `feed` at `fed`.
+    let moved = |feed: &str, fed: f32, level: &str, control: &str, settings: [f32; 2]| {
+        let [a, b] = settings.map(|value| {
+            played(&[
+                ("mix", 1.0),
+                ("infeedd", 0.0),
+                ("infeedr", 0.0),
+                (feed, fed),
+                (level, 1.0),
+                (control, value),
+            ])
+        });
         a.iter()
-            .zip(b)
+            .zip(&b)
             .map(|(x, y)| (x - y).abs())
             .fold(0.0f32, f32::max)
     };
 
-    let trem = |fed: f32, depth: f32| {
-        played(|p| unsafe {
-            alone(p);
-            p.feeds.input_to_trem._internal_set_plain_value(fed);
-            p.feeds.trem_level._internal_set_plain_value(1.0);
-            p.tremolo.depth._internal_set_plain_value(depth);
-        })
-    };
-    assert!(apart(&trem(1.0, 0.0), &trem(1.0, 1.0)) > 0.1, "Trem Depth");
-    assert_eq!(
-        apart(&trem(0.0, 0.0), &trem(0.0, 1.0)),
-        0.0,
-        "unfed tremolo"
-    );
+    let depth = |fed| moved("intrem", fed, "trmlvl", "t_depth", [0.0, 1.0]);
+    assert!(depth(1.0) > 0.1, "Trem Depth");
+    assert_eq!(depth(0.0), 0.0, "an unfed tremolo is heard");
 
-    let pitch = |fed: f32, cents: f32| {
-        played(|p| unsafe {
-            alone(p);
-            p.feeds.input_to_pitch._internal_set_plain_value(fed);
-            p.feeds.pitch_level._internal_set_plain_value(1.0);
-            p.pitch.cents_1._internal_set_plain_value(cents);
-        })
-    };
-    assert!(apart(&pitch(1.0, 5.0), &pitch(1.0, 40.0)) > 0.1, "V1 Cents");
-    assert_eq!(
-        apart(&pitch(0.0, 5.0), &pitch(0.0, 40.0)),
-        0.0,
-        "unfed voices"
-    );
+    let cents = |fed| moved("inpitch", fed, "pitlvl", "p_cents1", [5.0, 40.0]);
+    assert!(cents(1.0) > 0.1, "V1 Cents");
+    assert_eq!(cents(0.0), 0.0, "unfed voices are heard");
 }
