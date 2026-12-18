@@ -6,9 +6,9 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 
 use crate::editor::{
-    cell_width, centred, choice, chrome, knob, knob_enabled, knob_row, knob_switched, knobs, meter,
-    preset_menu, scope, section, section_row, title, user_bank_row, MeterOrigin, Scope, Trace,
-    UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    choice, chrome, knob, knob_enabled, knob_row, knob_switched, knobs, lfo_body, meter,
+    preset_menu, scope, section, section_row, title, user_bank_row, MeterOrigin, Osc, Scope, Trace,
+    UserBank, Wave, LFO, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
@@ -33,11 +33,11 @@ pub fn size() -> (u32, u32) {
 ///
 /// Wide, because two cycles of a rhythm need room to read as two, and because this is the
 /// one part of the panel that says what the other four controls add up to. The figure is
-/// not a taste: it is what makes the Shape panel's edges line up with the row of sections
+/// not a taste: it is what makes the LFO panel's edges line up with the row of sections
 /// above it, and `the_scope_is_as_wide_as_the_row_of_sections_above_it` is both where it
 /// came from and what holds it there. Changing a knob in that row moves this number, and
 /// the test says by how much.
-const SCOPE_WIDTH: f32 = 965.0;
+const SCOPE_WIDTH: f32 = 605.0;
 
 const SCOPE_HEIGHT: f32 = 240.0;
 
@@ -112,16 +112,9 @@ pub fn panel(
         });
 
         section_row(ui, "tremolo-top", |row| {
-            row.section("Tremolo", |ui| {
-                knobs(ui, |ui| {
-                    knob_switched(ui, "Rate", &p.rate, &p.rate_div, &p.sync, setter);
-                    knob(ui, "Depth", &p.depth, setter);
-                    knob(ui, "Stereo", &p.stereo_phase, setter);
-                });
-            });
-            // Its own section rather than two more knobs beside Rate and Depth: these
-            // two are about how the signal is divided before the cycle reaches it, and
-            // the three to the left are about the cycle itself.
+            // Its own section rather than two more knobs in the LFO box: these two are
+            // about how the signal is divided before the cycle reaches it, and the box is
+            // about the cycle itself.
             row.section("Bands", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Bands", &p.band_phase, setter);
@@ -154,46 +147,58 @@ pub fn panel(
             });
         });
 
-        // One panel, not two. The picture and these four knobs are the same subject: the
-        // knobs say what the cycle's shape is and the picture says what that looks like,
-        // and a frame between them would make the picture read as a readout belonging to
-        // nothing in particular.
-        section(ui, "Shape", None, |ui| {
-            ui.vertical(|ui| {
-                let trace = gain_trace(&cycle_setting(p));
-                // The first curve is the subject and the rest are context, so they fade
-                // rather than compete. There are as many as there are *different* gains:
-                // with the sides together and one band there is one, and a second curve
-                // drawn exactly under the first would say otherwise.
-                let traces: Vec<Trace<'_>> = trace
-                    .rows
-                    .iter()
-                    .enumerate()
-                    .map(|(i, points)| Trace::fading(points, i))
-                    .collect();
-                scope(
-                    ui,
-                    &traces,
-                    &Scope {
-                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                        // Fixed at the whole of the gain's range rather than fitted to the
-                        // trace. A box that auto-ranged would make every depth fill it
-                        // equally, which is to say the Depth knob would change the numbers
-                        // beside the picture and nothing inside it.
-                        y_range: (0.0, 1.0),
-                        baseline: trace.mean,
-                        x_span: trace.cycle_ms * cycle::SCOPE_CYCLES as f32,
-                        y_unit: "",
-                    },
-                );
-                ui.add_space(SCOPE_KNOB_GAP);
-                centred(ui, SCOPE_WIDTH, cell_width(SHAPE_KNOBS), |ui| {
-                    knob(ui, "Shape", &p.shape, setter);
-                    knob(ui, "Skew", &p.skew, setter);
-                    knob(ui, "Bias", &p.bias, setter);
-                    knob(ui, "Jitter", &p.jitter, setter);
-                });
-            });
+        // The oscillator is the effect, so its box is the LFO box every panel has, and the
+        // signal's level is the one target Depth names.
+        section(ui, LFO, None, |ui| {
+            let osc = Osc {
+                name: "Tremolo",
+                wave: Wave {
+                    shape: &p.shape,
+                    skew: &p.skew,
+                    bias: &p.bias,
+                    jitter: &p.jitter,
+                },
+            };
+            let side = |ui: &mut egui::Ui| {
+                knob(ui, "Depth", &p.depth, setter);
+                knob_switched(ui, "Rate", &p.rate, &p.rate_div, &p.sync, setter);
+                knob(ui, "Stereo", &p.stereo_phase, setter);
+            };
+            lfo_body(
+                ui,
+                None,
+                &[osc],
+                side,
+                |ui| {
+                    let trace = gain_trace(&cycle_setting(p));
+                    // The first curve is the subject and the rest are context, so they fade
+                    // rather than compete. There are as many as there are *different* gains:
+                    // with the sides together and one band there is one, and a second curve
+                    // drawn exactly under the first would say otherwise.
+                    let traces: Vec<Trace<'_>> = trace
+                        .rows
+                        .iter()
+                        .enumerate()
+                        .map(|(i, points)| Trace::fading(points, i))
+                        .collect();
+                    scope(
+                        ui,
+                        &traces,
+                        &Scope {
+                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                            // Fixed at the whole of the gain's range rather than fitted to the
+                            // trace. A box that auto-ranged would make every depth fill it
+                            // equally, which is to say the Depth knob would change the numbers
+                            // beside the picture and nothing inside it.
+                            y_range: (0.0, 1.0),
+                            baseline: trace.mean,
+                            x_span: trace.cycle_ms * cycle::SCOPE_CYCLES as f32,
+                            y_unit: "",
+                        },
+                    );
+                },
+                setter,
+            );
         });
     })
 }

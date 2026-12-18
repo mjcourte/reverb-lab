@@ -5,9 +5,9 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
-    cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, meter,
-    preset_menu, scope, section_row, tinted, title, user_bank_row, MeterOrigin, Scope, Tint, Trace,
-    UserBank, KNOB_WIDTH, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    choice, chrome, grid_row, knob, knob_enabled, knob_switched, lfo_body, meter, preset_menu,
+    scope, section_row, tinted, title, user_bank_row, MeterOrigin, Osc, Scope, Tint, Trace,
+    UserBank, Wave, KNOB_WIDTH, LFO, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use crate::units::Medium;
@@ -107,7 +107,6 @@ pub fn panel(
             row.section("Sweep", |ui| {
                 grid_row(ui, 0.0, |ui| {
                     knob(ui, "Delay Time", &p.sweep_time, setter);
-                    knob_switched(ui, "Rate", &p.sweep_rate, &p.rate_div, &p.sync, setter);
                     knob(ui, "Feedback", &p.sweep_feedback, setter);
                 });
             });
@@ -188,51 +187,52 @@ pub fn panel(
                 });
             });
 
-            // One panel, not two. The picture and these four knobs are the same subject:
-            // the knobs say what the sweep's shape is and the picture says what that
-            // looks like, and a frame between them made the picture read as a readout
-            // belonging to nothing in particular. It sits here rather than beside the
-            // controls that feed it because every section on this panel feeds it, the
-            // depths and phases to the left, the mapping from Medium, so under any one
-            // of them it would read as that section's own.
-            row.section("Sweep Shape", |ui| {
-                ui.vertical(|ui| {
-                    let trace = sweep_trace(&sweep_setting(p));
-                    let traces: Vec<Trace<'_>> = trace
-                        .voices
-                        .iter()
-                        .enumerate()
-                        .map(|(i, points)| Trace::voice(points, i))
-                        .collect();
-                    scope(
-                        ui,
-                        &traces,
-                        &Scope {
-                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                            y_range: (trace.low_ms, trace.high_ms),
-                            baseline: trace.centre_ms,
-                            x_span: trace.cycle_ms,
-                            y_unit: " ms",
-                        },
-                    );
-                    // The picture is a box with a border; the knobs need to be clear of
-                    // it rather than hard against its bottom edge.
-                    ui.add_space(SCOPE_KNOB_GAP);
-                    // Centred under the picture rather than flush with its left edge:
-                    // four knobs are narrower than the box above them, and left-aligned
-                    // they read as a column that ran out rather than as a row belonging
-                    // to the whole picture.
-                    // One oscillator behind all four voices, so each track carries all
-                    // four colours and says so without a caption.
-                    centred(ui, SCOPE_WIDTH, cell_width(SHAPE_KNOBS), |ui| {
-                        tinted(ui, Tint::shared(&[0, 1, 2, 3]), |ui| {
-                            knob(ui, "Shape", &p.sweep_shape, setter);
-                            knob(ui, "Skew", &p.sweep_skew, setter);
-                            knob(ui, "Bias", &p.sweep_bias, setter);
-                            knob(ui, "Jitter", &p.sweep_jitter, setter);
-                        });
-                    });
-                });
+            // Beside the voices rather than under any one section, because every section
+            // on this panel feeds the picture: the depths and phases to the left, the
+            // mapping from Medium. No Depth here: each voice's depth is its own, in the
+            // grid, as a tap's is. One oscillator behind all four voices, so each track
+            // carries all four colours.
+            row.section(LFO, |ui| {
+                let osc = Osc {
+                    name: "Sweep",
+                    wave: Wave {
+                        shape: &p.sweep_shape,
+                        skew: &p.sweep_skew,
+                        bias: &p.sweep_bias,
+                        jitter: &p.sweep_jitter,
+                    },
+                };
+                let side = |ui: &mut egui::Ui| {
+                    knob_switched(ui, "Rate", &p.sweep_rate, &p.rate_div, &p.sync, setter);
+                };
+                let tint = Some(Tint::shared(&[0, 1, 2, 3]));
+                lfo_body(
+                    ui,
+                    tint,
+                    &[osc],
+                    side,
+                    |ui| {
+                        let trace = sweep_trace(&sweep_setting(p));
+                        let traces: Vec<Trace<'_>> = trace
+                            .voices
+                            .iter()
+                            .enumerate()
+                            .map(|(i, points)| Trace::voice(points, i))
+                            .collect();
+                        scope(
+                            ui,
+                            &traces,
+                            &Scope {
+                                size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                                y_range: (trace.low_ms, trace.high_ms),
+                                baseline: trace.centre_ms,
+                                x_span: trace.cycle_ms,
+                                y_unit: " ms",
+                            },
+                        );
+                    },
+                    setter,
+                );
             });
         });
     })

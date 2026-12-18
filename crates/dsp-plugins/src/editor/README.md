@@ -7,7 +7,7 @@ Five primitives, and which one a parameter gets is a rule nothing enforces:
 | Primitive | For |
 | --- | --- |
 | `knob` | every continuous parameter, without exception |
-| `quad` | four dials in one knob cell: one control over four voices that share a range |
+| `quad` | up to four dials in one knob cell: one control over voices that share a range |
 | `toggle` | a switch, for bools: two states should not look like a range |
 | `choice` | segmented buttons, for enums with exactly **two** options |
 | `dropdown` | a combo box, for three or more: one row at any count, where segmented buttons wrap |
@@ -82,7 +82,7 @@ So `layout::section_row` lays its sections out, takes the tallest, stores it and
 
 The stored height only ever grows. A row that discarded on a shrink too could sit between two heights asking for a pass forever, and in a live editor that is a panel that never stops laying itself out. The cost is that a section which genuinely gets shorter keeps the taller box until the editor is reopened, which is space in a box rather than a row that flickers.
 
-**Level is not the same as balanced, and the Delay is what showed it.** Holding the Modulation box to the Delay Lines beside it replaced a 120-point ragged step with a 120-point void. What closed the gap was stating the picture in knob cells and making it three cells tall rather than two, so the section's own contents come to what the row comes to. The row flushes the remainder; it cannot fill a section that is under-filled, and a large void in one is the panel telling you so.
+**Level is not the same as balanced, and the Delay is what showed it.** Holding the LFO box to the Delay Lines beside it replaced a 120-point ragged step with a 120-point void. What closed the gap was stating the picture in knob cells and making it three cells tall rather than two, so the section's own contents come to what the row comes to. The row flushes the remainder; it cannot fill a section that is under-filled, and a large void in one is the panel telling you so.
 
 **Where the void cannot be closed, the box should not stretch, which is `compact`.** Rolling the row across the other eleven found one case the Delay does not have: an Output box of one or two knobs standing beside a picture, on the Ring, the Phaser, the Micropitch and the Flutter. Stretched to a scope's height it is a tall empty frame, and framed emptiness reads as broken where the same gap outside the box reads as a small box meaning what it says. A compact section keeps its own height and still sets the row's, so its neighbours reach it when it is the tallest. Which one a section wants is a judgement a render settles, not a rule: seven panels wanted none of them.
 
@@ -117,6 +117,16 @@ A tap grid is a cell per control, each holding a dial per tap. The four dials ar
 A dead dial is drawn through a child `Ui` rather than `ui.disable()`, which would take the three dials after it as well, and rather than `ui.scope`, which allocates what the child used and would stand the cell off the height model by an item spacing a dial.
 
 Hiding an inert control is one answer and does not generalise. It works here because there is another control to show in the same place. Where a control is inert with nothing to replace it, the right-hand side in mono or Ring Separation at one ring, the choice is still disable or hide, and that is still open.
+
+### Every oscillator is drawn in one box, called LFO
+
+The panels had grown their oscillators separately, so the same thing was called Modulation, Sweep Shape, Shape, Flutter and Detune Drift. Depth sat beside the picture on the delays and two boxes away from it on the Tremolo and the Ring. `lfo_body` is the box, and a panel draws it under `LFO`, qualified by stage only where a panel holds two, as the Lab's Early LFO does.
+
+**Depth is the relationship between an oscillator and its target, and everything else is the oscillator's.** So a box is its targets' Depth, then Rate, then anything that moves the oscillator rather than a target, such as Stereo, in a column beside the picture, with Shape, Skew, Bias and Jitter always under it. An oscillator with two targets gets two depths, which is the Flutter's Sweep and Release. A depth that belongs to one voice of several stays in that voice's column of a grid, as a tap's and a Modulation voice's do, because the grid is where a voice's own controls are read across.
+
+**The picture is the caller's**, because every panel draws its oscillator in its target's units: the sweep in milliseconds, the phaser's notch in hertz, the tremolo's gain. Only the arrangement around the picture is shared, which is the line drawn above for presets and sweeps: what only a front end can know stays in the front end.
+
+**Several oscillators share one box, and each cell becomes a quad.** Oscillator *i* is `Tint::voice(i)` in its trace, in every dial and in a legend naming its target under the picture, so the tint carries the routing and the box costs the same cells at three oscillators as at one. The binding is fixed, one oscillator per target. A send panel with a Depth per target lit by its source was considered and is not built: it earns its place only when one oscillator feeds several targets that live in different places, and until then it splits one oscillator across two boxes. Four is the limit, because a quad and the palette both stop there.
 
 ### The background is generated, so the layout decides the window's size
 

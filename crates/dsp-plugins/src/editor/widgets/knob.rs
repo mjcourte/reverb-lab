@@ -493,13 +493,20 @@ pub(crate) struct QuadDial<'a, P: Param> {
 ///
 /// There is no corner switch. It lifts into the margin beside a dial that fills its cell,
 /// and four dials leave no such margin.
+///
+/// Fewer than four leave their places empty rather than growing the dials, so a box of
+/// three oscillators reads in the same positions as a box of four.
 pub(crate) fn quad<P: Param>(
     ui: &mut egui::Ui,
     label: &str,
-    dials: &[QuadDial<'_, P>; 4],
+    dials: &[QuadDial<'_, P>],
     setter: &ParamSetter,
     fit: QuadFit,
 ) {
+    debug_assert!(
+        (1..=4).contains(&dials.len()),
+        "a quad holds one to four dials"
+    );
     let size = egui::vec2(KNOB_WIDTH, fit.height());
     let layout = egui::Layout::top_down(egui::Align::Center);
     ui.allocate_ui_with_layout(size, layout, |ui| {
@@ -516,7 +523,7 @@ pub(crate) fn quad<P: Param>(
             rect.size(),
         );
 
-        let shown = shown_dial(ui, response.id, label);
+        let shown = shown_dial(ui, response.id, label).min(dials.len() - 1);
         let diameter = fit.diameter();
         let step = diameter + QUAD_GAP;
         for (i, d) in dials.iter().enumerate() {
@@ -574,7 +581,6 @@ pub(crate) fn quad<P: Param>(
 fn shown_dial(ui: &egui::Ui, scope: egui::Id, label: &str) -> usize {
     ui.memory(|m| m.data.get_temp(hover_id(scope, label)))
         .unwrap_or(0usize)
-        .min(3)
 }
 
 /// Where a quad remembers which dial it is reporting.
@@ -896,13 +902,15 @@ mod quad_tests {
     #[test]
     fn a_tight_quad_is_exactly_one_knob_cell() {
         let p = crate::front::phaser::PhaserParams::default();
-        let drawn = |fit: QuadFit, live: usize| {
-            let dials: [QuadDial<'_, FloatParam>; 4] = std::array::from_fn(|i| QuadDial {
-                name: ["A", "B", "C", "D"][i],
-                tint: theme::Tint::voice(i),
-                param: &p.depth,
-                enabled: i < live,
-            });
+        let drawn_of = |count: usize, fit: QuadFit, live: usize| {
+            let dials: Vec<QuadDial<'_, FloatParam>> = (0..count)
+                .map(|i| QuadDial {
+                    name: ["A", "B", "C", "D"][i],
+                    tint: theme::Tint::voice(i),
+                    param: &p.depth,
+                    enabled: i < live,
+                })
+                .collect();
             let (_, out, size) = frame_with((400.0, 400.0), |ui, setter| {
                 quad(ui, "Level", &dials, setter, fit);
             });
@@ -910,6 +918,7 @@ mod quad_tests {
             textures.clear();
             size
         };
+        let drawn = |fit: QuadFit, live: usize| drawn_of(4, fit, live);
 
         // Against a knob drawn through the same harness, not against the constant: what
         // is claimed is that the two cells are the same, and a figure of their own tells
@@ -950,6 +959,16 @@ mod quad_tests {
             (roomy.x, roomy.y),
             "a quad with two dials dead came to {half:?} against a live one's {roomy:?}"
         );
+        // Fewer dials leave their places empty, so a box of three oscillators stands in the
+        // same cell as a box of four.
+        for count in [1, 3] {
+            let fewer = drawn_of(count, QuadFit::Roomy, count);
+            assert_eq!(
+                (fewer.x, fewer.y),
+                (roomy.x, roomy.y),
+                "a quad of {count} came to {fewer:?} against four's {roomy:?}"
+            );
+        }
     }
 }
 

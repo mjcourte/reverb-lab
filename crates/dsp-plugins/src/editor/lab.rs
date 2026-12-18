@@ -224,7 +224,7 @@ pub(crate) fn layout(
                 });
                 ui.vertical(|ui| {
                     engine_medium(ui, &p.medium, setter);
-                    engine_mod(ui, "Early Sweep", &p.engine_a, &p.sweep, setter, bpm);
+                    engine_mod(ui, "Early LFO", &p.engine_a, &p.sweep, setter, bpm);
                 });
             });
             ui.add_space(PANEL_GAP);

@@ -280,7 +280,7 @@ fn quads(ui: &mut egui::Ui, setter: &nice_plug::prelude::ParamSetter) {
     // is drawn dead, which is most of what a panel draws.
     let dials = |control: usize, live: usize| {
         let names = ["T1", "T2", "T3", "T4"];
-        std::array::from_fn(|i| QuadDial {
+        std::array::from_fn::<_, 4, _>(|i| QuadDial {
             name: names[i],
             tint: Tint::voice(i),
             param: of(control, i),
