@@ -4,10 +4,13 @@
 //!     cargo xtask render [PANEL] [WIDTHxHEIGHT]  target/render/<panel>.png, the Lab by default
 //!     cargo xtask render swatch[:PAGE]           target/render/swatches/<page>.png
 //!     cargo xtask check                          the bar in CONTRIBUTING.md, stopping at a failure
+//!     cargo xtask package                        target/package/<release>.zip, docs/RELEASING.md
 //!
 //! The `.vst3` is a proper VST3 bundle directory and the `.clap` sits alongside it. The
 //! `<name>` is read from `bundler.toml` at the workspace root rather than taken from the
 //! package, so it is not spelled here a second time (ADR-0055).
+
+mod package;
 
 use dsp_plugins::headless::{FrontEnd, SwatchPage};
 use std::path::Path;
@@ -17,6 +20,7 @@ fn main() -> nice_plug_xtask::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("render") => render(),
         Some("check") => check(),
+        Some("package") => package::package(),
         _ => nice_plug_xtask::main(),
     }
 }

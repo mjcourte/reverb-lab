@@ -7,7 +7,7 @@ A feedback delay network whose mixing matrix is the identity is a bank of indepe
 
 ## Releases (VST or CLAP)
 
-There are no prebuilt bundles yet, TBD, so building it is the only way in for now. You need Rust 1.95 or newer:
+A prebuilt Windows zip is on the [releases page](https://github.com/mjcourte/reverb-lab/releases), with its install steps in `INSTALL.txt`. Anywhere else, or to run what is on `master`, build it. You need Rust 1.95 or newer:
 
 ```sh
 cargo xtask bundle dsp-plugins --release

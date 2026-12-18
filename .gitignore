@@ -1,4 +1,5 @@
 /target
+validators/
 /out/*
 !/out/.gitkeep
 dumps/
