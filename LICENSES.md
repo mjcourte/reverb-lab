@@ -23,4 +23,4 @@ dependencies at all and nothing host-shaped in it, so it stays permissive and re
 its own.
 
 Each crate's `Cargo.toml` states its own licence, and that is the authoritative field for
-tooling. The README's Licensing section is the same fact in prose, for a reader.
+tooling.

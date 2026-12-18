@@ -20,6 +20,8 @@ To update, replace the same files. To remove, delete them. Your own presets are 
 Before 1.0 an update may change how a saved session or preset sounds. The release notes
 say when one does, so keep the old files if you have work that depends on them.
 
+Questions and bug reports: https://github.com/mjcourte/reverb-lab/issues
+
 BitShop is free software under the GNU GPL, version 3 or later, with no warranty.
 LICENSE.txt has the terms and THIRD-PARTY.txt covers the packages it is built from.
 The source is offered beside this download, as "Source code" on the release page.

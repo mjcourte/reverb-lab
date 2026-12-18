@@ -58,7 +58,7 @@ impl Plugin for BitShopMultitap {
     const NAME: &'static str = TITLE;
     const VENDOR: &'static str = VENDOR_NAME;
     const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
-    const EMAIL: &'static str = "noreply@bitshop.dev";
+    const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
@@ -247,7 +247,7 @@ impl ClapPlugin for BitShopMultitap {
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("One delay line read from four placeable taps");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = Some(crate::SUPPORT_URL);
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::AudioEffect,
         ClapFeature::Stereo,

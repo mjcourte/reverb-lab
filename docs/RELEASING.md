@@ -1,6 +1,6 @@
 # Releasing
 
-How a version of BitShop gets from `master` to the [releases page](https://github.com/mjcourte/reverb-lab/releases). A release is a tag, a zip and its notes. The zip is for Windows x86-64, and the repository is private, so the page reaches its collaborators only.
+How a version of BitShop gets from `master` to the [releases page](https://github.com/mjcourte/reverb-lab/releases). A release is a tag, a zip and its notes. The zip is for Windows x86-64.
 
 ## What a version promises
 
@@ -75,7 +75,7 @@ Leave out a heading with nothing under it, except Saved sessions.
 
 **A published release is never replaced.** Two files under one version make every bug report ambiguous. A bad one is fixed by the next patch version, and its notes get a first line pointing there.
 
-**A zip passed to someone outside the repository goes with its source**, the "Source code (zip)" from the same release page. They cannot reach the page, and the GPL entitles them to the source of what they were given. [`LICENSES.md`](../LICENSES.md) says why the plugins carry that licence.
+**A zip passed on directly goes with a link to its release page**, where "Source code (zip)" is. The GPL entitles whoever receives the plugins to their source. [`LICENSES.md`](../LICENSES.md) says why the plugins carry that licence.
 
 ## macOS and Linux
 

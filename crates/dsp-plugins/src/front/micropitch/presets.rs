@@ -180,7 +180,7 @@ pub const PRESETS: &[Preset] = &[
         drift_hz: 0.3,
     },
     Preset {
-        name: "EVH",
+        name: "Wide Guitar",
         note: "The sharp side sits on top of the dry and the flat side a hair behind it. \
                Both offsets are short enough that the ear takes the three as one wide \
                player rather than as a player and an echo, which is the whole trick: the \

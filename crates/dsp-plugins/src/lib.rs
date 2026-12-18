@@ -77,8 +77,8 @@ pub use crate::units::{InputMode, LineCount, MixTopology, TempoDivision};
 
 pub(crate) use crate::engine::EngineParams;
 pub(crate) use crate::params::audible_halves;
-pub use crate::suite::VENDOR_NAME;
 pub(crate) use crate::suite::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
+pub use crate::suite::{SUPPORT_URL, VENDOR_NAME};
 
 use nice_plug::prelude::*;
 

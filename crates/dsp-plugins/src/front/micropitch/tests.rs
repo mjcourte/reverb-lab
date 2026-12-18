@@ -147,7 +147,7 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
     }
 }
 
-/// The EVH setting is reachable, and it is the one that needed per-side everything.
+/// The Wide Guitar setting is reachable, and it is the one that needed per-side everything.
 ///
 /// It is the reason the component stopped pairing a lowering left with a raising right:
 /// this leans the sharp side left and gives the two sides *different* offsets, one of them
@@ -159,24 +159,24 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
 /// for is a doubler.
 #[test]
 fn the_evh_setting_is_one_the_controls_can_reach() {
-    let evh = PRESETS
+    let guitar = PRESETS
         .iter()
-        .find(|p| p.name == "EVH")
-        .expect("the EVH preset");
-    assert_eq!(evh.cents, [8.0, -8.0], "sharp left, flat right");
+        .find(|p| p.name == "Wide Guitar")
+        .expect("the Wide Guitar preset");
+    assert_eq!(guitar.cents, [8.0, -8.0], "sharp left, flat right");
     assert_eq!(
-        evh.delay_ms,
+        guitar.delay_ms,
         [0.0, 20.0],
         "one side on the dry, the other just behind"
     );
     assert!(
-        evh.delay_ms.iter().all(|d| *d < 30.0),
+        guitar.delay_ms.iter().all(|d| *d < 30.0),
         "an offset past fusion makes this an echo patch rather than a doubler"
     );
 
     // And it arrives at the component intact rather than being clamped on the way.
     let mut m = Micropitch::new(48_000.0);
-    configure(&mut m, &evh.setting());
+    configure(&mut m, &guitar.setting());
     assert_eq!(m.side_cents(0), 8.0);
     assert_eq!(m.side_cents(1), -8.0);
     assert!((m.delay_ms(0) - 0.0).abs() < 0.05, "{}", m.delay_ms(0));
@@ -300,20 +300,23 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 /// cents the preset asks for, and then that `configure` carries the same depth down.
 #[test]
 fn the_drift_reaches_both_the_audio_and_the_picture() {
-    let evh = PRESETS
+    let guitar = PRESETS
         .iter()
-        .find(|p| p.name == "EVH")
-        .expect("the EVH preset");
-    assert!(evh.drift_cents > 0.0, "EVH is the patch that wants a drift");
+        .find(|p| p.name == "Wide Guitar")
+        .expect("the Wide Guitar preset");
+    assert!(
+        guitar.drift_cents > 0.0,
+        "Wide Guitar is the patch that wants a drift"
+    );
 
-    let s = evh.setting();
+    let s = guitar.setting();
     let trace = detune_trace(&s.voices);
     for (voice, row) in trace.voices.iter().enumerate() {
         let lo = row.iter().fold(f32::MAX, |m, v| m.min(*v));
         let hi = row.iter().fold(f32::MIN, |m, v| m.max(*v));
         let (want_lo, want_hi) = (
-            s.voices.cents[voice] - evh.drift_cents,
-            s.voices.cents[voice] + evh.drift_cents,
+            s.voices.cents[voice] - guitar.drift_cents,
+            s.voices.cents[voice] + guitar.drift_cents,
         );
         assert!(
             (lo - want_lo).abs() < 0.05 && (hi - want_hi).abs() < 0.05,
@@ -345,7 +348,7 @@ fn the_drift_reaches_both_the_audio_and_the_picture() {
     // And the same depth arrives at the component rather than stopping at the picture.
     let mut m = Micropitch::new(48_000.0);
     configure(&mut m, &s);
-    assert_eq!(m.detune_mod(), (evh.drift_cents, evh.drift_hz));
+    assert_eq!(m.detune_mod(), (guitar.drift_cents, guitar.drift_hz));
 }
 
 /// On a send the levels are the send's: a preset neither writes Mix nor loses its name for

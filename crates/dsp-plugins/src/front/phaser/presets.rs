@@ -3,9 +3,7 @@
 //! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
 //! one to resolve against, and every field here is a control on the panel (`../README.md`).
 //!
-//! The names are of the machines these settle near, not claims to be them. A four-stage
-//! cascade with no feedback is the shape a Phase 90 has; what a particular unit did with
-//! its op-amps is not in here and is not claimed to be.
+//! The names say what a setting sounds like. None of them claims to be a particular unit.
 
 use nice_plug::prelude::*;
 
@@ -172,7 +170,7 @@ pub const PRESETS: &[Preset] = &[
         stereo_degrees: 90.0,
     },
     Preset {
-        name: "Small Stone",
+        name: "Even Sweep",
         note: "Four notches, no resonance, a wide and even sweep. The one most people \
                picture when they say phaser.",
         notches: 4,

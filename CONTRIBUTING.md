@@ -176,4 +176,4 @@ Which licence your change falls under depends only on where it lands:
 * Anything in `crates/dsp-plugins` is **GPL-3.0-or-later**.
 * Everything else, `dsp-core`, `dsp-measure`, `dsp-bench` and `xtask`, is **MIT OR Apache-2.0**.
 
-By opening a pull request you agree to license your contribution under the licence of the crate it touches. [LICENSES.md](LICENSES.md) is the map, and the README's Licensing section says why the split exists.
+By opening a pull request you agree to license your contribution under the licence of the crate it touches. [LICENSES.md](LICENSES.md) is the map, and says why the split exists.

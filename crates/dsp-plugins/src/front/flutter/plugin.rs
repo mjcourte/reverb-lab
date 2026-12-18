@@ -159,7 +159,7 @@ impl ClapPlugin for BitShopFlutter {
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("A compressor with an oscillator inside its detector");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = Some(crate::SUPPORT_URL);
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::AudioEffect,
         ClapFeature::Stereo,

@@ -138,7 +138,7 @@ impl ClapPlugin for BitShopRing {
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("One carrier, from slow tremolo to hard ring modulation");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = Some(crate::SUPPORT_URL);
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::AudioEffect,
         ClapFeature::Stereo,

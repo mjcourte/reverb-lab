@@ -155,8 +155,8 @@ pub fn reverb() -> Vec<Preset> {
         },
         Preset {
             name: "Rich Plate",
-            note: "The PCM70's plate: the plate held longer, with a slow chorus on the line \
-                   lengths so the sheet shimmers rather than rings.",
+            note: "The plate held longer, with a slow chorus on the line lengths so the sheet \
+                   shimmers rather than rings.",
             settings: Settings {
                 decay_secs: 2.8,
                 late_mod_depth: 0.8,
@@ -363,11 +363,11 @@ pub fn reverb() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
-        // The Eventide Blackhole reading, which is a space that could not exist rather
-        // than a large one: the size and the density at their ends, the longest sweep on
-        // the lines the range allows, and a top end that stays up long after a hall's has
-        // gone. Cloud and Nebula are the other two washes at this length and both sum the
-        // input; this one does not, which is the whole reason it is here.
+        // A space that could not exist rather than a large one: the size and the density
+        // at their ends, the longest sweep on the lines the range allows, and a top end
+        // that stays up long after a hall's has gone. Cloud and Nebula are the other two
+        // washes at this length and both sum the input; this one does not, which is the
+        // whole reason it is here.
         Preset {
             name: "Event Horizon",
             note: "The input falls in as it arrived, two sides and never summed, so a \
@@ -841,9 +841,8 @@ pub fn lab() -> Vec<Preset> {
         },
         Preset {
             name: "Concert Hall",
-            note: "The PCM70's hall: four early reflections trading sides and falling away, \
-                   heard beside the tail rather than feeding it, and a slow chorus in the \
-                   wash.",
+            note: "Four early reflections trading sides and falling away, heard beside the \
+                   tail rather than feeding it, and a slow chorus in the wash.",
             settings: Settings {
                 decay_secs: 2.8,
                 density: 0.85,

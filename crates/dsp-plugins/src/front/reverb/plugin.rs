@@ -114,7 +114,7 @@ impl ClapPlugin for BitShopReverb {
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("Feedback-delay-network reverb, on the same network as the delay");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = Some(crate::SUPPORT_URL);
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::AudioEffect,
         ClapFeature::Stereo,
