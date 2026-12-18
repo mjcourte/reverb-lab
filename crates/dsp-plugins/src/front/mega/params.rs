@@ -1,13 +1,13 @@
 //! The controls, which are two of the Multitap's tap engines side by side.
 //!
 //! [`MegaParams`] holds the pair and the output stage around them; each engine resolves
-//! through [`tap_engine_setting`](crate::front::multitap::tap_engine_setting) rather than
+//! through [`tap_engine_setting`](crate::params::taps::tap_engine_setting) rather than
 //! through a copy of it here. `README.md`.
 
 use super::panel::default_state;
-use crate::front::multitap::{TapCross, TapEngine, TapMedium, TapSweep};
 use crate::meters::Meters;
 use crate::params::output_gain_param;
+use crate::params::{TapCross, TapEngine, TapMedium, TapSweep};
 use crate::units::{InputMode, DEFAULT_TEMPO};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;

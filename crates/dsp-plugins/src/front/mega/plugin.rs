@@ -2,8 +2,8 @@
 
 use super::panel::{create, MegaApp};
 use super::params::MegaParams;
-use crate::front::multitap::{publish_engine_time, tap_engine_setting, MAX_DELAY_SECS};
 use crate::meters::Balance;
+use crate::params::taps::{publish_engine_time, tap_engine_setting, MAX_DELAY_SECS};
 use crate::units::{host_tempo, set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
 use dsp_core::dynamics::follower::Dynamics;

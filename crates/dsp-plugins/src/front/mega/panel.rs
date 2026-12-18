@@ -4,11 +4,12 @@ use super::params::MegaParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_enabled, knob_row, knobs, meter, meter_pair, picker, preset_menu,
-    section_row, title, user_bank_row, Detector, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
+    chrome, engine_box, engine_medium, engine_mod, knob, knob_enabled, knob_row, knobs, meter,
+    meter_pair, picker, preset_menu, section_row, title, user_bank_row, Detector, MeterOrigin,
+    UserBank, PRESET_MENU_WIDTH,
 };
-use crate::front::multitap::{engine_box, engine_medium, engine_mod, publish_engine_time};
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
+use crate::params::taps::publish_engine_time;
 use crate::units::host_tempo;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
