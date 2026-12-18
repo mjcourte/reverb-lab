@@ -7,6 +7,12 @@
 
 use core::f32::consts::TAU;
 
+/// The corner a [`Biquad`] is designed at. Past Nyquist the design equations put the poles
+/// outside the unit circle, and the filter grows without bound.
+fn below_nyquist(hz: f32, sample_rate: f32) -> f32 {
+    hz.min(sample_rate * 0.49)
+}
+
 /// One-pole lowpass, `y[n] = (1 - d) * x[n] + d * y[n-1]`.
 ///
 /// This is the damping element in a feedback loop: unity gain at DC, so the per-line
@@ -118,7 +124,7 @@ impl Biquad {
     /// This is the post low-cut. Low-end build-up is the commonest problem with
     /// reverb in a mix, and a one-pole at 6 dB per octave is too gentle to fix it.
     pub fn highpass(cutoff_hz: f32, q: f32, sample_rate: f32) -> Self {
-        let w0 = TAU * cutoff_hz / sample_rate;
+        let w0 = TAU * below_nyquist(cutoff_hz, sample_rate) / sample_rate;
         let (sin_w0, cos_w0) = w0.sin_cos();
         let alpha = sin_w0 / (2.0 * q);
         let a0 = 1.0 + alpha;
@@ -139,7 +145,7 @@ impl Biquad {
     /// darkens everything uniformly, including the first arrival, without changing
     /// how long any band rings. Damping changes T60 per band; this does not.
     pub fn lowpass(cutoff_hz: f32, q: f32, sample_rate: f32) -> Self {
-        let w0 = TAU * cutoff_hz / sample_rate;
+        let w0 = TAU * below_nyquist(cutoff_hz, sample_rate) / sample_rate;
         let (sin_w0, cos_w0) = w0.sin_cos();
         let alpha = sin_w0 / (2.0 * q);
         let a0 = 1.0 + alpha;
@@ -156,7 +162,7 @@ impl Biquad {
 
     /// RBJ constant-skirt bandpass with unity peak gain.
     pub fn bandpass(center_hz: f32, q: f32, sample_rate: f32) -> Self {
-        let w0 = TAU * center_hz / sample_rate;
+        let w0 = TAU * below_nyquist(center_hz, sample_rate) / sample_rate;
         let (sin_w0, cos_w0) = w0.sin_cos();
         let alpha = sin_w0 / (2.0 * q);
         let a0 = 1.0 + alpha;
@@ -241,6 +247,19 @@ mod tests {
     use std::f32::consts::SQRT_2;
 
     use super::*;
+
+    /// A host may run at a rate whose Nyquist is under a control's top, and the corner is
+    /// then asked for where no filter can have one.
+    #[test]
+    fn a_biquad_asked_for_a_corner_past_nyquist_still_decays() {
+        let fs = 32_000.0;
+        for design in [Biquad::highpass, Biquad::lowpass, Biquad::bandpass] {
+            let mut f = design(20_000.0, SQRT_2, fs);
+            f.process(1.0);
+            let tail = (0..4_800).map(|_| f.process(0.0)).last();
+            assert!(tail.is_some_and(|y| y.abs() < 1e-3), "rang on at {tail:?}");
+        }
+    }
 
     #[test]
     fn one_pole_settles_to_dc() {
