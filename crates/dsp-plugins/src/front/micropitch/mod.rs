@@ -20,9 +20,10 @@ mod presets;
 mod tests;
 mod voices;
 
+pub use crate::params::micropitch::VOICES;
 pub(crate) use panel::MIN_SIZE;
 pub use panel::{default_state, panel};
 pub use params::MicropitchParams;
 pub use plugin::BitShopMicropitch;
 pub use presets::{Preset, PRESETS};
-pub use voices::{configure, detune_trace, voice_setting, DetuneTrace, VoiceSetting, VOICES};
+pub use voices::{configure, voice_setting, VoiceSetting};

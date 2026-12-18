@@ -4,12 +4,15 @@ use nice_plug::prelude::*;
 
 use super::dynamics::{DynamicsGroup, GateGroup, LimiterGroup};
 use super::early::{EarlyGroup, EarlyMixGroup, RoutingGroup};
+use super::feeds::InsertFeedGroup;
 use super::late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };
+use super::micropitch::MicropitchGroup;
 use super::output::OutputGroup;
 use super::output_mode::OutputMode;
 use super::taps::{TapCross, TapEngine, TapMedium, TapSweep};
+use super::tremolo::TremoloGroup;
 use crate::meters::Meters;
 use crate::units::DEFAULT_TEMPO;
 use std::sync::atomic::AtomicU32;
@@ -54,6 +57,17 @@ pub struct LabParams {
 
     #[nested]
     pub routing: RoutingGroup,
+
+    // ---- The inserts, pitch first and tremolo last ----
+    //
+    // Prefixed, so a tremolo's `rate` and `depth` say whose they are beside ids that are
+    // the whole plugin's.
+    #[nested]
+    pub feeds: InsertFeedGroup,
+    #[nested(id_prefix = "p", group = "Micropitch")]
+    pub pitch: MicropitchGroup,
+    #[nested(id_prefix = "t", group = "Tremolo")]
+    pub tremolo: TremoloGroup,
 
     // ---- Late reflections (FDN) ----
     #[nested]
@@ -120,6 +134,10 @@ impl LabParams {
             sweep: TapSweep::default(),
             early_mix: EarlyMixGroup::default(),
             routing: RoutingGroup::default(),
+
+            feeds: InsertFeedGroup::default(),
+            pitch: MicropitchGroup::default(),
+            tremolo: TremoloGroup::default(),
 
             // ---- Late ----
             continuum: ContinuumGroup::default(),

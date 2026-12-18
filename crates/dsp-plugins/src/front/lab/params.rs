@@ -3,7 +3,7 @@
 //! [`LabParams`](crate::LabParams) is registered whole rather than cut down, so
 //! `engine_params` here names every group there is. `README.md`.
 
-use crate::engine::{EarlyParams, EngineParams};
+use crate::engine::{EarlyParams, EngineParams, InsertParams};
 use crate::params::LabParams;
 
 impl LabParams {
@@ -21,10 +21,20 @@ impl LabParams {
         }
     }
 
+    /// The two inserts and what feeds them, which the resolve reads and a preset writes.
+    pub(crate) fn insert_params(&self) -> InsertParams<'_> {
+        InsertParams {
+            feeds: &self.feeds,
+            pitch: &self.pitch,
+            tremolo: &self.tremolo,
+        }
+    }
+
     /// Every group, since the Lab is the front end that shows all of them.
     pub(crate) fn engine_params(&self) -> EngineParams<'_> {
         EngineParams {
             early: Some(self.early_params()),
+            inserts: Some(self.insert_params()),
             continuum: &self.continuum,
             network_shape: &self.network_shape,
             late_mix: &self.late_mix,

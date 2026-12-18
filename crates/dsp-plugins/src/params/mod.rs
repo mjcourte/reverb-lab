@@ -9,6 +9,7 @@
 //! | `output_mode` | Insert or Send, and what Insert had before Send |
 //! | `taps` | a tap engine: a line, its four-tap grid, its medium and its sweep |
 //! | `tremolo` | a tremolo's cycle: its rate, depth, offsets and shape |
+//! | `feeds` | what the pitch voices and the tremolo are fed, and what they feed |
 //! | `micropitch` | a micropitch's voices and the wobble they share |
 //! | `lab` | the whole set, as the Lab registers it |
 //! | `smoothing` | how fast a control is allowed to move |
@@ -22,9 +23,10 @@
 
 mod dynamics;
 mod early;
+mod feeds;
 mod lab;
 mod late;
-mod micropitch;
+pub(crate) mod micropitch;
 mod output;
 mod output_mode;
 mod smoothing;
@@ -35,6 +37,7 @@ mod tremolo;
 
 pub use dynamics::{DynamicsGroup, GateGroup, LimiterGroup};
 pub use early::{EarlyGroup, EarlyMixGroup, RoutingGroup};
+pub use feeds::InsertFeedGroup;
 pub use lab::LabParams;
 pub use late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,

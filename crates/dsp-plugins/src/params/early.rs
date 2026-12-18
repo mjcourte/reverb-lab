@@ -45,7 +45,7 @@ pub struct EarlyMixGroup {
 }
 
 /// A level from silent to unity, smoothed as every level is.
-fn level(name: &'static str, default: f32) -> FloatParam {
+pub(super) fn level(name: &'static str, default: f32) -> FloatParam {
     FloatParam::new(name, default, FloatRange::Linear { min: 0.0, max: 1.0 })
         .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
         .with_unit(" %")
@@ -86,12 +86,10 @@ impl Default for EarlyGroup {
     }
 }
 
-/// The feed matrix, which ADR-0053 deletes.
+/// The feed matrix's cells that leave the input, short of the inserts' own.
 ///
-/// Grouped rather than left scattered precisely because it is going: a DAW chain expresses
-/// everything a triangular matrix can short of one source feeding two destinations at
-/// independent gains, which is a bus. Whole, so a front end that does not want it simply
-/// does not compose it and the group goes in one piece.
+/// Whole, so a front end that does not draw the matrix lends one at its defaults. The cells
+/// that feed or leave an insert are `InsertFeedGroup`, which only the Lab has.
 #[derive(Params)]
 pub struct RoutingGroup {
     // ---- Input feeds ----

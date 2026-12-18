@@ -4,6 +4,7 @@ use nice_plug::prelude::*;
 
 use super::params::*;
 use super::*;
+use crate::editor::detune_trace;
 use crate::presets::Recorder;
 use dsp_core::{Micropitch, PitchSetting};
 
@@ -306,7 +307,7 @@ fn the_drift_reaches_both_the_audio_and_the_picture() {
     assert!(evh.drift_cents > 0.0, "EVH is the patch that wants a drift");
 
     let s = evh.setting();
-    let trace = detune_trace(&s);
+    let trace = detune_trace(&s.voices);
     for (voice, row) in trace.voices.iter().enumerate() {
         let lo = row.iter().fold(f32::MAX, |m, v| m.min(*v));
         let hi = row.iter().fold(f32::MIN, |m, v| m.max(*v));

@@ -10,6 +10,11 @@ use dsp_core::effects::micropitch::{MAX_CENTS, MAX_DELAY_MS, MAX_DETUNE_MOD_CENT
 use dsp_core::PitchSetting;
 use nice_plug::prelude::*;
 
+/// How many voices there are. Two today, because the component is two sides: a left and a
+/// right, each with its own detune and its own distance. Named rather than written as a
+/// literal because the panel, the presets and the write-out all walk the same count.
+pub const VOICES: usize = 2;
+
 /// Each voice's detune, offset, level and place, and the one wobble the pair share.
 #[derive(Params)]
 pub struct MicropitchGroup {

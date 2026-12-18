@@ -38,6 +38,14 @@ impl BitShopLab {
         let p = &self.params;
         audible_halves(p.early.delay_mute.value(), p.monitor.late_mute.value())
     }
+
+    /// A block through the engine as `process` runs it, without a host to lend a context.
+    #[cfg(test)]
+    pub(super) fn render_for_test(&mut self, buffer: &mut Buffer) {
+        let p = Arc::clone(&self.params);
+        self.state
+            .render(&p.engine_params(), buffer, DEFAULT_TEMPO, &p.meters);
+    }
 }
 
 impl Plugin for BitShopLab {
@@ -71,10 +79,7 @@ impl Plugin for BitShopLab {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
-        // Before anything else: a held group is not in `param_map`, so the wrapper never
-        // wakes its smoothers and they read zero for the life of the instance. The
-        // tremolo's level is one of them, and zero there is silence where the parameter
-        // says unity.
+        // Nothing to wake by hand: every group here is nested, so the wrapper wakes it.
         self.state.activate(
             buffer_config.sample_rate,
             (buffer_config.max_buffer_size as usize).max(1),
@@ -116,7 +121,7 @@ impl Plugin for BitShopLab {
 impl ClapPlugin for BitShopLab {
     const CLAP_ID: &'static str = "dev.bitshop.lab";
     const CLAP_DESCRIPTION: Option<&'static str> =
-        Some("Feedback delay network reverb with a full stereo delay front end");
+        Some("Two tap delays, a feedback delay network reverb, a micropitch and a tremolo, freely routed");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[

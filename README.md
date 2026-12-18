@@ -29,7 +29,7 @@ Then copy the bundle where your host looks:
 
 ## The Plugins
 
-**Lab** is the workbench: two tap engines for the early reflections and the network for the tail. **Reverb** is the network opened dense. The other eleven are chains over the same components rather than views of the whole engine: Dual Delay, Mono Delay, Mega Delay, Multitap Delay, Tremolo, Flutter, Micropitch, Modulation, Phaser, Spring and Ring.
+**Lab** is the workbench: a micropitch, two tap engines for the early reflections, the network for the tail and a tremolo, with a level from each into every one after it. **Reverb** is the network opened dense. The other eleven are chains over the same components rather than views of the whole engine: Dual Delay, Mono Delay, Mega Delay, Multitap Delay, Tremolo, Flutter, Micropitch, Modulation, Phaser, Spring and Ring.
 
 [`front/README.md`](crates/dsp-plugins/src/front/README.md) is the index, with a page for each and the measurement that placed it.
 
@@ -46,7 +46,7 @@ Three macros carry most of the sound. Each drives several things underneath, sta
 The parameter space is continuous and mostly unnamed, which is the design but makes it hard to explore, so every plugin opens on a menu of named starting points. The Reverb and the Lab play the engine's own, listed here; every other plugin's menu is on its own page under [`front/`](crates/dsp-plugins/src/front/README.md).
 
 * **Reverb**: Ambience, Room, Chamber, Plate, Rich Plate, Hall, Cathedral, Cloud, Undertow, Glassworks, Driftwood, Nebula, Event Horizon, Keyhole, Gated Plate
-* **Lab**, the delay and the reverb together: Cascade, Gravity Well, Shatter, Breathing Room, Tape Cathedral, Threshold, Carousel, Lilt, Pressure, Concert Hall
+* **Lab**, the delay and the reverb together: Cascade, Gravity Well, Shatter, Breathing Room, Tape Cathedral, Threshold, Carousel, Lilt, Pressure, Concert Hall, Halo, Lighthouse, Motel, Loom
 
 Every preset carries a value for *every* parameter rather than a sparse set of overrides, so Plate sounds like Plate whatever you tried before it, and the reverb presets sit on the coordinates of the measured landmarks, so Hall here and Hall there are the same place.
 
