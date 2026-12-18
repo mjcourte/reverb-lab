@@ -125,6 +125,10 @@ impl Preset {
         set!(setter, &g.late_predelay, s.predelay_ms);
         set!(setter, &g.late_mod_depth, s.late_mod_depth);
         set!(setter, &g.late_mod_rate, s.late_mod_rate);
+        set!(setter, &g.late_mod_shape, s.late_mod_shape);
+        set!(setter, &g.late_mod_skew, s.late_mod_skew);
+        set!(setter, &g.late_mod_bias, s.late_mod_bias);
+        set!(setter, &g.late_mod_jitter, s.late_mod_jitter);
     }
 
     /// The network interior, which only the Reverb front end shows.
@@ -133,6 +137,16 @@ impl Preset {
         set!(setter, &g.late_freeze, s.freeze);
         set!(setter, &g.late_matrix_depth, s.matrix_depth);
         set!(setter, &g.late_matrix_rate, s.matrix_rate);
+        set!(setter, &g.late_matrix_shape, s.matrix_shape);
+        set!(setter, &g.late_matrix_skew, s.matrix_skew);
+        set!(setter, &g.late_matrix_bias, s.matrix_bias);
+        set!(setter, &g.late_matrix_jitter, s.matrix_jitter);
+        set!(setter, &g.late_dist_depth, s.dist_depth);
+        set!(setter, &g.late_dist_rate, s.dist_rate);
+        set!(setter, &g.late_dist_shape, s.dist_shape);
+        set!(setter, &g.late_dist_skew, s.dist_skew);
+        set!(setter, &g.late_dist_bias, s.dist_bias);
+        set!(setter, &g.late_dist_jitter, s.dist_jitter);
         set!(setter, &g.late_width, s.width);
     }
 

@@ -298,9 +298,10 @@ impl Micropitch {
     }
 
     /// The shape the wobble follows, as `Lfo` states it.
-    pub fn set_detune_mod_shape(&mut self, axis: f32, skew: f32, jitter: f32) {
+    pub fn set_detune_mod_shape(&mut self, axis: f32, skew: f32, bias: f32, jitter: f32) {
         self.mod_lfo.set_shape_axis(axis);
         self.mod_lfo.set_skew(skew);
+        self.mod_lfo.set_bias(bias);
         // What makes the drift a player rather than an oscillator. A periodic wobble is
         // still a pattern and the ear learns it; jitter is what stops the pitch arriving
         // at the same place at the same time twice.
@@ -858,7 +859,7 @@ mod detune_jitter_tests {
             m.set_side_cents(1, -8.0);
             m.set_mix(1.0);
             m.set_detune_mod(2.0, RATE);
-            m.set_detune_mod_shape(0.0, 0.0, jitter);
+            m.set_detune_mod_shape(0.0, 0.0, 0.0, jitter);
 
             // Four cycles, keeping the first side's wobble at each sample.
             let n = (SR * 4.0 / RATE) as usize;
@@ -891,6 +892,44 @@ mod detune_jitter_tests {
         );
     }
 
+    /// Bias moves where the drift rests, out along each side's own detune or in from it.
+    ///
+    /// Averaged over whole cycles, where a plain drift comes to nothing: it is as far out
+    /// as it is in.
+    #[test]
+    fn bias_holds_the_drift_out_or_in() {
+        const SR: f32 = 48_000.0;
+        const RATE: f32 = 2.0;
+        const DEPTH: f32 = 2.0;
+
+        let resting = |bias: f32| {
+            let mut m = Micropitch::new(SR);
+            m.set_side_cents(0, 8.0);
+            m.set_side_cents(1, -8.0);
+            m.set_mix(1.0);
+            m.set_detune_mod(DEPTH, RATE);
+            m.set_detune_mod_shape(0.0, 0.0, bias, 0.0);
+            // Two whole cycles, the first side's wobble in its own direction, which is up.
+            let n = (SR * 2.0 / RATE) as usize;
+            let mut sum = 0.0f32;
+            for _ in 0..n {
+                m.process_sample(0.0, 0.0);
+                sum += m.wobble[0];
+            }
+            sum / n as f32 / DEPTH
+        };
+
+        let (plain, out, in_) = (resting(0.0), resting(0.8), resting(-0.8));
+        assert!(
+            plain.abs() < 0.05,
+            "a plain drift rests {plain:.3} of its depth out"
+        );
+        assert!(
+            out > 0.3 && in_ < -0.3,
+            "bias rested the drift at {in_:.3} and {out:.3} of its depth"
+        );
+    }
+
     /// And it is still a drift, not a new detune: jitter alone moves nothing.
     ///
     /// Jitter perturbs the wobble's timing and the wobble is scaled by the depth, so at
@@ -905,7 +944,7 @@ mod detune_jitter_tests {
         let plain = m.step;
 
         m.set_detune_mod(0.0, 2.0);
-        m.set_detune_mod_shape(0.0, 0.0, 1.0);
+        m.set_detune_mod_shape(0.0, 0.0, 0.0, 1.0);
         for _ in 0..(SR * 0.5) as usize {
             m.process_sample(0.0, 0.0);
         }

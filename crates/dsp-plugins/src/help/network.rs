@@ -85,6 +85,30 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              level trade; swept, it is movement the static control never reaches."
         }
         "Spread Mod Rate" => "How fast the injection point sweeps.",
+        "Matrix Mod Shape" => {
+            "The waveform the matrix rotates with, from a sine through to a triangle. Safe \
+             at any setting: the matrix stays orthogonal wherever the sweep puts it."
+        }
+        "Matrix Mod Skew" => "Makes the matrix rotate one way faster than it comes back.",
+        "Matrix Mod Bias" => {
+            "Holds the matrix toward one end of its rotation, so the lines spend more of \
+             each cycle mixing one way than the other."
+        }
+        "Matrix Mod Jitter" => {
+            "Wanders the matrix's rotation, so the pattern of exchange never repeats."
+        }
+        "Spread Mod Shape" => "The waveform the injection point sweeps with.",
+        "Spread Mod Skew" => {
+            "Makes the injection point gather toward one line per ring faster than it \
+             spreads back out."
+        }
+        "Spread Mod Bias" => {
+            "Holds the injection point toward spread or toward focused, so the input \
+             spends more of each cycle at one end."
+        }
+        "Spread Mod Jitter" => {
+            "Wanders the injection sweep, so where the input enters never repeats."
+        }
         _ => return None,
     })
 }

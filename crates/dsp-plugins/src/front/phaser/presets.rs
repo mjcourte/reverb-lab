@@ -37,6 +37,8 @@ pub struct Preset {
     /// Position on the shape axis: `-1` triangle, `0` sine, `+1` square.
     pub shape: f32,
     pub skew: f32,
+    pub bias: f32,
+    pub jitter: f32,
     pub centre_hz: f32,
     pub span_octaves: f32,
     pub feedback: f32,
@@ -52,6 +54,8 @@ impl Preset {
             rate_hz: self.rate_hz,
             shape: self.shape,
             skew: self.skew,
+            bias: self.bias,
+            jitter: self.jitter,
             centre_hz: self.centre_hz,
             span_octaves: self.span_octaves,
             feedback: self.feedback,
@@ -69,6 +73,8 @@ impl Preset {
         };
         set(&p.rate, self.rate_hz);
         set(&p.skew, self.skew);
+        set(&p.bias, self.bias);
+        set(&p.jitter, self.jitter);
         set(&p.centre, self.centre_hz);
         set(&p.span, self.span_octaves);
         set(&p.feedback, self.feedback);
@@ -114,6 +120,8 @@ impl Preset {
             (p.shape.value(), self.shape),
             (p.rate.value(), self.rate_hz),
             (p.skew.value(), self.skew),
+            (p.bias.value(), self.bias),
+            (p.jitter.value(), self.jitter),
             (p.centre.value(), self.centre_hz),
             (p.span.value(), self.span_octaves),
             (p.feedback.value(), self.feedback),
@@ -139,6 +147,8 @@ pub const PRESETS: &[Preset] = &[
         rate_hz: 0.02,
         shape: TRIANGLE,
         skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
         centre_hz: 800.0,
         span_octaves: 0.0,
         feedback: 0.0,
@@ -153,6 +163,8 @@ pub const PRESETS: &[Preset] = &[
         rate_hz: 0.08,
         shape: SINE,
         skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
         centre_hz: 400.0,
         span_octaves: 6.0,
         feedback: 0.2,
@@ -167,6 +179,8 @@ pub const PRESETS: &[Preset] = &[
         rate_hz: 0.35,
         shape: TRIANGLE,
         skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
         centre_hz: 500.0,
         span_octaves: 4.0,
         feedback: 0.0,
@@ -181,6 +195,8 @@ pub const PRESETS: &[Preset] = &[
         rate_hz: 0.5,
         shape: SINE,
         skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
         centre_hz: 650.0,
         span_octaves: 3.0,
         feedback: 0.0,
@@ -195,6 +211,8 @@ pub const PRESETS: &[Preset] = &[
         rate_hz: 0.8,
         shape: SINE,
         skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
         centre_hz: 650.0,
         span_octaves: 3.0,
         feedback: 0.45,
@@ -209,6 +227,8 @@ pub const PRESETS: &[Preset] = &[
         rate_hz: 1.2,
         shape: TRIANGLE,
         skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
         centre_hz: 700.0,
         span_octaves: 5.0,
         feedback: 0.8,
@@ -223,6 +243,8 @@ pub const PRESETS: &[Preset] = &[
         rate_hz: 4.0,
         shape: SINE,
         skew: 0.5,
+        bias: 0.0,
+        jitter: 0.0,
         centre_hz: 900.0,
         span_octaves: 1.5,
         feedback: 0.3,
@@ -237,6 +259,8 @@ pub const PRESETS: &[Preset] = &[
         rate_hz: 8.0,
         shape: SQUARE,
         skew: 0.0,
+        bias: 0.0,
+        jitter: 0.0,
         centre_hz: 1_200.0,
         span_octaves: 2.0,
         feedback: 0.5,

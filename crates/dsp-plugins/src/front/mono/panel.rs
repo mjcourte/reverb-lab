@@ -4,10 +4,10 @@ use super::params::{publish_time, resolved_time, sweep_ceiling_ms, MonoParams, S
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, cells, centred, choice, chrome, group, knob, knob_enabled, knob_row, knob_switched,
-    knobs, meter, meter_pair, output_mode, picker, preset_menu, section_row, sweep_view, tinted,
-    title, uncaptioned, user_bank_row, Detector, MeterOrigin, Sweep, SweepVoice, Tint, UserBank,
-    PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cells, choice, chrome, group, knob, knob_enabled, knob_row, knob_switched, knobs, lfo_body,
+    meter, meter_pair, output_mode, picker, preset_menu, section_row, sweep_view, title,
+    uncaptioned, user_bank_row, Detector, MeterOrigin, Osc, Sweep, SweepVoice, Tint, UserBank,
+    Wave, LFO, PRESET_MENU_WIDTH,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::SendTargets;
@@ -179,31 +179,30 @@ pub fn panel(
                     });
                 });
 
-                row.section("Modulation", |ui| {
-                    // Depth and Rate beside the picture they describe, the four that shape
-                    // the curve underneath it, as the Dual Delay and Modulation lay them
-                    // out. No Stereo: that control offsets one line's sweep against the
-                    // other's, and there is one line.
-                    // Every control here moves the one line, and the picture draws it in
-                    // the first voice's colour, so the knobs carry it too.
-                    tinted(ui, Tint::voice(0), |ui| {
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                knob(ui, "Depth", &p.mod_depth, setter);
-                                knob(ui, "Rate", &p.mod_rate, setter);
-                            });
-                            ui.vertical(|ui| {
-                                line_sweep(ui, p);
-                                ui.add_space(SCOPE_KNOB_GAP);
-                                centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
-                                    knob(ui, "Shape", &p.mod_shape, setter);
-                                    knob(ui, "Skew", &p.mod_skew, setter);
-                                    knob(ui, "Bias", &p.mod_bias, setter);
-                                    knob(ui, "Jitter", &p.mod_jitter, setter);
-                                });
-                            });
-                        });
-                    });
+                row.section(LFO, |ui| {
+                    // No Stereo: that control offsets one line's sweep against the
+                    // other's, and there is one line. The picture draws the line in the
+                    // first voice's colour, so the knobs carry it too.
+                    let osc = Osc {
+                        name: "Sweep",
+                        wave: Wave {
+                            shape: &p.mod_shape,
+                            skew: &p.mod_skew,
+                            bias: &p.mod_bias,
+                            jitter: &p.mod_jitter,
+                        },
+                    };
+                    lfo_body(
+                        ui,
+                        Some(Tint::voice(0)),
+                        &[osc],
+                        |ui| {
+                            knob(ui, "Depth", &p.mod_depth, setter);
+                            knob(ui, "Rate", &p.mod_rate, setter);
+                        },
+                        |ui| line_sweep(ui, p),
+                        setter,
+                    );
                 });
             });
         });

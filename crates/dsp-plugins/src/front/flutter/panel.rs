@@ -4,9 +4,9 @@ use super::params::FlutterParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, centred, chrome, group, knob, knob_row, knobs, lfo_cycle, meter, meter_pair,
-    preset_menu, scope, section, section_row, title, user_bank_row, Detector, MeterOrigin, Scope,
-    Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    centred, chrome, group, knob, knob_row, knobs, lfo_body, lfo_cycle, meter, meter_pair,
+    preset_menu, scope, section, section_row, title, user_bank_row, Detector, MeterOrigin, Osc,
+    Scope, Trace, UserBank, Wave, LFO, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
@@ -103,7 +103,7 @@ pub fn panel(
                     });
                     // In the box whose knobs it answers to, as a gate's and a ducker's
                     // are. The tick is the threshold at rest: Sweep walks the one in
-                    // force about it, which the Flutter box draws.
+                    // force about it, which the LFO box draws.
                     meter_pair(
                         ui,
                         &Detector {
@@ -138,73 +138,73 @@ pub fn panel(
         // Sweep first and alone in its group, because it is the one that does the work:
         // Release Flutter measures as almost nothing (`--bin flutter`) and sits beside it
         // so that the pair reads as two depths on one oscillator rather than as a choice.
-        section(ui, "Flutter", None, |ui| {
-            // The threshold against time, in decibels, which is the thing the sweep
-            // actually moves: the shape controls are abstract until something shows what
-            // they do to it. The box spans the sweep's whole range rather than the sweep
-            // in play, so depth reads as the height of the trace -- a box that fitted
-            // itself to its contents would make every depth look the same.
-            //
-            // With the sweep shut the trace is flat, and that is the honest picture
-            // rather than a broken one: nothing is moving. It is also why Release
-            // Flutter has no trace here. It moves a rate rather than a level, and
-            // drawing it would be claiming an effect `--bin flutter` says it does not
-            // have.
-            let (points, window_ms) = sweep_trace(p);
-            let reach = p.flutter_sweep.preview_plain(1.0);
-            let rest = p.threshold.value();
-            centred(ui, cell_width(4), SCOPE_WIDTH, |ui| {
-                scope(
-                    ui,
-                    &[Trace::plain(&points)],
-                    &Scope {
-                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                        y_range: (rest - reach, rest + reach),
-                        baseline: rest,
-                        x_span: window_ms,
-                        y_unit: " dB",
-                    },
-                );
-            });
-            ui.add_space(SCOPE_KNOB_GAP);
-            knobs(ui, |ui| {
-                group(ui, "Destination", 2, |ui| {
-                    knob(ui, "Sweep", &p.flutter_sweep, setter);
-                    knob(ui, "Release", &p.flutter_release, setter);
-                });
-                group(ui, "Oscillator", 1, |ui| {
-                    knob(ui, "Rate", &p.flutter_rate, setter);
-                });
-            });
-            // The bare cycle beside the four knobs that shape it, because the trace
-            // above is the threshold and the threshold stops moving when Sweep is shut.
-            // These four still do something there, the oscillator drives Release
-            // Flutter as well, and this is the only picture that shows it. Minus one
-            // to one, which is the oscillator's own range: what the two destinations
-            // make of it is their scale, not this one.
-            ui.horizontal(|ui| {
-                knobs(ui, |ui| {
-                    group(ui, "Waveform", 4, |ui| {
-                        knob(ui, "Shape", &p.flutter_shape, setter);
-                        knob(ui, "Skew", &p.flutter_skew, setter);
-                        knob(ui, "Bias", &p.flutter_bias, setter);
-                        knob(ui, "Jitter", &p.flutter_jitter, setter);
+        section(ui, LFO, None, |ui| {
+            let osc = Osc {
+                name: "Flutter",
+                wave: Wave {
+                    shape: &p.flutter_shape,
+                    skew: &p.flutter_skew,
+                    bias: &p.flutter_bias,
+                    jitter: &p.flutter_jitter,
+                },
+            };
+            // Two depths, because the oscillator has two targets: the threshold and the
+            // release time.
+            let side = |ui: &mut egui::Ui| {
+                knob(ui, "Sweep", &p.flutter_sweep, setter);
+                knob(ui, "Release", &p.flutter_release, setter);
+                knob(ui, "Rate", &p.flutter_rate, setter);
+            };
+            lfo_body(
+                ui,
+                None,
+                &[osc],
+                side,
+                |ui| {
+                    // The threshold against time, in decibels, which is the thing the sweep
+                    // actually moves. The box spans the sweep's whole range rather than the
+                    // sweep in play, so depth reads as the height of the trace.
+                    //
+                    // With the sweep shut the trace is flat, and that is the honest picture:
+                    // nothing is moving. It is also why Release Flutter has no trace here. It
+                    // moves a rate rather than a level, and drawing it would be claiming an
+                    // effect `--bin flutter` says it does not have.
+                    let (points, window_ms) = sweep_trace(p);
+                    let reach = p.flutter_sweep.preview_plain(1.0);
+                    let rest = p.threshold.value();
+                    scope(
+                        ui,
+                        &[Trace::plain(&points)],
+                        &Scope {
+                            size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                            y_range: (rest - reach, rest + reach),
+                            baseline: rest,
+                            x_span: window_ms,
+                            y_unit: " dB",
+                        },
+                    );
+                    // The bare cycle under it, because the threshold stops moving when Sweep
+                    // is shut and the oscillator still drives Release Flutter. Minus one to
+                    // one, the oscillator's own range: what the two targets make of it is
+                    // their scale, not this one.
+                    ui.add_space(SCOPE_KNOB_GAP);
+                    let (wave, window_ms) = wave(p);
+                    centred(ui, SCOPE_WIDTH, WAVE_WIDTH, |ui| {
+                        scope(
+                            ui,
+                            &[Trace::plain(&wave)],
+                            &Scope {
+                                size: egui::vec2(WAVE_WIDTH, WAVE_HEIGHT),
+                                y_range: (-1.0, 1.0),
+                                baseline: 0.0,
+                                x_span: window_ms,
+                                y_unit: "",
+                            },
+                        );
                     });
-                });
-                ui.add_space(SCOPE_KNOB_GAP);
-                let (wave, window_ms) = wave(p);
-                scope(
-                    ui,
-                    &[Trace::plain(&wave)],
-                    &Scope {
-                        size: egui::vec2(WAVE_WIDTH, WAVE_HEIGHT),
-                        y_range: (-1.0, 1.0),
-                        baseline: 0.0,
-                        x_span: window_ms,
-                        y_unit: "",
-                    },
-                );
-            });
+                },
+                setter,
+            );
         });
     })
 }

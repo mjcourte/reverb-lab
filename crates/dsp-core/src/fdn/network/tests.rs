@@ -1270,6 +1270,62 @@ fn matrix_modulation_is_lossless_and_never_panics() {
 }
 
 #[test]
+fn a_shaped_matrix_oscillator_moves_the_mix_and_keeps_it_lossless() {
+    // A square or a jittered cycle sits at its extremes or jumps between blocks, which
+    // is where a mixer that is orthogonal only along a smooth path would show it.
+    let sr = 48_000.0;
+    let ir = |depth: f32, wave: [f32; 4]| -> Vec<f32> {
+        let mut rev = Fdn::new(sr);
+        rev.set_lines(16);
+        rev.set_t60(2.0);
+        rev.set_damping_hz(20_000.0);
+        rev.set_modulation(0.0, 0.7);
+        rev.set_matrix_modulation(depth, 1.0);
+        let [axis, skew, bias, jitter] = wave;
+        rev.set_matrix_modulation_shape(axis, skew, bias, jitter);
+        rev.prepare(sr, 512);
+        impulse_response(&mut rev, (sr * 6.0) as usize)
+    };
+    let energy = |x: &[f32]| -> f32 { x.iter().map(|s| s * s).sum() };
+    let sine = ir(0.9, [0.0; 4]);
+    let base = energy(&ir(0.0, [0.0; 4]));
+    for (name, wave) in [
+        ("square", [1.0, 0.0, 0.0, 0.0]),
+        ("skewed", [0.0, 0.8, 0.0, 0.0]),
+        ("biased", [0.0, 0.0, 0.8, 0.0]),
+        ("jittered", [0.0, 0.0, 0.0, 1.0]),
+    ] {
+        let shaped = ir(0.9, wave);
+        assert!(shaped.iter().all(|x| x.is_finite()), "{name}: not finite");
+        let db = 10.0 * (energy(&shaped) / base).max(1e-20).log10();
+        println!("  {name} matrix cycle at depth 0.9: {db:+.3} dB");
+        assert!(db.abs() < 1.0, "{name} moved the energy {db:+.2} dB");
+        assert_ne!(shaped, sine, "{name} left the mix moving as a sine does");
+    }
+}
+
+#[test]
+fn a_line_wave_set_before_prepare_survives_it() {
+    // A host initialises after the user has turned the knobs, so a wave dropped by
+    // `prepare` is a shape the plugin shows and does not play until the next change.
+    let sr = 48_000.0;
+    let ir = |bias: f32| -> Vec<f32> {
+        let mut rev = Fdn::new(sr);
+        rev.set_lines(8);
+        rev.set_t60(1.0);
+        rev.set_modulation(2.0, 3.0);
+        rev.set_modulation_shape(0.0, 0.0, bias, 0.0);
+        rev.prepare(sr, 512);
+        impulse_response(&mut rev, sr as usize)
+    };
+    assert_ne!(
+        ir(0.8),
+        ir(0.0),
+        "prepare put the line's wave back to a sine"
+    );
+}
+
+#[test]
 fn the_per_pass_gain_never_holds_still_as_diffusion_sweeps() {
     // Sampled finely enough that a rounded loop length would hold still for several
     // steps in a row, which is what detects rounding rather than the ramp. Holding
@@ -1582,6 +1638,19 @@ mod distribution_mod_tests {
         assert!(
             seen.iter().any(|g| g[1] != first[1]),
             "the pattern never moved with the depth at full"
+        );
+    }
+
+    /// The spread's wave reaches the pattern: a biased cycle walks a different path.
+    #[test]
+    fn the_spread_shape_changes_where_the_input_enters() {
+        let sine = run(&mut swept(1.0), 32);
+        let mut biased = swept(1.0);
+        biased.set_distribution_modulation_shape(0.0, 0.0, 0.8, 0.0);
+        assert_ne!(
+            run(&mut biased, 32),
+            sine,
+            "the bias left the sweep as it was"
         );
     }
 

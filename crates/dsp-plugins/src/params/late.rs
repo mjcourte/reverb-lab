@@ -213,43 +213,42 @@ impl Default for TailGroup {
             // every setting for a reason that is the mixer's rather than theirs: a line
             // sweep moves a read position and never touches the matrix, so no waveform
             // here can cost the losslessness `dsp-core/src/fdn/README.md` guarantees.
-            late_mod_shape: FloatParam::new(
-                "Reverb Mod Shape",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            late_mod_skew: FloatParam::new(
-                "Reverb Mod Skew",
-                0.0,
-                FloatRange::Linear {
-                    min: -1.0,
-                    max: 1.0,
-                },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            late_mod_bias: FloatParam::new(
-                "Reverb Mod Bias",
-                0.0,
-                FloatRange::Linear {
-                    min: -1.0,
-                    max: 1.0,
-                },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
-
-            late_mod_jitter: FloatParam::new(
-                "Reverb Mod Jitter",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(0))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            late_mod_shape: wave_shape("Reverb Mod Shape"),
+            late_mod_skew: wave_skew("Reverb Mod Skew"),
+            late_mod_bias: wave_bias("Reverb Mod Bias"),
+            late_mod_jitter: wave_jitter("Reverb Mod Jitter"),
         }
     }
+}
+
+/// The four that shape one of the network's oscillators, one constructor each, so the
+/// line, matrix and spread sweeps cannot come to disagree about a range.
+fn wave_shape(name: &str) -> FloatParam {
+    FloatParam::new(name, 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+        .with_value_to_string(formatters::v2s_f32_rounded(2))
+}
+
+fn wave_skew(name: &str) -> FloatParam {
+    FloatParam::new(
+        name,
+        0.0,
+        FloatRange::Linear {
+            min: -1.0,
+            max: 1.0,
+        },
+    )
+    .with_value_to_string(formatters::v2s_f32_rounded(2))
+}
+
+fn wave_bias(name: &str) -> FloatParam {
+    wave_skew(name)
+}
+
+fn wave_jitter(name: &str) -> FloatParam {
+    FloatParam::new(name, 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+        .with_unit(" %")
+        .with_value_to_string(formatters::v2s_f32_percentage(0))
+        .with_string_to_value(formatters::s2v_f32_percentage())
 }
 
 /// The network's shape: how the lines are grouped, where the input enters, and how far
@@ -324,6 +323,22 @@ pub struct LateGroup {
     pub late_dist_depth: FloatParam,
     #[id = "ldstrate"]
     pub late_dist_rate: FloatParam,
+    #[id = "lmtxshp"]
+    pub late_matrix_shape: FloatParam,
+    #[id = "lmtxskw"]
+    pub late_matrix_skew: FloatParam,
+    #[id = "lmtxbia"]
+    pub late_matrix_bias: FloatParam,
+    #[id = "lmtxjit"]
+    pub late_matrix_jitter: FloatParam,
+    #[id = "ldstshp"]
+    pub late_dist_shape: FloatParam,
+    #[id = "ldstskw"]
+    pub late_dist_skew: FloatParam,
+    #[id = "ldstbia"]
+    pub late_dist_bias: FloatParam,
+    #[id = "ldstjit"]
+    pub late_dist_jitter: FloatParam,
     #[id = "lwidth"]
     pub late_width: FloatParam,
     #[id = "lfreeze"]
@@ -403,6 +418,16 @@ impl Default for LateGroup {
             )
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
+
+            // Each sweep is its own oscillator, so each gets the line sweep's four.
+            late_matrix_shape: wave_shape("Matrix Mod Shape"),
+            late_matrix_skew: wave_skew("Matrix Mod Skew"),
+            late_matrix_bias: wave_bias("Matrix Mod Bias"),
+            late_matrix_jitter: wave_jitter("Matrix Mod Jitter"),
+            late_dist_shape: wave_shape("Spread Mod Shape"),
+            late_dist_skew: wave_skew("Spread Mod Skew"),
+            late_dist_bias: wave_bias("Spread Mod Bias"),
+            late_dist_jitter: wave_jitter("Spread Mod Jitter"),
 
             // Promoted out of the density macro: the spine widened the image as density
             // rose, which is right for a reverb and wrong for a sparse circulating delay,

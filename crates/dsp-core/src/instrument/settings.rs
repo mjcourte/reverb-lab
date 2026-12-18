@@ -148,6 +148,16 @@ pub struct Settings {
     pub late_mod_skew: f32,
     pub late_mod_bias: f32,
     pub late_mod_jitter: f32,
+    /// The same four for the matrix sweep and the distribution sweep, which are their own
+    /// oscillators. Safe for the reason `Fdn::set_matrix_modulation_shape` gives.
+    pub matrix_shape: f32,
+    pub matrix_skew: f32,
+    pub matrix_bias: f32,
+    pub matrix_jitter: f32,
+    pub dist_shape: f32,
+    pub dist_skew: f32,
+    pub dist_bias: f32,
+    pub dist_jitter: f32,
     pub width: f32,
     pub ring_amount: f32,
     pub group_separation: f32,
@@ -192,6 +202,14 @@ impl Default for Settings {
             late_mod_skew: 0.0,
             late_mod_bias: 0.0,
             late_mod_jitter: 0.0,
+            matrix_shape: 0.0,
+            matrix_skew: 0.0,
+            matrix_bias: 0.0,
+            matrix_jitter: 0.0,
+            dist_shape: 0.0,
+            dist_skew: 0.0,
+            dist_bias: 0.0,
+            dist_jitter: 0.0,
             matrix_rate: 0.11,
             width: 1.0,
             ring_amount: 1.0,
@@ -289,6 +307,18 @@ impl Settings {
                 self.late_mod_skew,
                 self.late_mod_bias,
                 self.late_mod_jitter,
+            );
+            late.set_matrix_modulation_shape(
+                self.matrix_shape,
+                self.matrix_skew,
+                self.matrix_bias,
+                self.matrix_jitter,
+            );
+            late.set_distribution_modulation_shape(
+                self.dist_shape,
+                self.dist_skew,
+                self.dist_bias,
+                self.dist_jitter,
             );
             late.set_topology(self.topology);
             if !matches!(self.topology, Topology::Scatter) {

@@ -6,6 +6,7 @@
 //! | `theme` | every colour, and the `Visuals` the panels read them through |
 //! | `chrome` | the window, the ground, and the box a run of rows sits in |
 //! | `diagram` | the delay line picture: where each arrival lands |
+//! | `lfo` | the box every oscillator is drawn in: its targets, its rate, its picture, its wave |
 //! | `layout` | a row of sections ending level, a centred run, and a grid that labels its edges |
 //! | `widgets` | the controls a parameter gets |
 //! | `lab` | the Lab's panel, and the editor that opens it |
@@ -25,6 +26,7 @@ mod chrome;
 mod diagram;
 mod lab;
 mod layout;
+mod lfo;
 mod meter;
 mod metrics;
 mod scope;
@@ -40,14 +42,12 @@ pub use userbank::UserBank;
 
 pub(crate) use chrome::{chrome, measuring, section, title, while_measuring};
 pub(crate) use diagram::{delay_line, Axis, Diagram, Line, Mark};
-pub(crate) use lab::{late_mod_traces, layout};
+pub(crate) use lab::{late_lfo, layout};
 pub(crate) use layout::{centred, section_row};
 pub(crate) use layout::{grid_row, knob_grid, Edge, Grid};
+pub(crate) use lfo::{lfo_body, Osc, Wave, LFO};
 pub(crate) use meter::{meter, meter_pair, Detector, MeterOrigin};
-pub(crate) use metrics::{
-    cell_width, cells, PRESET_MENU_NARROW, PRESET_MENU_WIDTH, SCOPE_HEIGHT, SCOPE_KNOB_GAP,
-    SCOPE_WIDTH, SHAPE_KNOBS,
-};
+pub(crate) use metrics::{cells, PRESET_MENU_NARROW, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP};
 pub(crate) use scope::{lfo_cycle, scope, Scope, Trace, SCOPE_POINTS};
 pub(crate) use sweep::{sweep_view, Sweep, SweepVoice};
 pub(crate) use taps::{engine_body, engine_box, engine_medium, engine_mod};

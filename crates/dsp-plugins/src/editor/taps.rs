@@ -5,10 +5,10 @@
 //! (`../front/README.md`). The box's title is the caller's, because a panel holding two
 //! has to say which is which.
 
-use super::metrics::{cell_width, cells, SCOPE_KNOB_GAP, SHAPE_KNOBS};
+use super::metrics::cells;
 use super::{
-    centred, choice, grid_row, knob, knob_switched, knobs, pills, quad, section, sweep_view,
-    tinted, QuadDial, QuadFit, Sweep, SweepVoice, Tint, KNOB_WIDTH,
+    choice, grid_row, knob, knob_switched, knobs, lfo_body, pills, quad, section, sweep_view,
+    tinted, Osc, QuadDial, QuadFit, Sweep, SweepVoice, Tint, Wave, KNOB_WIDTH, LFO,
 };
 use crate::params::taps::{
     engine_time, live_taps, sweep_ceiling_ms, SWEEP_MAPPING, UNIT_MS, UNIT_MULTIPLE,
@@ -181,30 +181,29 @@ pub(crate) fn engine_mod(
     bpm: f32,
 ) {
     section(ui, title, None, |ui| {
-        // Depth and Rate beside the picture they describe, the four that shape
-        // the curve underneath it, as the Dual Delay and Modulation lay them
-        // out. No Stereo here: the Phase row in the grid is where a tap says
-        // where it reads the sweep.
-        // One oscillator, read by every tap at its own phase, so this box carries a band
-        // per tap and the per-tap Depth and Phase rows in the grid carry one each.
-        tinted(ui, Tint::shared(&[0, 1, 2, 3]), |ui| {
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    knob(ui, "Depth", &s.mod_depth, setter);
-                    knob(ui, "Rate", &s.mod_rate, setter);
-                });
-                ui.vertical(|ui| {
-                    tap_sweep(ui, e, s, bpm);
-                    ui.add_space(SCOPE_KNOB_GAP);
-                    centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
-                        knob(ui, "Shape", &s.mod_shape, setter);
-                        knob(ui, "Skew", &s.mod_skew, setter);
-                        knob(ui, "Bias", &s.mod_bias, setter);
-                        knob(ui, "Jitter", &s.mod_jitter, setter);
-                    });
-                });
-            });
-        });
+        // No Stereo here: the Phase row in the grid is where a tap says where it reads the
+        // sweep. One oscillator, read by every tap at its own phase, so this box carries a
+        // band per tap and the per-tap Depth and Phase rows in the grid carry one each.
+        let osc = Osc {
+            name: "Sweep",
+            wave: Wave {
+                shape: &s.mod_shape,
+                skew: &s.mod_skew,
+                bias: &s.mod_bias,
+                jitter: &s.mod_jitter,
+            },
+        };
+        lfo_body(
+            ui,
+            Some(Tint::shared(&[0, 1, 2, 3])),
+            &[osc],
+            |ui| {
+                knob(ui, "Depth", &s.mod_depth, setter);
+                knob(ui, "Rate", &s.mod_rate, setter);
+            },
+            |ui| tap_sweep(ui, e, s, bpm),
+            setter,
+        );
     });
 }
 
@@ -218,7 +217,7 @@ pub(crate) fn engine_body(
     bpm: f32,
 ) {
     engine_box(ui, "Engine", e, None, None, setter);
-    engine_mod(ui, "Modulation", e, s, setter, bpm);
+    engine_mod(ui, LFO, e, s, setter, bpm);
 }
 
 /// The picture: what the sweep does to each tap, in milliseconds about where it rests.

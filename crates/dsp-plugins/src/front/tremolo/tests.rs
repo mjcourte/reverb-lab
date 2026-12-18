@@ -581,7 +581,7 @@ fn every_preset_pulses_and_the_panner_pans() {
 
 /// The scope lines up with the row of sections above it.
 ///
-/// The Shape panel is as wide as its picture, and the row above it is as wide as four
+/// The LFO panel is as wide as its knobs and picture, and the row above it is as wide as three
 /// sections of knobs; nothing makes those agree except choosing [`SCOPE_WIDTH`] so they
 /// do. Ragged panel edges read as a mistake, and `every_section_panel_is_the_same_width`
 /// exists for the same reason, one tier up.
@@ -608,13 +608,13 @@ fn the_scope_is_as_wide_as_the_row_of_sections_above_it() {
             .width
     };
 
-    let row = ["Tremolo", "Bands", "Medium", "Output"];
+    let row = ["Bands", "Medium", "Output"];
     let total: f32 = row.iter().map(|name| width(name)).sum::<f32>()
         + crate::editor::PANEL_GAP * (row.len() - 1) as f32;
-    let shape = width("Shape");
+    let shape = width(crate::editor::LFO);
     assert!(
         (shape - total).abs() < 1.0,
-        "the Shape panel is {shape} wide and the row above it is {total}: \
+        "the LFO panel is {shape} wide and the row above it is {total}: \
          move SCOPE_WIDTH by {}",
         total - shape
     );

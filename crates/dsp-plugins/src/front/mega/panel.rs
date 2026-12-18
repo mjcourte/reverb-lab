@@ -6,7 +6,7 @@ use super::presets::PRESETS;
 use crate::editor::{
     chrome, engine_box, engine_medium, engine_mod, group, knob, knob_enabled, knob_row, knobs,
     meter, meter_pair, output_mode, picker, preset_menu, section_row, title, uncaptioned,
-    user_bank_row, Detector, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
+    user_bank_row, Detector, MeterOrigin, UserBank, LFO, PRESET_MENU_WIDTH,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::taps::publish_engine_time;
@@ -164,7 +164,7 @@ pub fn panel(
                 // panel nothing.
                 ui.vertical(|ui| {
                     engine_medium(ui, &p.medium, setter);
-                    engine_mod(ui, "Modulation", &p.a, &p.sweep, setter, bpm);
+                    engine_mod(ui, LFO, &p.a, &p.sweep, setter, bpm);
                 });
             });
         });

@@ -5,9 +5,9 @@ use super::params::PhaserParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, centred, chrome, knob, knob_row, knob_switched, knobs, meter, preset_menu, scope,
-    section_row, steps, title, user_bank_row, MeterOrigin, Scope, Trace, UserBank,
-    PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    chrome, knob, knob_row, knob_switched, knobs, lfo_body, meter, preset_menu, scope, section_row,
+    steps, title, user_bank_row, MeterOrigin, Osc, Scope, Trace, UserBank, Wave, LFO,
+    PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
@@ -111,59 +111,63 @@ pub fn panel(
                 // A count, so buttons: six values on a knob sit a fifth of a travel apart
                 // and the control reads as though it sticks.
                 steps(ui, "Notches", &p.notches, setter);
-                // Where the sweep goes and how hard it bites. What shape it travels in
-                // belongs under the picture of that shape, which is the Sweep section.
+                // Where the nulls rest and how hard they bite. How far and how fast they
+                // travel is the oscillator's, in the LFO box beside this.
                 knobs(ui, |ui| {
                     knob(ui, "Centre", &p.centre, setter);
-                    knob(ui, "Span", &p.span, setter);
-                    // The switch sits in this cell because it speaks only about this
-                    // knob: on, the division drives the sweep and the Hz knob is not in
-                    // the path at all.
-                    knob_switched(ui, "Rate", &p.rate, &p.rate_div, &p.sync, setter);
-                });
-                knobs(ui, |ui| {
                     knob(ui, "Feedback", &p.feedback, setter);
                     knob(ui, "Depth", &p.depth, setter);
                 });
             });
 
-            // The sweep, drawn from the same derivation `process` runs on, with the
-            // controls that decide its shape under the drawing of it as the tremolo's
-            // are. Beside the Phase column rather than under it: the two are the same
-            // height this way, and stacked they make a window twice as tall as it is
-            // wide for a panel of eight controls.
-            row.section("Sweep", |ui| {
-                let trace = notch_trace(&notch_setting(p));
-                let traces: Vec<Trace<'_>> = trace
-                    .rows
-                    .iter()
-                    .enumerate()
-                    // The left channel is the subject and the right is context, so it
-                    // fades rather than competes. Untinted: these are two channels of one
-                    // sweep, not two voices with knobs of their own.
-                    .map(|(i, points)| Trace::fading(points, i))
-                    .collect();
-                scope(
-                    ui,
-                    &traces,
-                    &Scope {
-                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                        y_range: (trace.low_hz, trace.high_hz),
-                        baseline: trace.centre_hz,
-                        x_span: trace.cycle_ms,
-                        y_unit: " Hz",
+            // The break frequency is the oscillator's one target, so Span is its depth.
+            // The phaser's own Depth is how much cascade is summed against the dry, which
+            // is the effect's amount and not the sweep's, so it stays with the cascade.
+            row.section(LFO, |ui| {
+                let osc = Osc {
+                    name: "Sweep",
+                    wave: Wave {
+                        shape: &p.shape,
+                        skew: &p.skew,
+                        bias: &p.bias,
+                        jitter: &p.jitter,
                     },
-                );
-                ui.add_space(SCOPE_KNOB_GAP);
-                // Centred beneath the picture, as the tremolo's four are.
-                // Three rather than the four every other sweep has: Bias and Jitter are
-                // not in this derivation.
-                const SHAPE_KNOBS: usize = 3;
-                centred(ui, SCOPE_WIDTH, cell_width(SHAPE_KNOBS), |ui| {
-                    knob(ui, "Shape", &p.shape, setter);
-                    knob(ui, "Skew", &p.skew, setter);
+                };
+                let side = |ui: &mut egui::Ui| {
+                    knob(ui, "Span", &p.span, setter);
+                    knob_switched(ui, "Rate", &p.rate, &p.rate_div, &p.sync, setter);
                     knob(ui, "Stereo", &p.stereo_phase, setter);
-                });
+                };
+                lfo_body(
+                    ui,
+                    None,
+                    &[osc],
+                    side,
+                    |ui| {
+                        let trace = notch_trace(&notch_setting(p));
+                        let traces: Vec<Trace<'_>> = trace
+                            .rows
+                            .iter()
+                            .enumerate()
+                            // The left channel is the subject and the right is context, so it
+                            // fades rather than competes. Untinted: these are two channels of
+                            // one sweep, not two voices with knobs of their own.
+                            .map(|(i, points)| Trace::fading(points, i))
+                            .collect();
+                        scope(
+                            ui,
+                            &traces,
+                            &Scope {
+                                size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                                y_range: (trace.low_hz, trace.high_hz),
+                                baseline: trace.centre_hz,
+                                x_span: trace.cycle_ms,
+                                y_unit: " Hz",
+                            },
+                        );
+                    },
+                    setter,
+                );
             });
 
             row.compact("Output", |ui| {

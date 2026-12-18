@@ -8,10 +8,10 @@ use super::params::{publish_times, resolved_times, sweep_ceiling_ms, DelayParams
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, cells, centred, choice, chrome, group, knob, knob_enabled, knob_linked, knob_row,
-    knob_switched, knobs, meter, meter_pair, output_mode, picker, preset_menu, section_row,
-    sweep_view, tinted, title, uncaptioned, user_bank_row, Detector, MeterOrigin, Sweep,
-    SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cells, choice, chrome, group, knob, knob_enabled, knob_linked, knob_row, knob_switched, knobs,
+    lfo_body, meter, meter_pair, output_mode, picker, preset_menu, section_row, sweep_view, tinted,
+    title, uncaptioned, user_bank_row, Detector, MeterOrigin, Osc, Sweep, SweepVoice, Tint,
+    UserBank, Wave, LFO, PRESET_MENU_WIDTH,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::SendTargets;
@@ -245,32 +245,30 @@ pub fn panel(
                 // subject: the knobs say what the sweep's shape is and the picture says what
                 // that looks like, and a frame between them made the picture read as a
                 // readout belonging to nothing in particular.
-                row.section("Modulation", |ui| {
-                    // The three that say how far and how fast stand beside the picture they
-                    // describe; the four that shape the curve run underneath it, as
-                    // Modulation lays the same four out. Grouping by what a control does
-                    // rather than by how many fit on a line.
+                row.section(LFO, |ui| {
                     // One oscillator drives both lines, so every control in this box
                     // moves the pair and carries a band for each of them.
-                    tinted(ui, Tint::shared(&[0, 1]), |ui| {
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                knob(ui, "Depth", &p.mod_depth, setter);
-                                knob(ui, "Rate", &p.mod_rate, setter);
-                                knob(ui, "Stereo", &p.mod_stereo_phase, setter);
-                            });
-                            ui.vertical(|ui| {
-                                line_sweep(ui, p);
-                                ui.add_space(SCOPE_KNOB_GAP);
-                                centred(ui, SCOPE_SIZE.x, cell_width(SHAPE_KNOBS), |ui| {
-                                    knob(ui, "Shape", &p.mod_shape, setter);
-                                    knob(ui, "Skew", &p.mod_skew, setter);
-                                    knob(ui, "Bias", &p.mod_bias, setter);
-                                    knob(ui, "Jitter", &p.mod_jitter, setter);
-                                });
-                            });
-                        });
-                    });
+                    let osc = Osc {
+                        name: "Sweep",
+                        wave: Wave {
+                            shape: &p.mod_shape,
+                            skew: &p.mod_skew,
+                            bias: &p.mod_bias,
+                            jitter: &p.mod_jitter,
+                        },
+                    };
+                    lfo_body(
+                        ui,
+                        Some(Tint::shared(&[0, 1])),
+                        &[osc],
+                        |ui| {
+                            knob(ui, "Depth", &p.mod_depth, setter);
+                            knob(ui, "Rate", &p.mod_rate, setter);
+                            knob(ui, "Stereo", &p.mod_stereo_phase, setter);
+                        },
+                        |ui| line_sweep(ui, p),
+                        setter,
+                    );
                 });
             });
         });

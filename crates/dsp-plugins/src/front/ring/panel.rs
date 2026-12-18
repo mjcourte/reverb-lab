@@ -4,8 +4,8 @@ use super::params::{carrier_hz, configure, region, RingParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_row, knob_switched, knobs, meter, preset_menu, scope, section_row, title,
-    user_bank_row, MeterOrigin, Scope, Trace, UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
+    chrome, knob, knob_row, knob_switched, lfo_body, meter, preset_menu, scope, section_row, title,
+    user_bank_row, MeterOrigin, Osc, Scope, Trace, UserBank, Wave, LFO, PRESET_MENU_NARROW,
     SCOPE_POINTS,
 };
 use crate::meters::BALANCE_RANGE_DB;
@@ -124,54 +124,57 @@ pub fn panel(
         });
 
         section_row(ui, "ring-top", |row| {
-            row.section("Carrier", |ui| {
-                knobs(ui, |ui| {
-                    knob_switched(ui, "Rate", &p.carrier, &p.carrier_div, &p.sync, setter);
-                    knob(ui, "Depth", &p.depth, setter);
-                    knob(ui, "Stereo", &p.stereo_phase, setter);
-                });
-                // The region, under the two knobs that decide it. A readout and not a
-                // control: the three names are places on this pair of axes, and a menu of
-                // them would be the mode switch the design exists to avoid.
-                ui.label(egui::RichText::new(region(p).label()).weak());
-            });
-
-            // Its own section rather than four more knobs beside Depth: these decide what
-            // the carrier *is*, and the three to the left decide where it sits against the
-            // signal.
-            row.section("Shape", |ui| {
-                // The carrier as the signal meets it: the gain law, not the oscillator.
-                // Depth belongs to the section on the left and the shape to this one, and
-                // the picture wants both, because what this panel is about is the one
-                // curve they make together. A trace through zero is the ring region
-                // happening rather than being claimed, and the readout beside Depth is
-                // the same fact in words.
-                let (left, right, window_ms) = carrier_trace(p);
-                scope(
-                    ui,
-                    &[
-                        Trace {
-                            weight: 0.45,
-                            ..Trace::plain(&right)
-                        },
-                        Trace::plain(&left),
-                    ],
-                    &Scope {
-                        size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
-                        y_range: (-1.0, 1.0),
-                        baseline: 1.0 - p.depth.value(),
-                        x_span: window_ms,
-                        y_unit: "",
+            // The carrier is the oscillator, so the box that holds it is the LFO box every
+            // panel has, and the signal is the one target Depth names.
+            row.section(LFO, |ui| {
+                let osc = Osc {
+                    name: "Carrier",
+                    wave: Wave {
+                        shape: &p.shape,
+                        skew: &p.skew,
+                        bias: &p.bias,
+                        jitter: &p.jitter,
                     },
+                };
+                lfo_body(
+                    ui,
+                    None,
+                    &[osc],
+                    |ui| {
+                        knob(ui, "Depth", &p.depth, setter);
+                        knob_switched(ui, "Rate", &p.carrier, &p.carrier_div, &p.sync, setter);
+                        knob(ui, "Stereo", &p.stereo_phase, setter);
+                    },
+                    |ui| {
+                        // The carrier as the signal meets it: the gain law, not the
+                        // oscillator, because what this panel is about is the one curve
+                        // Depth and the shape make together. A trace through zero is the
+                        // ring region happening rather than being claimed.
+                        let (left, right, window_ms) = carrier_trace(p);
+                        scope(
+                            ui,
+                            &[
+                                Trace {
+                                    weight: 0.45,
+                                    ..Trace::plain(&right)
+                                },
+                                Trace::plain(&left),
+                            ],
+                            &Scope {
+                                size: egui::vec2(SCOPE_WIDTH, SCOPE_HEIGHT),
+                                y_range: (-1.0, 1.0),
+                                baseline: 1.0 - p.depth.value(),
+                                x_span: window_ms,
+                                y_unit: "",
+                            },
+                        );
+                        // The region, under the picture of it. A readout and not a
+                        // control: the three names are places on Depth and Rate, and a
+                        // menu of them would be the mode switch the design avoids.
+                        ui.label(egui::RichText::new(region(p).label()).weak());
+                    },
+                    setter,
                 );
-                ui.add_space(SCOPE_KNOB_GAP);
-                knobs(ui, |ui| {
-                    knob(ui, "Shape", &p.shape, setter);
-
-                    knob(ui, "Skew", &p.skew, setter);
-                    knob(ui, "Bias", &p.bias, setter);
-                    knob(ui, "Jitter", &p.jitter, setter);
-                });
             });
 
             row.compact("Output", |ui| {

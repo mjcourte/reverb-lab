@@ -14,10 +14,9 @@ use std::sync::Arc;
 
 /// The host sees the groups this panel shows and none of the ones it holds.
 ///
-/// Thirty-three of the Lab's sixty-seven, and the ids are the Lab's own: `#[nested]`
-/// without an `id_prefix` inlines a child's fields unprefixed, which is what lets a
-/// front end expose a subset without renaming anything, and is why un-holding a group
-/// leaves every saved session reading the values it saved.
+/// The ids are the Lab's own: `#[nested]` without an `id_prefix` inlines a child's fields
+/// unprefixed, which is what lets a front end expose a subset without renaming anything,
+/// and is why un-holding a group leaves every saved session reading the values it saved.
 #[test]
 fn the_reverb_front_end_shows_the_groups_it_owns() {
     let params = ReverbParams::default();
@@ -29,7 +28,7 @@ fn the_reverb_front_end_shows_the_groups_it_owns() {
 
     assert_eq!(
         ids.len(),
-        33,
+        41,
         "the panel's groups came to {} parameters, not 33: {ids:?}",
         ids.len()
     );
@@ -407,7 +406,7 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
 fn the_preset_name_clears_on_a_shown_control_and_not_a_held_one() {
     let p = ReverbParams::default();
     let before = shown_values(&p);
-    assert_eq!(before.len(), 33, "the snapshot is not the shown parameters");
+    assert_eq!(before.len(), 41, "the snapshot is not the shown parameters");
 
     unsafe {
         p.continuum.late_density._internal_set_plain_value(0.25);
@@ -585,6 +584,84 @@ fn a_held_parameter_comes_back_from_a_preset_without_the_host() {
     );
 }
 
+/// Every late oscillator a preset states is the one the panel plays once it is loaded.
+///
+/// The coverage check sees a write only when some preset moves the control, so a shape no
+/// preset has used yet could go unwritten and nothing would notice until one did: the
+/// load would then leave the previous patch's wave playing. This states all sixteen at
+/// once and reads each back off its control.
+#[test]
+fn a_presets_late_oscillators_reach_the_panel() {
+    let mut settings = dsp_core::Settings::default();
+    let s = &mut settings;
+    let line = [0.3, -0.4, 0.5, 0.2];
+    let matrix = [0.6, 0.3, -0.2, 0.7];
+    let spread = [0.8, -0.6, 0.25, 0.35];
+    [
+        s.late_mod_shape,
+        s.late_mod_skew,
+        s.late_mod_bias,
+        s.late_mod_jitter,
+    ] = line;
+    [
+        s.matrix_shape,
+        s.matrix_skew,
+        s.matrix_bias,
+        s.matrix_jitter,
+    ] = matrix;
+    [s.dist_shape, s.dist_skew, s.dist_bias, s.dist_jitter] = spread;
+    (s.dist_depth, s.dist_rate) = (0.6, 0.4);
+    let preset = presets::Preset {
+        name: "",
+        note: "",
+        settings,
+    };
+
+    let p = ReverbParams::default();
+    let recorder = Recorder::default();
+    presets::apply(&preset, &p, &ParamSetter::new(&recorder));
+
+    let (t, l) = (&p.tail, &p.late);
+    let read = |ps: [&FloatParam; 4]| ps.map(|p| p.value());
+    let got = [
+        read([
+            &t.late_mod_shape,
+            &t.late_mod_skew,
+            &t.late_mod_bias,
+            &t.late_mod_jitter,
+        ]),
+        read([
+            &l.late_matrix_shape,
+            &l.late_matrix_skew,
+            &l.late_matrix_bias,
+            &l.late_matrix_jitter,
+        ]),
+        read([
+            &l.late_dist_shape,
+            &l.late_dist_skew,
+            &l.late_dist_bias,
+            &l.late_dist_jitter,
+        ]),
+        [
+            l.late_dist_depth.value(),
+            l.late_dist_rate.value(),
+            0.0,
+            0.0,
+        ],
+    ];
+    let want = [line, matrix, spread, [0.6, 0.4, 0.0, 0.0]];
+    for (name, (w, g)) in ["line", "matrix", "spread", "spread depth and rate"]
+        .iter()
+        .zip(want.iter().zip(&got))
+    {
+        let close = w.iter().zip(g).all(|(w, g)| (w - g).abs() < 1e-3);
+        assert!(
+            close,
+            "the {name} oscillator stated {w:?} and the panel holds {g:?}"
+        );
+    }
+}
+
 /// Every control a preset load writes is one the host registered.
 ///
 /// A write to a held group reaches nothing: the wrapper looks the parameter up in the map
@@ -639,13 +716,15 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and what
     /// each would need to be worth a preset of its own.
-    const UNDEMONSTRATED: [&str; 10] = [
-        "Reverb Mod Shape",
-        "Reverb Mod Skew",
-        "Reverb Mod Bias",
-        "Reverb Mod Jitter",
-        "Spread Mod Depth",
-        "Spread Mod Rate",
+    const UNDEMONSTRATED: [&str; 12] = [
+        "Matrix Mod Shape",
+        "Matrix Mod Skew",
+        "Matrix Mod Bias",
+        "Matrix Mod Jitter",
+        "Spread Mod Shape",
+        "Spread Mod Skew",
+        "Spread Mod Bias",
+        "Spread Mod Jitter",
         "Duck",
         "Duck Thresh",
         "Duck Release",
