@@ -22,3 +22,40 @@ pub fn width_db(ir: &Ir, skip: usize) -> f32 {
     };
     10.0 * ((energy(|l, r| l - r) + 1e-20) / (energy(|l, r| l + r) + 1e-20)).log10()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pair whose right channel is the left at `gain`.
+    fn pair(gain: f32) -> Ir {
+        let left: Vec<f32> = (0..1_000).map(|k| (k as f32 * 0.1).sin()).collect();
+        let right = left.iter().map(|x| x * gain).collect();
+        Ir {
+            left,
+            right,
+            sample_rate: 48_000.0,
+        }
+    }
+
+    /// With the right at `g` times the left, the width is `20 log10(|1 - g| / |1 + g|)`.
+    #[test]
+    fn the_width_of_a_scaled_pair_is_its_closed_form() {
+        assert!(width_db(&pair(0.0), 0).abs() < 1e-3);
+        let want = 20.0 * (0.5f32 / 1.5).log10();
+        assert!((width_db(&pair(0.5), 0) - want).abs() < 1e-3);
+        assert!((width_db(&pair(-0.5), 0) + want).abs() < 1e-3);
+        assert!(width_db(&pair(1.0), 0) < -100.0, "mono read as wide");
+    }
+
+    #[test]
+    fn the_skipped_head_is_not_measured() {
+        let mut ir = pair(0.5);
+        let steady = width_db(&ir, 100);
+        ir.left[..100].fill(10.0);
+        ir.right[..100].fill(-10.0);
+        assert_eq!(width_db(&ir, 100), steady);
+        // Past the end is an empty capture rather than a panic.
+        assert!(width_db(&ir, 5_000).abs() < 1e-3);
+    }
+}

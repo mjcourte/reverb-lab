@@ -102,15 +102,19 @@ impl Default for Mixer {
 /// exactly the permutation: the argument is 0 where `q = p + 1`, giving 1; it sums the
 /// `m`-th roots of -1 to 0 elsewhere; and it reaches `theta_k * m = pi * (2k + 1)` in the
 /// wrap-around corner, giving -1.
-fn cycle_power(m: usize, t: f32) -> Vec<Vec<f32>> {
+///
+/// Only the leading `m` x `m` corner is filled. The size is fixed because a topology change
+/// arrives inside `process`, where a `Vec` would allocate.
+fn cycle_power(m: usize, t: f32) -> [[f32; MAX_LINES]; MAX_LINES] {
+    let mut out = [[0.0f32; MAX_LINES]; MAX_LINES];
     // A ring of one line is a line feeding itself. Negating that would invert polarity
     // every pass, which is a different effect and not a ring.
     if m <= 1 {
-        return vec![vec![1.0]];
+        out[0][0] = 1.0;
+        return out;
     }
-    let mut out = vec![vec![0.0f32; m]; m];
-    for (q, row) in out.iter_mut().enumerate() {
-        for (p, cell) in row.iter_mut().enumerate() {
+    for (q, row) in out.iter_mut().enumerate().take(m) {
+        for (p, cell) in row.iter_mut().enumerate().take(m) {
             let mut acc = 0.0f64;
             for k in 0..m {
                 let raw = if m.is_multiple_of(2) {
@@ -385,8 +389,8 @@ impl Mixer {
         // j + p*g. The fractional power acts inside each ring and never across them.
         let power = cycle_power(m, t);
         for j in 0..g {
-            for (q, row) in power.iter().enumerate() {
-                for (p, &v) in row.iter().enumerate() {
+            for (q, row) in power.iter().enumerate().take(m) {
+                for (p, &v) in row.iter().enumerate().take(m) {
                     self.a[j + q * g][j + p * g] = v;
                 }
             }

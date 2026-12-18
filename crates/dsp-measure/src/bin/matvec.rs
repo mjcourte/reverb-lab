@@ -258,8 +258,7 @@ fn main() {
     appendix();
 }
 
-/// Is the rest of the network worth a SIMD rewrite, now that the matrix is not the biggest
-/// part?
+/// Is the rest of the network worth a SIMD rewrite, the matrix not being the biggest part?
 ///
 /// A block transpose vectorises across time, which an FDN cannot do: sample k+1 is not
 /// available until sample k has been mixed and written back. The parallelism that exists is

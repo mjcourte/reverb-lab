@@ -100,4 +100,6 @@ nice_export_vst3!(
 );
 
 #[cfg(test)]
+mod alloc_guard;
+#[cfg(test)]
 mod tests;

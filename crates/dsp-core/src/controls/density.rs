@@ -80,15 +80,14 @@ const MAX_INPUT_DIFFUSION: f32 = 0.7;
 /// ideally diffuse reference — within the scatter, so the diffusion was never the problem. Modulation moves the modes, and
 /// its effect is temporal, which is precisely what a spectral measure cannot see.
 ///
-/// The 29.9 % recorded here before was a single capture. That metric moves about four
-/// points on mode luck alone, so the `ringing` tool now averages over several sizes and
-/// prints the scatter beside every figure. The conclusion is unchanged; the evidence for
-/// it is no longer a single draw. `README.md`.
+/// A single capture of that metric moves about four points on mode luck alone, so the
+/// `ringing` tool averages over several sizes and prints the scatter beside every
+/// figure. `README.md`.
 ///
-/// What the averaging also showed is that depth buys more than lowering peakiness: at
-/// this value the scatter across mode layouts collapses to about a point, where the
-/// previous 0.5 ms left it near four. Depth does not merely smooth the tail, it stops
-/// mode layout mattering, so how smooth a given size sounds is no longer a lottery.
+/// The averaging also shows that depth buys more than lowering peakiness: at this value
+/// the scatter across mode layouts collapses to about a point, where 0.5 ms leaves it
+/// near four. Depth does not merely smooth the tail, it stops mode layout mattering, so
+/// how smooth a given size sounds is not a lottery.
 /// Higher is not monotonically better: 1.5 ms measures worse on both figures, so this
 /// value sits at the best of those probed rather than at the top of a range that kept
 /// improving. Its cost is its own row in the table, well inside the budget that
@@ -205,7 +204,7 @@ impl DensitySpine {
     /// matrix or applied outside the loop entirely, so no value here can destabilise the
     /// network. That is what makes a single macro control safe.
     ///
-    /// It used to say "or change its decay time" as well, and that was wrong.
+    /// It can change the measured decay time, though.
     /// [`line_diffusion`](Self::line_diffusion) puts allpasses *inside* the loop, and
     /// while the calibration keeps the mean of the loop's decay rates on the requested
     /// value, the coefficient opens a spread around it that a Schroeder fit reads as a

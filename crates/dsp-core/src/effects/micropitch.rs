@@ -609,10 +609,9 @@ mod tests {
         )
     }
 
-    /// A side leans the way its own sign says, not the way its channel used to.
+    /// A side leans the way its own sign says, whichever channel it is.
     ///
-    /// The setting this was generalised for puts the sharp side on the left, which the
-    /// fixed left-down pairing could not express at all.
+    /// The sharp side on the left is the case a fixed left-down pairing cannot express.
     #[test]
     fn each_side_leans_the_way_its_own_cents_do() {
         let (left, right) = run_sides([9.0, -9.0], [0.0, 0.0], 440.0);

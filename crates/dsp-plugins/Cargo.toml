@@ -4,11 +4,11 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license = "GPL-3.0-or-later"
-description = "The BitShop plugins: thirteen VST3/CLAP front ends over one dsp-core."
+description = "The BitShop plugins: VST3/CLAP front ends over one dsp-core."
 homepage = "https://github.com/mjcourte/reverb-lab"
 
 # `homepage` is what every front end reports as `Plugin::URL`, which CLAP hands a host as its
-# manual link, so a typo here is a dead link in five plugins rather than a stale manifest.
+# manual link, so a typo here is a dead link in every plugin rather than a stale manifest.
 #
 # Note on licensing: nice-plug itself is ISC, as nih-plug was, but its VST3 export path links
 # Steinberg's GPL-licensed VST3 interfaces, so a VST3 build of these plugins is
@@ -21,18 +21,13 @@ crate-type = ["cdylib", "lib"]
 dsp-core = { path = "../dsp-core" }
 nice-plug = "0.4"
 nice-plug-egui = "0.6"
-# Encoding the static render `cargo xtask render` produces, and decoding it again in the
-# tests that check what the editor drew. It is here rather than in `xtask` because the
-# render has to be rasterised here anyway, where egui is, so it may as well leave here as
-# a file. `default-features = false` drops the rayon thread pool, which a handful of
-# renders has no use for.
+# Encodes what `cargo xtask render` draws, and decodes it in the tests that check it. Here
+# and not in `xtask` because the rasteriser is here, beside egui. `default-features = false`
+# drops the rayon thread pool.
 png = { version = "0.17", default-features = false }
-# The adapter no longer re-exports egui at its root, so the editor needs it directly.
-# The version has to match the adapter's or they are two different crates.
+# The adapter does not re-export egui at its root. The version has to match the adapter's
+# or they are two different crates.
 #
-# `default_fonts` is NOT a default feature: egui 0.37 has `default = []`, and the font
-# data is opt-in. nice-plug-egui takes egui with `default-features = false`, so nothing
-# in the graph turns fonts on and every glyph renders as a tofu box - a working layout
-# with no text in it. Adding plain `egui = "0.37"` does not fix it, because enabling an
-# empty default set enables nothing.
+# `default_fonts` is not a default feature, and nothing else in the graph turns it on:
+# without it every glyph renders as a tofu box.
 egui = { version = "0.37", features = ["default_fonts"] }

@@ -1,11 +1,9 @@
 //! Lists the panel sources, so the glyph scan cannot miss one.
 //!
 //! `headless`'s harvester reads string literals out of the source that draws them, because
-//! nothing enumerates a label at run time. Which files it reads used to be a hand-written
-//! list, one `include_str!` per panel file, and that list is the thing this replaces: a new
-//! sibling file left out of it is silently unscanned, and the test still passes, having
-//! proved less than it claims. The same shape of hand-list has already shipped two bugs in
-//! this crate, both in `lib.rs`'s export macros.
+//! nothing enumerates a label at run time. Which files it reads is not a hand-written list,
+//! because a new sibling file left out of one is silently unscanned, and the test still
+//! passes, having proved less than it claims.
 //!
 //! `tests.rs` is skipped. An assertion message is not a label, and it is the one kind of
 //! literal in these folders that no panel can draw.

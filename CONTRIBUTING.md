@@ -11,7 +11,7 @@ Three crates plus an xtask, with a deliberate dependency shape:
 | Crate | What it is |
 | --- | --- |
 | [`crates/dsp-core`](crates/dsp-core/README.md) | Every DSP component, and **no dependencies at all**. Six folders that are tiers: `primitives` → `effects`/`dynamics`/`fdn` → `controls` → `instrument`. A `use` pointing down that list is expected; one pointing up wants an ADR ([ADR-0054](docs/adr/0054-the-component-crate-is-named-for-what-it-is-and-its-folders-are-a-dependency-order.md)). |
-| [`crates/dsp-plugins`](crates/dsp-plugins/README.md) | The thirteen BitShop front ends, from one build and one bundle ([ADR-0053](docs/adr/0053-the-plugin-becomes-a-suite-of-front-ends.md)). Four tiers in dependency order: `units` → `params` → `engine` → `front/`. Owns the parameters, the panels and the host contract, and decides neither the order of the stages nor what a setting means to a component. |
+| [`crates/dsp-plugins`](crates/dsp-plugins/README.md) | The BitShop front ends, from one build and one bundle ([ADR-0053](docs/adr/0053-the-plugin-becomes-a-suite-of-front-ends.md)). Four tiers in dependency order: `units` → `params` → `engine` → `front/`. Owns the parameters, the panels and the host contract, and decides neither the order of the stages nor what a setting means to a component. |
 | [`crates/dsp-measure`](crates/dsp-measure/README.md) | IR capture and analysis, depending on `dsp-core` only. A tool, not a library consumer: every claim about the DSP is expected to come from it. |
 | `xtask` | Bundler, and the editor render that needs no host. |
 
@@ -19,7 +19,7 @@ Every component in the core knows nothing about the signal chain, with **one del
 
 **The central design claim.** Delay and reverb are one structure, not two effects: an FDN whose mixing matrix is the identity is a bank of independent delay lines, and the same FDN with the matrix opened up is a reverb. So delay, multi-tap and reverb are positions on one axis, and `Density` is the control that walks it. Read [ADR-0028](docs/adr/0028-the-continuum-is-one-matrix-parameter.md) and [ADR-0029](docs/adr/0029-what-is-allowed-to-be-a-mode.md) before proposing anything that adds a second signal path or a mode switch.
 
-Worth knowing before changing anything in the core: `fdn/network/` is the network itself; `fdn/mixer.rs` is the feedback matrix, generated from scatter and rings and never exposed element-wise, because element-wise control costs the losslessness guarantee; `effects/stereo_delay/` is a complete stereo delay in front of the FDN, so turning the late level to zero leaves a usable delay; `controls/` holds the three macros, each one axis driving several settings with **staged** rather than parallel knees; `instrument/regions.rs` holds nine named landmarks as *volumes* in a continuous space rather than presets.
+Worth knowing before changing anything in the core: `fdn/network/` is the network itself; `fdn/mixer.rs` is the feedback matrix, generated from scatter and rings and never exposed element-wise, because element-wise control costs the losslessness guarantee; `effects/stereo_delay/` is a complete stereo delay in front of the FDN, so turning the late level to zero leaves a usable delay; `controls/` holds the three macros, each one axis driving several settings with **staged** rather than parallel knees; `instrument/regions.rs` holds named landmarks as *volumes* in a continuous space rather than presets.
 
 ## The loop
 
@@ -42,7 +42,7 @@ cargo xtask bundle-universal dsp-plugins --release   # one macOS bundle, both ar
 cargo xtask render reverb                            # any panel to a PNG, without a host
 ```
 
-Measuring. `dsp-measure` has a default run plus three dozen single-purpose bins (`throb`, `chorus`, `taps`, `topology`, `presets` and the rest, listed in its README):
+Measuring. `dsp-measure` has a default run plus single-purpose bins (`throb`, `chorus`, `taps`, `topology`, `presets` and the rest, listed in its README):
 
 ```sh
 cargo run --release -p dsp-measure -- --t60 2.0 --damping 6000
@@ -63,7 +63,7 @@ Always format before committing, and just run the command rather than first chec
 
 ## The real-time contract
 
-`dsp-core`'s crate header is the contract and is short. No allocation, locking or panicking path inside `process`; allocation happens in `prepare`, off the audio thread. Block-oriented APIs are the fast path and per-sample ones are reference implementations for clarity. Denormals are the caller's responsibility at the boundary, which is what `DenormalGuard` is for. `panic = "unwind"` in the release profile is deliberate, because aborting would take the DAW down.
+`dsp-core`'s crate header is the contract and is short. No allocation, locking or panicking path inside `process`; allocation happens in `prepare`, off the audio thread. `no_front_end_allocates_inside_process` in `dsp-plugins` drives every front end through a stub host and fails on the first allocator call; locking and panicking are still yours to check. Block-oriented APIs are the fast path and per-sample ones are reference implementations for clarity. Denormals are the caller's responsibility at the boundary, which is what `DenormalGuard` is for. `panic = "unwind"` in the release profile is deliberate, because aborting would take the DAW down.
 
 Two build targets and no others, each given its level by its own `[target.'cfg(target_arch = ...)']` block rather than by `[build]`, which would apply one architecture's level to both. x86 is `x86-64-v3` and **never** `target-cpu=native`: a native build on an AVX-512 host crashed a Comet Lake machine on `vcvtusi2ss` ([ADR-0025](docs/adr/0025-name-the-instruction-set-in-the-artifact.md)). arm64 names no level, because the AArch64 baseline already has NEON and FMA.
 
@@ -101,7 +101,7 @@ One copy of each fact, in the narrowest place that can hold it.
 | --- | --- |
 | A folder's own `README.md`, beside its `mod.rs` | A decision about that module: what forced the choice, what was rejected, and the measurement that ruled it out. One `###` per decision, rewritten in place when a later decision supersedes it, with a closing **Retracted** section for figures that turned out to be artefacts and mechanisms that turned out to be wrong. A folder with no decisions of its own gets no README. Where a folder's record outgrows a shared page, the component gets its own folder. |
 | `DEAD-ENDS.md`, beside that README | Ideas tried or argued to a conclusion, so nobody reaches for the same obvious improvement again. One `###` each: the idea, why it is closed with the measurement, the general lesson where there is one, and `**Re-run it with**` naming the bins. Retractions go here too. |
-| [`docs/adr/`](docs/adr/README.md) | **Only** a decision governing more than one crate, or governing practice. A dozen records, amended only by a later record that supersedes them. Titles state the decision without needing the project's vocabulary first. Reaching for a new ADR is the exception; the default home is the module README. |
+| [`docs/adr/`](docs/adr/README.md) | **Only** a decision governing more than one crate, or governing practice. Amended only by a later record that supersedes it. Titles state the decision without needing the project's vocabulary first. Reaching for a new ADR is the exception; the default home is the module README. |
 | A GitHub issue | Everything not built yet, and the only place it is filed. |
 | [`README.md`](README.md) | The front page, for a player and for a new contributor. Not a place for a decision. |
 
@@ -128,36 +128,7 @@ One copy of each fact, in the narrowest place that can hold it.
 
 ## Writing prose
 
-Accuracy comes first. Everything below is cosmetic and never overrides saying the right thing in the fewest words.
-
-### In a code file
-
-**Comments carry only what the code cannot** ([ADR-0011](docs/adr/0011-comments-carry-what-code-cannot.md)). Say what is true and unobvious: a fact about the world, a mistake that would otherwise recur, a reason the obvious alternative is wrong. Diagrams, equations and citations earn their space and should not be trimmed, written so that they cannot rot, which means naming the constant rather than its value.
-
-* **Say what the thing IS, never what it was.** No "previously", no "now", no "used to", no migration history.
-* **No planning or chat artifacts.** No review references, no "as discussed", and no ticket numbers: a comment cites only a README by path and a decision by ADR number.
-* **Measured figures do not belong in doc comments.** They belong in `dsp-measure` and in the READMEs that regenerate them. Trimmed reasoning goes to the folder's own README and the comment becomes a sentence plus a path.
-* Plain, direct English. Avoid em-dashes; use a period or a comma, or start a new sentence. Do not stack hyphenated modifiers.
-* **"Only", not "and nothing else".** The trailing fence is a prompt-instruction habit, and it usually guards a field nobody was standing in. Keep it where the exclusion is genuinely contested, as in a phaser being an allpass cascade and nothing else; everywhere else "only" says it in fewer words, or the sentence had already said it.
-* Keep prose out of function bodies. A long doc-comment is fine only on a core type or a public API.
-* One line when it fits. Two to four lines: write them directly. Five or more: a one-line summary, a blank line, then the body. Let the line length climb or fall in a gentle sequence, a growing staircase rather than a justified rectangle. The bound is the file's own convention, which here is `rustfmt.toml`'s 100.
-
-**A comment cites a README by path, not a decision by number.** Same folder, `` `README.md` ``; another folder in the same crate, a relative path such as `` `../primitives/allpass/README.md` ``; another crate, a crate-rooted path such as `` `dsp-core/src/controls/README.md` ``. Never a markdown link in a doc comment, because a relative link resolves to nothing in rustdoc output. An `ADR-NNNN` citation always means a record in `docs/adr`, which is what makes the two forms tell apart at a glance.
-
-### In markdown
-
-The voice rules above carry over: say what it IS, plain direct English, no em-dashes, the fewest words. Two things are different.
-
-**Never hard wrap.** One paragraph or one bullet is one line, however long, and the renderer wraps it. Manual wrapping gives a ragged right edge and breaks badly at any window width. The line-shape rules above are about hard-wrapped text in a code file and do not apply here. The module READMEs already follow this; the ADRs are wrapped at 100 as a legacy, so match the file you are editing rather than reflowing it.
-
-A fenced block carries a language tag, `sh` for a command and `text` for anything that is not code, so it is highlighted rather than guessed at. A table's delimiter row is spaced, `| --- | --- |`.
-
-**On GitHub, `#` is reserved for cross-repo references and headings.** A bare `#<n>` silently links whichever issue or pull request holds that number in the current repository, which is the wrong one as soon as anybody reads it from elsewhere. So:
-
-* Write a reference in full, `mjcourte/reverb-lab#77`, or as a markdown link.
-* **Never wrap a GitHub reference in backticks.** A code span is not hyperlinked, which defeats the point of writing the reference out.
-* Never use `#` for an enumeration, a count, a list label or an ordinal. Write `No. 3`, or `item 3`, or `step 3`.
-* Markdown headings are of course fine.
+How a comment, a README and a GitHub post are written is [`docs/STYLE.md`](docs/STYLE.md). It is part of the contract, and it is the page to open before writing any of the three.
 
 ## Issues
 

@@ -361,9 +361,9 @@ pub const PRESETS: &[Preset] = &[
         note: "One injection point and four taps around the field, every one of them \
                feeding the loop, so what goes round is re-placed on every pass instead of \
                decaying where it is.",
-        // The figure the Lab used to reach through an eight-line ring at one injection
-        // point, which is ADR-0028's claim: that network *is* a multi-tap delay. Here it is
-        // the multi-tap delay directly. Sparse on purpose, the arrivals stay countable,
+        // An eight-line ring at one injection point makes the same figure, which is
+        // ADR-0028's claim: that network *is* a multi-tap delay. Here it is the multi-tap
+        // delay directly. Sparse on purpose, the arrivals stay countable,
         // and a density that washed them together would be a reverb.
         time_ms: 420.0,
         feedback: 0.62,
@@ -494,8 +494,8 @@ pub const PRESETS: &[Preset] = &[
         name: "Ping Pong",
         note: "Each repeat arrives on the other side from the last, which is a layout and \
                not a cross-feed.",
-        // Cross-feed cannot do this and the panel it used to sit on could not either: both
-        // lines are written from the same signal unless the source is genuinely stereo, so
+        // Cross-feed between two lines cannot do this: both lines are
+        // written from the same signal unless the source is genuinely stereo, so
         // two lines at one time hold the same samples for ever and the output is centred.
         // On one line it is the Circular Delays trick again, the line is the *round trip*
         // and the two sides are two reads of it, so arrivals alternate from any source.
