@@ -39,6 +39,7 @@
 //! given, a level decides what it returns, and a tail already ringing hears which one you
 //! moved.
 
+mod containment;
 pub mod editor;
 pub mod engine;
 pub mod front;

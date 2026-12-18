@@ -7,6 +7,7 @@
 
 use super::panel::{create, DelayApp};
 use super::params::{delay_setting, publish_times, DelayParams, MAX_DELAY_SECS};
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
@@ -24,6 +25,7 @@ pub(super) const TITLE: &str = "BitShop Dual Delay";
 
 pub struct BitShopDelay {
     params: Arc<DelayParams>,
+    fault: Fault,
     balance: Balance,
     delay: StereoDelay,
     /// The ducker, keyed on the input and acting on the wet alone.
@@ -45,6 +47,7 @@ impl Default for BitShopDelay {
         let sample_rate = 44_100.0;
         Self {
             params: Arc::new(DelayParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             delay: StereoDelay::new(sample_rate, MAX_DELAY_SECS),
             duck: Dynamics::new(sample_rate),
@@ -90,6 +93,7 @@ impl Plugin for BitShopDelay {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.sample_rate = buffer_config.sample_rate;
         self.delay.set_sample_rate(self.sample_rate, MAX_DELAY_SECS);
         self.duck.prepare(self.sample_rate);
@@ -121,6 +125,20 @@ impl Plugin for BitShopDelay {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopDelay {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         // Flush denormals for the duration of the callback and restore the host's MXCSR on

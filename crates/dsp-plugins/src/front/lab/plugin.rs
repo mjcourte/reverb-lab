@@ -1,5 +1,6 @@
 //! The plugin: what the host loads, and what it does to a block.
 
+use crate::containment::{contain, Contained, Fault};
 use crate::engine::EngineState;
 use crate::params::{audible_halves, LabParams};
 use crate::units::{host_tempo, set_host_tempo, DEFAULT_TEMPO};
@@ -16,6 +17,7 @@ pub const TITLE: &str = "The Lab";
 
 pub struct BitShopLab {
     params: Arc<LabParams>,
+    fault: Fault,
     /// Crate-visible so `engine`'s own tests can drive the slew limiter and the block guard
     /// through an assembled plugin rather than through a state built by hand. Reaching the
     /// real thing is the point: a limiter tested on a bare `EngineState` would pass with the
@@ -27,6 +29,7 @@ impl Default for BitShopLab {
     fn default() -> Self {
         Self {
             params: Arc::new(LabParams::new()),
+            fault: Fault::default(),
             state: EngineState::new(),
         }
     }
@@ -71,6 +74,7 @@ impl Plugin for BitShopLab {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         // Nothing to wake by hand: every group here is nested, so the wrapper wakes it.
         self.state.activate(
             buffer_config.sample_rate,
@@ -88,6 +92,20 @@ impl Plugin for BitShopLab {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopLab {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         // Flush denormals for the duration of the callback and restore the host's

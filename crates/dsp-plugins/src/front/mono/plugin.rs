@@ -2,6 +2,7 @@
 
 use super::panel::{create, MonoApp};
 use super::params::{mono_setting, publish_time, MonoParams, MAX_DELAY_SECS};
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
@@ -19,6 +20,7 @@ pub(super) const TITLE: &str = "BitShop Mono Delay";
 
 pub struct BitShopMono {
     params: Arc<MonoParams>,
+    fault: Fault,
     balance: Balance,
     delay: StereoDelay,
     duck: Dynamics,
@@ -36,6 +38,7 @@ impl Default for BitShopMono {
         let sample_rate = 44_100.0;
         Self {
             params: Arc::new(MonoParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             delay: StereoDelay::new(sample_rate, MAX_DELAY_SECS),
             duck: Dynamics::new(sample_rate),
@@ -81,6 +84,7 @@ impl Plugin for BitShopMono {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.sample_rate = buffer_config.sample_rate;
         self.delay.set_sample_rate(self.sample_rate, MAX_DELAY_SECS);
         self.duck.prepare(self.sample_rate);
@@ -112,6 +116,20 @@ impl Plugin for BitShopMono {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopMono {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

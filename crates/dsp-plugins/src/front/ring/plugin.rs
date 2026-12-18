@@ -2,6 +2,7 @@
 
 use super::panel::{create, RingApp};
 use super::params::{configure, RingParams};
+use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::units::{set_host_tempo, DEFAULT_TEMPO};
 use crate::VENDOR_NAME;
@@ -16,6 +17,7 @@ pub(super) const TITLE: &str = "BitShop Ring";
 
 pub struct BitShopRing {
     params: Arc<RingParams>,
+    fault: Fault,
     balance: Balance,
     ring: RingMod,
 }
@@ -24,6 +26,7 @@ impl Default for BitShopRing {
     fn default() -> Self {
         Self {
             params: Arc::new(RingParams::default()),
+            fault: Fault::default(),
             balance: Balance::new(),
             ring: RingMod::new(48_000.0),
         }
@@ -61,6 +64,7 @@ impl Plugin for BitShopRing {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
+        self.fault.clear();
         self.ring.prepare(buffer_config.sample_rate);
         self.balance.prepare(buffer_config.sample_rate);
         self.params.meters.reset();
@@ -77,6 +81,20 @@ impl Plugin for BitShopRing {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        contain(self, buffer, context)
+    }
+}
+
+impl Contained for BitShopRing {
+    fn fault(&mut self) -> &mut Fault {
+        &mut self.fault
+    }
+
+    fn play(
+        &mut self,
+        buffer: &mut Buffer,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let _denormals = DenormalGuard::new();

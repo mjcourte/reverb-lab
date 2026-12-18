@@ -193,6 +193,77 @@ fn no_front_end_allocates_inside_process() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Panic inside `P`, and name whichever part of the containment did not hold.
+fn containment_gap<P: crate::containment::Contained + Default>() -> Option<String> {
+    let input = [0.25f32; 64];
+    let mut rig = crate::headless::Rig::<P>::new(48_000.0, input.len());
+    rig.process(&input, &input);
+
+    let gap = |what: &str| Some(format!("{}: {what}", P::NAME));
+    rig.fail_next_block();
+    if !rig.fails_silent(&input, &input) {
+        return gap("the block that panicked was not an error and silence");
+    }
+    let (silent, calls) =
+        crate::alloc_guard::allocations_during(|| rig.fails_silent(&input, &input));
+    if !silent {
+        return gap("it played on from the state the panic abandoned");
+    }
+    if calls > 0 {
+        return gap("staying silent called the allocator");
+    }
+    rig.activate();
+    if rig.fails_silent(&input, &input) {
+        return gap("activating it again did not bring it back");
+    }
+    None
+}
+
+/// A panic in any front end silences that front end until it is activated again.
+///
+/// Uncaught, it would reach the host's C call and abort the DAW. The panic is raised inside
+/// `containment::contain`, so a front end whose `process` goes round it never panics here
+/// and is named for playing on.
+#[test]
+fn a_panic_in_any_front_end_is_contained() {
+    use crate::front::delay::BitShopDelay;
+    use crate::front::flutter::BitShopFlutter;
+    use crate::front::mega::BitShopMega;
+    use crate::front::micropitch::BitShopMicropitch;
+    use crate::front::modulation::BitShopModulation;
+    use crate::front::mono::BitShopMono;
+    use crate::front::multitap::BitShopMultitap;
+    use crate::front::phaser::BitShopPhaser;
+    use crate::front::reverb::BitShopReverb;
+    use crate::front::ring::BitShopRing;
+    use crate::front::spring::BitShopSpring;
+    use crate::front::tremolo::BitShopTremolo;
+
+    let checks = [
+        containment_gap::<BitShopLab>,
+        containment_gap::<BitShopDelay>,
+        containment_gap::<BitShopFlutter>,
+        containment_gap::<BitShopTremolo>,
+        containment_gap::<BitShopMicropitch>,
+        containment_gap::<BitShopMega>,
+        containment_gap::<BitShopMono>,
+        containment_gap::<BitShopMultitap>,
+        containment_gap::<BitShopReverb>,
+        containment_gap::<BitShopModulation>,
+        containment_gap::<BitShopPhaser>,
+        containment_gap::<BitShopSpring>,
+        containment_gap::<BitShopRing>,
+    ];
+    assert_eq!(
+        checks.len(),
+        crate::headless::FrontEnd::ALL.len(),
+        "a front end is exported but its containment is not checked here"
+    );
+
+    let gaps: Vec<String> = checks.iter().filter_map(|check| check()).collect();
+    assert!(gaps.is_empty(), "{}", gaps.join("\n"));
+}
+
 mod export_tests {
     /// Both export macros name every front end, once each.
     ///

@@ -94,6 +94,10 @@ The suite registers 197 control names and 78 of them appear in more than one plu
 
 ## Decisions
 
+### A panic silences the plugin that raised it, until the host activates it again
+
+Silence rather than the dry signal, because the panic can leave the buffer half written, and lasting because the state behind it was abandoned in the middle of a block. The host is told it was an error, so a test that plays a block still fails on a real panic instead of passing on silence. Only `process` is contained: a panic in `activate`, `reset` or the editor is not caught here. Code in `src/containment.rs`.
+
 ### The control surface has three tiers, and promotion is a trim
 
 "Public" means two different things, and conflating them is how a design ends up with four hundred knobs. One axis is Rust visibility; the other is whether a human is meant to touch it. Most of the interesting controls here are `pub` in `dsp-core` while being firmly internal to the instrument, and the density macro only works if that distinction is structural rather than a convention someone has to remember. So: three tiers, by **who writes a value** rather than by who can see it.
