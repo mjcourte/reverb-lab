@@ -121,14 +121,35 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and the
     /// reason it is longer here than on any other panel.
-    const UNDEMONSTRATED: [&str; 18] = [
-        "Delay Offset L",
+    const UNDEMONSTRATED: [&str; 39] = [
         "Delay Sync",
-        "Delay Div L",
-        "Delay Div R",
+        "Delay Div",
+        "Delay Offset",
+        "Delay Diffusion",
+        "Tap 1 Spacing",
+        "Tap 1 Level",
+        "Tap 1 Send",
+        "Tap 1 Depth",
+        "Tap 1 Phase",
+        "Tap 2 Level",
+        "Tap 2 Send",
+        "Tap 2 Depth",
+        "Tap 2 Phase",
+        "Tap 3 Level",
+        "Tap 3 Send",
+        "Tap 3 Depth",
+        "Tap 3 Phase",
+        "Tap 4 Level",
+        "Tap 4 Send",
+        "Tap 4 Depth",
+        "Tap 4 Phase",
+        "Tap 1 Cross Send",
+        "Tap 2 Cross Send",
+        "Tap 3 Cross Send",
+        "Tap 4 Cross Send",
+        "Mod Bias",
+        "Mod Jitter",
         "Delay Input",
-        "Delay Cross-feed",
-        "Mod Stereo Phase",
         "Input -> Delay",
         "Ring Separation",
         "Reverb Mod Shape",
@@ -165,5 +186,122 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     assert!(
         filled.is_empty(),
         "a preset now demonstrates these, so they are no gap: {filled:?}"
+    );
+}
+
+/// Every Lab preset is what the panel plays once it is loaded.
+///
+/// A preset is `Settings` and this panel is two tap engines with one medium and one sweep
+/// between them, so a preset can say what no setting of the controls reaches: a medium per
+/// engine, a cross-feed, a stereo phase, two times on one line. Loading it would be a patch
+/// nobody chose, and `--bin presets` would be measuring a sound the plugin cannot make. So
+/// each preset goes through the real `apply` and back through the real
+/// `tap_engine_setting`, and every engine that can be heard must return as it was stated.
+///
+/// An engine can be heard through its own level, or through the other's taps crossing into
+/// it, and only while the stage itself reaches the output or the tail. One that cannot be
+/// heard is not compared: it is the default a preset leaves a silent engine at, and what it
+/// holds cannot reach anything.
+#[test]
+fn every_lab_preset_survives_the_trip_through_the_panel() {
+    use crate::params::taps::tap_engine_setting;
+    use crate::units::DEFAULT_TEMPO;
+    use dsp_core::controls::delay::DelaySetting;
+
+    fn differences(want: &DelaySetting, got: &DelaySetting) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut close = |what: &str, w: f32, g: f32| {
+            if (w - g).abs() > 1e-3 * w.abs().max(1.0) {
+                out.push(format!("{what} {w} came back {g}"));
+            }
+        };
+        close("time L", want.time_ms.0, got.time_ms.0);
+        close("time R", want.time_ms.1, got.time_ms.1);
+        close("offset L", want.offset.0, got.offset.0);
+        close("offset R", want.offset.1, got.offset.1);
+        close("feedback L", want.feedback.0, got.feedback.0);
+        close("feedback R", want.feedback.1, got.feedback.1);
+        close("cross-feed L", want.crossfeed.0, got.crossfeed.0);
+        close("cross-feed R", want.crossfeed.1, got.crossfeed.1);
+        close("damping", want.damping_hz, got.damping_hz);
+        close("diffusion", want.diffusion, got.diffusion);
+        close("character", want.character, got.character);
+        close("spread", want.tap_spread, got.tap_spread);
+        close("tap count", want.tap_count as f32, got.tap_count as f32);
+        close("sweep depth", want.mod_depth_ms, got.mod_depth_ms);
+        close("sweep rate", want.mod_rate_hz, got.mod_rate_hz);
+        close("sweep shape", want.mod_shape_axis, got.mod_shape_axis);
+        close("sweep skew", want.mod_skew, got.mod_skew);
+        close("sweep bias", want.mod_bias, got.mod_bias);
+        close("sweep jitter", want.mod_jitter, got.mod_jitter);
+        close(
+            "stereo phase",
+            want.mod_stereo_phase_turns,
+            got.mod_stereo_phase_turns,
+        );
+        for (i, (w, g)) in want
+            .taps
+            .iter()
+            .zip(&got.taps)
+            .take(want.tap_count)
+            .enumerate()
+        {
+            let n = i + 1;
+            close(&format!("tap {n} spacing"), w.spacing, g.spacing);
+            close(&format!("tap {n} level"), w.gain, g.gain);
+            close(&format!("tap {n} pan"), w.pan, g.pan);
+            close(&format!("tap {n} send"), w.send, g.send);
+            close(&format!("tap {n} cross"), w.cross, g.cross);
+            close(&format!("tap {n} depth"), w.depth_scale, g.depth_scale);
+            close(&format!("tap {n} phase"), w.phase_turns, g.phase_turns);
+        }
+        if want.flavour != got.flavour {
+            out.push(format!(
+                "medium {:?} came back {:?}",
+                want.flavour, got.flavour
+            ));
+        }
+        if want.character_in_loop != got.character_in_loop {
+            out.push("the character left the loop".to_owned());
+        }
+        out
+    }
+
+    let mut wrong: Vec<String> = Vec::new();
+    for preset in presets::all() {
+        let p = LabParams::default();
+        let recorder = Recorder::default();
+        presets::apply(&preset, &p, &ParamSetter::new(&recorder));
+
+        let e = p.early_params();
+        let back = [
+            tap_engine_setting(e.a, e.medium, e.sweep, Some(e.cross_a), DEFAULT_TEMPO),
+            tap_engine_setting(e.b, e.medium, e.sweep, Some(e.cross_b), DEFAULT_TEMPO),
+        ];
+        let s = &preset.settings;
+        if s.levels.delay_level == 0.0 && s.levels.send == 0.0 {
+            continue;
+        }
+        let levels = [s.levels.early_a, s.levels.early_b];
+        for (i, name) in ["A", "B"].into_iter().enumerate() {
+            let other = &s.early[1 - i];
+            let crossed_into = other
+                .taps
+                .iter()
+                .take(other.tap_count)
+                .any(|t| t.cross > 0.0);
+            if levels[i] == 0.0 && !crossed_into {
+                continue;
+            }
+            for d in differences(&s.early[i], &back[i]) {
+                wrong.push(format!("{} engine {name}: {d}", preset.name));
+            }
+        }
+    }
+
+    assert!(
+        wrong.is_empty(),
+        "these Lab presets say what the panel cannot play:\n  {}",
+        wrong.join("\n  ")
     );
 }

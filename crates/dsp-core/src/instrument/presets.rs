@@ -29,59 +29,22 @@
 //! the fader between entries. The figures are measured rather than chosen, `--bin presets`
 //! is the column, and `README.md` is why a wet return cannot supply them.
 //!
-//! **What a preset does not say** is anything only a control surface needs: which range a
-//! time was typed into, whether a side was linked, which division a synced time came
-//! from. The plugin keeps those (see its `parameter_space`), because two settings that
-//! resolve to the same figures are the same sound however they were reached. The two
-//! monitoring controls — the mutes — are exempt for a different reason, which that module
-//! gives.
+//! **What a preset does not say** is anything only a control surface needs, such as which
+//! division a synced time came from, because two settings that resolve to the same figures
+//! are the same sound however they were reached. A preset writes back as typed times with
+//! sync off. The two monitoring controls, the mutes, are exempt for a different reason,
+//! which the plugin's preset module gives.
 
 use crate::controls::character::Flavour;
 use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::Levels;
 use crate::instrument::settings::{Channels, DuckSettings, GateSettings};
 use crate::util::db_to_lin;
-use crate::{LfoShape, Settings, Topology};
+use crate::{LfoShape, Settings, Tap, Topology};
 
-/// A preset's permanent identity, separate from the name shown on screen.
-///
-/// The name is display text and may be reworded; this is what other crates key off, so a
-/// rewording cannot quietly change which controls a preset arrives with. `dsp-plugins`
-/// matches on it **exhaustively** to decide the range, divisions and link flags a resolved
-/// [`Settings`] cannot carry (`README.md`), which is the point: adding a preset here stops that
-/// crate compiling until somebody says what it should look like. The same mapping was once
-/// a match on `name` with a `_` arm, where a rename dropped a preset to the default surface
-/// with no failure of any kind (ADR-0053).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PresetId {
-    Ambience,
-    Room,
-    Chamber,
-    Plate,
-    Hall,
-    Cathedral,
-    Cloud,
-    Undertow,
-    Glassworks,
-    Driftwood,
-    Nebula,
-    EventHorizon,
-    Keyhole,
-    Cascade,
-    GravityWell,
-    Shatter,
-    BreathingRoom,
-    TapeCathedral,
-    GatedPlate,
-    Threshold,
-    Carousel,
-    Lilt,
-    Pressure,
-}
 /// A named point in the space, with the sentence that says what it is for.
 #[derive(Clone, Debug)]
 pub struct Preset {
-    pub id: PresetId,
     pub name: &'static str,
     pub note: &'static str,
     pub settings: Settings,
@@ -107,7 +70,6 @@ pub fn all() -> Vec<Preset> {
 pub fn reverb() -> Vec<Preset> {
     vec![
         Preset {
-            id: PresetId::Ambience,
             name: "Ambience",
             note: "Short and bright. Space without a tail.",
             settings: Settings {
@@ -130,7 +92,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Room,
             name: "Room",
             note: "Small, neutral, unobtrusive.",
             settings: Settings {
@@ -152,7 +113,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Chamber,
             name: "Chamber",
             note: "Denser and longer than a room.",
             settings: Settings {
@@ -177,7 +137,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Plate,
             name: "Plate",
             note: "Very dense, small, bright. The quickest of these to become noise.",
             settings: Settings {
@@ -195,7 +154,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Hall,
             name: "Hall",
             note: "Large and darker. Slower to mix than the plate.",
             settings: Settings {
@@ -214,7 +172,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Cathedral,
             name: "Cathedral",
             note: "As large and dark as it goes, with a longer bottom end.",
             settings: Settings {
@@ -239,7 +196,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Cloud,
             name: "Cloud",
             note: "Cathedral held far longer: a slow, wide, drifting wash.",
             settings: Settings {
@@ -268,7 +224,6 @@ pub fn reverb() -> Vec<Preset> {
         // is the only way a control this subtle gets heard: the Reverb's own measurements
         // say the injection pattern and the matrix do almost nothing held still.
         Preset {
-            id: PresetId::Undertow,
             name: "Undertow",
             note: "A long dark tail whose source will not hold still: the input crawls \
                    around the network, so the wash swells and recedes without the decay \
@@ -297,7 +252,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Glassworks,
             name: "Glassworks",
             note: "Bright and hard-edged, with a quick asymmetric sweep on the line \
                    lengths. The rise and fall happen at different rates, which is the \
@@ -328,7 +282,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Driftwood,
             name: "Driftwood",
             note: "The sweep has no beat to lock onto: enough jitter on its rate that the \
                    wobble never repeats, and enough bias that the lines sit long more \
@@ -359,7 +312,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Nebula,
             name: "Nebula",
             note: "Every modulator at once and all of them slow: the lines, the matrix and \
                    the injection point each on their own cycle, none of them in step. The \
@@ -404,7 +356,6 @@ pub fn reverb() -> Vec<Preset> {
         // gone. Cloud and Nebula are the other two washes at this length and both sum the
         // input; this one does not, which is the whole reason it is here.
         Preset {
-            id: PresetId::EventHorizon,
             name: "Event Horizon",
             note: "The input falls in as it arrived, two sides and never summed, so a \
                    stereo source keeps its own picture all the way down. Bright for \
@@ -439,7 +390,6 @@ pub fn reverb() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Keyhole,
             name: "Keyhole",
             note: "A room with its sides brought together. The picture collapses before \
                    the output does, so a fold to mono costs nothing and the tail cannot \
@@ -470,7 +420,6 @@ pub fn reverb() -> Vec<Preset> {
         // expander both, and `Threshold` is the soft end on the Lab, so each panel that
         // draws the group has a patch that moves all six of it.
         Preset {
-            id: PresetId::GatedPlate,
             name: "Gated Plate",
             note: "A plate that does not end, it stops. The gate sits across the wet \
                    output and holds open about as long as a small room would, then shuts \
@@ -504,23 +453,72 @@ pub fn reverb() -> Vec<Preset> {
     ]
 }
 
-/// One delay setting on A, with B left as it opens, which is silent at its default level.
-fn one(a: DelaySetting) -> [DelaySetting; 2] {
-    [a, DelaySetting::default()]
+/// A dual delay, its left line and its right, as the two tap engines play it.
+///
+/// A takes the left side's time, offset and feedback on one tap hard left, and B the right
+/// side's hard right. Everything else is the setting's one value, the medium and the sweep
+/// included, which is what lets one medium and one sweep on the panel say it. The right
+/// side read the sweep `mod_stereo_phase_turns` round from the left, so B's tap reads its
+/// own oscillator there and the two engines run with no stereo phase of their own.
+///
+/// A tap at full Spread places both input channels where its pan says, so a hard-panned
+/// tap is the one line it replaces twice over for a source summed to mono. That is why a
+/// preset built on this hears each engine at [`SIDE_LEVEL`]: the pair is then the dual
+/// delay it was, sample for sample, in time, offset, feedback, damping and medium.
+///
+/// One thing does not survive the move exactly: a sweep with a stereo phase, which tape's
+/// wow is as well as the sweep itself. A tap's phase moves where the tap *reads* the sweep
+/// while the loop sweeps at the base phase, so B's repeats circulate in step with A's
+/// where the right line's loop ran a quarter turn ahead. The quarter turn is kept on B's
+/// tap, which keeps the width of what is heard; the presets that sweep were measured
+/// again (`README.md`).
+fn sides(d: DelaySetting) -> [DelaySetting; 2] {
+    let side = |time: f32, offset: f32, feedback: f32, pan: f32, phase: f32| {
+        let mut taps = d.taps;
+        taps[0] = Tap {
+            pan,
+            phase_turns: phase,
+            ..Tap::default()
+        };
+        DelaySetting {
+            time_ms: (time, time),
+            offset: (offset, offset),
+            feedback: (feedback, feedback),
+            crossfeed: (0.0, 0.0),
+            taps,
+            tap_count: 1,
+            tap_spread: 1.0,
+            mod_stereo_phase_turns: 0.0,
+            ..d
+        }
+    };
+    [
+        side(d.time_ms.0, d.offset.0, d.feedback.0, -1.0, 0.0),
+        side(
+            d.time_ms.1,
+            d.offset.1,
+            d.feedback.1,
+            1.0,
+            d.mod_stereo_phase_turns,
+        ),
+    ]
 }
+
+/// How loud each engine is heard in a preset built on [`sides`]: half, because each carries
+/// both input channels to its one side.
+const SIDE_LEVEL: f32 = 0.5;
 
 /// The Lab's own: the series path, a delay into a reverb, which no other panel has.
 pub fn lab() -> Vec<Preset> {
     vec![
         Preset {
-            id: PresetId::Cascade,
             name: "Cascade",
             note: "Each repeat blooms into its own tail. The reverb hears the delay and \
                    nothing else, so the wash arrives in steps rather than all at once.",
             settings: Settings {
                 decay_secs: 4.0,
                 density: 0.85,
-                early: one(DelaySetting {
+                early: sides(DelaySetting {
                     time_ms: (375.0, 500.0),
                     feedback: (0.45, 0.4),
                     ..DelaySetting::default()
@@ -533,6 +531,8 @@ pub fn lab() -> Vec<Preset> {
                     late_level: 0.8,
                     mix: 0.45,
                     output_gain: db_to_lin(4.0),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
                     ..Levels::default()
                 },
                 post_lp_hz: 7000.0,
@@ -543,7 +543,6 @@ pub fn lab() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::GravityWell,
             name: "Gravity Well",
             note: "Repeats fall inward. High feedback into a tail whose injection point \
                    crawls, so each pass enters the network somewhere the last one did not.",
@@ -552,7 +551,7 @@ pub fn lab() -> Vec<Preset> {
                 density: 0.9,
                 dist_depth: 1.0,
                 dist_rate: 0.05,
-                early: one(DelaySetting {
+                early: sides(DelaySetting {
                     time_ms: (640.0, 820.0),
                     feedback: (0.72, 0.68),
                     damping_hz: 4500.0,
@@ -566,6 +565,8 @@ pub fn lab() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.55,
                     output_gain: db_to_lin(4.8),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
                     ..Levels::default()
                 },
                 post_hp_hz: 110.0,
@@ -577,7 +578,6 @@ pub fn lab() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Shatter,
             name: "Shatter",
             note: "Short bright repeats into a tail that will not sit still. The line \
                    lengths move fast and lopsided, which is what makes it ring rather \
@@ -585,7 +585,7 @@ pub fn lab() -> Vec<Preset> {
             settings: Settings {
                 decay_secs: 3.0,
                 density: 0.95,
-                early: one(DelaySetting {
+                early: sides(DelaySetting {
                     time_ms: (90.0, 140.0),
                     feedback: (0.55, 0.5),
                     flavour: Flavour::Digital,
@@ -604,6 +604,8 @@ pub fn lab() -> Vec<Preset> {
                     late_level: 0.9,
                     mix: 0.4,
                     output_gain: db_to_lin(3.2),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
                     ..Levels::default()
                 },
                 post_hp_hz: 260.0,
@@ -615,7 +617,6 @@ pub fn lab() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::BreathingRoom,
             name: "Breathing Room",
             note: "A wash that waits. Heavily ducked, so it is gone while you play and \
                    swells into every gap you leave it.",
@@ -628,7 +629,7 @@ pub fn lab() -> Vec<Preset> {
                     release_ms: 420.0,
                     swell: 0.7,
                 },
-                early: one(DelaySetting {
+                early: sides(DelaySetting {
                     time_ms: (280.0, 420.0),
                     feedback: (0.35, 0.3),
                     ..DelaySetting::default()
@@ -641,6 +642,8 @@ pub fn lab() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.6,
                     output_gain: db_to_lin(3.9),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
                     ..Levels::default()
                 },
                 post_hp_hz: 140.0,
@@ -652,7 +655,6 @@ pub fn lab() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::TapeCathedral,
             name: "Tape Cathedral",
             note: "Tape repeats into the biggest tail here. The delay darkens and wows \
                    before the reverb hears it, so the wash inherits a flutter the network \
@@ -660,7 +662,7 @@ pub fn lab() -> Vec<Preset> {
             settings: Settings {
                 decay_secs: 12.0,
                 density: 0.93,
-                early: one(DelaySetting {
+                early: sides(DelaySetting {
                     time_ms: (500.0, 750.0),
                     feedback: (0.6, 0.58),
                     damping_hz: 3800.0,
@@ -679,6 +681,8 @@ pub fn lab() -> Vec<Preset> {
                     late_level: 1.0,
                     mix: 0.5,
                     output_gain: db_to_lin(4.1),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
                     ..Levels::default()
                 },
                 post_hp_hz: 100.0,
@@ -693,7 +697,6 @@ pub fn lab() -> Vec<Preset> {
         // the list moves into the whole character of a sound, which is the only way a
         // player finds a control that no preset ever touches.
         Preset {
-            id: PresetId::Threshold,
             name: "Threshold",
             note: "A tail only for what you played hard. The gate is soft enough here to \
                    be an expander rather than a gate, so a quiet note keeps a thinned wet \
@@ -724,7 +727,6 @@ pub fn lab() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Carousel,
             name: "Carousel",
             note: "Energy goes round rather than out. It enters at one stop and the mixing \
                    has travelled only part of the way round the circle, so arrivals walk \
@@ -751,7 +753,6 @@ pub fn lab() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Lilt,
             name: "Lilt",
             note: "One time on both sides with the right pickup late, so the pair shuffles \
                    instead of marching. The sweep over it rises faster than it falls, \
@@ -759,7 +760,7 @@ pub fn lab() -> Vec<Preset> {
             settings: Settings {
                 decay_secs: 2.4,
                 density: 0.8,
-                early: one(DelaySetting {
+                early: sides(DelaySetting {
                     time_ms: (300.0, 300.0),
                     offset: (0.0, 0.34),
                     feedback: (0.52, 0.48),
@@ -782,6 +783,8 @@ pub fn lab() -> Vec<Preset> {
                     late_level: 0.7,
                     mix: 0.4,
                     output_gain: db_to_lin(3.6),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
                     ..Levels::default()
                 },
                 post_lp_hz: 8000.0,
@@ -789,7 +792,6 @@ pub fn lab() -> Vec<Preset> {
             },
         },
         Preset {
-            id: PresetId::Pressure,
             name: "Pressure",
             note: "The dry is held back and the wash is driven into the ceiling, so the \
                    limiter is part of the sound rather than a guard on it. The tail leans \
@@ -828,6 +830,84 @@ pub fn lab() -> Vec<Preset> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::fdn::mixer::MAX_LINES;
+
+    /// A dual delay split by [`sides`] is the dual delay, sample for sample, in everything
+    /// the two engines can state apart.
+    ///
+    /// The Lab's presets were written for one stereo delay with a time a side, and the panel
+    /// is two tap engines with one time each. Time, offset, feedback, damping and the medium
+    /// a side are what the move has to keep, and it keeps them exactly. The sweep it does not
+    /// when it has a stereo phase, and [`sides`] says why, so the stereo phase is zero here.
+    #[test]
+    fn a_dual_delay_split_into_sides_is_the_same_delay() {
+        let dual = DelaySetting {
+            time_ms: (375.0, 500.0),
+            offset: (0.0, 0.2),
+            feedback: (0.45, 0.4),
+            damping_hz: 4_500.0,
+            flavour: Flavour::Tape,
+            character: 0.6,
+            mod_depth_ms: 3.0,
+            mod_rate_hz: 0.4,
+            mod_stereo_phase_turns: 0.0,
+            ..DelaySetting::default()
+        };
+        let render = |early: [DelaySetting; 2], early_a: f32, early_b: f32| {
+            let settings = Settings {
+                early,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 0.0,
+                    send: 0.0,
+                    delay_level: 1.0,
+                    late_level: 0.0,
+                    mix: 1.0,
+                    early_a,
+                    early_b,
+                    ..Levels::default()
+                },
+                ..Settings::base()
+            };
+            let mut engine = crate::Engine::new(48_000.0, 256, 2.0, 0.5);
+            let routing = settings.apply_to(&mut engine);
+            let n = 48_000 * 2;
+            let mut input = vec![0.0f32; n];
+            input[0] = 0.5;
+            let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+            for (k, chunk) in input.chunks(256).enumerate() {
+                let at = k * 256;
+                let m = chunk.len();
+                engine.process(
+                    &routing,
+                    chunk,
+                    chunk,
+                    &mut l[at..at + m],
+                    &mut r[at..at + m],
+                );
+            }
+            (l, r)
+        };
+
+        let (ol, or) = render([dual, DelaySetting::default()], 1.0, 0.0);
+        let (sl, sr) = render(sides(dual), SIDE_LEVEL, SIDE_LEVEL);
+        let worst = ol
+            .iter()
+            .zip(&sl)
+            .chain(or.iter().zip(&sr))
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        let peak = ol.iter().chain(&or).fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!(
+            peak > 1e-3,
+            "the dual delay was silent, so this compared nothing"
+        );
+        assert!(
+            worst <= 1e-6 * peak.max(1.0),
+            "the split differs from the dual delay by {worst} against a peak of {peak}"
+        );
+    }
 
     /// No reverb preset uses the stereo delay.
     ///
@@ -845,51 +925,6 @@ mod tests {
             );
         }
     }
-
-    /// Every identity appears in the table exactly once.
-    ///
-    /// Two presets sharing an id would both take the first one's surface in
-    /// `dsp-plugins`, and an id in the enum that no preset uses is a surface arm nothing
-    /// reaches. The exhaustive match there cannot catch either, because both are about this
-    /// table rather than about the enum: it checks that every id is *handled*, not that
-    /// every id is *used once*.
-    #[test]
-    fn every_identity_is_spent_exactly_once() {
-        const EVERY_ID: [PresetId; 23] = [
-            PresetId::Ambience,
-            PresetId::Room,
-            PresetId::Chamber,
-            PresetId::Plate,
-            PresetId::Hall,
-            PresetId::Cathedral,
-            PresetId::Cloud,
-            PresetId::Undertow,
-            PresetId::Glassworks,
-            PresetId::Driftwood,
-            PresetId::Nebula,
-            PresetId::EventHorizon,
-            PresetId::Keyhole,
-            PresetId::Cascade,
-            PresetId::GravityWell,
-            PresetId::Shatter,
-            PresetId::BreathingRoom,
-            PresetId::TapeCathedral,
-            PresetId::GatedPlate,
-            PresetId::Threshold,
-            PresetId::Carousel,
-            PresetId::Lilt,
-            PresetId::Pressure,
-        ];
-
-        let presets = all();
-        assert_eq!(presets.len(), EVERY_ID.len(), "presets against identities");
-        for id in EVERY_ID {
-            let held = presets.iter().filter(|p| p.id == id).count();
-            assert_eq!(held, 1, "{id:?} is used {held} times, not once");
-        }
-    }
-    use super::*;
-    use crate::fdn::mixer::MAX_LINES;
 
     #[test]
     fn every_preset_is_named_described_and_distinct() {

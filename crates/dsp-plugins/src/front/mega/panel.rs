@@ -148,7 +148,7 @@ pub fn panel(
                 // panel nothing.
                 ui.vertical(|ui| {
                     engine_medium(ui, &p.medium, setter);
-                    engine_mod(ui, &p.a, &p.sweep, setter, bpm);
+                    engine_mod(ui, "Modulation", &p.a, &p.sweep, setter, bpm);
                 });
             });
         });

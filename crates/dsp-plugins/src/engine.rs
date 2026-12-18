@@ -6,16 +6,16 @@
 //! view of `Engine` is then its parameter groups, its panel and this (ADR-0053).
 
 use crate::meters::{Balance, Meters};
+use crate::params::taps::{publish_engine_time, tap_engine_setting};
 use crate::params::{
     audible_halves, ContinuumGroup, DynamicsGroup, EarlyGroup, EarlyMixGroup, GateGroup, LateGroup,
     LateMixGroup, LimiterGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup,
-    TailGroup, GAIN_SMOOTH_MS,
+    TailGroup, TapCross, TapEngine, TapMedium, TapSweep, GAIN_SMOOTH_MS,
 };
-use crate::units::{delay_time_ms, MAX_MOD_DEPTH_MS};
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
 use dsp_core::controls::delay::DelaySetting;
 use dsp_core::util::lin_to_db;
-use dsp_core::{Engine, LfoShape, Settings};
+use dsp_core::{Engine, Settings};
 use nice_plug::prelude::*;
 
 /// Fallback scratch size before the host tells us its real maximum block size.
@@ -168,52 +168,38 @@ impl EngineState {
         // the output and neither touches the send, which is taken from the delay ahead of
         // its level and so is pre-fader already: muting the delay to listen to the tail
         // must not also stop feeding the tail.
+        let early_muted = ep
+            .early
+            .as_ref()
+            .is_some_and(|e| e.stage.delay_mute.value());
         let (early_audible, late_audible) =
-            audible_halves(ep.early.delay_mute.value(), ep.monitor.late_mute.value());
+            audible_halves(early_muted, ep.monitor.late_mute.value());
         let sr = self.sample_rate;
         self.delay_gate
             .set_target(sr, if early_audible { 1.0 } else { 0.0 });
         self.late_gate
             .set_target(sr, if late_audible { 1.0 } else { 0.0 });
 
-        // Tempo sync. The host reports tempo in quarter notes per minute, and may report
-        // none at all when the transport is stopped, so there is a fallback.
-        let (time_l, time_r) = if ep.early.delay_sync.value() {
-            let l = ep.early.delay_div_l.value().time_ms(bpm);
-            let r = if ep.early.delay_link.value() {
-                l
-            } else {
-                ep.early.delay_div_r.value().time_ms(bpm)
-            };
-            (l, r)
-        } else {
-            let l = delay_time_ms(ep.early.delay_time_l.value());
-            let r = if ep.early.delay_link.value() {
-                l
-            } else {
-                delay_time_ms(ep.early.delay_time_r.value())
-            };
-            (l, r)
-        };
-        // Per-line feedback, so two sides with different times can decay over the same
-        // span: see StereoDelay::set_feedback_lr for the exponent rule.
-        let fb_l = ep.early.delay_feedback.value();
-        let fb_r = if ep.early.delay_fb_link.value() {
-            fb_l
-        } else {
-            ep.early.delay_feedback_r.value()
+        let early = match &ep.early {
+            // Each engine resolves as the Mega resolves its own, through the one function
+            // that says what a tap engine's controls mean, and publishes its time for the
+            // panel's readouts.
+            Some(e) => {
+                publish_engine_time(e.a, bpm);
+                publish_engine_time(e.b, bpm);
+                [
+                    tap_engine_setting(e.a, e.medium, e.sweep, Some(e.cross_a), bpm),
+                    tap_engine_setting(e.b, e.medium, e.sweep, Some(e.cross_b), bpm),
+                ]
+            }
+            // No early stage on this panel: the delays sit at their defaults, and the
+            // levels below keep them out of everything that is heard.
+            None => [DelaySetting::default(); 2],
         };
 
-        // Everything the engine needs, resolved: normalised times become milliseconds,
-        // divisions become milliseconds, links become two values, and the channel mode
-        // becomes what it promises. Resolving here and applying there is what lets a
-        // preset be measured through the path the plugin plays: there is one
-        // implementation of "settings to components" and both callers use it.
-        //
-        // Offsets stay a percentage of whatever time is active, synced or not. That was
-        // the open question for sync, and a percentage is the useful answer: at 100 %
-        // sync with an offset the right side lands off the grid by a fixed proportion of
-        // the beat, which is swing, where an absolute offset would drift against tempo.
+        // Everything the engine needs, resolved, and applied through the one implementation
+        // of "settings to components", so the measured path and the played path are the
+        // same path.
         //
         // Density is the one setting here that is not read straight from its parameter:
         // see `density_towards` and DENSITY_SLEW_PER_SEC. It is limited on this side of
@@ -221,43 +207,13 @@ impl EngineState {
         // stay one: a smoother in `dsp-core` would make what a preset means depend on
         // what was playing before it.
         let density = self.density_towards(ep.continuum.late_density.value(), n);
-        let crossfeed = ep.early.delay_crossfeed.value();
-        let shape_axis = ep.early.mod_shape.value();
         let settings = Settings {
             channels: ep.output.channel_mode.value().to_core(),
-            // The panel's one delay is delay A. B stays at its default and silent, which
-            // the levels' own default says.
-            early: [
-                DelaySetting {
-                    time_ms: (time_l, time_r),
-                    offset: (
-                        ep.early.delay_offset_l.value(),
-                        ep.early.delay_offset_r.value(),
-                    ),
-                    feedback: (fb_l, fb_r),
-                    // One cross-feed: an asymmetric pair is a control the Dual Delay
-                    // offers and this panel has no axis for.
-                    crossfeed: (crossfeed, crossfeed),
-                    damping_hz: ep.early.delay_damping.value(),
-                    character: ep.early.delay_character.value(),
-                    flavour: ep.early.delay_device.value().to_core(),
-                    // Always in the loop, as the Delay front end runs it: the switch said
-                    // where the character sat, and with one place left to put it there is
-                    // nothing to say.
-                    character_in_loop: true,
-                    mod_depth_ms: ep.early.mod_depth.value() * MAX_MOD_DEPTH_MS,
-                    mod_rate_hz: ep.early.mod_rate.value(),
-                    // Both, agreeing: the landmark is what the named route takes and the
-                    // axis is the finer statement of the same thing, written last.
-                    mod_shape: LfoShape::nearest(shape_axis),
-                    mod_shape_axis: shape_axis,
-                    mod_skew: ep.early.mod_skew.value(),
-                    mod_stereo_phase_turns: ep.early.mod_stereo_phase.value() / 360.0,
-                    ..DelaySetting::default()
-                },
-                DelaySetting::default(),
-            ],
-            delay_input_focus: ep.early.delay_input_focus.value(),
+            early,
+            delay_input_focus: ep
+                .early
+                .as_ref()
+                .map_or(0.0, |e| e.stage.delay_input_focus.value()),
 
             predelay_ms: ep.tail.late_predelay.value(),
             density,
@@ -326,8 +282,21 @@ impl EngineState {
             for k in 0..n {
                 ramps.input_to_delay[k] = ep.routing.input_to_delay.smoothed.next();
                 ramps.input_to_reverb[k] = ep.routing.input_to_reverb.smoothed.next();
-                ramps.send[k] = ep.early_mix.delay_send.smoothed.next();
-                ramps.delay_level[k] = ep.early_mix.delay_level.smoothed.next() * delay_gate.next();
+                // With no early stage every one of its levels is zero, so the delays run
+                // and nothing they do reaches a sum.
+                let (send, level, a, b) = match &ep.early {
+                    Some(e) => (
+                        e.mix.delay_send.smoothed.next(),
+                        e.mix.delay_level.smoothed.next(),
+                        e.mix.level_a.smoothed.next(),
+                        e.mix.level_b.smoothed.next(),
+                    ),
+                    None => (0.0, 0.0, 0.0, 0.0),
+                };
+                ramps.send[k] = send;
+                ramps.delay_level[k] = level * delay_gate.next();
+                ramps.early_a[k] = a;
+                ramps.early_b[k] = b;
                 ramps.late_level[k] = ep.late_mix.late_level.smoothed.next() * late_gate.next();
                 ramps.mix[k] = ep.output.mix.smoothed.next();
                 ramps.output_gain[k] = ep.output.output_gain.smoothed.next();
@@ -378,8 +347,11 @@ impl EngineState {
 /// no routing row still plays through one chain, and what the network contributes is
 /// decided by `late_level`, which is a continuum control and so always on the panel.
 pub(crate) struct EngineParams<'a> {
-    pub early: &'a EarlyGroup,
-    pub early_mix: &'a EarlyMixGroup,
+    /// The early stage, which only the Lab has. `None` is a front end with no delay in
+    /// front of its tail, and it holds none of these groups rather than holding them at
+    /// defaults: a held group's smoothers have to be woken by hand, and a group that is
+    /// not there has nothing to wake.
+    pub early: Option<EarlyParams<'a>>,
     pub continuum: &'a ContinuumGroup,
     pub network_shape: &'a NetworkShapeGroup,
     pub late_mix: &'a LateMixGroup,
@@ -393,12 +365,45 @@ pub(crate) struct EngineParams<'a> {
     pub dynamics: &'a DynamicsGroup,
 }
 
+/// The early stage's groups: two tap engines, what they share, and the stage around them.
+///
+/// Two engines with one medium and one sweep between them, as the Mega holds them, and
+/// resolved through the same `tap_engine_setting` (`front/README.md`).
+pub(crate) struct EarlyParams<'a> {
+    pub stage: &'a EarlyGroup,
+    pub mix: &'a EarlyMixGroup,
+    pub a: &'a TapEngine,
+    pub b: &'a TapEngine,
+    pub cross_a: &'a TapCross,
+    pub cross_b: &'a TapCross,
+    pub medium: &'a TapMedium,
+    pub sweep: &'a TapSweep,
+}
+
+impl EarlyParams<'_> {
+    /// Every group in the stage, as `Params`, for walking their parameters.
+    #[cfg(test)]
+    pub(crate) fn groups(&self) -> [&dyn Params; 8] {
+        [
+            self.stage,
+            self.mix,
+            self.a,
+            self.b,
+            self.cross_a,
+            self.cross_b,
+            self.medium,
+            self.sweep,
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::front::lab::BitShopLab;
     use crate::params::{LATE_SIZE_MAX, LATE_SIZE_MIN, POST_LP_MIN_HZ};
-    use crate::units::{Device, InputMode, LineCount, MixTopology};
+    use crate::units::{InputMode, LineCount, Medium, MixTopology};
+    use dsp_core::controls::character::Flavour;
     use dsp_core::instrument::engine::POST_LP_MAX_HZ;
     use dsp_core::instrument::engine::{delay_input, reverb_input};
 
@@ -412,13 +417,17 @@ mod tests {
             assert_eq!(InputMode::from_core(mode.to_core()), mode, "{mode:?}");
         }
         for flavour in [
-            Device::Analog,
-            Device::Tape,
-            Device::Digital,
-            Device::Tube,
-            Device::SolidState,
+            Flavour::Analog,
+            Flavour::Tape,
+            Flavour::Digital,
+            Flavour::Tube,
+            Flavour::SolidState,
         ] {
-            assert_eq!(Device::from_core(flavour.to_core()), flavour, "{flavour:?}");
+            assert_eq!(
+                Medium::from_core(flavour).to_core(),
+                Some(flavour),
+                "{flavour:?}"
+            );
         }
         for topology in [
             MixTopology::Scatter,

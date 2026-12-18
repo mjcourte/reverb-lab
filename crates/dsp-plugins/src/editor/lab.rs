@@ -16,15 +16,17 @@ use super::chrome::{chrome, column, panel, section};
 use super::meter::{meter, meter_pair, Detector, MeterOrigin};
 use super::metrics::*;
 use super::scope::{scope, Scope, Trace, SCOPE_POINTS};
+use super::taps::{engine_box, engine_medium, engine_mod};
 use super::theme::{tinted, Tint};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
-    choice, dropdown, dropdown_compact, group, knob, knob_linked, knob_switched, knobs, secondary,
-    toggle, KNOB_WIDTH,
+    dropdown, dropdown_compact, group, knob, knobs, secondary, toggle, KNOB_WIDTH,
 };
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
+use crate::params::taps::publish_engine_time;
 use crate::params::{LateGroup, TailGroup};
+use crate::units::host_tempo;
 use crate::{presets, LabParams};
 use dsp_core::Lfo;
 
@@ -79,6 +81,9 @@ pub(crate) fn layout(
     // with the preset picker, which no other front end has.
     chrome(ui, "bitshop-lab", MIN_SIZE, |ui| {
         let p: &LabParams = params;
+        let bpm = host_tempo(&p.tempo);
+        publish_engine_time(&p.engine_a, bpm);
+        publish_engine_time(&p.engine_b, bpm);
 
         // The title and the preset picker share one panel, the chrome above
         // the controls.
@@ -146,6 +151,9 @@ pub(crate) fn layout(
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = ROW_SPACING;
                     knob(ui, "In -> Early", &p.routing.input_to_delay, setter);
+                    // How much of what the early stage is given is the mono sum, beside
+                    // the feed it shapes.
+                    knob(ui, "Early Input", &p.early.delay_input_focus, setter);
                     knob(ui, "In -> Late", &p.routing.input_to_reverb, setter);
                     // Pre-fader, which is the one fact about this knob that the
                     // name cannot carry: muting the early stage to listen to the
@@ -187,6 +195,40 @@ pub(crate) fn layout(
         // Still a scroll area, though the window opens big enough to need none: it is
         // what keeps a window dragged smaller than that honest.
         egui::ScrollArea::both().show(ui, |ui| {
+            // The early reflections are the Mega's two tap engines, drawn as the Mega draws
+            // them: a box each, with the medium and the sweep they share beside them rather
+            // than inside either. A row of their own, because two grids are wider than a
+            // column and narrower than the panel.
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    for (label, e, level, near, far, cross) in [
+                        (
+                            "Engine A",
+                            &p.engine_a,
+                            &p.early_mix.level_a,
+                            "A",
+                            "B",
+                            &p.cross_a,
+                        ),
+                        (
+                            "Engine B",
+                            &p.engine_b,
+                            &p.early_mix.level_b,
+                            "B",
+                            "A",
+                            &p.cross_b,
+                        ),
+                    ] {
+                        engine_box(ui, label, e, Some(level), Some((near, far, cross)), setter);
+                    }
+                });
+                ui.vertical(|ui| {
+                    engine_medium(ui, &p.medium, setter);
+                    engine_mod(ui, "Early Sweep", &p.engine_a, &p.sweep, setter, bpm);
+                });
+            });
+            ui.add_space(PANEL_GAP);
+
             ui.horizontal_top(|ui| {
                 column(ui, |ui| {
                     // Above the delay rather than away in the last column: ducking is
@@ -214,86 +256,32 @@ pub(crate) fn layout(
                         });
                     });
 
-                    section(ui, "Early Reflections (Delay)", Some(PANEL_WIDTH), |ui| {
-                        // Every switch in the corner of the knob it governs,
-                        // which is how the Delay front end draws the same
-                        // three. The dial is a circle in a square cell, so its
-                        // corners are space the layout has already paid for.
+                    // The one stage in the suite with no plugin of its own, so the Lab
+                    // is where it is set or it is set nowhere. Under Ducking because the
+                    // two are the stage's dynamics, both keyed on the dry and both acting
+                    // on the wet.
+                    section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
                         knobs(ui, |ui| {
-                            // The caption carries the mode, so the knobs stay
-                            // L and R in both: Time or Division is a fact
-                            // about the pair, not about either side of it.
-                            let synced = p.early.delay_sync.value();
-                            group(ui, if synced { "Division" } else { "Time" }, 2, |ui| {
-                                knob_switched(
-                                    ui,
-                                    "L",
-                                    &p.early.delay_time_l,
-                                    &p.early.delay_div_l,
-                                    &p.early.delay_sync,
-                                    setter,
-                                );
-                                // Linked as well as switched: R follows L when
-                                // the link holds, and the dial greys out
-                                // because the number it shows is then computed.
-                                if p.early.delay_link.value() {
-                                    knob_linked(
-                                        ui,
-                                        "R",
-                                        &p.early.delay_time_r,
-                                        &p.early.delay_link,
-                                        setter,
-                                    );
-                                } else {
-                                    knob_switched(
-                                        ui,
-                                        "R",
-                                        &p.early.delay_time_r,
-                                        &p.early.delay_div_r,
-                                        &p.early.delay_link,
-                                        setter,
-                                    );
-                                }
-                            });
-                            group(ui, "Offset", 2, |ui| {
-                                knob(ui, "L", &p.early.delay_offset_l, setter);
-                                knob(ui, "R", &p.early.delay_offset_r, setter);
-                            });
-                        });
-                        knobs(ui, |ui| {
-                            group(ui, "Feedback", 2, |ui| {
-                                knob(ui, "L", &p.early.delay_feedback, setter);
-                                knob_linked(
-                                    ui,
-                                    "R",
-                                    &p.early.delay_feedback_r,
-                                    &p.early.delay_fb_link,
-                                    setter,
-                                );
-                            });
-                        });
-                        knobs(ui, |ui| {
-                            knob(ui, "Delay Input", &p.early.delay_input_focus, setter);
-                            knob(ui, "Cross-feed", &p.early.delay_crossfeed, setter);
-                            knob(ui, "Damping", &p.early.delay_damping, setter);
-                            knob(ui, "Sweep Phase", &p.early.mod_stereo_phase, setter);
-                        });
-                        // No tap train: one tap a side is what a dual delay is,
-                        // and the trains are the Multitap's and the Mega's
-                        // subject (`../front/README.md`).
-                    });
-
-                    // The box every delay front end draws beside its line: what
-                    // the repeats are made of, and how much of it, laid out as the
-                    // tap engines' own Medium box is.
-                    section(ui, "Medium", Some(PANEL_WIDTH), |ui| {
-                        ui.horizontal_top(|ui| {
-                            choice(ui, "Device", &p.early.delay_device, setter);
-                            ui.vertical(|ui| {
-                                knobs(ui, |ui| {
-                                    knob(ui, "Character", &p.early.delay_character, setter);
-                                });
-                            });
+                            knob(ui, "Threshold", &p.gate.gate_threshold, setter);
+                            knob(ui, "Range", &p.gate.gate_range, setter);
+                            knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+                            knob(ui, "Attack", &p.gate.gate_attack, setter);
+                            knob(ui, "Hold", &p.gate.gate_hold, setter);
+                            knob(ui, "Release", &p.gate.gate_release, setter);
+                            // The seventh cell of a run that already wrapped at four, so
+                            // it costs the column nothing. Its reduction reads to the
+                            // meter floor, Range reaching 80 dB (`crate::meters`).
+                            meter_pair(
+                                ui,
+                                &Detector {
+                                    label: "Gate",
+                                    key_db: p.meters.gate.level_db(),
+                                    key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                                    threshold_db: p.gate.gate_threshold.value(),
+                                    reduction_db: p.meters.gate.reduction_db(),
+                                    gr_window: (METER_FLOOR_DB, 0.0),
+                                },
+                            );
                         });
                     });
                 });
@@ -322,64 +310,18 @@ pub(crate) fn layout(
                         });
                     });
 
-                    // The one stage in the suite with no plugin of its own, so the Lab
-                    // is where it is set or it is set nowhere. Under Structure because
-                    // what it gates is the wet output, at the end of it and ahead of the
-                    // blend with the dry.
-                    section(ui, "Gate", Some(PANEL_WIDTH), |ui| {
-                        knobs(ui, |ui| {
-                            knob(ui, "Threshold", &p.gate.gate_threshold, setter);
-                            knob(ui, "Range", &p.gate.gate_range, setter);
-                            knob(ui, "Ratio", &p.gate.gate_ratio, setter);
-                            knob(ui, "Attack", &p.gate.gate_attack, setter);
-                            knob(ui, "Hold", &p.gate.gate_hold, setter);
-                            knob(ui, "Release", &p.gate.gate_release, setter);
-                            // The seventh cell of a run that already wrapped at four, so
-                            // it costs the column nothing. Its reduction reads to the
-                            // meter floor, Range reaching 80 dB (`crate::meters`).
-                            meter_pair(
-                                ui,
-                                &Detector {
-                                    label: "Gate",
-                                    key_db: p.meters.gate.level_db(),
-                                    key_window: (METER_FLOOR_DB, METER_CEILING_DB),
-                                    threshold_db: p.gate.gate_threshold.value(),
-                                    reduction_db: p.meters.gate.reduction_db(),
-                                    gr_window: (METER_FLOOR_DB, 0.0),
-                                },
-                            );
-                        });
-                    });
-
                     // Every control here is a `late_*` one: this shapes the
                     // FDN and nothing else.
                 });
 
                 column(ui, |ui| {
-                    // Here rather than beside the rest of the network: these
-                    // four are the group the Reverb front end holds, so the Lab
-                    // is the only panel that draws them. Both modulators under
-                    // one heading, the delay's sweep and the reverb's being the
-                    // same kind of control over two stages, and each keeps its
-                    // stage's name because "Depth" alone would be four knobs
-                    // with one word between them.
-                    section(ui, "Modulation", Some(PANEL_WIDTH), |ui| {
-                        knobs(ui, |ui| {
-                            group(ui, "Early Sweep", 2, |ui| {
-                                knob(ui, "Depth", &p.early.mod_depth, setter);
-                                knob(ui, "Rate", &p.early.mod_rate, setter);
-                            });
-                            // Shape beside Skew, as the late sweep draws its own
-                            // wave. The sweep's stereo phase sits with the delay's
-                            // own stereo controls.
-                            group(ui, "Early Wave", 2, |ui| {
-                                knob(ui, "Shape", &p.early.mod_shape, setter);
-                                knob(ui, "Skew", &p.early.mod_skew, setter);
-                            });
-                        });
+                    // Here rather than beside the rest of the network: the matrix
+                    // and spread sweeps are in the group the Reverb front end
+                    // holds, so the Lab is the only panel that draws them. The
+                    // early sweep is the engines', and sits beside them.
+                    section(ui, "Late Modulation", Some(PANEL_WIDTH), |ui| {
                         // The picture of the three late modulators, above the
-                        // three pairs that set them and below the early sweep
-                        // it does not show. Without it nothing says that line
+                        // three pairs that set them. Without it nothing says that line
                         // length, matrix and spread are the same kind of thing.
                         let (rows, window_ms) = late_mod_traces(&p.tail, &p.late);
                         let traces: Vec<Trace<'_>> = rows

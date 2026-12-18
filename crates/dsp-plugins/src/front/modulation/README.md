@@ -58,7 +58,7 @@ Jitter is drawn from a fresh oscillator each frame at a fixed seed, so it is a s
 
 ## Presets
 
-The core's Chorus, Flange and Dimension presets are `Settings` for `Engine`, and ADR-0053 says presets are re-cut per front end rather than re-tagged. Re-cutting needs `PresetId` and `Surface` to say what a preset means for a front end that is a chain over components, which is R91. Until that is answered, `presets::PRESETS` is a local table and re-cut is the honest word for it.
+The core's Chorus, Flange and Dimension presets are `Settings` for `Engine`, and ADR-0053 says presets are re-cut per front end rather than re-tagged. A chain over components has no engine for those to resolve against, so `presets::PRESETS` is a local table, which is what re-cutting turned out to mean for a chain (`../README.md`).
 
 Eight, arranged from least movement to most rather than alphabetically, so the list reads as a walk along the one axis these effects share: width, then depth, then the comb.
 

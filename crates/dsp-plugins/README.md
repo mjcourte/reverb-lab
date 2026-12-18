@@ -58,7 +58,7 @@ Each is a directory whose `mod.rs` is the folder's edge: it declares and re-expo
 
 ## What this crate does not decide
 
-Not the order of the stages: that is `dsp_core::Engine`, whose header carries the diagram, and it lives there so that what a preset does can be measured through the path it describes (`../dsp-core/src/instrument/README.md`). Not what a setting means to a component either, which the same page covers. What is left here is the range, the divisions and the link flags a resolved preset cannot carry, `presets::Surface`, and the write-back that turns one into parameters.
+Not the order of the stages: that is `dsp_core::Engine`, whose header carries the diagram, and it lives there so that what a preset does can be measured through the path it describes (`../dsp-core/src/instrument/README.md`). Not what a setting means to a component either, which the same page covers. What is left here is the write-back that turns a resolved preset into parameters, which writes a time as a typed figure with sync off because nothing in a figure says whether it was meant as a beat.
 
 **Each folder carries its own `README.md`**: `src/editor/` for the panels and the widgets, `src/front/` for the suite and a page per front end. The decisions below are the ones about the files at the root of `src/`, which have no folder of their own.
 

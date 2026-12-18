@@ -31,8 +31,7 @@ pub(crate) fn all() -> Vec<Preset> {
 
 /// Write a preset into the groups this panel registers.
 pub(crate) fn apply(preset: &Preset, p: &LabParams, setter: &ParamSetter) {
-    preset.apply_early(&p.early, setter);
-    preset.apply_early_mix(&p.early_mix, setter);
+    preset.apply_early(&p.early_params(), setter);
     preset.apply_continuum(&p.continuum, setter);
     preset.apply_network_shape(&p.network_shape, setter);
     preset.apply_tail(&p.tail, setter);

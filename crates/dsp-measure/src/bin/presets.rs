@@ -135,12 +135,15 @@ fn main() {
 fn patterns() {
     let mut any = false;
     for preset in presets::all() {
-        // A pattern is two sides that disagree, heard as where the arrivals land rather
+        // A pattern is two engines that disagree, heard as where the arrivals land rather
         // than as a density. A tap layout is the same question asked of the Multitap and
         // the Mega, whose grids are their own (`dsp-plugins/src/front/README.md`).
-        let two_sided =
-            (preset.settings.early[0].time_ms.0 - preset.settings.early[0].time_ms.1).abs() > 1.0
-                && preset.settings.levels.delay_level > 0.0;
+        let [a, b] = preset.settings.early;
+        let levels = preset.settings.levels;
+        let two_sided = (a.time_ms.0 - b.time_ms.0).abs() > 1.0
+            && levels.early_a > 0.0
+            && levels.early_b > 0.0
+            && levels.delay_level > 0.0;
         if !two_sided {
             continue;
         }
@@ -154,7 +157,7 @@ fn patterns() {
         settings.levels.mix = 1.0;
         let (mut engine, routing) = engine_for(&settings);
 
-        let secs = 2.2 * settings.early[0].time_ms.0.max(settings.early[0].time_ms.1) * 1e-3;
+        let secs = 2.2 * a.time_ms.0.max(b.time_ms.0) * 1e-3;
         let n = (SR * secs) as usize;
         let mut input = vec![0.0f32; n];
         input[0] = 0.25;
@@ -174,12 +177,8 @@ fn patterns() {
         }
 
         println!(
-            "  {} ({:.0} ms left against {:.0} ms right, feedback {:.2} / {:.2})",
-            preset.name,
-            settings.early[0].time_ms.0,
-            settings.early[0].time_ms.1,
-            settings.early[0].feedback.0,
-            settings.early[0].feedback.1
+            "  {} ({:.0} ms on engine A against {:.0} ms on B, feedback {:.2} / {:.2})",
+            preset.name, a.time_ms.0, b.time_ms.0, a.feedback.0, b.feedback.0
         );
         let peak = left
             .iter()

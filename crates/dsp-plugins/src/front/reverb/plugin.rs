@@ -67,7 +67,7 @@ impl Plugin for BitShopReverb {
 
     fn reset(&mut self) {
         let p = &self.params;
-        let (early, late) = audible_halves(p.early.delay_mute.value(), p.monitor.late_mute.value());
+        let (early, late) = audible_halves(false, p.monitor.late_mute.value());
         self.state.reset(early, late);
     }
 

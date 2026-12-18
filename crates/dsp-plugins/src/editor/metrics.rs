@@ -239,13 +239,29 @@ mod tests {
     }
 
     /// The section titles, read from `lab.rs`.
+    ///
+    /// Including the boxes the Lab draws through `taps.rs`: each engine box takes its title
+    /// from a tuple that opens with it, the sweep box from its first argument, and the
+    /// medium box is always "Medium".
     fn headings_in_source() -> Vec<String> {
+        let quoted = |rest: &str| rest.split('"').nth(1).map(str::to_owned);
         include_str!("lab.rs")
             .lines()
             .map(str::trim_start)
-            .filter(|body| !body.starts_with("///"))
-            .filter_map(|body| body.strip_prefix("section(ui, "))
-            .filter_map(|rest| rest.split('"').nth(1).map(str::to_owned))
+            .filter(|body| !body.starts_with("//"))
+            .filter_map(|body| {
+                if let Some(rest) = body.strip_prefix("section(ui, ") {
+                    quoted(rest)
+                } else if let Some(rest) = body.strip_prefix("engine_mod(ui, ") {
+                    quoted(rest)
+                } else if body.starts_with("\"Engine ") {
+                    quoted(body)
+                } else if body.starts_with("engine_medium(") {
+                    Some("Medium".to_owned())
+                } else {
+                    None
+                }
+            })
             .collect()
     }
 }

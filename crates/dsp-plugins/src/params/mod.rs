@@ -2,7 +2,7 @@
 //!
 //! | file | what |
 //! | --- | --- |
-//! | `early` | the delay stage: its lines, its loop and the feeds around it |
+//! | `early` | what surrounds the delay stage: its input focus, its mute, its levels and the feeds around it |
 //! | `late` | the network, its tail, and what reaches it |
 //! | `dynamics` | the gate, the expander and the limiter |
 //! | `output` | the blend, the channel menu, the post filters and the output level |
