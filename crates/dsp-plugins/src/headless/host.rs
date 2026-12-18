@@ -231,12 +231,17 @@ impl<P: crate::containment::Contained + Default> Rig<P> {
     pub(crate) fn fails_silent(&mut self, left: &[f32], right: &[f32]) -> bool {
         let refused = matches!(self.run(left, right), ProcessStatus::Error(_));
         let (l, r) = self.block.samples();
+        assert!(
+            l.iter().chain(r).all(|x| x.is_finite()),
+            "{} let a sample that is not finite out",
+            P::NAME
+        );
         refused && l.iter().chain(r).all(|x| *x == 0.0)
     }
 
-    /// What the last block left.
-    pub(crate) fn last(&self) -> (&[f32], &[f32]) {
-        self.block.samples()
+    /// Whether the plugin has panicked since it was last activated.
+    pub(crate) fn panicked(&mut self) -> bool {
+        self.plugin.fault().tripped
     }
 }
 
