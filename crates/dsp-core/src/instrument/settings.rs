@@ -22,7 +22,7 @@
 use crate::controls::character::ValveKind;
 use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::{Engine, Levels, Routing};
-use crate::{DensitySpine, Tone, Topology};
+use crate::{DensitySpine, PitchSetting, Tone, Topology, TremoloSetting};
 
 /// The gate's own six numbers. Separate because they are one effect's worth of settings
 /// and a flat struct of sixty fields is harder to read than four of fifteen.
@@ -120,6 +120,12 @@ pub struct Settings {
     /// Routing, so it is the stage's and not either delay's.
     pub delay_input_focus: f32,
 
+    // ---- the inserts either side of the halves ----
+    /// The detuned voices, first in the chain. Heard only where a pitch feed is up.
+    pub pitch: PitchSetting,
+    /// The tremolo, last in the chain. Heard only where a tremolo feed is up.
+    pub tremolo: TremoloSetting,
+
     // ---- the network ----
     pub predelay_ms: f32,
     pub density: f32,
@@ -184,6 +190,8 @@ impl Default for Settings {
             channels: Channels::MonoToStereo,
             early: [DelaySetting::default(); 2],
             delay_input_focus: 0.0,
+            pitch: PitchSetting::default(),
+            tremolo: TremoloSetting::default(),
             predelay_ms: 20.0,
             density: 1.0,
             lines: 16,
@@ -279,6 +287,9 @@ impl Settings {
             }
             setting.apply_to(delay);
         }
+
+        self.pitch.apply_to(engine.pitch_mut());
+        self.tremolo.apply_to(engine.tremolo_mut());
 
         // Swell scales the decay, and `set_t60` recomputes every line's gain, so it is
         // read here rather than per sample: a swell is far slower than a block.

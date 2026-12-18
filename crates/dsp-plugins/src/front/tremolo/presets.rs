@@ -16,6 +16,7 @@ use super::params::Medium;
 use super::{CycleSetting, TremoloParams};
 use crate::units::HALF_TURN_DEGREES;
 use dsp_core::effects::tremolo::DEFAULT_CROSSOVER_HZ;
+use dsp_core::TremoloSetting;
 
 /// A named starting point for this front end.
 pub struct Preset {
@@ -41,15 +42,17 @@ impl Preset {
     /// The cycle this preset asks for, so what it does can be read without a host.
     pub fn cycle(&self) -> CycleSetting {
         CycleSetting {
-            rate_hz: self.rate_hz,
-            depth: self.depth,
-            shape: self.shape,
-            skew: self.skew,
-            bias: self.bias,
-            jitter: self.jitter,
-            stereo_turns: self.stereo / (2.0 * HALF_TURN_DEGREES),
-            band_turns: self.bands / (2.0 * HALF_TURN_DEGREES),
-            crossover_hz: self.crossover_hz,
+            trem: TremoloSetting {
+                rate_hz: self.rate_hz,
+                depth: self.depth,
+                shape: self.shape,
+                skew: self.skew,
+                bias: self.bias,
+                jitter: self.jitter,
+                stereo_turns: self.stereo / (2.0 * HALF_TURN_DEGREES),
+                band_turns: self.bands / (2.0 * HALF_TURN_DEGREES),
+                crossover_hz: self.crossover_hz,
+            },
             spine: self.medium.spine(self.character),
         }
     }

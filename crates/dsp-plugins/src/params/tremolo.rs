@@ -5,9 +5,9 @@
 //! tremolo needs around the cycle rather than the cycle itself.
 //! `../front/tremolo/README.md` is what the controls are and why they are these.
 
-use crate::units::{TempoDivision, HALF_TURN_DEGREES};
+use crate::units::{swept_rate_hz, TempoDivision, HALF_TURN_DEGREES};
 use dsp_core::effects::tremolo::{DEFAULT_CROSSOVER_HZ, MAX_RATE_HZ};
-use dsp_core::LfoShape;
+use dsp_core::{LfoShape, TremoloSetting};
 use nice_plug::prelude::*;
 use std::sync::Arc;
 
@@ -168,5 +168,32 @@ impl Default for TremoloGroup {
             .with_value_to_string(formatters::v2s_f32_percentage(0))
             .with_string_to_value(formatters::s2v_f32_percentage()),
         }
+    }
+}
+
+/// What a group adds up to at `bpm`, in the core's own terms.
+///
+/// The one place a control's units become the component's: a synced rate becomes a
+/// frequency here, and the two offsets, which read in degrees, become turns. Every
+/// front end that nests the group resolves it through this.
+pub(crate) fn tremolo_setting(g: &TremoloGroup, bpm: f32) -> TremoloSetting {
+    TremoloSetting {
+        rate_hz: swept_rate_hz(
+            g.rate.value(),
+            g.rate_div.value(),
+            g.sync.value(),
+            bpm,
+            (g.rate.preview_plain(0.0), g.rate.preview_plain(1.0)),
+        ),
+        depth: g.depth.value(),
+        shape: g.shape.value(),
+        skew: g.skew.value(),
+        bias: g.bias.value(),
+        jitter: g.jitter.value(),
+        // Half a turn is the whole of each control's travel, so the divisor is a half
+        // turn in degrees and not a whole one.
+        stereo_turns: g.stereo_phase.value() / (2.0 * HALF_TURN_DEGREES),
+        band_turns: g.band_phase.value() / (2.0 * HALF_TURN_DEGREES),
+        crossover_hz: g.crossover.value(),
     }
 }

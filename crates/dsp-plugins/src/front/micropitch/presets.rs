@@ -13,6 +13,7 @@
 //! separate takes, and detuned so they cannot phase against each other.
 
 use super::{MicropitchParams, VoiceSetting, VOICES};
+use dsp_core::PitchSetting;
 use nice_plug::prelude::*;
 
 pub struct Preset {
@@ -34,20 +35,22 @@ pub struct Preset {
 impl Preset {
     pub fn setting(&self) -> VoiceSetting {
         VoiceSetting {
-            cents: self.cents,
-            delay_ms: self.delay_ms,
-            level: self.level,
-            pan: self.pan,
+            voices: PitchSetting {
+                cents: self.cents,
+                delay_ms: self.delay_ms,
+                level: self.level,
+                pan: self.pan,
+                mod_depth: self.drift_cents,
+                mod_rate_hz: self.drift_hz,
+                // Shape and Skew are the player's hand on the wobble's waveform. A preset
+                // says how far and how fast, which is what makes it a different sound; it
+                // does not say what the curve between the two ends looks like.
+                mod_shape: 0.0,
+                mod_skew: 0.0,
+                mod_bias: 0.0,
+                mod_jitter: 0.0,
+            },
             mix: self.mix,
-            mod_depth: self.drift_cents,
-            mod_rate_hz: self.drift_hz,
-            // Shape and Skew are the player's hand on the wobble's waveform. A preset
-            // says how far and how fast, which is what makes it a different sound; it
-            // does not say what the curve between the two ends looks like.
-            mod_shape: 0.0,
-            mod_skew: 0.0,
-            mod_bias: 0.0,
-            mod_jitter: 0.0,
         }
     }
 

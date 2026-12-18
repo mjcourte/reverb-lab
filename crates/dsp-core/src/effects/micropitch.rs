@@ -213,6 +213,12 @@ impl Micropitch {
         self.mix
     }
 
+    /// The longest anything written can still be read back, in samples: how long silence
+    /// has to go in before silence is all that can come out, at any setting.
+    pub fn tail_samples(&self) -> usize {
+        self.lines[0].max_delay() + 1
+    }
+
     /// Nothing to do: no wet signal, or a wet signal identical to the dry one.
     ///
     /// A side with neither detune nor offset reads where it writes. An offset alone is
@@ -391,6 +397,67 @@ impl Micropitch {
             }
             (out_l, out_r)
         }
+    }
+}
+
+/// Each side's voice and the wobble the pair share, in the units the component takes.
+///
+/// No mix: a standalone detuner blends against its own dry, and the engine's insert runs
+/// fully wet because the feeds around it are the blend. Each caller sets the mix it
+/// means, and everything else reaches the component through
+/// [`PitchSetting::apply_to`] and nowhere else.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PitchSetting {
+    /// Signed detune per side, in cents. Positive raises.
+    pub cents: [f32; 2],
+    /// How far behind each side starts, before any detune.
+    pub delay_ms: [f32; 2],
+    pub level: [f32; 2],
+    /// Where each side's voice sits in the field, -1..1.
+    pub pan: [f32; 2],
+    /// How far the detune wanders either side of where it was set, in cents.
+    pub mod_depth: f32,
+    pub mod_rate_hz: f32,
+    pub mod_shape: f32,
+    pub mod_skew: f32,
+    pub mod_bias: f32,
+    pub mod_jitter: f32,
+}
+
+impl Default for PitchSetting {
+    /// Nine cents either way, hard apart and still: the Micropitch plugin's opening point.
+    fn default() -> Self {
+        Self {
+            cents: [-9.0, 9.0],
+            delay_ms: [0.0; 2],
+            level: [1.0; 2],
+            pan: [-1.0, 1.0],
+            mod_depth: 0.0,
+            mod_rate_hz: 0.3,
+            mod_shape: 0.0,
+            mod_skew: 0.0,
+            mod_bias: 0.0,
+            mod_jitter: 0.0,
+        }
+    }
+}
+
+impl PitchSetting {
+    /// Set a micropitch up to be this, leaving its mix where the caller put it.
+    pub fn apply_to(&self, m: &mut Micropitch) {
+        for side in 0..2 {
+            m.set_side_cents(side, self.cents[side]);
+            m.set_delay_ms(side, self.delay_ms[side]);
+            m.set_level(side, self.level[side]);
+            m.set_pan(side, self.pan[side]);
+        }
+        m.set_detune_mod(self.mod_depth, self.mod_rate_hz);
+        m.set_detune_mod_shape(
+            self.mod_shape,
+            self.mod_skew,
+            self.mod_bias,
+            self.mod_jitter,
+        );
     }
 }
 

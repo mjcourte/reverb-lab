@@ -15,7 +15,7 @@ use crate::editor::SCOPE_POINTS;
 use crate::presets::Recorder;
 use dsp_core::controls::character::Flavour;
 use dsp_core::effects::tremolo::DEFAULT_CROSSOVER_HZ;
-use dsp_core::{Character, OnePoleLp, Tremolo};
+use dsp_core::{Character, OnePoleLp, Tremolo, TremoloSetting};
 
 const SR: f32 = 48_000.0;
 const BLOCK: usize = 64;
@@ -79,17 +79,26 @@ fn run_on(s: &CycleSetting, mix: f32, dry: &[f32]) -> (Vec<f32>, Vec<f32>) {
 
 fn clean(depth: f32) -> CycleSetting {
     CycleSetting {
-        rate_hz: 5.0,
-        depth,
-        shape: 0.0,
-        skew: 0.0,
-        bias: 0.0,
-        jitter: 0.0,
-        stereo_turns: 0.0,
-        band_turns: 0.0,
-        crossover_hz: 800.0,
+        trem: TremoloSetting {
+            rate_hz: 5.0,
+            depth,
+            shape: 0.0,
+            skew: 0.0,
+            bias: 0.0,
+            jitter: 0.0,
+            stereo_turns: 0.0,
+            band_turns: 0.0,
+            crossover_hz: 800.0,
+        },
         spine: Medium::Clean.spine(0.0),
     }
+}
+
+/// [`clean`] with some of its cycle changed.
+fn cycled(depth: f32, set: impl FnOnce(&mut TremoloSetting)) -> CycleSetting {
+    let mut s = clean(depth);
+    set(&mut s.trem);
+    s
 }
 
 /// Peak-to-trough swing of a signal's envelope, as a fraction of its peak.
@@ -195,10 +204,10 @@ fn mix_is_exactly_depth_while_the_path_is_linear() {
     }
     // And with the sides in opposition, where the control is an auto-pan instead.
     let mut panned = clean(1.0);
-    panned.stereo_turns = 0.5;
+    panned.trem.stereo_turns = 0.5;
     let (bl, br) = run(&panned, 0.5, len);
     let mut half = clean(0.5);
-    half.stereo_turns = 0.5;
+    half.trem.stereo_turns = 0.5;
     let (sl, sr) = run(&half, 1.0, len);
     assert!(worst_difference(&bl, &sl).max(worst_difference(&br, &sr)) < 1e-6);
 }
@@ -327,21 +336,23 @@ fn the_panel_offers_every_flavour_the_core_has_and_one_that_is_not_one() {
 #[test]
 fn the_picture_is_the_gain_the_audio_gets() {
     let s = CycleSetting {
-        rate_hz: 3.0,
-        depth: 0.8,
-        shape: -0.4,
-        skew: 0.3,
-        bias: 0.2,
-        jitter: 0.0,
-        stereo_turns: 0.25,
-        band_turns: 0.0,
-        crossover_hz: 800.0,
+        trem: TremoloSetting {
+            rate_hz: 3.0,
+            depth: 0.8,
+            shape: -0.4,
+            skew: 0.3,
+            bias: 0.2,
+            jitter: 0.0,
+            stereo_turns: 0.25,
+            band_turns: 0.0,
+            crossover_hz: 800.0,
+        },
         spine: Medium::Clean.spine(0.0),
     };
     let trace = gain_trace(&s);
     assert_eq!(trace.rows.len(), 2, "two sides, one band");
 
-    let mut trem = Tremolo::new(SCOPE_POINTS as f32 * s.rate_hz);
+    let mut trem = Tremolo::new(SCOPE_POINTS as f32 * s.trem.rate_hz);
     cycle::configure(&mut trem, &s);
     for (k, (want_l, want_r)) in trace.rows[0].iter().zip(&trace.rows[1]).enumerate() {
         // One sample at a time, so each block's first sample is the one the oscillator is
@@ -366,11 +377,10 @@ fn the_picture_has_one_curve_per_gain_that_differs() {
         (0.25, 0.5, 4),
     ];
     for (stereo, band, want) in cases {
-        let s = CycleSetting {
-            stereo_turns: stereo,
-            band_turns: band,
-            ..clean(0.8)
-        };
+        let s = cycled(0.8, |c| {
+            c.stereo_turns = stereo;
+            c.band_turns = band;
+        });
         assert_eq!(
             gain_trace(&s).rows.len(),
             want,
@@ -390,10 +400,9 @@ fn the_crossover_decides_nothing_while_there_is_one_band() {
     let (want, _) = run(&clean(0.9), 1.0, len);
     for crossover_hz in [100.0f32, 800.0, 3_000.0] {
         let (got, _) = run(
-            &CycleSetting {
-                crossover_hz,
-                ..clean(0.9)
-            },
+            &cycled(0.9, |c| {
+                c.crossover_hz = crossover_hz;
+            }),
             1.0,
             len,
         );
@@ -411,11 +420,10 @@ fn a_harmonic_tremolo_pulses_far_less_than_the_plain_one() {
     let input = two_tones((SR * 2.0) as usize);
     let at = |band_turns: f32| {
         let (l, _) = run_on(
-            &CycleSetting {
-                rate_hz: 2.0,
-                band_turns,
-                ..clean(1.0)
-            },
+            &cycled(1.0, |c| {
+                c.rate_hz = 2.0;
+                c.band_turns = band_turns;
+            }),
             1.0,
             &input,
         );
@@ -461,11 +469,10 @@ fn the_reference_line_is_where_depth_and_bias_put_it() {
         let want = 1.0 - depth * 0.5;
         for shape in [-1.0f32, -0.5, 0.0, 0.5, 1.0] {
             for skew in [-0.9f32, 0.0, 0.9] {
-                let mean = gain_trace(&CycleSetting {
-                    shape,
-                    skew,
-                    ..clean(depth)
-                })
+                let mean = gain_trace(&cycled(depth, |c| {
+                    c.shape = shape;
+                    c.skew = skew;
+                }))
                 .mean;
                 assert!(
                     (mean - want).abs() < 2e-3,
@@ -477,15 +484,13 @@ fn the_reference_line_is_where_depth_and_bias_put_it() {
 
     // And bias, which is the control that does move it, in both directions.
     let flat = gain_trace(&clean(1.0)).mean;
-    let open = gain_trace(&CycleSetting {
-        bias: 0.8,
-        ..clean(1.0)
-    })
+    let open = gain_trace(&cycled(1.0, |c| {
+        c.bias = 0.8;
+    }))
     .mean;
-    let shut = gain_trace(&CycleSetting {
-        bias: -0.8,
-        ..clean(1.0)
-    })
+    let shut = gain_trace(&cycled(1.0, |c| {
+        c.bias = -0.8;
+    }))
     .mean;
     assert!(
         open > flat + 0.05 && shut < flat - 0.05,
@@ -508,33 +513,41 @@ fn every_preset_is_a_patch_of_its_own() {
         // would give a patch the picker then says is not loaded.
         let c = preset.cycle();
         assert!(
-            (0.05..=20.0).contains(&c.rate_hz),
+            (0.05..=20.0).contains(&c.trem.rate_hz),
             "{} rate {}",
             preset.name,
-            c.rate_hz
+            c.trem.rate_hz
         );
-        assert!((0.0..=1.0).contains(&c.depth), "{} depth", preset.name);
-        assert!((-1.0..=1.0).contains(&c.shape), "{} shape", preset.name);
-        assert!((-1.0..=1.0).contains(&c.skew), "{} skew", preset.name);
-        assert!((-1.0..=1.0).contains(&c.bias), "{} bias", preset.name);
-        assert!((0.0..=1.0).contains(&c.jitter), "{} jitter", preset.name);
+        assert!((0.0..=1.0).contains(&c.trem.depth), "{} depth", preset.name);
         assert!(
-            (0.0..=0.5).contains(&c.stereo_turns),
+            (-1.0..=1.0).contains(&c.trem.shape),
+            "{} shape",
+            preset.name
+        );
+        assert!((-1.0..=1.0).contains(&c.trem.skew), "{} skew", preset.name);
+        assert!((-1.0..=1.0).contains(&c.trem.bias), "{} bias", preset.name);
+        assert!(
+            (0.0..=1.0).contains(&c.trem.jitter),
+            "{} jitter",
+            preset.name
+        );
+        assert!(
+            (0.0..=0.5).contains(&c.trem.stereo_turns),
             "{} stereo {}",
             preset.name,
-            c.stereo_turns
+            c.trem.stereo_turns
         );
         assert!(
-            (0.0..=0.5).contains(&c.band_turns),
+            (0.0..=0.5).contains(&c.trem.band_turns),
             "{} bands {}",
             preset.name,
-            c.band_turns
+            c.trem.band_turns
         );
         assert!(
-            (100.0..=3_000.0).contains(&c.crossover_hz),
+            (100.0..=3_000.0).contains(&c.trem.crossover_hz),
             "{} split {}",
             preset.name,
-            c.crossover_hz
+            c.trem.crossover_hz
         );
         assert!(
             (0.0..=1.0).contains(&preset.mix),
@@ -567,7 +580,7 @@ fn every_preset_pulses_and_the_panner_pans() {
         let (l, r) = run(&preset.cycle(), preset.mix, len);
         let depth = pulse_depth(&l);
         assert!(depth > 0.05, "{} does not pulse: {depth}", preset.name);
-        if preset.cycle().stereo_turns >= 0.5 {
+        if preset.cycle().trem.stereo_turns >= 0.5 {
             // In opposition the two sides are at their loudest at different times, so
             // neither envelope is the other's.
             assert!(

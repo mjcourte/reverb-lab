@@ -37,7 +37,7 @@ pub use dynamics::compressor::{Compressor, FLUTTER_OCTAVES};
 pub use dynamics::follower::Dynamics;
 pub use dynamics::gate::Gate;
 pub use dynamics::limiter::Limiter;
-pub use effects::micropitch::Micropitch;
+pub use effects::micropitch::{Micropitch, PitchSetting};
 pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};
 pub use effects::ringmod::{
     region as ring_region, Region as RingRegion, RingMod, MAX_CARRIER_HZ, PITCH_FLOOR_HZ,
@@ -45,7 +45,7 @@ pub use effects::ringmod::{
 };
 pub use effects::spring::{Dispersion, Profile, Spring, MAX_SECTIONS};
 pub use effects::stereo_delay::{DelayPair, StereoDelay};
-pub use effects::tremolo::Tremolo;
+pub use effects::tremolo::{Tremolo, TremoloSetting};
 pub use fdn::mixer::{Mixer, Topology, MAX_LINES};
 pub use fdn::network::{Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS};
 pub use instrument::engine::{Engine, Levels, Routing};
