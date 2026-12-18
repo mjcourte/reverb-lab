@@ -7,10 +7,10 @@ use super::params::{
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, cells, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, knobs,
-    meter, picker, pills, preset_menu, quad, section, sweep_view, tinted, title, user_bank_row,
-    MeterOrigin, QuadDial, QuadFit, Sweep, SweepVoice, Tint, UserBank, KNOB_WIDTH,
-    PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cell_width, cells, centred, choice, chrome, grid_row, knob, knob_enabled, knob_row,
+    knob_switched, knobs, meter, picker, pills, preset_menu, quad, section, sweep_view, tinted,
+    title, user_bank_row, MeterOrigin, QuadDial, QuadFit, Sweep, SweepVoice, Tint, UserBank,
+    KNOB_WIDTH, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use crate::units::host_tempo;
@@ -25,8 +25,8 @@ use nice_plug_egui::{
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-/// How small the window may be dragged. Below this the grid starts to clip.
-pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(900.0, 560.0);
+/// How small the window may be dragged. Below this the engine box starts to clip.
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(900.0, 480.0);
 
 /// The window this front end opens at, for `cargo xtask render` and the glyph test.
 pub fn size() -> (u32, u32) {
@@ -118,7 +118,7 @@ pub fn panel(
                 engine_medium(ui, &p.medium, setter);
 
                 section(ui, "Output", None, |ui| {
-                    knobs(ui, |ui| {
+                    knob_row(ui, |ui| {
                         knob(ui, "Wet HP", &p.post_highpass, setter);
                         knob(ui, "Wet LP", &p.post_lowpass, setter);
                         knob(ui, "Mix", &p.mix, setter);

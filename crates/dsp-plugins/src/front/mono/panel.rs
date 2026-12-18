@@ -4,9 +4,9 @@ use super::params::{publish_time, resolved_time, sweep_ceiling_ms, MonoParams, S
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, meter,
-    picker, preset_menu, section_row, sweep_view, tinted, title, user_bank_row, MeterOrigin, Sweep,
-    SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_row, knob_switched, knobs,
+    meter, picker, preset_menu, section_row, sweep_view, tinted, title, user_bank_row, MeterOrigin,
+    Sweep, SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use crate::units::host_tempo;
@@ -103,24 +103,22 @@ pub fn panel(
                     });
                 });
 
-                // Damping sits here beside Character for the reason the Dual Delay gives:
-                // they are the two halves of one question, and the spine already takes the
-                // one as an argument to the other.
+                // What the repeats are made of: the device and how much of it, which is
+                // this box on every front end that has a medium. Damping and Diffusion
+                // are with the line, being what a lap loses and how far it is smeared.
                 row.section("Medium", |ui| {
                     ui.horizontal_top(|ui| {
                         choice(ui, "Device", &p.device, setter);
                         ui.vertical(|ui| {
                             knobs(ui, |ui| {
                                 knob(ui, "Character", &p.character, setter);
-                                knob(ui, "Damping", &p.damping, setter);
-                                knob(ui, "Diffusion", &p.diffusion, setter);
                             });
                         });
                     });
                 });
 
                 row.section("Output", |ui| {
-                    knobs(ui, |ui| {
+                    knob_row(ui, |ui| {
                         knob(ui, "Wet HP", &p.post_highpass, setter);
                         knob(ui, "Wet LP", &p.post_lowpass, setter);
                         knob(ui, "Mix", &p.mix, setter);
@@ -138,12 +136,15 @@ pub fn panel(
 
             section_row(ui, "mono-line", |row| {
                 row.section("Line", |ui| {
-                    // One row: three knobs is the whole line, and a second row here left
-                    // the box as tall as the Modulation beside it for a third of the controls.
-                    knobs(ui, |ui| {
+                    // One row: the whole line, including what each lap loses and how far
+                    // it is smeared. A second row here left the box as tall as the
+                    // Modulation beside it for a handful of controls.
+                    knob_row(ui, |ui| {
                         knob_switched(ui, "Time", &p.time, &p.div, &p.sync, setter);
                         knob(ui, "Offset", &p.offset, setter);
                         knob(ui, "Feedback", &p.feedback, setter);
+                        knob(ui, "Damping", &p.damping, setter);
+                        knob(ui, "Diffusion", &p.diffusion, setter);
                     });
                 });
 

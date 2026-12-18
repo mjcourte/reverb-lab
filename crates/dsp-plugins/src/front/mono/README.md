@@ -20,15 +20,15 @@ So this is the ordinary case with nothing to hold still. Twenty-two parameters a
 
 | Section | What it decides |
 | --- | --- |
-| Line | Time, free or locked to the host; Offset; Feedback |
-| Medium | Which machine the repeats are pretending to be, how much, and how dark |
+| Line | Time, free or locked to the host; Offset; Feedback; Damping; Diffusion |
+| Medium | Which machine the repeats are pretending to be, and how much |
 | Modulation | The sweep on the line, and the four controls that shape its curve |
 | Ducking | How far the repeats step aside while the part is playing |
 | Output | The wet-only filters, the blend and the level |
 
-Damping sits in Medium beside Character rather than in Line, because `CharacterSpine` already takes the one as an argument to the other: they are two halves of one question.
+Damping and Diffusion are on the Line, being what a lap loses and how far it is smeared, and Medium is the device and how much of it, as it is on every front end in the suite ([Dual Delay](../delay/README.md) carries that argument). `CharacterSpine` still takes the damping cutoff as an argument in the audio, which is a coupling rather than a box.
 
-**Diffusion** is beside them and is the one control in the box that does not dull anything: four allpasses in the feedback path smear each lap again, so a clean echo goes soft and then washes out. The repeats stay where Time put them whatever it is set to, which the loop-length correction in `dsp-core/src/effects/stereo_delay/README.md` is what makes true.
+**Diffusion** is the one of the two that does not dull anything: four allpasses in the feedback path smear each lap again, so a clean echo goes soft and then washes out. The repeats stay where Time put them whatever it is set to, which the loop-length correction in `dsp-core/src/effects/stereo_delay/README.md` is what makes true.
 
 The filters are **wet only**, the dry path never reaches them, which is what the Wet prefix is for.
 

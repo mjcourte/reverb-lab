@@ -8,9 +8,10 @@ use super::params::{publish_times, resolved_times, sweep_ceiling_ms, DelayParams
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_linked, knob_switched,
-    knobs, meter, picker, preset_menu, section_row, sweep_view, tinted, title, user_bank_row,
-    MeterOrigin, Sweep, SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_linked, knob_row,
+    knob_switched, knobs, meter, picker, preset_menu, section_row, sweep_view, tinted, title,
+    user_bank_row, MeterOrigin, Sweep, SweepVoice, Tint, UserBank, PRESET_MENU_WIDTH,
+    SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use crate::units::host_tempo;
@@ -36,9 +37,9 @@ pub fn size() -> (u32, u32) {
 ///
 /// Three cells tall is what makes this section's two columns fill the row rather than being
 /// padded out to it: the picture and the shape knobs under it come to four cells and a gap,
-/// which is what the Delay Lines beside them come to. Nine wide is what carries the lower
+/// which is what the Delay Lines beside them come to. Six wide is what carries the lower
 /// row of the panel out to the width of the three sections above it.
-const SCOPE_SIZE: egui::Vec2 = cells(9, 3);
+const SCOPE_SIZE: egui::Vec2 = cells(6, 3);
 
 pub fn default_state() -> Arc<EguiEditorState> {
     // Measuring computes the window size, so it cannot be asked for here. Any size will
@@ -129,26 +130,23 @@ pub fn panel(
                     });
                 });
 
-                // Damping sits here rather than with the lines, because it and Character are
-                // the two halves of one question, what dulls a repeat. Damping is the loss
-                // coming off the medium and Character is the electronics after it, and the
-                // spine already takes the one as an argument to the other, so a panel that
-                // put them in different boxes was describing two things where there is one.
+                // What the repeats are made of: the device and how much of it. Damping
+                // and Diffusion are with the lines, where what they do is per line and
+                // where a plugin holding more than one line keeps them apart; this box is
+                // the same two controls on every front end that has a medium.
                 row.section("Medium", |ui| {
                     ui.horizontal_top(|ui| {
                         choice(ui, "Device", &p.device, setter);
                         ui.vertical(|ui| {
                             knobs(ui, |ui| {
                                 knob(ui, "Character", &p.character, setter);
-                                knob(ui, "Damping", &p.damping, setter);
-                                knob(ui, "Diffusion", &p.diffusion, setter);
                             });
                         });
                     });
                 });
 
                 row.section("Output", |ui| {
-                    knobs(ui, |ui| {
+                    knob_row(ui, |ui| {
                         knob(ui, "Wet HP", &p.post_highpass, setter);
                         knob(ui, "Wet LP", &p.post_lowpass, setter);
                         knob(ui, "Mix", &p.mix, setter);
@@ -166,45 +164,49 @@ pub fn panel(
 
             section_row(ui, "delay-lines", |row| {
                 row.section("Delay Lines", |ui| {
-                    // A column of this box is a line, and the trace beside it is the same
-                    // line: left is the first voice and right the second, throughout.
+                    // A row of this box is a line, and the trace beside it is the same
+                    // line: the first voice above the second, throughout. Three rows deep,
+                    // which is what the picture beside it comes to.
                     let (left, right) = (Tint::voice(0), Tint::voice(1));
-                    knobs(ui, |ui| {
-                        // Sync sits in each cell because it speaks about that knob: on, the
-                        // division drives the side and the ms knob is not in the path at
-                        // all. One switch over two cells would put the cause a column from
-                        // the effect.
-                        tinted(ui, left, |ui| {
-                            knob_switched(ui, "Time L", &p.time_l, &p.div_l, &p.sync, setter)
-                        });
-                        // No link holding the right at the left: this plugin is the two
-                        // times, and the patch that wants one is the Multitap, which holds
-                        // one by construction (`../README.md`). A preset that wants the sides
-                        // together states the same figure twice.
-                        tinted(ui, right, |ui| {
-                            knob_switched(ui, "Time R", &p.time_r, &p.div_r, &p.sync, setter)
-                        });
-                    });
-                    knobs(ui, |ui| {
-                        tinted(ui, left, |ui| knob(ui, "Offset L", &p.offset_l, setter));
-                        tinted(ui, right, |ui| knob(ui, "Offset R", &p.offset_r, setter));
-                    });
-                    knobs(ui, |ui| {
-                        tinted(ui, left, |ui| knob(ui, "Feedback", &p.feedback, setter));
-                        // Linked, the right side is computed from the ratio of the two times
-                        // rather than copied, so the two decay together. Greyed for the same
-                        // reason Time R is: it is a readout then, not a control.
-                        tinted(ui, right, |ui| {
-                            knob_linked(ui, "Fb R", &p.feedback_r, &p.fb_link, setter)
+                    // Sync sits in each cell because it speaks about that knob: on, the
+                    // division drives the side and the ms knob is not in the path at all.
+                    // One switch over two cells would put the cause a column from the
+                    // effect.
+                    //
+                    // No link holding the right at the left: this plugin is the two times,
+                    // and the patch that wants one is the Multitap, which holds one by
+                    // construction (`../README.md`). A preset that wants the sides together
+                    // states the same figure twice.
+                    tinted(ui, left, |ui| {
+                        knobs(ui, |ui| {
+                            knob_switched(ui, "Time L", &p.time_l, &p.div_l, &p.sync, setter);
+                            knob(ui, "Offset L", &p.offset_l, setter);
+                            knob(ui, "Feedback", &p.feedback, setter);
+                            knob(ui, "Cross L", &p.cross_l, setter);
                         });
                     });
-                    knobs(ui, |ui| {
-                        tinted(ui, left, |ui| knob(ui, "Cross L", &p.cross_l, setter));
-                        // The sides need not agree: at full left and none right the left
-                        // keeps its own train and the right only echoes it, which no single
-                        // cross-feed reaches (`dsp-core/src/effects/stereo_delay/README.md`).
-                        tinted(ui, right, |ui| {
-                            knob_linked(ui, "Cross R", &p.cross_r, &p.cf_link, setter)
+                    // Linked, the right side's feedback is computed from the ratio of the
+                    // two times rather than copied, so the two decay together, and the dial
+                    // greys out because the number it shows is then a readout. The two
+                    // cross-feeds need not agree either: at full left and none right the
+                    // left keeps its own train and the right only echoes it, which no
+                    // single cross-feed reaches
+                    // (`dsp-core/src/effects/stereo_delay/README.md`).
+                    tinted(ui, right, |ui| {
+                        knobs(ui, |ui| {
+                            knob_switched(ui, "Time R", &p.time_r, &p.div_r, &p.sync, setter);
+                            knob(ui, "Offset R", &p.offset_r, setter);
+                            knob_linked(ui, "Fb R", &p.feedback_r, &p.fb_link, setter);
+                            knob_linked(ui, "Cross R", &p.cross_r, &p.cf_link, setter);
+                        });
+                    });
+                    // What each lap loses and how far it is smeared, which both lines share
+                    // and which belong to the line rather than to the device in front of
+                    // it: a band a line, because one control moves the pair.
+                    tinted(ui, Tint::shared(&[0, 1]), |ui| {
+                        knobs(ui, |ui| {
+                            knob(ui, "Damping", &p.damping, setter);
+                            knob(ui, "Diffusion", &p.diffusion, setter);
                         });
                     });
                 });

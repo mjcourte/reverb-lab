@@ -115,6 +115,20 @@ pub(crate) fn knobs(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(KNOB_ROW_GAP);
 }
 
+/// A run of knobs on one line, however many it is handed.
+///
+/// [`knobs`] wraps at [`KNOBS_PER_ROW`], which an Output box cannot have: the bar that
+/// reports what that box's knobs did is a cell like any other, and wrapped onto a row of
+/// its own it reads as a second subject rather than as the row's own reading. Spaced as
+/// [`knobs`] is, so a row that stops wrapping does not also change width.
+pub(crate) fn knob_row(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(ROW_SPACING, KNOB_ROW_GAP);
+        body(ui);
+    });
+    ui.add_space(KNOB_ROW_GAP);
+}
+
 /// What a cell draws around its dial.
 ///
 /// One spelling rather than a wrapper per combination, which is the move `select.rs`

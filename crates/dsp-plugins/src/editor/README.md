@@ -136,6 +136,12 @@ Three things the earlier decision settled still hold: `assets::SIZE` is a claim 
 
 **Regenerating changes every pixel.** The seed is an argument and defaults to 7, so a regeneration meant to change only the size will change the grain too unless the seed is passed. The files are in git, which is what makes that recoverable rather than alarming.
 
+### A bar that reports a box's knobs stays in their row
+
+An Output box is the wet filters, the blend, the level and the bar that says what the three of them did to it. `knobs` wraps at `KNOBS_PER_ROW`, so the bar went to a row of its own, where it read as a second subject rather than as the row's own reading.
+
+`knob_row` is that run on one line, however many cells it is handed, **spaced as `knobs` is**. The flush `grid_row` would have done the job and taken twelve points out of a three-cell row with it, and the Tremolo pins the width of its picture to the row of sections above it: a row that stops wrapping should not also change width.
+
 ### A delay line is a picture drawn from marks, and the line is told apart by register
 
 The panels put their visual weight on the modulation picture and none on what these plugins are: a line read from several places. `diagram.rs` draws that, and it is handed its marks for the reason `scope.rs` is handed its curve. A widget that read the parameters would be a second resolve beside `engine_time` and `live_taps`, and the first time the two disagreed the picture would be the convincing one.

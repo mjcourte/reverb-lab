@@ -17,8 +17,9 @@ mod switch;
 mod text;
 
 pub(crate) use knob::{
-    group, knob, knob_cell, knob_enabled, knob_linked, knob_switched, knobs, quad, KnobCell,
-    QuadDial, QuadFit, END_HEIGHT, KNOB_CELL_HEIGHT, KNOB_DIAMETER, KNOB_TEXT_HEIGHT, KNOB_WIDTH,
+    group, knob, knob_cell, knob_enabled, knob_linked, knob_row, knob_switched, knobs, quad,
+    KnobCell, QuadDial, QuadFit, END_HEIGHT, KNOB_CELL_HEIGHT, KNOB_DIAMETER, KNOB_TEXT_HEIGHT,
+    KNOB_WIDTH,
 };
 
 // Reached only by the two tests that check a row's width against the model.

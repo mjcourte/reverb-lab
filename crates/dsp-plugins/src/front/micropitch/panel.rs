@@ -5,7 +5,7 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::voices::{detune_trace, voice_setting, VOICES};
 use crate::editor::{
-    cell_width, centred, chrome, group, knob, knobs, meter, preset_menu, scope, section,
+    cell_width, centred, chrome, group, knob, knob_row, knobs, meter, preset_menu, scope, section,
     section_row, tinted, title, user_bank_row, MeterOrigin, Scope, Tint, Trace, UserBank,
     PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
@@ -126,7 +126,7 @@ pub fn panel(
             });
 
             row.compact("Output", |ui| {
-                knobs(ui, |ui| {
+                knob_row(ui, |ui| {
                     // The component's own blend, not a second one over it.
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);

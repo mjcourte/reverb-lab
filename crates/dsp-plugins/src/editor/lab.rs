@@ -257,13 +257,25 @@ pub(crate) fn layout(
                             knob(ui, "Delay Input", &p.early.delay_input_focus, setter);
                             knob(ui, "Cross-feed", &p.early.delay_crossfeed, setter);
                             knob(ui, "Damping", &p.early.delay_damping, setter);
-                            knob(ui, "Character", &p.early.delay_character, setter);
                             knob(ui, "Sweep Phase", &p.early.mod_stereo_phase, setter);
                         });
                         // No tap train: one tap a side is what a dual delay is,
                         // and the trains are the Multitap's and the Mega's
                         // subject (`../front/README.md`).
-                        dropdown(ui, "Device", &p.early.delay_device, setter);
+                    });
+
+                    // The box every delay front end draws beside its line: what
+                    // the repeats are made of, and how much of it. A drop-down
+                    // where the suite uses a segmented row, for the reason
+                    // `metrics.rs` gives: a column here is counted, and a set of
+                    // six that wraps on its own text cannot be.
+                    section(ui, "Medium", Some(PANEL_WIDTH), |ui| {
+                        ui.horizontal_top(|ui| {
+                            dropdown(ui, "Device", &p.early.delay_device, setter);
+                            knobs(ui, |ui| {
+                                knob(ui, "Character", &p.early.delay_character, setter);
+                            });
+                        });
                     });
                 });
 

@@ -4,7 +4,7 @@ use super::params::MegaParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_enabled, knobs, meter, picker, preset_menu, section_row, title,
+    chrome, knob, knob_enabled, knob_row, knobs, meter, picker, preset_menu, section_row, title,
     user_bank_row, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
 };
 use crate::front::multitap::{engine_box, engine_medium, engine_mod, publish_engine_time};
@@ -94,7 +94,7 @@ pub fn panel(
                 });
 
                 row.section("Output", |ui| {
-                    knobs(ui, |ui| {
+                    knob_row(ui, |ui| {
                         knob(ui, "Wet HP", &p.post_highpass, setter);
                         knob(ui, "Wet LP", &p.post_lowpass, setter);
                         knob(ui, "Mix", &p.mix, setter);

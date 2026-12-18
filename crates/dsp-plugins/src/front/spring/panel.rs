@@ -4,8 +4,8 @@ use super::params::SpringParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knobs, meter, preset_menu, section_row, title, user_bank_row, MeterOrigin,
-    UserBank, PRESET_MENU_NARROW,
+    chrome, knob, knob_row, knobs, meter, preset_menu, section_row, title, user_bank_row,
+    MeterOrigin, UserBank, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use nice_plug::context::gui::GuiContext;
@@ -104,7 +104,7 @@ pub fn panel(
             });
 
             row.section("Output", |ui| {
-                knobs(ui, |ui| {
+                knob_row(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
                     meter(

@@ -4,9 +4,9 @@ use super::params::FlutterParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, centred, chrome, group, knob, knobs, lfo_cycle, meter, preset_menu, scope, section,
-    section_row, title, user_bank_row, MeterOrigin, Scope, Trace, UserBank, PRESET_MENU_NARROW,
-    SCOPE_KNOB_GAP,
+    cell_width, centred, chrome, group, knob, knob_row, knobs, lfo_cycle, meter, preset_menu,
+    scope, section, section_row, title, user_bank_row, MeterOrigin, Scope, Trace, UserBank,
+    PRESET_MENU_NARROW, SCOPE_KNOB_GAP,
 };
 use crate::meters::{BALANCE_RANGE_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use nice_plug::context::gui::GuiContext;
@@ -110,7 +110,7 @@ pub fn panel(
                 // compressed signal, and so how much of the reduction, reaches the bar. A
                 // meter section of its own would have put the readings a panel away from
                 // the controls they answer to.
-                knobs(ui, |ui| {
+                knob_row(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
                     meter(

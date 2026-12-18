@@ -6,7 +6,7 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 
 use crate::editor::{
-    cell_width, centred, choice, chrome, knob, knob_enabled, knob_switched, knobs, meter,
+    cell_width, centred, choice, chrome, knob, knob_enabled, knob_row, knob_switched, knobs, meter,
     preset_menu, scope, section, section_row, title, user_bank_row, MeterOrigin, Scope, Trace,
     UserBank, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
@@ -140,7 +140,7 @@ pub fn panel(
                 });
             });
             row.section("Output", |ui| {
-                knobs(ui, |ui| {
+                knob_row(ui, |ui| {
                     knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Gain", &p.output_gain, setter);
                     meter(

@@ -15,6 +15,10 @@ A chain over `StereoDelay`, not a view of `Engine`: there is no network behind t
 | Link Feedback | Holds the right at the gain that makes it decay at the *same rate* as the left, which at a different time is a different number |
 | Cross L / Cross R | How much of the other line each one is written from |
 | Link Cross-feed | Holds the right cross-feed at the left's, which is the symmetric figure every delay has |
+| Damping | How much each lap loses at the top, shared by the two lines |
+| Diffusion | How far each lap is smeared on its way round, shared by the two lines |
+
+A row of that box is a line, left above right, and the two controls both lines share sit under them.
 
 One wide logarithmic sweep rather than a range picker. There is no Range control: a skew of −2.5 puts the midpoint of the knob near 40 ms and reaches one to ten milliseconds in the first third of its travel, so a flange and a two-second echo are the same knob.
 
@@ -28,13 +32,15 @@ Both at once is the figure every delay has: the sides stay apart, or they swap. 
 
 ## The medium
 
-Damping and Character sit together, because they are the two halves of one question, what dulls a repeat. Damping is the loss coming off the medium, a lowpass inside the loop; Character is the electronics after it, and `CharacterSpine` already takes the damping cutoff as an argument and scales it, which is how the bucket-brigade device gets brightness that follows its own clock.
+The box is the device and how much of it, which is what it is on every front end in the suite that has a medium. **Damping and Diffusion are with the lines**, being what a lap loses and how far it is smeared: a plugin holding more than one line or more than one engine keeps a set per line, and the [Mega](../mega/README.md) is the case that shows why, where `Near and Far` is a bright figure in front of a dark one through one tape machine.
+
+The coupling is still there in the audio, where it belongs: `CharacterSpine` takes the damping cutoff as an argument and scales it, which is how the bucket-brigade device gets brightness that follows its own clock. A knob is drawn beside the thing it belongs to, not beside everything it reaches.
 
 Character at zero reads `Clean`, on every device, because at zero the device chooser decides nothing. There is no sixth "clean" device: that would add a variant to an enum the Lab also stores, moving every saved Device value by one.
 
 **In Loop** places the character blocks inside the feedback path rather than after it, so each lap is worked on again, `dsp-core/src/controls/character/README.md`.
 
-**Diffusion** is the third knob in that box and the one that is not about dulling. It is a chain of four allpasses in the feedback path, so each lap is smeared again and a clean echo becomes a soft one and then a wash. It is beside Character rather than inside it because a diffuser is the geometry of the medium and the Character axis is a choice of device, a tape machine in a stairwell is two facts (`dsp-core/src/effects/stereo_delay/README.md`).
+**Diffusion** is the one of the two that is not about dulling. It is a chain of four allpasses in the feedback path, so each lap is smeared again and a clean echo becomes a soft one and then a wash. It is a control of its own rather than part of the Character axis because a diffuser is the geometry of the medium and that axis is a choice of device, a tape machine in a stairwell being two facts (`dsp-core/src/effects/stereo_delay/README.md`).
 
 Two things about it are worth knowing before reaching for it. **The repeats do not move**, because the loop-length correction holds the loop closed where the Time knob says. **And the control stops at a third of the reverb's ceiling**, because a Schroeder section's `-g` precursor has only one line to hide behind here rather than sixteen and a matrix. Both are `dsp-core/src/effects/stereo_delay/README.md`.
 
