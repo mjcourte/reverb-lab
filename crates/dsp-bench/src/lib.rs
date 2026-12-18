@@ -24,6 +24,8 @@ pub enum Signal {
     Noise,
     /// Noise and then silence long enough for a tail to die, which is an idle track.
     Silence,
+    /// Noise too quiet for a normal `f32`, which is what an upstream tail dies into.
+    Denormal,
 }
 
 /// Audio run before timing starts, which fills the delay lines and settles the detectors.
@@ -42,11 +44,12 @@ struct Source {
 }
 
 impl Source {
-    fn noise(block: usize) -> Self {
+    /// Noise between plus and minus `peak`.
+    fn noise(block: usize, peak: f32) -> Self {
         let mut seed = 0x9e37_79b9_u32;
         let mut next = || {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            ((seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5) * 0.5
+            ((seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5) * 2.0 * peak
         };
         let len = (SAMPLE_RATE as usize).next_multiple_of(block);
         let (left, right) = (0..len).map(|_| (next(), next())).unzip();
@@ -90,7 +93,11 @@ pub fn row<S>(
     group.bench_function(name, |b| {
         let (state, source) = warmed.get_or_insert_with(|| {
             let mut state = setup();
-            let mut source = Source::noise(block);
+            let peak = match signal {
+                Signal::Denormal => f32::MIN_POSITIVE * 0.99,
+                Signal::Noise | Signal::Silence => 0.25,
+            };
+            let mut source = Source::noise(block, peak);
             for _ in 0..blocks_in(WARM_SECS, block) {
                 let (l, r) = source.next(block);
                 step(&mut state, l, r);

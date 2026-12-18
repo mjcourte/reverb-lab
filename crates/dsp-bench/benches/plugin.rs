@@ -62,7 +62,11 @@ fn at_defaults(group: &mut Group, front_end: FrontEnd, signal: Signal) {
 }
 
 fn suite(c: &mut Criterion) {
-    for (name, signal) in [("suite", Signal::Noise), ("silence", Signal::Silence)] {
+    for (name, signal) in [
+        ("suite", Signal::Noise),
+        ("silence", Signal::Silence),
+        ("denormal", Signal::Denormal),
+    ] {
         let mut group = c.benchmark_group(name);
         for front_end in FrontEnd::ALL {
             at_defaults(&mut group, front_end, signal);

@@ -74,4 +74,8 @@ An open editor costs the 25 ns back. The columns are two builds, and the second 
 
 **Small blocks cost the Lab 1.7 times as much.** 1898 ns a sample at 64 against 1120 at 512, which is about 57 µs of work done once a block. Applying the settings is 22 µs of it, and the rest is not attributed yet.
 
+**Denormal input costs no more than noise, and clap-validator's warning about it is its own cost.** Its `process-audio-denormals` test reports the Tremolo, the Phaser and the Ring at two to four times slower, but its clock also covers making the input, on a thread that flushes nothing. Making a stereo block that way took about 3 ns a sample for noise and 57 for denormals, so the plugins that cost least read worst. Through `process` alone, `denormal` against `suite` is 4.2 against 4.2 for the Tremolo, 17 against 17 for the Phaser and 13 against 13 for the Ring.
+
+The guard is what holds that. The phaser's core on the same input is 15 ns with `DenormalGuard` and over 400 without it. Setting the guard a level further out, over the scan in `containment.rs` as well, moved nothing.
+
 **A bypassed gate or ducker is not worth chasing.** Following the key so that its bar still reads costs about 5 ns.
