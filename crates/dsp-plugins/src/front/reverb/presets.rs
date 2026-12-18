@@ -5,8 +5,8 @@
 //! this module owns is one decision: which of the Reverb's parameter groups a load may write.
 //!
 //! The list is `dsp_core::instrument::presets::reverb`, which is the tail with nothing in
-//! front of it. The Lab's own are the series path and are a disjoint list, so no sound has
-//! two routes to it (ADR-0053).
+//! front of it. The Lab's own run the delay and the reverb together and are a disjoint list,
+//! so no sound has two routes to it (ADR-0053).
 
 use nice_plug::prelude::*;
 

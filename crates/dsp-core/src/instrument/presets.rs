@@ -40,7 +40,7 @@ use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::Levels;
 use crate::instrument::settings::{Channels, DuckSettings, GateSettings};
 use crate::util::db_to_lin;
-use crate::{LfoShape, Settings, Tap, Topology};
+use crate::{LfoShape, Settings, Tap, Topology, MAX_TAPS};
 
 /// A named point in the space, with the sentence that says what it is for.
 #[derive(Clone, Debug)]
@@ -150,6 +150,26 @@ pub fn reverb() -> Vec<Preset> {
                 predelay_ms: 4.0,
                 size: 0.7,
                 tone: 0.8,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Rich Plate",
+            note: "The PCM70's plate: the plate held longer, with a slow chorus on the line \
+                   lengths so the sheet shimmers rather than rings.",
+            settings: Settings {
+                decay_secs: 2.8,
+                late_mod_depth: 0.8,
+                late_mod_rate: 0.7,
+                levels: Levels {
+                    output_gain: db_to_lin(2.4),
+                    ..Settings::base().levels
+                },
+                density: 0.97,
+                post_hp_hz: 80.0,
+                predelay_ms: 8.0,
+                size: 0.75,
+                tone: 0.75,
                 ..Settings::base()
             },
         },
@@ -343,13 +363,6 @@ pub fn reverb() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
-        // ---- The Lab's own: the delay feeds the reverb ----
-        //
-        // Every preset above leaves `send` at zero, so the two stages run beside each
-        // other and the reverb hears the dry signal. These are the series path, which is
-        // the arrangement only the Lab exposes: what the reverb hears is what the delay
-        // already made of the input, so each repeat arrives as its own excitation and the
-        // tail is built out of them rather than out of one attack.
         // The Eventide Blackhole reading, which is a space that could not exist rather
         // than a large one: the size and the density at their ends, the longest sweep on
         // the lines the range allows, and a top end that stays up long after a hall's has
@@ -508,7 +521,8 @@ fn sides(d: DelaySetting) -> [DelaySetting; 2] {
 /// both input channels to its one side.
 const SIDE_LEVEL: f32 = 0.5;
 
-/// The Lab's own: the series path, a delay into a reverb, which no other panel has.
+/// The Lab's own: the delay and the reverb together, in series or side by side, which no
+/// other panel has.
 pub fn lab() -> Vec<Preset> {
     vec![
         Preset {
@@ -825,6 +839,68 @@ pub fn lab() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        Preset {
+            name: "Concert Hall",
+            note: "The PCM70's hall: four early reflections trading sides and falling away, \
+                   heard beside the tail rather than feeding it, and a slow chorus in the \
+                   wash.",
+            settings: Settings {
+                decay_secs: 2.8,
+                density: 0.85,
+                // The hardware's early taps sum at the output beside the tank and never
+                // enter it, so the send is zero, the tail is fed from the input, and the
+                // taps are placed reads with no loop behind them.
+                early: [
+                    DelaySetting {
+                        time_ms: (23.0, 23.0),
+                        taps: concert_hall_reflections(),
+                        tap_count: 4,
+                        tap_spread: 1.0,
+                        mod_stereo_phase_turns: 0.0,
+                        damping_hz: 6000.0,
+                        ..DelaySetting::default()
+                    },
+                    DelaySetting::default(),
+                ],
+                late_mod_depth: 0.6,
+                late_mod_rate: 0.5,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.0,
+                    early_a: 1.0,
+                    early_b: 0.0,
+                    delay_level: 0.45,
+                    late_level: 1.0,
+                    mix: 0.35,
+                    output_gain: db_to_lin(2.5),
+                    ..Levels::default()
+                },
+                post_hp_hz: 90.0,
+                post_lp_hz: 7000.0,
+                predelay_ms: 28.0,
+                size: 1.6,
+                tone: 0.3,
+                ..Settings::base()
+            },
+        },
+    ]
+}
+
+/// Concert Hall's reflections at 23, 31, 47 and 61 ms, as multiples of the first past it,
+/// each later one quieter and on the other side of the one before.
+fn concert_hall_reflections() -> [Tap; MAX_TAPS] {
+    let tap = |at_ms: f32, gain: f32, pan: f32| Tap {
+        spacing: at_ms / 23.0 - 1.0,
+        gain,
+        pan,
+        ..Tap::default()
+    };
+    [
+        tap(23.0, 1.0, -1.0),
+        tap(31.0, 0.85, 1.0),
+        tap(47.0, 0.7, -0.6),
+        tap(61.0, 0.55, 0.6),
     ]
 }
 
@@ -913,8 +989,8 @@ mod tests {
     ///
     /// True of every one, and worth holding: it is what lets a Reverb front end carry no
     /// delay controls at all rather than carrying them set to zero (ADR-0053). The Lab's
-    /// own go the other way, every one of them running both halves, which is what the
-    /// series path is for and why the two lists are two functions.
+    /// own go the other way, every one of them running both halves, which is what the Lab
+    /// is for and why the two lists are two functions.
     #[test]
     fn no_reverb_preset_reaches_for_the_delay() {
         for p in reverb() {

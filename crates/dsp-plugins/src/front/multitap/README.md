@@ -14,7 +14,7 @@ Two grid rows exist only because the second time left: **Depth** and **Phase** a
 | --- | --- |
 | Time | Where the base read sits, up to 1.2 seconds |
 | Sync, Div | The same time as a note division of the host tempo |
-| Offset | A second read a fraction of the time past the first |
+| Offset | Moves every arrival later by a fraction of the time, while the loop keeps the time, so the figure starts late and the repeats keep their spacing |
 | Feedback | How much of the line is written back into itself |
 | Damping | How much the repeats lose at the top each lap |
 | Diffusion | How much each lap is smeared on its way round |

@@ -11,8 +11,8 @@ use crate::LabParams;
 /// Each list is a function in the core rather than a tag read here, so a preset is in one
 /// or the other by construction and this cannot fail by a filter going wrong. What it can
 /// still catch is the same sound written into both lists, which nothing else would notice:
-/// the Lab is the series path and the Reverb is the tail, and a name on both menus means
-/// one of them is offering something it cannot describe.
+/// the Lab is the delay and the reverb together and the Reverb is the tail, and a name on
+/// both menus means one of them is offering something it cannot describe.
 #[test]
 fn the_two_menus_share_no_preset() {
     for mine in presets::all() {
