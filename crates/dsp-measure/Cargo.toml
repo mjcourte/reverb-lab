@@ -1,7 +1,6 @@
 [package]
 name = "dsp-measure"
-# Keeps the documented `cargo run -p dsp-measure -- ...` working now that the crate
-# also ships the `topology` exploration binary.
+# What `cargo run -p dsp-measure -- ...` runs, the crate having many binaries.
 default-run = "measure"
 version = "0.1.0"
 edition.workspace = true
@@ -11,9 +10,7 @@ description = "Impulse-response capture and decay analysis (Schroeder EDC, per-b
 readme = "README.md"
 
 [dependencies]
-# The first measurement that genuinely needs one: group delay is the derivative of
-# unwrapped phase, and phase needs a transform. Everything before this was done with
-# filters and zero crossings precisely because they did not.
+# For the measurements that need a transform: group delay, the ridge and the spectra.
 realfft = "3"
 dsp-core = { path = "../dsp-core" }
 hound = "3.5"

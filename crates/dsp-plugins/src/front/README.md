@@ -28,7 +28,7 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 - **A decision about more than one front end** is a section below, in this file.
 - **A control's hover text** is this plugin's `help.rs` when it is the only plugin showing that control, and `src/help/`, beside the component, when more than one shows it.
 - **A decision about a component** is a section in that component's folder, under `crates/dsp-core/src/`. A page here that says "because X" cites the path.
-- **A decision that governs more than one crate** is still an ADR, in `docs/adr/`, and there are about a dozen of them.
+- **A decision that governs more than one crate** is still an ADR, in `docs/adr/`.
 - **Measured figures belong to `dsp-measure` and the top-level `README.md`**, which regenerate them. A page here names a control and a direction, never a decay time.
 
 Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.

@@ -133,8 +133,7 @@ pub(super) fn panel_hairline() -> egui::Color32 {
 ///
 /// Dark whatever the host asked for: the panels, their hairlines and the text are all built
 /// for a dark ground, and a host reporting a light theme would otherwise put light panels
-/// and dark text over it. A light finish is not a flag away, it is a second palette, and
-/// R49 is closed.
+/// and dark text over it. A light finish is not a flag away, it is a second palette.
 pub(crate) fn visuals() -> egui::Visuals {
     let mut visuals = egui::Visuals::dark();
     // Both halves of the selection, or a chosen pill takes the accent and the ring around

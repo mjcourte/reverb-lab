@@ -11,7 +11,7 @@ Three crates plus an xtask, with a deliberate dependency shape:
 | Crate | What it is |
 | --- | --- |
 | [`crates/dsp-core`](crates/dsp-core/README.md) | Every DSP component, and **no dependencies at all**. Six folders that are tiers: `primitives` → `effects`/`dynamics`/`fdn` → `controls` → `instrument`. A `use` pointing down that list is expected; one pointing up wants an ADR ([ADR-0054](docs/adr/0054-the-component-crate-is-named-for-what-it-is-and-its-folders-are-a-dependency-order.md)). |
-| [`crates/dsp-plugins`](crates/dsp-plugins/README.md) | The thirteen BitShop front ends, from one build and one bundle ([ADR-0053](docs/adr/0053-the-plugin-becomes-a-suite-of-front-ends.md)). Four tiers in dependency order: `units` → `params` → `engine` → `front/`. Owns the parameters, the panels and the host contract, and decides neither the order of the stages nor what a setting means to a component. |
+| [`crates/dsp-plugins`](crates/dsp-plugins/README.md) | The BitShop front ends, from one build and one bundle ([ADR-0053](docs/adr/0053-the-plugin-becomes-a-suite-of-front-ends.md)). Four tiers in dependency order: `units` → `params` → `engine` → `front/`. Owns the parameters, the panels and the host contract, and decides neither the order of the stages nor what a setting means to a component. |
 | [`crates/dsp-measure`](crates/dsp-measure/README.md) | IR capture and analysis, depending on `dsp-core` only. A tool, not a library consumer: every claim about the DSP is expected to come from it. |
 | `xtask` | Bundler, and the editor render that needs no host. |
 
@@ -19,7 +19,7 @@ Every component in the core knows nothing about the signal chain, with **one del
 
 **The central design claim.** Delay and reverb are one structure, not two effects: an FDN whose mixing matrix is the identity is a bank of independent delay lines, and the same FDN with the matrix opened up is a reverb. So delay, multi-tap and reverb are positions on one axis, and `Density` is the control that walks it. Read [ADR-0028](docs/adr/0028-the-continuum-is-one-matrix-parameter.md) and [ADR-0029](docs/adr/0029-what-is-allowed-to-be-a-mode.md) before proposing anything that adds a second signal path or a mode switch.
 
-Worth knowing before changing anything in the core: `fdn/network/` is the network itself; `fdn/mixer.rs` is the feedback matrix, generated from scatter and rings and never exposed element-wise, because element-wise control costs the losslessness guarantee; `effects/stereo_delay/` is a complete stereo delay in front of the FDN, so turning the late level to zero leaves a usable delay; `controls/` holds the three macros, each one axis driving several settings with **staged** rather than parallel knees; `instrument/regions.rs` holds nine named landmarks as *volumes* in a continuous space rather than presets.
+Worth knowing before changing anything in the core: `fdn/network/` is the network itself; `fdn/mixer.rs` is the feedback matrix, generated from scatter and rings and never exposed element-wise, because element-wise control costs the losslessness guarantee; `effects/stereo_delay/` is a complete stereo delay in front of the FDN, so turning the late level to zero leaves a usable delay; `controls/` holds the three macros, each one axis driving several settings with **staged** rather than parallel knees; `instrument/regions.rs` holds named landmarks as *volumes* in a continuous space rather than presets.
 
 ## The loop
 
@@ -42,7 +42,7 @@ cargo xtask bundle-universal dsp-plugins --release   # one macOS bundle, both ar
 cargo xtask render reverb                            # any panel to a PNG, without a host
 ```
 
-Measuring. `dsp-measure` has a default run plus three dozen single-purpose bins (`throb`, `chorus`, `taps`, `topology`, `presets` and the rest, listed in its README):
+Measuring. `dsp-measure` has a default run plus single-purpose bins (`throb`, `chorus`, `taps`, `topology`, `presets` and the rest, listed in its README):
 
 ```sh
 cargo run --release -p dsp-measure -- --t60 2.0 --damping 6000
@@ -101,7 +101,7 @@ One copy of each fact, in the narrowest place that can hold it.
 | --- | --- |
 | A folder's own `README.md`, beside its `mod.rs` | A decision about that module: what forced the choice, what was rejected, and the measurement that ruled it out. One `###` per decision, rewritten in place when a later decision supersedes it, with a closing **Retracted** section for figures that turned out to be artefacts and mechanisms that turned out to be wrong. A folder with no decisions of its own gets no README. Where a folder's record outgrows a shared page, the component gets its own folder. |
 | `DEAD-ENDS.md`, beside that README | Ideas tried or argued to a conclusion, so nobody reaches for the same obvious improvement again. One `###` each: the idea, why it is closed with the measurement, the general lesson where there is one, and `**Re-run it with**` naming the bins. Retractions go here too. |
-| [`docs/adr/`](docs/adr/README.md) | **Only** a decision governing more than one crate, or governing practice. A dozen records, amended only by a later record that supersedes them. Titles state the decision without needing the project's vocabulary first. Reaching for a new ADR is the exception; the default home is the module README. |
+| [`docs/adr/`](docs/adr/README.md) | **Only** a decision governing more than one crate, or governing practice. Amended only by a later record that supersedes it. Titles state the decision without needing the project's vocabulary first. Reaching for a new ADR is the exception; the default home is the module README. |
 | A GitHub issue | Everything not built yet, and the only place it is filed. |
 | [`README.md`](README.md) | The front page, for a player and for a new contributor. Not a place for a decision. |
 

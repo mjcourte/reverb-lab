@@ -437,14 +437,12 @@ mod tests {
         }
     }
 
-    /// The hold's rate, measured where it is now observable.
+    /// The hold's rate, measured where it is observable.
     ///
-    /// This used to count runs of equal samples at the output, and that stopped being
-    /// possible when the reconstruction filter went in: the staircase is smoothed on the
-    /// way out, exactly as it is in a real sampler. The hold still holds — it is just no
-    /// longer visible there, which is the point of reconstructing.
+    /// Counting runs of equal samples at the output cannot see it: the reconstruction
+    /// filter smooths the staircase on the way out, exactly as it is in a real sampler.
     ///
-    /// What remains observable, and matters more, is the consequence: the image a hold
+    /// What is observable, and matters more, is the consequence: the image a hold
     /// at `fs / factor` puts at that frequency must be gone. That image is what the
     /// reported tail whistle was.
     #[test]

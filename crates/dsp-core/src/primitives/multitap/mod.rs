@@ -67,8 +67,8 @@ pub struct Tap {
     pub cross: f32,
     /// How deep this tap's own sweep is, as a share of the delay's modulation depth.
     ///
-    /// One is the depth the delay was given, and is what every tap used to get. Zero is a
-    /// pickup that does not move while the others do.
+    /// One is the depth the delay was given. Zero is a pickup that does not move while the
+    /// others do.
     pub depth_scale: f32,
     /// Where this tap reads the shared oscillator, in turns, on top of its channel's own
     /// offset. A third of a turn is the tri-chorus relationship.

@@ -331,8 +331,8 @@ mod shelf_and_post_tests {
     /// Measured as an **RMS ratio**, not a peak. At 8 kHz against a 48 kHz sample rate
     /// there are only six samples per cycle, so the sample grid may never land on the
     /// peak and a peak measurement reads up to `sin(60 deg) = 0.866` of the true value.
-    /// That artefact previously made a correct shelf look 9 % down at the top of the
-    /// band. RMS over many cycles does not care where the grid falls.
+    /// That is enough to make a correct shelf look wrong at the top of the band. RMS over
+    /// many cycles does not care where the grid falls.
     fn magnitude_at(process: &mut dyn FnMut(f32) -> f32, freq: f32, sample_rate: f32) -> f32 {
         let cycles = 64.0;
         let n = (sample_rate / freq * cycles) as usize;
