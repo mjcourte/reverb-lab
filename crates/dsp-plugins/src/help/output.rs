@@ -21,7 +21,8 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
         "Wet High-pass" => {
             "Rolls the bass out of the wet signal, and only the wet signal. The dry path \
              never reaches it, so this thins the effect against the source rather than \
-             thinning the track."
+             thinning the track. It is the control a chorus on a bass wants: dry and \
+             swept copy beat hardest at the bottom, where the ear hears the level move."
         }
         "Wet Low-pass" => {
             "Rolls the top off the wet signal. Outside every feedback loop, so unlike \

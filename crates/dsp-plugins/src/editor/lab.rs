@@ -20,7 +20,7 @@ use super::taps::{engine_box, engine_medium, engine_mod};
 use super::theme::{tinted, Tint};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
-    dropdown, dropdown_compact, group, knob, knobs, secondary, toggle, KNOB_WIDTH,
+    dropdown, dropdown_compact, group, knob, knobs, secondary, toggle, uncaptioned, KNOB_WIDTH,
 };
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
@@ -175,18 +175,22 @@ pub(crate) fn layout(
             section(ui, "Output", None, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = ROW_SPACING;
-                    knob(ui, "High-pass", &p.output.post_highpass, setter);
-                    knob(ui, "Low-pass", &p.output.post_lowpass, setter);
-                    knob(ui, "Mix", &p.output.mix, setter);
-                    knob(ui, "Out Gain", &p.output.output_gain, setter);
-                    knob(ui, "Ceiling", &p.limiter.output_ceiling, setter);
-                    meter(
-                        ui,
-                        "Balance",
-                        p.meters.balance_db(),
-                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
-                        MeterOrigin::Centre,
-                    );
+                    group(ui, "Wet Filters", 2, |ui| {
+                        knob(ui, "High-pass", &p.output.post_highpass, setter);
+                        knob(ui, "Low-pass", &p.output.post_lowpass, setter);
+                    });
+                    uncaptioned(ui, 4, |ui| {
+                        knob(ui, "Mix", &p.output.mix, setter);
+                        knob(ui, "Out Gain", &p.output.output_gain, setter);
+                        knob(ui, "Ceiling", &p.limiter.output_ceiling, setter);
+                        meter(
+                            ui,
+                            "Balance",
+                            p.meters.balance_db(),
+                            (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                            MeterOrigin::Centre,
+                        );
+                    });
                 });
             });
         });

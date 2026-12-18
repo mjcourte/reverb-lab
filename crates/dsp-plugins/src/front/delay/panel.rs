@@ -8,9 +8,9 @@ use super::params::{publish_times, resolved_times, sweep_ceiling_ms, DelayParams
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    cell_width, cells, centred, choice, chrome, knob, knob_enabled, knob_linked, knob_row,
+    cell_width, cells, centred, choice, chrome, group, knob, knob_enabled, knob_linked, knob_row,
     knob_switched, knobs, meter, meter_pair, picker, preset_menu, section_row, sweep_view, tinted,
-    title, user_bank_row, Detector, MeterOrigin, Sweep, SweepVoice, Tint, UserBank,
+    title, uncaptioned, user_bank_row, Detector, MeterOrigin, Sweep, SweepVoice, Tint, UserBank,
     PRESET_MENU_WIDTH, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
@@ -161,17 +161,21 @@ pub fn panel(
 
                 row.section("Output", |ui| {
                     knob_row(ui, |ui| {
-                        knob(ui, "Wet HP", &p.post_highpass, setter);
-                        knob(ui, "Wet LP", &p.post_lowpass, setter);
-                        knob(ui, "Mix", &p.mix, setter);
-                        knob(ui, "Out Gain", &p.output_gain, setter);
-                        meter(
-                            ui,
-                            "Balance",
-                            p.meters.balance_db(),
-                            (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
-                            MeterOrigin::Centre,
-                        );
+                        group(ui, "Wet Filters", 2, |ui| {
+                            knob(ui, "High-pass", &p.post_highpass, setter);
+                            knob(ui, "Low-pass", &p.post_lowpass, setter);
+                        });
+                        uncaptioned(ui, 3, |ui| {
+                            knob(ui, "Mix", &p.mix, setter);
+                            knob(ui, "Out Gain", &p.output_gain, setter);
+                            meter(
+                                ui,
+                                "Balance",
+                                p.meters.balance_db(),
+                                (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                                MeterOrigin::Centre,
+                            );
+                        });
                     });
                 });
             });

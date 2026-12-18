@@ -5,9 +5,9 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use super::sweep::{sweep_setting, sweep_trace};
 use crate::editor::{
-    cell_width, centred, choice, chrome, grid_row, knob, knob_enabled, knob_switched, meter,
-    preset_menu, scope, section_row, tinted, title, user_bank_row, MeterOrigin, Scope, Tint, Trace,
-    UserBank, KNOB_WIDTH, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
+    cell_width, centred, choice, chrome, grid_row, group, knob, knob_enabled, knob_switched, meter,
+    preset_menu, scope, section_row, tinted, title, uncaptioned, user_bank_row, MeterOrigin, Scope,
+    Tint, Trace, UserBank, KNOB_WIDTH, PRESET_MENU_NARROW, SCOPE_KNOB_GAP, SHAPE_KNOBS,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use crate::units::Medium;
@@ -123,16 +123,20 @@ pub fn panel(
             });
             row.section("Output", |ui| {
                 grid_row(ui, 0.0, |ui| {
-                    knob(ui, "Wet HPF", &p.wet_hp, setter);
-                    knob(ui, "Wet LPF", &p.wet_lp, setter);
-                    knob(ui, "Gain", &p.output_gain, setter);
-                    meter(
-                        ui,
-                        "Balance",
-                        p.meters.balance_db(),
-                        (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
-                        MeterOrigin::Centre,
-                    );
+                    group(ui, "Wet Filters", 2, |ui| {
+                        knob(ui, "High-pass", &p.wet_hp, setter);
+                        knob(ui, "Low-pass", &p.wet_lp, setter);
+                    });
+                    uncaptioned(ui, 2, |ui| {
+                        knob(ui, "Gain", &p.output_gain, setter);
+                        meter(
+                            ui,
+                            "Balance",
+                            p.meters.balance_db(),
+                            (-BALANCE_RANGE_DB, BALANCE_RANGE_DB),
+                            MeterOrigin::Centre,
+                        );
+                    });
                 });
             });
         });

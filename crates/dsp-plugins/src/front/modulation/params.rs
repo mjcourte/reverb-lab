@@ -326,7 +326,7 @@ impl Default for ModulationParams {
             .with_string_to_value(formatters::s2v_f32_percentage()),
 
             wet_hp: FloatParam::new(
-                "Wet Low Cut",
+                "Wet High-pass",
                 POST_HP_MIN_HZ,
                 FloatRange::Skewed {
                     min: POST_HP_MIN_HZ,
@@ -338,7 +338,7 @@ impl Default for ModulationParams {
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
 
             wet_lp: FloatParam::new(
-                "Wet High Cut",
+                "Wet Low-pass",
                 POST_LP_MAX_HZ,
                 FloatRange::Skewed {
                     min: LP_MIN_HZ,
