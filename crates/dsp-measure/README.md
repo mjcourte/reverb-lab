@@ -119,7 +119,7 @@ Everything in `analysis/` would serve a different reverb unchanged: it takes buf
 
 ### The bins are the crate
 
-`src/bin/` is thirty-seven single-purpose measurements, 10,162 lines against the lib's 1,235. That ratio is right: the lib holds what more than one question needs, and a question is a bin. They stay flat in one directory because cargo discovers only `src/bin/*.rs`, so a folder would cost a `[[bin]]` stanza each and a silent miss the first time one was forgotten. Each bin's header says what it asks and why, which is where the grouping lives.
+`src/bin/` is single-purpose measurements, and far more code than the lib. That ratio is right: the lib holds what more than one question needs, and a question is a bin. They stay flat in one directory because cargo discovers only `src/bin/*.rs`, so a folder would cost a `[[bin]]` stanza each and a silent miss the first time one was forgotten. Each bin's header says what it asks and why, which is where the grouping lives.
 
 Always run them `--release`. Debug-build DSP measurement is unusably slow, and output goes to `out/`, which is gitignored.
 

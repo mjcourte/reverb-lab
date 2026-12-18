@@ -18,7 +18,7 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **The idea.** The engine is the whole instrument, so every stage the suite can make belongs in it. A front end that does not draw one holds it at its default.
 
-**Why it is closed.** A tremolo, a detuner and a tap spine sat in the chain while each shipped as a plugin of its own. Holding a group costs more than it looks: it is absent from `param_map`, so a wrapper never wakes its smoothers and they read zero for ever, which left the Reverb panel silent at every Mix setting until `wake_held_smoothers` was written to poke each by hand. Removing the three took fourteen settings out of `Settings`, four rows out of `Levels` and the ramp array, the Lab's held groups to none, and the Reverb's from eleven groups and fifty-five parameters to eight and forty-one (`README.md`).
+**Why it is closed.** A tremolo, a detuner and a tap spine sat in the chain while each shipped as a plugin of its own. Holding a group costs more than it looks: it is absent from `param_map`, so a wrapper never wakes its smoothers and they read zero for ever, which left the Reverb panel silent at every Mix setting until `wake_held_smoothers` was written to poke each by hand. Removing the three took fourteen settings out of `Settings`, four rows out of `Levels` and the ramp array, the Lab's held groups to none, and three groups and fourteen parameters off what the Reverb holds (`README.md`).
 
 **The general lesson.** A stage earns its place in a shared chain from the panels that draw it, not from the suite being able to make the sound. Where one plugin owns a sound, the chain over components is where it goes.
 

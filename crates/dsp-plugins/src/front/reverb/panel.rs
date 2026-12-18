@@ -168,6 +168,24 @@ pub fn panel(
         // No Ceiling, a limiter is a mastering control and a reverb is a send. It still
         // runs, held at its default; see `ReverbParams`.
         section_row(ui, "reverb-top", |row| {
+            // Ahead of Ducking because it is ahead of it in the chain, both acting on the
+            // wet and keying on the input. Two rows of three rather than six across: the
+            // first row is how far the gate shuts and the second is how fast, which is the
+            // grouping a player reaches in, and six in a line would set this box's width
+            // against the Output box beside it.
+            row.section("Gate", |ui| {
+                knobs(ui, |ui| {
+                    knob(ui, "Threshold", &p.gate.gate_threshold, setter);
+                    knob(ui, "Range", &p.gate.gate_range, setter);
+                    knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+                });
+                knobs(ui, |ui| {
+                    knob(ui, "Attack", &p.gate.gate_attack, setter);
+                    knob(ui, "Hold", &p.gate.gate_hold, setter);
+                    knob(ui, "Release", &p.gate.gate_release, setter);
+                });
+            });
+
             row.section("Ducking", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Duck", &p.dynamics.duck_amount, setter);

@@ -10,6 +10,8 @@ There is no early-reflection stage here at all, and the Reverb exposes no amount
 
 A room's early pattern is this network walked *down* the density axis: at a low density the same structure is a handful of discrete arrivals rather than a wash, which is what the axis is for. A separate early stage would be a second way to make a sound the network already makes, and ADR-0029 is about exactly that: a mode needs a structural obstruction to earn itself, not convenience.
 
+That was the argument before it was a measurement, and it is now both. Two lines in front of the tank, which is the stage the chain already runs, were measured against a room, a hall and a plate: the tank alone orders the three at gaps of 0.186 and 0.144 in early echo density, and adding the stage drops every one of them by about 0.29 and leaves the gaps at 0.219 and 0.128. It adds an early pattern without telling the three names apart, and mixing time separates them not at all. `../DEAD-ENDS.md` carries the table, the 20 ms floor on the time control's own band that only the plate is held by, and why moving that floor is not the cheap change it looks.
+
 The full early section, with its own times, belongs to the Lab, which is the front end that shows the whole parameter set rather than a view of part of it. A tap layout is neither panel's: it is the Multitap's and the Mega's, written in the grid each draws (`../README.md`).
 
 ### What a conventional early section offers, and where each part lands here
@@ -46,13 +48,13 @@ Rings, `Input Focus` and `Separation` left this panel with it, and they measure 
 
 **Modulation** is three modulators and the picture of what they are doing. `Line Length` sweeps the read positions, which is the chorus a tail gets from movement. `Feedback Matrix` rotates the matrix itself, safe at any depth because the matrix is orthogonal throughout. `Input Spread` sweeps where the input enters, the same quantity `Input Focus` sets, which measures as a level trade held still and as movement swept: envelope spread goes from 20.8 % to 27.5 % at full depth and 0.3 Hz (`--bin distribution`). `Line Shape` is the waveform, skew, bias and jitter of the line sweep, none of which can cost losslessness, a line sweep moving a read position and never touching the matrix.
 
-**Ducking** is the dynamics. There is no gate: gated reverb is a real sound, but it is one the host already makes with a gate after this plugin, and here it cost a column of seven controls that are not about the tail. **Output** is the blend, the input menu and the wet filters, outside every feedback loop, so moving them cannot change how long the tail lasts, which is what makes them not substitutes for the in-loop damping.
+**Gate** and **Ducking** are the two dynamics boxes, in the order the chain runs them, both keyed on what arrives and acting on the wet. The gate's six are two rows: how far it shuts, then how fast. One knob is gate and expander both, 1:1 being the bypass and 20:1 indistinguishable from a hard gate, so there is no mode switch and no separate bypass (ADR-0029). **Output** is the blend, the input menu and the wet filters, outside every feedback loop, so moving them cannot change how long the tail lasts, which is what makes them not substitutes for the in-loop damping.
 
 There is no limiter knob. A ceiling is a mastering control and a reverb is a send, so the Lab keeps it and this panel does not. The limiter still runs, held at its default, which means the tail is caught before it clips without a control saying it is your job to set that.
 
 ## Controls no preset here demonstrates
 
-A control nothing demonstrates is a control nobody finds, and this menu is the only documentation of the parameter space a player of this panel reads. Asked of `param_map` rather than of `dsp_core::Settings`, which is how the question used to be put, ten of the controls this panel draws are reached by none of its thirteen presets. They are listed in `tests.rs` as `UNDEMONSTRATED`, checked both ways so the list shrinks as the gap is filled and cannot outlive it.
+A control nothing demonstrates is a control nobody finds, and this menu is the only documentation of the parameter space a player of this panel reads. Asked of `param_map` rather than of `dsp_core::Settings`, the controls below are drawn here and reached by no preset on this menu. They are listed in `tests.rs` as `UNDEMONSTRATED`, checked both ways so the list shrinks as the gap is filled and cannot outlive it.
 
 - **Ducking**, all four of it, and **Swell**. The panel draws a dynamics column and no reverb preset opens it. `Breathing Room` is the patch that would, and it is the Lab's, running both halves.
 - **The modulation shape row**: Shape, Skew, Bias and Jitter on the line sweep. Every preset takes the sine the row opens on.
@@ -62,9 +64,9 @@ Two more are exempt rather than missing, and are a decision: **Lines (Max)** is 
 
 ## The presets, measured
 
-Seven, and they are volumes in a continuous space rather than points: a name is only earned if it measures differently from its neighbours (`--regions` is the check). Decay is per octave band, because a broadband figure hides the thing that makes a space sound like one (ADR-0023). Density is the mean normalised echo density over each window, in milliseconds; `mix` is the mixing time.
+They are volumes in a continuous space rather than points: a name is only earned if it measures differently from its neighbours (`--regions` is the check). Decay is per octave band, because a broadband figure hides the thing that makes a space sound like one (ADR-0023). Density is the mean normalised echo density over each window, in milliseconds; `mix` is the mixing time.
 
-```
+```text
   preset              asks  250Hz  500Hz   2kHz   8kHz   30-100  100-300  300-800     mix
   Ambience            0.30   0.38   0.31   0.30   0.25    0.543    0.867        -   188ms
   Room                0.80   0.96   0.89   0.79   0.57    0.723    0.918    1.002   218ms
@@ -73,14 +75,23 @@ Seven, and they are volumes in a continuous space rather than points: a name is 
   Hall                2.60   3.32   2.95   2.49   1.68    0.630    0.992    1.000   118ms
   Cathedral           6.00   7.74   6.70   5.44   4.08    0.473    0.950    1.009   162ms
   Cloud              14.00  17.36  15.36  11.88   7.51        -    0.919    1.014   188ms
+  Undertow            9.00  11.47  10.03   7.75   5.35    0.404    1.001    1.004   138ms
+  Glassworks          4.00   4.07   4.09   3.62   2.02    0.876    1.001    1.027    72ms
+  Driftwood           5.50   6.51   5.93   4.76   2.81    0.725    0.996    1.002   152ms
+  Nebula             18.00  22.28  19.26  13.99   8.09        -    0.926    1.015   152ms
+  Event Horizon      16.00  18.11  16.84  13.60   5.94        -    0.879    0.991   182ms
+  Keyhole             1.10   1.26   1.28   1.08   0.73    0.955    0.999    1.008    68ms
+  Gated Plate         1.90      -   0.21      -   0.22    0.933    0.945    0.885    92ms
 ```
 
 Regenerate with `cargo run --release -p dsp-measure --bin presets`. A dash is "never crossed", not "not measured".
 
-Two things in that table are worth reading rather than skimming.
+Parts of that table are worth reading rather than skimming.
 
 **The decay asked for is not the decay at every band.** Every preset measures longer at 250 Hz than it asks for and shorter at 8 kHz, because the in-loop damping is what makes a tail sound like air rather than like a filter sweep. `Cathedral` asks for 6 s and runs 7.74 s at the bottom against 4.08 s at the top. That spread *is* the space.
 
 **Density early is what separates a plate from a hall.** `Plate` reaches 0.962 in the first hundred milliseconds and mixes in 48 ms: a plate has no discrete early pattern, it is dense immediately, which is what a sheet of metal does. `Cathedral` is at 0.473 over the same window and takes 162 ms to mix, a big room arrives in countable pieces first. The two sit at nearly the same place on the Density knob; the difference is `Size`, and the table is how you can tell the knob is doing what the name says.
 
 `Cloud` never crosses the threshold in the first window at all, which is the dash: at a 14-second decay the first hundred milliseconds are still filling.
+
+**`Gated Plate` is the row that does not fit the table, and that is the point of it.** It asks for 1.9 s and measures 0.21 s where a band fits at all, two of the four never fitting a straight line: the gate shuts across the wet output on the whole tail at once, so what is captured is not a decay and no T60 describes it. It is the only patch here whose figures are a statement about the gate rather than about the tank, and it is why the gate is a column on this panel at all. A tail with a gate across it is a named sound, it needs nothing in front of the tank to make it, and this is the panel it belongs on. The soft end of the same knob is the Lab's `Threshold`, so each panel drawing the group has a patch that moves all six of it.

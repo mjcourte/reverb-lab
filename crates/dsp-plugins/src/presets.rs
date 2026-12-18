@@ -100,8 +100,9 @@ impl Surface {
                 fb_link: false,
                 ..Self::default()
             },
-            // The Lab's own with no delay in them at all: a tail, a gate, a ring or the
-            // detuner, and nothing for a link to describe.
+            // No delay in them at all: a tail, a gate, a ring or a ceiling, and nothing
+            // for a link to describe. Gated Plate is the Reverb's and the rest are the
+            // Lab's, which is a fact about the menus rather than about the surface.
             GatedPlate | Threshold | Carousel | Pressure => Self::default(),
         }
     }

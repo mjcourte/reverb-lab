@@ -37,7 +37,7 @@ impl Default for LimiterGroup {
     }
 }
 
-/// The gate and expander, across the wet output, which the Lab draws and the Reverb holds.
+/// The gate and expander, across the wet output, which the Lab and the Reverb both draw.
 ///
 /// One knob covers both, and is also the switch: 1:1 is the bypass and 20:1 is
 /// indistinguishable from a hard gate, so neither the hardware's mode switch nor a
