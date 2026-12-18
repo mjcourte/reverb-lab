@@ -1,38 +1,17 @@
 # dsp-core
 
-Real-time audio components, and one instrument assembled from them. No dependencies, by
-design: everything here is either arithmetic or a buffer, and anything that needs a host, a
-window or a file belongs in a crate above this one.
+Real-time audio components from scratch.
+The crate API surface is `src/lib.rs`.
+The original scope was ONLY tapped delay line and FDN effects, but the mind wanders.
 
-The contract is in `src/lib.rs` and is short. No allocation, locking or panicking path
-inside `process`; allocation happens in `prepare`, off the audio thread. Block APIs are the
-fast path and the per-sample ones are reference implementations. Denormals are the caller's
-responsibility at the boundary.
-
-## The layout is a dependency order
-
-`src/` is six folders and three files, and the order below is the direction a `use` is
-allowed to point. Downwards is expected. Upwards is a design question, and ADR-0054 says
-what to do with one. **Each folder carries its own `README.md`**, which is where the
-decisions about it live, with a `DEAD-ENDS.md` beside it wherever ideas have been closed;
-this page is the map and does not repeat them.
-
-| Tier | Holds | Knows about |
-| --- | --- | --- |
-| `primitives/` | `delay`, `allpass/` (three forms), `magnitude`, `envelope`, `lfo`, `multitap/` | nothing above it |
-| `effects/` | `stereo_delay/`, `tremolo`, `ringmod`, `micropitch`, `phaser`, `spring` | primitives |
-| `dynamics/` | `follower` (duck and swell), `gate`, `limiter`, `compressor` | primitives |
-| `fdn/` | `network` (the feedback delay network), `mixer` (the matrix) | primitives |
-| `controls/` | `density`, `character/` (one file per device), `tone`, `delay` | the components each one drives |
-| `instrument/` | `engine` (the chain), `settings`, `presets`, `regions`, `tank/`, `spring_tank` | everything |
-
-A folder inside a tier is one component whose record outgrew a shared page: `allpass/`,
-`multitap/`, `stereo_delay/`, `character/` and `tank/` each hold their own `mod.rs`,
-`README.md` and closed ideas.
-
-`denormal.rs` and `util.rs` sit at the root because every tier reaches for them, and `processor.rs` holds the block contract `fdn` implements and the measurement tools drive. `lib.rs` re-exports the public types flat, so `dsp_core::Fdn` is the path call sites use.
-
-Two of these need their reason stated rather than inferred.
+| Tier          | Holds                                                                                | Knows about                    |
+| ------------- | ------------------------------------------------------------------------------------ | ------------------------------ |
+| `primitives/` | `delay`, `allpass/` (three forms), `magnitude`, `envelope`, `lfo`, `multitap/`       | nothing above it               |
+| `effects/`    | `stereo_delay/`, `tremolo`, `ringmod`, `micropitch`, `phaser`, `spring`              | primitives                     |
+| `dynamics/`   | `follower` (duck and swell), `gate`, `limiter`, `compressor`                         | primitives                     |
+| `fdn/`        | `network` (the feedback delay network), `mixer` (the matrix)                         | primitives                     |
+| `controls/`   | `density`, `character/` (one file per device), `tone`, `delay`                       | the components each one drives |
+| `instrument/` | `engine` (The Lab's chain), `settings`, `presets`, `regions`, `tank/`, `spring_tank` | everything                     |
 
 **`controls/` holds the control macros**, not `macro_rules!` ones: one axis driving several
 settings through staged knees, density walking the network from a delay to a wash, character
