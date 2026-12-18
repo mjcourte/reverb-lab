@@ -161,6 +161,18 @@ impl<P: Plugin + Default> Rig<P> {
         }
     }
 
+    /// Give every parameter a fresh normalised value, with the smoothers left to travel.
+    #[cfg(test)]
+    pub(crate) fn move_every_parameter(&mut self, mut next: impl FnMut() -> f32) {
+        for (_, ptr) in &self.by_id {
+            // Safe: `_params` outlives every use of these pointers.
+            unsafe {
+                ptr._internal_set_normalized_value(next());
+                ptr._internal_update_smoother(self.sample_rate, false);
+            }
+        }
+    }
+
     /// Run one block and return what left. Panics if the plugin refuses it, because a
     /// refused block costs nothing and would pass for a fast one.
     pub fn process(&mut self, left: &[f32], right: &[f32]) -> (&[f32], &[f32]) {
