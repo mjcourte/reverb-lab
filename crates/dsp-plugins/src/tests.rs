@@ -350,16 +350,16 @@ fn breaks_under<P: crate::containment::Contained + Default>(abuse: Abuse) -> Vec
                 left[n / 2] = SAMPLES[block % SAMPLES.len()];
                 right[n / 3] = SAMPLES[block / 2 % SAMPLES.len()];
             }
-            if rig.fails_silent(&left[..n], &right[..n]) {
-                broke.push(format!("{} at {rate} Hz: block {block} panicked", P::NAME));
-                break;
-            }
-            let (l, r) = rig.last();
-            if !matches!(abuse, Abuse::Samples) && l.iter().chain(r).any(|x| !x.is_finite()) {
-                broke.push(format!(
-                    "{} at {rate} Hz: block {block} was not finite",
-                    P::NAME
-                ));
+            // Output that is not finite comes back as an error too, and past full scale it is
+            // arithmetic overflowing rather than a defect.
+            let failed = rig.fails_silent(&left[..n], &right[..n]);
+            if rig.panicked() || (failed && !matches!(abuse, Abuse::Samples)) {
+                let how = if rig.panicked() {
+                    "panicked"
+                } else {
+                    "was not finite"
+                };
+                broke.push(format!("{} at {rate} Hz: block {block} {how}", P::NAME));
                 break;
             }
         }
@@ -388,8 +388,72 @@ fn no_front_end_breaks_when_the_tempo_jumps_or_is_not_a_number() {
     assert_survives(Abuse::Tempo);
 }
 
-/// Only panics are checked: what a filter makes of a NaN is not a claim anyone has made.
+/// Only panics are checked here; `no_front_end_holds_on_to_a_bad_sample` is the rest.
 #[test]
 fn no_front_end_panics_on_samples_that_are_not_finite() {
     assert_survives(Abuse::Samples);
+}
+
+/// Feed `P` a NaN and then an overflow, and name whichever of them it did not get over.
+fn poison_left_by<P: crate::containment::Contained + Default>() -> Option<String> {
+    const BLOCK: usize = 256;
+    let gap = |what: &str| Some(format!("{}: {what}", P::NAME));
+    let mut seed = 0x9e37_79b9u32;
+    let clean: Vec<f32> = (0..BLOCK)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5
+        })
+        .collect();
+    let mut holed = clean.clone();
+    holed[7] = 0.0;
+
+    // One that is fed NaN where the other is fed silence. They play alike or the NaN
+    // reached something.
+    let (mut fed_nan, mut fed_zero) = (
+        crate::headless::Rig::<P>::new(48_000.0, BLOCK),
+        crate::headless::Rig::<P>::new(48_000.0, BLOCK),
+    );
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut poisoned = clean.clone();
+        poisoned[7] = bad;
+        for (a, b) in [(&poisoned, &holed), (&clean, &clean)] {
+            if fed_nan.process(a, a) != fed_zero.process(b, b) {
+                return gap("a sample that was not finite changed more than itself");
+            }
+        }
+    }
+
+    // Finite going in, so only the output can give it away.
+    let loud = vec![f32::MAX; BLOCK];
+    let mut rig = crate::headless::Rig::<P>::new(48_000.0, BLOCK);
+    let ((), calls) = crate::alloc_guard::allocations_during(|| {
+        for _ in 0..8 {
+            rig.fails_silent(&loud, &loud);
+        }
+    });
+    if rig.panicked() {
+        return gap("an overflow panicked");
+    }
+    if calls > 0 {
+        return gap("recovering from an overflow called the allocator");
+    }
+    // A delay hands the loud block back once, as an echo, and that is a second overflow.
+    const ECHOED: usize = 800;
+    for block in 0..2 * ECHOED {
+        if rig.fails_silent(&clean, &clean) && block >= ECHOED {
+            return gap("an overflow was still there after its echo");
+        }
+    }
+    None
+}
+
+/// A sample that is not finite costs itself, and an overflow costs the tail at most.
+#[test]
+fn no_front_end_holds_on_to_a_bad_sample() {
+    let left: Vec<String> = for_every_front_end!(poison_left_by)
+        .iter()
+        .filter_map(|check| check())
+        .collect();
+    assert!(left.is_empty(), "{}", left.join("\n"));
 }

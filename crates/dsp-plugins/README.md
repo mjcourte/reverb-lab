@@ -98,6 +98,10 @@ The suite registers 197 control names and 78 of them appear in more than one plu
 
 Silence rather than the dry signal, because the panic can leave the buffer half written, and lasting because the state behind it was abandoned in the middle of a block. The host is told it was an error, so a test that plays a block still fails on a real panic instead of passing on silence. Only `process` is contained: a panic in `activate`, `reset` or the editor is not caught here. Code in `src/containment.rs`.
 
+### A sample that is not finite is taken out on the way in, and a block that still goes bad resets the plugin
+
+A feedback path never loses a NaN, so one from the plugin upstream stays until the host activates the plugin again, which a player meets as a channel that died. Taken out of the input it costs one sample and the tail rings on. An overflow inside is different: the state already holds it, so the block is silenced and reported as an error, and `reset` costs the tail. It is reported rather than hidden because the same check would otherwise turn an unstable filter into quiet, and no test would see it. A delay can report twice, the second time when the overflow comes back as an echo.
+
 ### The control surface has three tiers, and promotion is a trim
 
 "Public" means two different things, and conflating them is how a design ends up with four hundred knobs. One axis is Rust visibility; the other is whether a human is meant to touch it. Most of the interesting controls here are `pub` in `dsp-core` while being firmly internal to the instrument, and the density macro only works if that distinction is structural rather than a convention someone has to remember. So: three tiers, by **who writes a value** rather than by who can see it.
