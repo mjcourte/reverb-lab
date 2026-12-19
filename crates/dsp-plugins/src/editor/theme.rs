@@ -157,6 +157,15 @@ pub(crate) fn visuals() -> egui::Visuals {
 /// own right, and neither of these is one.
 const CHROME_TEXT: egui::Color32 = egui::Color32::from_gray(240);
 
+/// The copyright mark in the corner of every window.
+///
+/// An alpha over the ground rather than a grey of its own, so it stays a mark at whatever
+/// the ground becomes. Low enough to read as a signature and not as a label: the eye finds
+/// it when it looks for it and passes over it otherwise, which is the whole brief.
+pub(super) fn watermark() -> egui::Color32 {
+    egui::Color32::from_white_alpha(105)
+}
+
 /// Draw a run of controls in the colours of the voices they move.
 ///
 /// The tint becomes the accent for what is inside, so a chosen pill and a switch follow it

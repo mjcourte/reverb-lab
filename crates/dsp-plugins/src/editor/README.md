@@ -203,3 +203,11 @@ A gate, a ducker and the Flutter's compressor each report two numbers, the key t
 ### A bypassed detector still hears
 
 `Gate` and `Dynamics` follow their key whether or not they are in circuit, and the bypass stops at applying the gain; `Compressor` never had a bypass to stop at, its curve simply going flat at 1:1. A player finds a threshold by watching the key against it, and at Ratio 1:1 or Duck 0 dB, which are the defaults, a detector that returned early would leave both bars dead until the device was already engaged. The signal is untouched either way and `--bin gate` prints the same figures to the digit, which is what says the change was to the gain path and not to the detector. `dsp-core/src/dynamics/README.md` carries the cost.
+
+### The copyright mark is painted, not laid out
+
+The plugins are GPL-3.0, so whoever has a binary is entitled to its source, and nothing a player could see said where that source is. `chrome` is the one window all thirteen panels open through, so the mark is written once there and cannot be on twelve of them and missing from the thirteenth.
+
+Painted straight to the painter rather than added as a widget. What `chrome` returns is what sizes every window, and a widget inside the measured frame would grow all thirteen by a line: `every_front_end_opens_at_the_size_its_layout_asks_for` is what would have caught that, and painting means there is nothing to catch.
+
+It sits in the **left** of the two bottom corners. The right one is where `ResizableWindow` paints its drag grip, after the contents close, so a mark there is hatched over at its last few characters. The left corner is clear: the inset is under `WINDOW_MARGIN`, which every panel already leaves.

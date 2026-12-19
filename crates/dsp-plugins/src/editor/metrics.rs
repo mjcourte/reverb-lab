@@ -111,6 +111,15 @@ pub(super) const GROUP_CAPTION_HEIGHT: f32 = 13.0;
 /// too.
 pub(super) const END_SIZE: f32 = 9.5;
 
+/// The copyright mark in the window's corner, and how far its corner sits from the
+/// window's.
+///
+/// Smaller than every other text in the editor, which is the point: it is a signature and
+/// not a label. The inset is under `WINDOW_MARGIN`, so the mark lands in the strip the
+/// panels already leave clear and its descenders still have the room they need.
+pub(super) const WATERMARK_SIZE: f32 = 8.0;
+pub(super) const WATERMARK_INSET: f32 = 2.5;
+
 /// What a panel's frame adds across: its margin and its hairline stroke, both sides.
 #[cfg(test)]
 pub(super) const PANEL_CHROME_X: f32 = 2.0 * (PANEL_MARGIN + PANEL_STROKE);
