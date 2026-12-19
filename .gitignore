@@ -8,3 +8,4 @@ dumps/
 dogfoot.txt
 todo.txt
 .DS_Store
+samples/*
