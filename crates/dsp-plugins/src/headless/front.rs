@@ -26,6 +26,7 @@ pub enum FrontEnd {
     Spring,
     Flutter,
     Ring,
+    Settle,
 }
 
 /// The tallest a panel may open, in points: what a 1080-line screen has.
@@ -35,7 +36,7 @@ pub const MAX_HEIGHT: u32 = 1080;
 pub const TALL: u32 = 720;
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 13] = [
+    pub const ALL: [FrontEnd; 14] = [
         FrontEnd::Lab,
         FrontEnd::Delay,
         FrontEnd::Reverb,
@@ -49,6 +50,7 @@ impl FrontEnd {
         FrontEnd::Spring,
         FrontEnd::Flutter,
         FrontEnd::Ring,
+        FrontEnd::Settle,
     ];
 
     /// What to type on the command line, and what the test calls it when it fails.
@@ -67,6 +69,7 @@ impl FrontEnd {
             FrontEnd::Spring => "spring",
             FrontEnd::Flutter => "flutter",
             FrontEnd::Ring => "ring",
+            FrontEnd::Settle => "settle",
         }
     }
 
@@ -107,6 +110,7 @@ impl FrontEnd {
             FrontEnd::Spring => crate::front::spring::MIN_SIZE,
             FrontEnd::Flutter => crate::front::flutter::MIN_SIZE,
             FrontEnd::Ring => crate::front::ring::MIN_SIZE,
+            FrontEnd::Settle => crate::front::settle::MIN_SIZE,
         };
         (v.x as u32, v.y as u32)
     }
@@ -130,6 +134,7 @@ impl FrontEnd {
             FrontEnd::Spring => crate::front::spring::default_state(),
             FrontEnd::Flutter => crate::front::flutter::default_state(),
             FrontEnd::Ring => crate::front::ring::default_state(),
+            FrontEnd::Settle => crate::front::settle::default_state(),
         }
     }
 
@@ -334,6 +339,18 @@ impl FrontEnd {
                     ));
                 })
             }
+            FrontEnd::Settle => {
+                let params = crate::front::settle::SettleParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::settle::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ));
+                })
+            }
         };
 
         (ctx, output, content.get())
@@ -428,6 +445,9 @@ impl FrontEnd {
             }
             FrontEnd::Ring => {
                 out.extend(param_text(&crate::front::ring::RingParams::default()));
+            }
+            FrontEnd::Settle => {
+                out.extend(param_text(&crate::front::settle::SettleParams::default()));
             }
         }
         // This panel's own source, then the shared helpers: every panel is built from the

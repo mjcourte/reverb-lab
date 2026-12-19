@@ -185,11 +185,113 @@ impl Pair {
     }
 }
 
+/// How many bands [`Bands`] can carry.
+///
+/// Named apart from the theme's own band bound, which counts the colours one control may
+/// wear and has nothing to do with frequency.
+///
+/// A fixed array because the readings live in an `Arc` the editor holds, so the count
+/// cannot change while a window is open. Sixty-four covers a bell every auditory
+/// bandwidth from 40 Hz to Nyquist at any rate a host offers, which is 41 at 44.1 kHz and
+/// 55 at 192 kHz.
+pub const MAX_CUT_BANDS: usize = 64;
+
+/// What a per-band device is taking off, band by band.
+///
+/// One bar a band rather than one number, because a suppressor's whole point is that it
+/// moves a different gain at every frequency and a single figure for it would be the
+/// average of the thing it exists to avoid doing.
+///
+/// Relaxed, as [`Pair`] is, and for a stronger version of its reason: nothing here is
+/// published with anything else, and a panel drawing band 7 from this block and band 8
+/// from the next is showing what it would have shown a frame later. The centres are
+/// written once at `activate` and never again, so they need no ordering at all.
+#[derive(Debug)]
+pub struct Bands {
+    cut_db: [AtomicU32; MAX_CUT_BANDS],
+    centre_hz: [AtomicU32; MAX_CUT_BANDS],
+    /// How many of the arrays are in use, which the audio thread sets at `activate`.
+    live: AtomicU32,
+}
+
+impl Default for Bands {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Bands {
+    /// At rest: no bands, and nothing being taken off.
+    pub fn new() -> Self {
+        Self {
+            cut_db: [const { AtomicU32::new(0) }; MAX_CUT_BANDS],
+            centre_hz: [const { AtomicU32::new(0) }; MAX_CUT_BANDS],
+            live: AtomicU32::new(0),
+        }
+    }
+
+    /// Say where the bands sit. Called from `activate`, where the grid is decided.
+    ///
+    /// Anything past [`MAX_CUT_BANDS`] is dropped rather than wrapped, because a bar nobody
+    /// can see is better than a bar drawn at the wrong frequency.
+    pub fn set_centres(&self, centres: &[f32]) {
+        let n = centres.len().min(MAX_CUT_BANDS);
+        for (slot, &hz) in self.centre_hz.iter().zip(&centres[..n]) {
+            slot.store(hz.to_bits(), Ordering::Relaxed);
+        }
+        self.live.store(n as u32, Ordering::Relaxed);
+    }
+
+    /// Back to rest, keeping the centres: the grid did not move, the gains did.
+    pub fn reset(&self) {
+        for slot in &self.cut_db {
+            slot.store(0f32.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// Hand over one block of cuts, in decibels at or below zero.
+    ///
+    /// Deepens at once and recovers by the elapsed time, which is [`Pair`]'s ballistics
+    /// per band and for its reason: a cut that lasted one block is a cut that happened,
+    /// and a bar that averaged it away would be hiding the thing being metered.
+    pub fn feed(&self, cut_db: &[f32], frames: usize, sample_rate: f32) {
+        let seconds = if sample_rate > 0.0 {
+            frames as f32 / sample_rate
+        } else {
+            0.0
+        };
+        let n = self.len();
+        for (slot, &cut) in self.cut_db.iter().take(n).zip(cut_db) {
+            let held = f32::from_bits(slot.load(Ordering::Relaxed));
+            let recovered = held + RECOVER_DB_PER_SEC * seconds;
+            let shown = cut.min(0.0).min(recovered.min(0.0)).max(GR_FLOOR_DB);
+            slot.store(shown.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// How many bands are in use.
+    pub fn len(&self) -> usize {
+        (self.live.load(Ordering::Relaxed) as usize).min(MAX_CUT_BANDS)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Band `k`'s centre in hertz and the cut in force on it, in decibels.
+    pub fn band(&self, k: usize) -> (f32, f32) {
+        (
+            f32::from_bits(self.centre_hz[k.min(MAX_CUT_BANDS - 1)].load(Ordering::Relaxed)),
+            f32::from_bits(self.cut_db[k.min(MAX_CUT_BANDS - 1)].load(Ordering::Relaxed)),
+        )
+    }
+}
+
 /// Every reading one plugin instance publishes.
 ///
-/// A pair per detector and a difference. A front end draws whichever of them its panel has
-/// a device for and leaves the rest at rest, which costs the atomics it does not use and
-/// keeps one shape for every plugin in the suite.
+/// A pair per detector, a row of bands, and a difference. A front end draws whichever of
+/// them its panel has a device for and leaves the rest at rest, which costs the atomics it
+/// does not use and keeps one shape for every plugin in the suite.
 #[derive(Debug)]
 pub struct Meters {
     /// What the compressor's detector hears, and what it is taking off.
@@ -198,6 +300,8 @@ pub struct Meters {
     pub gate: Pair,
     /// What the ducker's detector hears, and how far the wet has stepped back.
     pub duck: Pair,
+    /// What a per-band device is taking off, band by band.
+    pub bands: Bands,
     balance_db: AtomicU32,
 }
 
@@ -218,6 +322,7 @@ impl Meters {
             comp: Pair::new(),
             gate: Pair::new(),
             duck: Pair::new(),
+            bands: Bands::new(),
             balance_db: AtomicU32::new(f32::NAN.to_bits()),
         }
     }
@@ -227,6 +332,7 @@ impl Meters {
         self.comp.reset();
         self.gate.reset();
         self.duck.reset();
+        self.bands.reset();
         self.balance_db.store(f32::NAN.to_bits(), Ordering::Relaxed);
     }
 

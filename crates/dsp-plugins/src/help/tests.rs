@@ -42,6 +42,7 @@ fn every_control() -> Vec<(&'static str, String)> {
     named("Spring", &crate::front::spring::SpringParams::default());
     named("Flutter", &crate::front::flutter::FlutterParams::default());
     named("Ring", &crate::front::ring::RingParams::default());
+    named("Settle", &crate::front::settle::SettleParams::default());
 
     let covered: std::collections::BTreeSet<&str> = all.iter().map(|(front, _)| *front).collect();
     assert_eq!(

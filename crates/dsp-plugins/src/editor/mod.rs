@@ -4,6 +4,7 @@
 //! | --- | --- |
 //! | `metrics` | every size the panels lay out against |
 //! | `theme` | every colour, and the `Visuals` the panels read them through |
+//! | `bands` | a row of reduction bars, one a band, for a device that moves gain per frequency |
 //! | `chrome` | the window, the ground, and the box a run of rows sits in |
 //! | `diagram` | the delay line picture: where each arrival lands |
 //! | `lfo` | the box every oscillator is drawn in: its targets, its rate, its picture, its wave |
@@ -24,6 +25,7 @@
 // dependency for its `default_fonts` feature, which nothing else in the graph turns on.
 // See the note in Cargo.toml, and ADR-0021 for what its absence looks like.
 
+mod bands;
 mod chrome;
 mod diagram;
 mod lab;
@@ -44,6 +46,7 @@ pub(crate) use lab::MIN_SIZE as LAB_MIN_SIZE;
 pub use lab::{create, default_state, LabApp};
 pub use userbank::UserBank;
 
+pub(crate) use bands::{band_meters, BandMeters};
 pub(crate) use chrome::{chrome, measuring, section, title, while_measuring};
 pub(crate) use diagram::{delay_line, Axis, Diagram, Line, Mark};
 pub(crate) use lab::{late_lfo, layout};
@@ -60,9 +63,9 @@ pub(crate) use theme::{tinted, visuals, Tint};
 pub(crate) use tremolo::{trem_bands, trem_lfo};
 pub(crate) use userbank::user_bank_row;
 pub(crate) use widgets::{
-    choice, choice_row, group, knob, knob_cell, knob_enabled, knob_linked, knob_row, knob_switched,
-    knobs, output_mode, picker, pills, preset_menu, quad, steps, toggle, uncaptioned, KnobCell,
-    QuadDial, QuadFit, KNOB_WIDTH,
+    choice, choice_row, group, knob, knob_cell, knob_enabled, knob_from_top, knob_linked, knob_row,
+    knob_switched, knobs, output_mode, picker, pills, preset_menu, quad, steps, toggle,
+    uncaptioned, KnobCell, QuadDial, QuadFit, KNOB_WIDTH,
 };
 
 // Reached only by a front end's own tests, which measure a layout rather than model it.

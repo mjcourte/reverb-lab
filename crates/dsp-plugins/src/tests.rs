@@ -31,6 +31,7 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
     use crate::front::phaser::BitShopPhaser;
     use crate::front::reverb::BitShopReverb;
     use crate::front::ring::BitShopRing;
+    use crate::front::settle::BitShopSettle;
     use crate::front::spring::BitShopSpring;
     use crate::front::tremolo::BitShopTremolo;
 
@@ -48,6 +49,7 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
         <BitShopPhaser as ClapPlugin>::CLAP_ID,
         <BitShopSpring as ClapPlugin>::CLAP_ID,
         <BitShopRing as ClapPlugin>::CLAP_ID,
+        <BitShopSettle as ClapPlugin>::CLAP_ID,
     ];
     let class_ids = [
         <BitShopLab as Vst3Plugin>::VST3_CLASS_ID,
@@ -63,6 +65,7 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
         <BitShopPhaser as Vst3Plugin>::VST3_CLASS_ID,
         <BitShopSpring as Vst3Plugin>::VST3_CLASS_ID,
         <BitShopRing as Vst3Plugin>::VST3_CLASS_ID,
+        <BitShopSettle as Vst3Plugin>::VST3_CLASS_ID,
     ];
     let names = [
         <BitShopLab as Plugin>::NAME,
@@ -78,6 +81,7 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
         <BitShopPhaser as Plugin>::NAME,
         <BitShopSpring as Plugin>::NAME,
         <BitShopRing as Plugin>::NAME,
+        <BitShopSettle as Plugin>::NAME,
     ];
     // This once guarded shrinkage only, against a hardcoded count, and said that
     // nothing could notice a front end exported but missing from these lists because
@@ -126,6 +130,7 @@ macro_rules! for_every_front_end {
             $check::<crate::front::phaser::BitShopPhaser>,
             $check::<crate::front::spring::BitShopSpring>,
             $check::<crate::front::ring::BitShopRing>,
+            $check::<crate::front::settle::BitShopSettle>,
         ];
         assert_eq!(
             checks.len(),
@@ -558,6 +563,7 @@ fn every_control_reads_back_its_own_text() {
             Box::new(front::flutter::FlutterParams::default()),
         ),
         ("ring", Box::new(front::ring::RingParams::default())),
+        ("settle", Box::new(front::settle::SettleParams::default())),
     ];
 
     let mut refused = std::collections::BTreeMap::new();

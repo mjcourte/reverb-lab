@@ -609,6 +609,28 @@ fn a_resonance_outside_the_band_is_left_alone() {
     );
 }
 
+/// A band whose bounds are the wrong way round suppresses nothing at all.
+///
+/// Two dials with no coupling between them, so a player can put Low above High, and the
+/// plugin has to mean something when they do. Every bell is then below one bound or above
+/// the other, the shoulder clamps to zero everywhere, and the whole cascade is skipped.
+/// An empty band is nothing to do, which is the one reading that needs no explaining; the
+/// alternatives are to swap the bounds behind the player's back or to cut on both skirts
+/// at once, and both of those answer a gesture with something nobody asked for.
+#[test]
+fn a_band_with_its_bounds_crossed_is_an_empty_band() {
+    let signal = with_resonance(&noise(3.0, 0x1234_5678), 1_000.0, 20.0, 24.0);
+    for band in [(2_000.0, 500.0), (1_000.0, 1_000.0), (16_000.0, 40.0)] {
+        let cut = cut_at(&signal, &suppress(&signal, 1.0, 0.0, Some(band)), 1_000.0);
+        assert!(
+            cut.abs() < 0.01,
+            "a band of {} to {} Hz cut {cut} dB at 1 kHz",
+            band.0,
+            band.1
+        );
+    }
+}
+
 /// Moving a bound across a resonance opens the cut continuously, with no step at the
 /// edge.
 ///

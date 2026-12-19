@@ -50,7 +50,9 @@ pub use dynamics::compressor::{Compressor, FLUTTER_OCTAVES};
 pub use dynamics::follower::Dynamics;
 pub use dynamics::gate::Gate;
 pub use dynamics::limiter::Limiter;
-pub use dynamics::resonance::{Analysis, ResonanceDetector, Sensitivity, Suppressor};
+pub use dynamics::resonance::{
+    Analysis, ResonanceDetector, Sensitivity, Suppressor, DEPTH_MAX_DB, SPEED_RANGE,
+};
 pub use effects::micropitch::{Micropitch, PitchSetting};
 pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};
 pub use effects::ringmod::{
