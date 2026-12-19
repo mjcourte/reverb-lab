@@ -7,3 +7,4 @@ dumps/
 /.claude/settings.local.json
 dogfoot.txt
 todo.txt
+.DS_Store

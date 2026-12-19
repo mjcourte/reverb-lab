@@ -6,11 +6,17 @@
 
 use nice_plug::context::process::SendEventError;
 use nice_plug::prelude::*;
+use std::cell::Cell;
 use std::sync::Arc;
 
-/// A transport, and nothing to send.
+/// A transport, nothing to send, and the latency the plugin last reported.
+///
+/// A real host compensates by that figure, so it is the one thing a plugin tells this side
+/// that a test can hold it to. Both contexts write it, because a front end may report from
+/// `activate` or from a block.
 struct StubHost {
     transport: Transport,
+    latency: Cell<u32>,
 }
 
 impl<P: Plugin> ActivateContext<P> for StubHost {
@@ -18,7 +24,9 @@ impl<P: Plugin> ActivateContext<P> for StubHost {
         PluginApi::Clap
     }
     fn execute(&self, _task: P::BackgroundTask) {}
-    fn set_latency_samples(&self, _samples: u32) {}
+    fn set_latency_samples(&self, samples: u32) {
+        self.latency.set(samples);
+    }
     fn set_current_voice_capacity(&self, _capacity: u32) {}
 }
 
@@ -40,7 +48,9 @@ impl<P: Plugin> ProcessContext<P> for StubHost {
     ) -> Result<(), (PluginNoteEvent<P>, SendEventError)> {
         Ok(())
     }
-    fn set_latency_samples(&self, _samples: u32) {}
+    fn set_latency_samples(&self, samples: u32) {
+        self.latency.set(samples);
+    }
     fn request_restart(&self) {}
     fn set_current_voice_capacity(&self, _capacity: u32) {}
 }
@@ -126,7 +136,10 @@ impl<P: Plugin + Default> Rig<P> {
             plugin,
             _params: params,
             by_id,
-            host: StubHost { transport },
+            host: StubHost {
+                transport,
+                latency: Cell::new(0),
+            },
             block: StereoBlock::new(max_block),
             sample_rate,
         };
@@ -178,6 +191,15 @@ impl<P: Plugin + Default> Rig<P> {
                 ptr._internal_update_smoother(self.sample_rate, false);
             }
         }
+    }
+
+    /// How many samples of latency the plugin has reported, as a host would compensate for.
+    ///
+    /// Zero until a front end says otherwise, which is the wrapper's own starting figure
+    /// and so the one a host sees from a plugin that never calls it.
+    #[cfg(test)]
+    pub(crate) fn reported_latency(&self) -> u32 {
+        self.host.latency.get()
     }
 
     /// Report this tempo from the next block on. `None` is a host that has none to give.

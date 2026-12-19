@@ -9,6 +9,15 @@ use nice_plug_egui::resizable_window::ResizableWindow;
 use super::metrics::*;
 use super::theme::{self, GROUND, PANEL_FILL, PANEL_SHADOW};
 
+/// What the corner of every window says.
+///
+/// The plugins are GPL-3.0, which entitles whoever holds a binary to its source, and the
+/// repository is where that source is. `Plugin::URL` hands a host the same address, but
+/// only a host that chooses to show it, and this is the copy a player sees whatever their
+/// host does. One string, drawn by [`chrome`], so it cannot be on twelve panels and
+/// missing from the thirteenth.
+const WATERMARK: &str = "\u{a9} 2026 Matt Courtemanche \u{b7} github.com/mjcourte/reverb-lab";
+
 /// A titled group of rows, on a panel of its own.
 ///
 /// The panel is not decoration: the ground has a lot of local contrast and a label drawn
@@ -222,11 +231,35 @@ pub(crate) fn chrome(
                 ui.min_rect().size()
             });
         content.set(inner.inner + egui::Vec2::splat(2.0 * WINDOW_MARGIN as f32));
+
+        watermark(ui);
     });
 
     release_the_keyboard(ui.ctx());
 
     content.get()
+}
+
+/// Paint [`WATERMARK`] into the bottom-left corner of the window.
+///
+/// **Painted and not laid out.** What [`chrome`] returns is what sizes every window, and a
+/// widget added inside the measured frame would grow all thirteen of them by a line. This
+/// writes straight to the painter against the window's own rect, so it costs the layout
+/// nothing and lands in the inset the panels already leave clear.
+///
+/// The **left** of the two bottom corners. `ResizableWindow` paints its drag grip into the
+/// right one after this closure returns, so a mark there is hatched over at its last few
+/// characters. Nothing reaches the left corner: the margin is `WINDOW_MARGIN` on every side
+/// and the mark is smaller than that.
+fn watermark(ui: &egui::Ui) {
+    let rect = ui.ctx().content_rect();
+    ui.painter().text(
+        rect.left_bottom() + egui::vec2(WATERMARK_INSET, -WATERMARK_INSET),
+        egui::Align2::LEFT_BOTTOM,
+        WATERMARK,
+        egui::FontId::proportional(WATERMARK_SIZE),
+        theme::watermark(),
+    );
 }
 
 /// Hand the keyboard back to the host unless a value is actually being typed.

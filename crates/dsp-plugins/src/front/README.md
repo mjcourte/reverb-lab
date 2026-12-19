@@ -152,3 +152,11 @@ So the header carries **Output: Insert or Send**, beside Input. Send writes Mix 
 **No Dry anywhere else**, because Mix at full already silences it: the chain front ends blend `dry * (1 - mix)`, and the engine scales In -> Out by the same factor, so the Lab's In -> Out needs no lock. The Micropitch's blend is the component's own and follows the same law.
 
 **Nine panels, not thirteen.** The reverbs, the delays, the Modulation and the Micropitch are send effects as often as insert effects. A tremolo, a phaser, a ring modulator and a compressor act on the signal itself, and on a send they would be a second copy of the track with the effect on it.
+
+### Every front end reports zero latency, because that is what the chain costs
+
+Zero is not a choice made here, it is what the signal path is. The dry is the raw input, copied and blended against the wet without ever being delayed; the limiter has no lookahead; the ring modulator is deliberately not oversampled; the Mega's block-delayed feedback share is feedback and not a delayed output. Nothing in the suite buffers the signal on its way through, so a host that compensates by nothing is compensating correctly.
+
+`nice-plug` starts its own figure at zero and reports it over both APIs, so a front end that never calls `set_latency_samples` already tells a host the truth. `every_front_end_reports_the_latency_it_has` is what makes that a claim rather than a coincidence: the stub host records what a front end reports and the test holds every one of them at zero through a run with the parameters moving.
+
+**Lookahead, an FFT stage or oversampling ends this.** Whoever adds one reports the figure, and the test is where they will find out they have to.
