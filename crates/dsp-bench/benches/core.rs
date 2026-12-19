@@ -9,7 +9,7 @@ use dsp_core::instrument::engine::BUTTERWORTH_Q;
 use dsp_core::{
     Analysis, Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics, Engine, Fdn,
     Gate, GateSettings, Levels, Limiter, Loudness, ResonanceDetector, Sensitivity, Settings,
-    StereoDelay, StereoProcessor, TankAmps, Tap, MAX_TAPS,
+    StereoDelay, StereoProcessor, Suppressor, TankAmps, Tap, MAX_TAPS,
 };
 use std::hint::black_box;
 
@@ -392,6 +392,76 @@ fn resonance(c: &mut Criterion) {
     group.finish();
 }
 
+/// The detector and suppressor together, because the suppressor cannot run without one.
+///
+/// The scratch pair is here rather than in the closure: the contract forbids allocating
+/// in `process`, and a bench that allocated a block each iteration would be timing the
+/// allocator.
+struct Acting {
+    detector: ResonanceDetector,
+    suppressor: Suppressor,
+    left: Vec<f32>,
+    right: Vec<f32>,
+}
+
+impl Acting {
+    fn new(band: (f32, f32), threshold_db: f32) -> Self {
+        let dials = Sensitivity {
+            threshold_db,
+            ..Sensitivity::default()
+        };
+        let detector = ResonanceDetector::new(Analysis::default(), dials, SAMPLE_RATE);
+        let mut suppressor = Suppressor::new(&detector, SAMPLE_RATE);
+        suppressor.set_amount(1.0);
+        suppressor.set_band(band);
+        Self {
+            detector,
+            suppressor,
+            left: vec![0.0; BLOCK],
+            right: vec![0.0; BLOCK],
+        }
+    }
+
+    fn step(&mut self, l: &[f32], r: &[f32]) {
+        self.left.copy_from_slice(l);
+        self.right.copy_from_slice(r);
+        self.detector.process(l, r);
+        self.suppressor.drive(&self.detector, l.len());
+        self.suppressor.process(&mut self.left, &mut self.right);
+    }
+}
+
+/// What acting costs on top of looking.
+///
+/// Flat noise flags nothing at the default threshold, so the first row is the price of a
+/// suppressor that has found nothing, which is the price most of the time. The rest drop
+/// the threshold far enough that every bin in the band flags, which puts every bell in
+/// that band in the cascade: the worst case, and the one a real-time budget has to be
+/// built against.
+fn suppress(c: &mut Criterion) {
+    let mut group = c.benchmark_group("resonance/suppress");
+    let full = Analysis::default().span_hz;
+    for (name, band, threshold) in [
+        ("resting, nothing found", full, 6.0f32),
+        ("every bell live, 40..16k", full, -60.0),
+        ("every bell live, 150..350", (150.0f32, 350.0f32), -60.0),
+        ("every bell live, 2k..8k", (2_000.0, 8_000.0), -60.0),
+    ] {
+        row(
+            &mut group,
+            name,
+            BLOCK,
+            Signal::Noise,
+            move || Acting::new(band, threshold),
+            |p, l, r| {
+                p.step(l, r);
+                black_box(p.suppressor.cut_db());
+            },
+        );
+    }
+    group.finish();
+}
+
 fn main() {
     // The caller's job at the boundary, which here is this function.
     let _denormals = DenormalGuard::new();
@@ -401,5 +471,6 @@ fn main() {
     stages(&mut c);
     engine(&mut c);
     resonance(&mut c);
+    suppress(&mut c);
     c.final_summary();
 }

@@ -65,3 +65,5 @@ The chain's low-pass and high-pass are visible as expected: 5.4 to 5.8 kHz and 7
 ## What it suggests
 
 A single band across 150 to 350 Hz cannot tell 182 Hz from 297 Hz, and here the two want opposite treatment. That is a reason to prefer a per-bin suppressor over a one-band multiband when the dynamic half is built. It is a reason and not a decision; the decision is not taken and does not belong in this file.
+
+**Followed up by** [the suppressor finds what the DI said it would](2026-12-19-the-suppressor-finds-what-the-di-said-it-would.md), which puts the same take through the acting half and finds it concentrating 86 % of its work in the bells that bracket 168 to 212 Hz, from the rig recording alone.

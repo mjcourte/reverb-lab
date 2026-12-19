@@ -1,8 +1,10 @@
-//! What the detector must do, asked from outside it.
+//! What the two halves must do, asked from outside them.
 //!
-//! Every test here drives signals through [`ResonanceDetector::process_mono`] and reads
-//! the figures it gives out. None of them reaches into a stage, because the stages are
-//! where the next change will be and the envelope is what has to keep holding.
+//! The deciding half is driven through [`ResonanceDetector::process_mono`] and read from
+//! the figures it gives out; the acting half is driven through both and read from **the
+//! sound that came out**, never from a gain it reported, because what a suppressor has to
+//! do is change a signal. None of them reaches into a stage, because the stages are where
+//! the next change will be and the envelope is what has to keep holding.
 //!
 //! The signals are built here rather than borrowed, a test owning its table (ADR-0018).
 //! A resonance is noise through a high-Q peak rather than a tone in noise, because a tone
@@ -10,6 +12,7 @@
 //! band of noise that rings.
 
 use super::detector::{Analysis, ResonanceDetector, Sensitivity};
+use super::suppressor::Suppressor;
 use crate::primitives::magnitude::Biquad;
 
 const SR: f32 = 48_000.0;
@@ -456,4 +459,261 @@ fn a_reset_detector_reports_no_resonance() {
     d.reset();
     assert!(d.strongest().is_none(), "a reset left {:?}", d.strongest());
     assert!(d.prominence_db().iter().all(|&db| db == 0.0));
+}
+
+// The acting half. Every test below reads the signal that came out rather than a gain the
+// suppressor reported, because what a suppressor must do is change a sound.
+
+/// A signal through the detector and the suppressor together, block by block.
+///
+/// The wiring a caller has to get right, written once: analyse, drive from what was just
+/// analysed, then cut. Band `None` leaves it open across the whole span.
+fn suppress(signal: &[f32], amount: f32, speed: f32, band: Option<(f32, f32)>) -> Vec<f32> {
+    let mut d = ResonanceDetector::new(Analysis::default(), Sensitivity::default(), SR);
+    let mut s = Suppressor::new(&d, SR);
+    s.set_amount(amount);
+    s.set_speed(speed);
+    if let Some(band) = band {
+        s.set_band(band);
+    }
+    let mut out = Vec::with_capacity(signal.len());
+    for block in signal.chunks(BLOCK) {
+        let mut work = block.to_vec();
+        d.process_mono(block);
+        s.drive(&d, block.len());
+        s.process_mono(&mut work);
+        out.extend_from_slice(&work);
+    }
+    out
+}
+
+/// The level of one band of a signal, in decibels, over its second half.
+///
+/// The first half is thrown away because the detector has to hear a resonance before the
+/// suppressor can act on it, so the start of any take here is the untreated sound.
+fn band_db(signal: &[f32], hz: f32) -> f32 {
+    let mut bp = Biquad::bandpass(hz, 12.0, SR);
+    let mut sum = 0.0f64;
+    let mut count = 0usize;
+    for (k, &x) in signal.iter().enumerate() {
+        let y = bp.process(x);
+        if k >= signal.len() / 2 {
+            sum += f64::from(y) * f64::from(y);
+            count += 1;
+        }
+    }
+    crate::util::lin_to_db((sum / count.max(1) as f64).sqrt() as f32)
+}
+
+/// How many decibels came out of one band, between a take and the same take suppressed.
+fn cut_at(signal: &[f32], out: &[f32], hz: f32) -> f32 {
+    band_db(signal, hz) - band_db(out, hz)
+}
+
+/// Amount at zero hands back the samples it was given, bit for bit.
+///
+/// Not "near enough": a plugin at rest has to be absent from the signal path. A flat bell
+/// is not enough to get there, because a cascade of flat bells still rounds
+/// (`primitives/magnitude.rs`), so the cascade is bypassed outright and this is what says
+/// so.
+#[test]
+fn at_amount_zero_the_suppressor_returns_the_signal_it_was_given() {
+    let signal = with_resonance(&noise(1.0, 0x1234_5678), 1_000.0, 20.0, 24.0);
+    let out = suppress(&signal, 0.0, 0.0, None);
+    assert_eq!(out.len(), signal.len());
+    for (k, (&a, &b)) in signal.iter().zip(&out).enumerate() {
+        assert_eq!(a, b, "sample {k} came back as {b} instead of {a}");
+    }
+}
+
+/// A resonance is cut, and a higher Amount cuts more of it.
+///
+/// The claim the whole macro rests on. Monotonic rather than hitting a figure, because
+/// what the dial promises is "more", and the decibels it comes to are a measurement that
+/// `README.md` carries rather than a target to assert.
+#[test]
+fn a_resonance_is_cut_and_a_higher_amount_cuts_more_of_it() {
+    let signal = with_resonance(&noise(3.0, 0x1234_5678), 1_000.0, 20.0, 24.0);
+    let mut seen = Vec::new();
+    for &amount in &[0.25f32, 0.5, 0.75, 1.0] {
+        seen.push(cut_at(
+            &signal,
+            &suppress(&signal, amount, 0.0, None),
+            1_000.0,
+        ));
+    }
+    assert!(
+        seen[0] > 1.0,
+        "a quarter of the way up it cut {} dB",
+        seen[0]
+    );
+    for pair in seen.windows(2) {
+        assert!(
+            pair[1] > pair[0] + 0.2,
+            "the cut did not deepen with amount: {seen:?} dB"
+        );
+    }
+    // And at the top of the dial it takes nearly all of a 24 dB resonance out. This is
+    // the figure that pins the max-over-bins rule in `drive`: averaging the flagged bins
+    // inside a bell instead reaches 16.9 dB here, and every other test in this file
+    // passes either way.
+    let deepest = seen.last().copied().unwrap_or(0.0);
+    assert!(
+        deepest > 20.0,
+        "amount at the top cut only {deepest} dB of a 24 dB resonance"
+    );
+}
+
+/// Flat noise comes through a working suppressor very nearly untouched.
+///
+/// The specificity claim, and the one that decides whether the thing is usable: a
+/// detector that finds nothing must leave a signal alone, so a mix with no resonance in
+/// it should not be able to tell the plugin is there. Measured across the spectrum and
+/// not at one frequency, because a cascade that cut nothing at 1 kHz and 2 dB at 8 kHz
+/// would pass a narrower test.
+#[test]
+fn flat_noise_comes_through_a_mid_amount_untouched() {
+    for seed in [0x1234_5678u32, 0x90ab_cdef, 0x0bad_f00d] {
+        let signal = noise(3.0, seed);
+        let out = suppress(&signal, 0.5, 0.0, None);
+        for &hz in &[80.0f32, 250.0, 1_000.0, 4_000.0, 12_000.0] {
+            let moved = cut_at(&signal, &out, hz).abs();
+            assert!(moved < 0.5, "flat noise moved {moved} dB at {hz} Hz");
+        }
+    }
+}
+
+/// A resonance outside the band is left where it is, and the same one inside is cut.
+///
+/// Both halves in one test, because "it did nothing" passes the first half on its own.
+#[test]
+fn a_resonance_outside_the_band_is_left_alone() {
+    let signal = with_resonance(&noise(3.0, 0x1234_5678), 1_000.0, 20.0, 24.0);
+    let outside = cut_at(
+        &signal,
+        &suppress(&signal, 1.0, 0.0, Some((100.0, 300.0))),
+        1_000.0,
+    );
+    let inside = cut_at(
+        &signal,
+        &suppress(&signal, 1.0, 0.0, Some((500.0, 2_000.0))),
+        1_000.0,
+    );
+    assert!(
+        outside.abs() < 0.5,
+        "a band of 100 to 300 Hz cut {outside} dB at 1 kHz"
+    );
+    assert!(
+        inside > 3.0,
+        "a band of 500 Hz to 2 kHz cut only {inside} dB at 1 kHz"
+    );
+}
+
+/// Moving a bound across a resonance opens the cut continuously, with no step at the
+/// edge.
+///
+/// What the raised-cosine shoulder is for. The detector's own focus band is a hard edge
+/// on the verdict, so a bound built on that would hand full depth to a bell just inside
+/// it and none to its neighbour, and a player dragging the dial would hear the sound jump
+/// rather than open.
+///
+/// The claim is continuity, so it is tested the way continuity is: **refining the sweep
+/// shrinks the largest single step in proportion.** A bound on the step at one resolution
+/// would say nothing, because the shoulder is only one auditory bandwidth wide, which is
+/// 29 Hz at 1 kHz, and any sweep coarser than that shows a jump however smooth the
+/// shoulder underneath it is. A hard edge keeps its full-depth jump at every resolution
+/// and fails here; this does not.
+#[test]
+fn moving_a_bound_across_a_resonance_opens_the_cut_without_a_step() {
+    let signal = with_resonance(&noise(3.0, 0x1234_5678), 1_000.0, 20.0, 24.0);
+    // From under the resonance to clear of it. A Q of 20 at 1 kHz is 50 Hz wide, which
+    // is two bells either side of the centre, so the cut is not at full depth until the
+    // bound is clear of the outermost of them: measured, about 190 Hz above.
+    let (from, to) = (880.0f32, 1_280.0);
+    let largest_step = |steps: usize| {
+        let seen: Vec<f32> = (0..=steps)
+            .map(|k| {
+                let high = from + (to - from) * k as f32 / steps as f32;
+                cut_at(
+                    &signal,
+                    &suppress(&signal, 1.0, 0.0, Some((200.0, high))),
+                    1_000.0,
+                )
+            })
+            .collect();
+        let step = seen
+            .windows(2)
+            .map(|p| (p[1] - p[0]).abs())
+            .fold(0.0f32, f32::max);
+        (step, seen)
+    };
+
+    let (coarse, walk) = largest_step(4);
+    let (fine, _) = largest_step(16);
+    let depth = walk.last().copied().unwrap_or(0.0);
+    assert!(
+        walk[0].abs() < 0.5 && depth > 3.0,
+        "the sweep did not cross the shoulder: {walk:?} dB"
+    );
+    assert!(
+        fine < coarse * 0.6,
+        "refining the sweep fourfold moved the largest step only from {coarse} to {fine} dB, \
+         so the bound is a step and not a shoulder"
+    );
+}
+
+/// A band's gain cannot move faster than that band rings, however fast it is asked to.
+///
+/// The time law. Asked for its quickest setting, Amount at the top and Speed at the top,
+/// a bell still takes about a ring time to reach depth, and a ring time falls with
+/// frequency, so the high bands really are faster. The detector's persistence is turned
+/// down to a millisecond here so that what is being measured is the suppressor's floor
+/// and not the detector's hold.
+#[test]
+fn a_bells_gain_cannot_move_faster_than_its_band_rings() {
+    let mut seen = Vec::new();
+    for &hz in &[200.0f32, 1_000.0, 8_000.0] {
+        let dials = Sensitivity {
+            persistence_secs: 0.001,
+            ..Sensitivity::default()
+        };
+        let signal = with_resonance(&noise(1.0, 0x1234_5678), hz, 20.0, 24.0);
+        let mut d = ResonanceDetector::new(Analysis::default(), dials, SR);
+        let mut s = Suppressor::new(&d, SR);
+        s.set_amount(1.0);
+        s.set_speed(1.0);
+
+        let bell = s
+            .centres()
+            .iter()
+            .enumerate()
+            .min_by(|a, b| (a.1 / hz).ln().abs().total_cmp(&(b.1 / hz).ln().abs()))
+            .map(|(k, _)| k)
+            .unwrap_or(0);
+        let mut blocks = 0usize;
+        for block in signal.chunks(BLOCK) {
+            let mut work = block.to_vec();
+            d.process_mono(block);
+            s.drive(&d, block.len());
+            s.process_mono(&mut work);
+            blocks += 1;
+            if s.cut_db()[bell] < -0.5 * s.depth_db() {
+                break;
+            }
+        }
+        seen.push(blocks as f32 * BLOCK as f32 / SR);
+    }
+    // The ring time of a detector bin falls with frequency, so each band is quicker than
+    // the one below it.
+    for pair in seen.windows(2) {
+        assert!(
+            pair[1] < pair[0],
+            "a higher band was not quicker to reach depth: {seen:?} seconds"
+        );
+    }
+    assert!(
+        seen[0] > 0.02,
+        "the 200 Hz band reached half depth in {} s, faster than it can be measured",
+        seen[0]
+    );
 }
