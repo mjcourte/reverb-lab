@@ -35,7 +35,7 @@ The version is the one in [`crates/dsp-plugins/Cargo.toml`](../crates/dsp-plugin
    ```
 
    This refuses a tree with uncommitted changes, builds the release bundles for the machine it runs on, and writes `target/package/BitShop-<version>-<platform>.zip` with both formats, the install notes for that platform, the GPL and the notices of every dependency. It prints the commit it built. The platform is `windows-x86_64` or `macos-universal`, and on macOS it also refuses a binary that does not hold both architectures.
-4. **Validate what was packaged**, with [pluginval](https://github.com/Tracktion/pluginval/releases) for the VST3 and [clap-validator](https://github.com/free-audio/clap-validator/releases) for the CLAP. Both ship macOS builds. Their executables go in `validators/`, which is gitignored.
+4. **Validate what was packaged**, with [pluginval](https://github.com/Tracktion/pluginval/releases) for the VST3 and [clap-validator](https://github.com/free-audio/clap-validator/releases) for the CLAP. Both ship macOS builds. Their executables go in `validators/`, which is gitignored. pluginval ships as an `.app` there, and its binary has to stay inside the bundle, a copy taken out of it being killed on sight for a signature that no longer matches; a symlink in `validators/` is what makes the command below read the same on both platforms.
 
    ```sh
    validators/pluginval --strictness-level 5 --skip-gui-tests --validate target/package/BitShop-<version>-<platform>/BitShop.vst3
