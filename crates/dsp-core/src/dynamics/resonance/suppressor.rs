@@ -7,10 +7,12 @@ use crate::primitives::magnitude::{bandwidth_q, Biquad};
 
 /// The deepest cut Amount reaches, in decibels.
 ///
-/// Past useful on purpose. Amount at its top is meant to be an unnatural sound rather
-/// than a loud one, so that the useful part of the dial is somewhere in the middle with
-/// room on both sides of it.
-pub const DEPTH_MAX_DB: f32 = 24.0;
+/// Chosen so that the whole dial does something. The band goes on getting flatter right
+/// to the top, by about the same amount per step; at twice this the effect was four
+/// fifths spent by Amount 0.6 and the rest of the travel only deepened a cut nobody
+/// could hear deepen. `README.md` has both sweeps. What it gives up is headroom: a
+/// resonance needing more than this wants a second instance, not a hotter dial.
+pub const DEPTH_MAX_DB: f32 = 12.0;
 
 /// How far past the threshold a band must stand for its cut to reach full depth, in
 /// decibels.

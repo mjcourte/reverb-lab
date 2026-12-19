@@ -12,7 +12,7 @@ Every figure the suppressor runs on is derived. The bell centres come from the E
 
 The two dials are independent, so Low can be put above High. That is an empty band and the plugin does nothing: every bell falls outside one bound or the other, every weight clamps to zero, and the cascade is skipped. Swapping the bounds behind the player's back, or cutting on both skirts at once, would each answer the gesture with something nobody asked for.
 
-**Amount** opens depth and shortens the time constants together, from nothing at all to deliberately unnatural. Zero is a hard bypass rather than a run of flat bells: a unity bell is pass-through in the design equations and still accumulates rounding, worst where the poles crowd DC, which `a_flat_bell_leaves_a_rounding_floor_that_does_not_grow` measures. **Speed** is a trim over the top, neutral at centre, scaling both times and touching depth not at all. It reads as the factor it multiplies by, so `0.25x` is four times faster, and it cannot push either time below the band's own ring time whatever it asks for.
+**Amount** opens depth and shortens the time constants together, from nothing at all to the depth ceiling, which is set so that the whole sweep is worth turning rather than so that the top of it is unusable. Zero is a hard bypass rather than a run of flat bells: a unity bell is pass-through in the design equations and still accumulates rounding, worst where the poles crowd DC, which `a_flat_bell_leaves_a_rounding_floor_that_does_not_grow` measures. **Speed** is a trim over the top, neutral at centre, scaling both times and touching depth not at all. It reads as the factor it multiplies by, so `0.25x` is four times faster, and it cannot push either time below the band's own ring time whatever it asks for.
 
 ## The dials say what they take away
 
@@ -20,6 +20,6 @@ The two dials are independent, so Low can be put above High. That is an empty ba
 
 ## Reduction
 
-One bar a band, hanging from the top, on a log frequency axis with the acting band shaded behind. The suppressor's whole claim is that it moves a few bands and leaves the rest, so a single reduction figure would be the average of exactly the thing the plugin exists to avoid doing: forty bells, one of them cutting hard, reads as a gentle shelf. The strip is a prototype for the spectrum display that belongs here, which is filed as mjcourte/reverb-lab#137.
+One bar a band, hanging from the top, on a log frequency axis with the acting band shaded behind. The strip runs from the depth ceiling to zero, so it is full scale exactly when the dial is. The suppressor's whole claim is that it moves a few bands and leaves the rest, so a single reduction figure would be the average of exactly the thing the plugin exists to avoid doing: forty bells, one of them cutting hard, reads as a gentle shelf. The strip is a prototype for the spectrum display that belongs here, which is filed as mjcourte/reverb-lab#137.
 
 **Balance** sits on the output, beside the one knob that cannot move it. Detection is on the mono sum and the cut is linked, for the gate's reason: one channel cut and not the other lurches the image. So a reading off centre here is the material's asymmetry, never the suppressor's.

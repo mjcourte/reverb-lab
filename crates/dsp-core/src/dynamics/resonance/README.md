@@ -205,14 +205,18 @@ Fixed centres, and that is the decision. A handful of bells chasing the flagged 
 
 The bins are finer than the bells by the detector's sharpness, so a bell holds three of them at the default. Taking the maximum prominence over the flagged ones, and not their mean, is worth measuring because it is the kind of choice that usually is not:
 
-| resonance | cut at full Amount, max | the same, mean |
-| --- | --- | --- |
-| 24 dB at Q 20 | 22.5 dB | 16.9 dB |
-| 24 dB at Q 60 | 23.4 dB | 23.0 dB |
-| 24 dB at Q 150 | 20.0 dB | 15.5 dB |
-| 12 dB at Q 20 | 6.8 dB | 3.0 dB |
+From `--bin suppress --resonance-q`, cut at full Amount:
 
-So it is worth 3 to 6 dB on a strong resonance and more than doubles the cut on a shallow one, and the Q 60 row says why: a resonance that happens to sit inside a single bin reads the same either way, and everything broader or narrower than that spreads across bins at uneven prominence, which a mean dilutes against the quiet ones. **Every other test in the folder passes under either rule**, which is the reason the figure is here: without it the decision rested on nothing.
+| resonance | max | mean |
+| --- | --- | --- |
+| 24 dB at Q 20 | 12.1 dB | 9.3 dB |
+| 24 dB at Q 60 | 13.0 dB | 12.5 dB |
+| 24 dB at Q 150 | 11.8 dB | 9.3 dB |
+| 12 dB at Q 20 | 3.2 dB | 1.1 dB |
+| 12 dB at Q 60 | 1.5 dB | 1.5 dB |
+| 12 dB at Q 150 | 0.3 dB | 0.3 dB |
+
+So it is worth about 3 dB on a strong resonance and nearly triples the cut on a shallow one. The Q 60 rows say why, and the Q 150 row at 12 dB says where it stops mattering: a resonance that sits inside a single bin reads the same either way, and so does one shallow enough that a single bin is all that clears the threshold. Everything else spreads across bins at uneven prominence, which a mean dilutes against the quiet ones. **Every other test in the folder passes under either rule**, which is the reason the figures are here: without them the decision rested on nothing.
 
 ### Amount at zero is a bypass, not a flat cascade
 
@@ -233,15 +237,17 @@ From `--bin suppress`, a Q 20 resonance in noise at 1 kHz, band 500 Hz to 2 kHz.
 | Amount | depth | cut, 24 dB resonance | worst after | cut, 12 dB resonance | worst after |
 | --- | --- | --- | --- | --- | --- |
 | 0.0 | 0 dB | 0.00 dB | 13.43 dB | 0.00 dB | 8.49 dB |
-| 0.2 | 4.8 | 5.12 | 10.39 | 1.63 | 7.14 |
-| 0.4 | 9.6 | 10.01 | 7.45 | 2.99 | 6.06 |
-| 0.6 | 14.4 | 14.56 | 5.22 | 4.09 | 5.22 |
-| 0.8 | 19.2 | 18.62 | 3.54 | 4.97 | 4.83 |
-| 1.0 | 24.0 | 22.20 | 2.84 | 5.72 | 4.46 |
+| 0.2 | 2.4 | 2.58 | 11.93 | 0.83 | 7.81 |
+| 0.4 | 4.8 | 5.09 | 10.37 | 1.55 | 7.16 |
+| 0.6 | 7.2 | 7.54 | 8.90 | 2.17 | 6.63 |
+| 0.8 | 9.6 | 9.89 | 7.45 | 2.70 | 6.19 |
+| 1.0 | 12.0 | 12.14 | 6.27 | 3.17 | 5.81 |
 
-The two columns are the knee. A 24 dB resonance reads far enough past the threshold to hold the knee wide open, so its cut *is* the depth and nothing else; a 12 dB one sits inside the knee and the dial's shape is visible, 5.7 dB of cut for 24 dB of depth at the top. The mean prominence in the band, not shown, falls from 1.75 dB to 0.79 dB and is almost all spent by Amount 0.4.
+The two columns are the knee. A 24 dB resonance reads far enough past the threshold to hold the knee wide open, so its cut *is* the depth and nothing else; a 12 dB one sits inside the knee and the dial's shape is visible, 3.2 dB of cut for 12 dB of depth at the top. The mean prominence in the band, not shown, falls from 1.75 dB to 0.99 dB.
 
-**Amount is deliberately longer than it is useful.** The top of it is an unnatural sound rather than a wrong one, and the measurement says where the useful part ends: past about 0.6 the cut keeps deepening and the band stops getting any flatter.
+**Every part of the dial is worth about the same.** The band keeps getting flatter all the way to the top: the worst prominence falls by 1.5, 1.6, 1.5, 1.5 and 1.2 dB across the five steps, so there is no setting past which turning it up buys nothing. That is what the ceiling buys and it is the whole reason for the figure. A ceiling of 24 dB measured here first, and it spent four fifths of the effect by Amount 0.6: the last third of the travel deepened the cut and left the band no flatter, which is a third of a dial that does nothing a player can hear.
+
+The cost is headroom. There is now no reserve above what is useful, so a resonance that needs more than 12 dB cannot be fully taken out in one pass, and the answer to one is a second instance rather than a hotter dial.
 
 ### What it costs, and why resting is free
 

@@ -12,7 +12,7 @@
 //! band of noise that rings.
 
 use super::detector::{Analysis, ResonanceDetector, Sensitivity};
-use super::suppressor::Suppressor;
+use super::suppressor::{Suppressor, DEPTH_MAX_DB};
 use crate::primitives::magnitude::Biquad;
 
 const SR: f32 = 48_000.0;
@@ -553,14 +553,17 @@ fn a_resonance_is_cut_and_a_higher_amount_cuts_more_of_it() {
             "the cut did not deepen with amount: {seen:?} dB"
         );
     }
-    // And at the top of the dial it takes nearly all of a 24 dB resonance out. This is
-    // the figure that pins the max-over-bins rule in `drive`: averaging the flagged bins
-    // inside a bell instead reaches 16.9 dB here, and every other test in this file
-    // passes either way.
+    // And at the top of the dial the cut is the depth ceiling, because a resonance this
+    // far past the threshold holds the knee wide open. Written against the ceiling so
+    // that moving it moves the test with it.
+    //
+    // This is also the figure that pins the max-over-bins rule in `drive`: averaging the
+    // flagged bins inside a bell instead of taking the deepest falls short of the
+    // ceiling, and every other test in this file passes either way.
     let deepest = seen.last().copied().unwrap_or(0.0);
     assert!(
-        deepest > 20.0,
-        "amount at the top cut only {deepest} dB of a 24 dB resonance"
+        deepest > DEPTH_MAX_DB - 1.0,
+        "amount at the top cut {deepest} dB against a ceiling of {DEPTH_MAX_DB}"
     );
 }
 

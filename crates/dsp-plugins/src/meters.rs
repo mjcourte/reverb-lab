@@ -31,7 +31,7 @@
 //! and they sit here for the same reason.
 
 use dsp_core::util::db_to_lin;
-use dsp_core::Loudness;
+use dsp_core::{Loudness, DEPTH_MAX_DB};
 use nice_plug::prelude::Buffer;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -254,6 +254,11 @@ impl Bands {
     /// Deepens at once and recovers by the elapsed time, which is [`Pair`]'s ballistics
     /// per band and for its reason: a cut that lasted one block is a cut that happened,
     /// and a bar that averaged it away would be hiding the thing being metered.
+    /// Take a block's cuts, one a band, and hold each against its recovery.
+    ///
+    /// The floor is the suppressor's own depth ceiling rather than the compressors'
+    /// `GR_FLOOR_DB`, so the strip is full scale when the dial is and stays that way if
+    /// the ceiling moves. A reading can never be deeper than the dial can ask for.
     pub fn feed(&self, cut_db: &[f32], frames: usize, sample_rate: f32) {
         let seconds = if sample_rate > 0.0 {
             frames as f32 / sample_rate
@@ -264,7 +269,7 @@ impl Bands {
         for (slot, &cut) in self.cut_db.iter().take(n).zip(cut_db) {
             let held = f32::from_bits(slot.load(Ordering::Relaxed));
             let recovered = held + RECOVER_DB_PER_SEC * seconds;
-            let shown = cut.min(0.0).min(recovered.min(0.0)).max(GR_FLOOR_DB);
+            let shown = cut.min(0.0).min(recovered.min(0.0)).max(-DEPTH_MAX_DB);
             slot.store(shown.to_bits(), Ordering::Relaxed);
         }
     }

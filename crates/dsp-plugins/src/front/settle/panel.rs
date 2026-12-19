@@ -7,7 +7,8 @@ use crate::editor::{
     band_meters, chrome, group, knob, knob_from_top, knob_row, knobs, meter, preset_menu,
     section_row, title, user_bank_row, BandMeters, MeterOrigin, UserBank, PRESET_MENU_NARROW,
 };
-use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, MAX_CUT_BANDS};
+use crate::meters::{BALANCE_RANGE_DB, MAX_CUT_BANDS};
+use dsp_core::DEPTH_MAX_DB;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -159,7 +160,7 @@ pub fn panel(
                     &BandMeters {
                         label: "Cut per band",
                         bands: &bands[..live],
-                        window: (GR_FLOOR_DB, 0.0),
+                        window: (-DEPTH_MAX_DB, 0.0),
                         acting_hz: (p.low.value(), p.high.value()),
                         width: STRIP_WIDTH,
                     },

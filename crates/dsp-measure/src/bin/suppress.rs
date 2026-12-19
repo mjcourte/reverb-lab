@@ -177,8 +177,8 @@ fn band_db(signal: &[f32], hz: f32, rate: f32) -> f32 {
 /// Run at two depths on purpose. A 24 dB resonance reads far enough past the threshold to
 /// hold the knee wide open, so the cut there is the depth and nothing else; a 12 dB one
 /// sits inside the knee, which is where the dial's shape is actually visible.
-fn sweep_table(analysis: Analysis, dials: Sensitivity, gain: f32) {
-    let (hz, q) = (1_000.0f32, 20.0f32);
+fn sweep_table(analysis: Analysis, dials: Sensitivity, gain: f32, q: f32) {
+    let hz = 1_000.0f32;
     let signal = with_resonance(&noise(SECS, 0x1234_5678, SR), hz, q, gain, SR);
     let band = (hz / 2.0, hz * 2.0);
     let before = band_db(&signal, hz, SR);
@@ -340,6 +340,10 @@ struct Args {
     out_dir: String,
     out_wav: Option<String>,
     csv: Option<String>,
+    /// The Q of the synthetic resonance the sweep table is run against. A resonance
+    /// narrower or wider than one detector bin spreads across bins unevenly, which is
+    /// what the max-over-bins rule is judged on.
+    resonance_q: f32,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -351,6 +355,7 @@ fn parse_args() -> Result<Args, String> {
         speed: 0.0,
         band: None,
         window: (0.0, 0.0),
+        resonance_q: 20.0,
         out_dir: "out".into(),
         out_wav: None,
         csv: None,
@@ -365,7 +370,7 @@ fn parse_args() -> Result<Args, String> {
                  \x20               [--amount X] [--speed X] [--low HZ] [--high HZ]\n\
                  \x20               [--sharpness X] [--order N] [--span-erb X]\n\
                  \x20               [--threshold DB] [--persistence SECS]\n\
-                 \x20               [--start SECS] [--length SECS]\n\n\
+                 \x20               [--start SECS] [--length SECS] [--resonance-q X]\n\n\
                  --low and --high are the band acted on, not the span analysed.\n\
                  With no --wav it runs the sweep and cost tables."
             );
@@ -392,6 +397,7 @@ fn parse_args() -> Result<Args, String> {
                 args.band = Some(band);
             }
             "--sharpness" => args.analysis.sharpness = num(val)?,
+            "--resonance-q" => args.resonance_q = num(val)?,
             "--order" => {
                 args.analysis.order = val.parse::<usize>().map_err(|e| format!("{key}: {e}"))?
             }
@@ -434,7 +440,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         args.dials.threshold_db, args.dials.persistence_secs, args.analysis.sharpness
     );
     for gain in [24.0, 12.0] {
-        sweep_table(args.analysis, args.dials, gain);
+        sweep_table(args.analysis, args.dials, gain, args.resonance_q);
     }
     println!(
         "\n  `mean` is what a second detector reads inside the band afterwards, and it is\n  \

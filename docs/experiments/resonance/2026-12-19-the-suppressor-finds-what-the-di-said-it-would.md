@@ -65,3 +65,7 @@ The reason is in the last column, which *falls* as Amount rises. What is promine
 ## What came out of it
 
 Asking whether a bell at the top of the span was the width it claimed found that it was not, by 67 % at 16 kHz against this take's 44.1 kHz rate. That became a decision rather than an observation and has moved to `crates/dsp-core/src/dynamics/resonance/README.md`, with the two rejected answers to it, oversampling and band limiting, in the `DEAD-ENDS.md` beside it.
+
+## What has moved since
+
+Every figure above was taken with the depth ceiling at 24 dB. It is 12 dB now, because a sweep at 24 spent four fifths of its effect by Amount 0.6 and left the rest of the dial doing nothing a player could hear. Re-run against the same two minutes of the same take at full Amount, the worst prominence falls 10.22 to 8.81 dB rather than to 8.37, and the share of the work in the two bells bracketing the DI's band is 87 % rather than 86 %. The reading this note was written to get is unchanged; only how deep the dial can go is. `crates/dsp-core/src/dynamics/resonance/README.md` carries the current sweeps.
