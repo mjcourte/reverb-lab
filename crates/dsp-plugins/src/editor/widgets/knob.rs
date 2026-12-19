@@ -97,6 +97,33 @@ const QUAD_GAP: f32 = 4.0;
 /// miniaturised control read as a blob.
 const QUAD_TRACK: f32 = 2.5;
 
+/// Where a dial's lit arc grows from, and whether the origin is marked.
+///
+/// Three cases and not a number, because the tick belongs to one of them. A signed range
+/// marks its zero, so a dial sitting at zero shows where zero is even with no arc; the
+/// other two origins are the ends of the travel, where a tick would be marking the stop
+/// the track already ends at.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum ArcOrigin {
+    /// From the low end, which is what most dials do.
+    Low,
+    /// From the high end: the arc is the part the dial has **taken away**.
+    High,
+    /// From a value inside the travel, marked with a tick.
+    Marked(f32),
+}
+
+impl ArcOrigin {
+    /// Where the arc starts, as a share of the travel.
+    fn from(self) -> f32 {
+        match self {
+            ArcOrigin::Low => 0.0,
+            ArcOrigin::High => 1.0,
+            ArcOrigin::Marked(at) => at,
+        }
+    }
+}
+
 /// What a dial needs of a parameter beyond [`Param`]: where its arc grows from.
 ///
 /// A trait because `Param` cannot say what its plain value is, so a generic dial has no way
@@ -181,6 +208,8 @@ pub(crate) struct KnobCell<'a> {
     enabled: bool,
     /// The switch in the dial's upper-left corner.
     switch: Option<&'a BoolParam>,
+    /// Where the arc grows from, when the parameter's own answer is not the one wanted.
+    origin: Option<ArcOrigin>,
 }
 
 impl<'a> KnobCell<'a> {
@@ -192,6 +221,7 @@ impl<'a> KnobCell<'a> {
             value: true,
             enabled: true,
             switch: None,
+            origin: None,
         }
     }
 
@@ -209,6 +239,18 @@ impl<'a> KnobCell<'a> {
 
     pub(crate) fn ends(self, ends: bool) -> Self {
         KnobCell { ends, ..self }
+    }
+
+    /// Grow the arc from the high end, so it draws what the dial has taken away.
+    ///
+    /// For an upper bound, where lighting from the low end would draw the part that is
+    /// *kept* while the dial beside it draws the part that is *dropped*, and the pair
+    /// would be saying opposite things with the same mark.
+    pub(crate) fn lit_from_top(self) -> Self {
+        KnobCell {
+            origin: Some(ArcOrigin::High),
+            ..self
+        }
     }
 
     pub(crate) fn switch(self, switch: &'a BoolParam) -> Self {
@@ -328,6 +370,16 @@ pub(crate) fn knob_linked<P: DialParam>(
     knob_cell(ui, param, setter, spec);
 }
 
+/// A knob whose arc grows from the high end: see [`KnobCell::lit_from_top`].
+pub(crate) fn knob_from_top<P: DialParam>(
+    ui: &mut egui::Ui,
+    label: &str,
+    param: &P,
+    setter: &ParamSetter,
+) {
+    knob_cell(ui, param, setter, KnobCell::named(label).lit_from_top());
+}
+
 /// One parameter in one cell, drawn to [`KnobCell`]'s description of it.
 pub(crate) fn knob_cell<P: DialParam>(
     ui: &mut egui::Ui,
@@ -370,7 +422,12 @@ pub(crate) fn knob_cell<P: DialParam>(
             ui.disable();
         }
 
-        dial(ui, rect, response, KNOB_TRACK, param, setter, spec.enabled);
+        let look = DialLook {
+            track: KNOB_TRACK,
+            enabled: spec.enabled,
+            origin: spec.origin,
+        };
+        dial(ui, rect, response, look, param, setter);
 
         if spec.ends {
             knob_ends(ui, param, END_LIFT);
@@ -393,14 +450,24 @@ pub(crate) fn knob_cell<P: DialParam>(
 /// share is the gesture list on [`knob`] and not the labels around it. The rect is the
 /// caller's, since a dial in a quad is placed by the block it sits in rather than by a
 /// layout of its own.
+/// How a dial is drawn, as against what it is drawn from.
+#[derive(Clone, Copy)]
+struct DialLook {
+    /// How thick the arc is.
+    track: f32,
+    /// Whether gestures reach the parameter. A disabled dial still draws.
+    enabled: bool,
+    /// Where the arc grows from, or `None` to ask the parameter.
+    origin: Option<ArcOrigin>,
+}
+
 fn dial<P: DialParam>(
     ui: &egui::Ui,
     rect: egui::Rect,
     response: egui::Response,
-    track: f32,
+    look: DialLook,
     param: &P,
     setter: &ParamSetter,
-    enabled: bool,
 ) {
     let mut normalized = param.modulated_normalized_value();
 
@@ -413,7 +480,7 @@ fn dial<P: DialParam>(
     // `enabled` has to gate these by hand: the response was taken when the cell was
     // allocated, which is before the caller's `ui.disable()`, so a disabled dial would
     // still report a drag and move.
-    let wheel = if enabled && response.hovered() {
+    let wheel = if look.enabled && response.hovered() {
         ui.ctx().input_mut(|i| {
             let d = i.smooth_scroll_delta.y;
             if d != 0.0 {
@@ -425,7 +492,7 @@ fn dial<P: DialParam>(
         0.0
     };
 
-    if !enabled {
+    if !look.enabled {
         // Nothing to apply.
     } else if wheel != 0.0 {
         let fine = ui.input(|i| i.modifiers.shift_only());
@@ -455,7 +522,11 @@ fn dial<P: DialParam>(
         setter.end_set_parameter(param);
     }
 
-    paint_knob(ui, rect, normalized, param.zero(), &response, track);
+    let origin = match look.origin {
+        Some(origin) => origin,
+        None => param.zero().map_or(ArcOrigin::Low, ArcOrigin::Marked),
+    };
+    paint_knob(ui, rect, normalized, origin, &response, look.track);
     explain(response, param.name());
 }
 
@@ -579,7 +650,12 @@ pub(crate) fn quad<P: DialParam>(
             }
             let mut lit = ui.new_child(builder);
             theme::tinted(&mut lit, d.tint, |ui| {
-                dial(ui, small, hit, QUAD_TRACK, d.param, setter, d.enabled);
+                let look = DialLook {
+                    track: QUAD_TRACK,
+                    enabled: d.enabled,
+                    origin: None,
+                };
+                dial(ui, small, hit, look, d.param, setter);
             });
         }
 
@@ -771,13 +847,13 @@ fn knob_value<P: DialParam>(
 /// with a full circle there is no "off", and the eye has nothing to measure the pointer
 /// against. `KNOB_GAP_TURNS` is the fraction of a turn left open.
 ///
-/// `zero` is where a signed range's zero sits. The arc grows from there instead of from the
-/// low end, and a tick marks it, so a dial at zero shows no arc and still shows where zero is.
+/// `origin` is where the arc grows from, and whether that point is marked: see
+/// [`ArcOrigin`].
 fn paint_knob(
     ui: &egui::Ui,
     rect: egui::Rect,
     normalized: f32,
-    zero: Option<f32>,
+    origin_at: ArcOrigin,
     response: &egui::Response,
     track: f32,
 ) {
@@ -806,7 +882,7 @@ fn paint_knob(
 
     let filled = normalized.clamp(0.0, 1.0);
     let end = start + sweep * filled;
-    let from = zero.unwrap_or(0.0);
+    let from = origin_at.from();
     let origin = start + sweep * from;
     arc(
         start,
@@ -846,7 +922,7 @@ fn paint_knob(
     }
 
     // Over the arc, so the tick is there whichever way the arc leaves it.
-    if zero.is_some() {
+    if matches!(origin_at, ArcOrigin::Marked(_)) {
         let out = egui::vec2(origin.cos(), origin.sin());
         painter.line_segment(
             [
@@ -959,6 +1035,15 @@ mod arc_tests {
 
     /// How far the lit arc reaches either side of the dial's centre, or `None` for no arc.
     fn lit(param: &FloatParam, value: f32) -> Option<(f32, f32)> {
+        reach(param, value, KnobCell::named("Dial"))
+    }
+
+    /// The same, for a dial whose arc grows from the high end.
+    fn lit_from_top(param: &FloatParam, value: f32) -> Option<(f32, f32)> {
+        reach(param, value, KnobCell::named("Dial").lit_from_top())
+    }
+
+    fn reach(param: &FloatParam, value: f32, spec: KnobCell<'_>) -> Option<(f32, f32)> {
         // SAFETY: there is no host here and nothing is listening.
         unsafe {
             param._internal_set_plain_value(value);
@@ -968,7 +1053,7 @@ mod arc_tests {
         let mut middle = 0.0;
         let (ctx, out, _) = frame_with((200.0, 200.0), |ui, setter| {
             middle = ui.cursor().left() + KNOB_WIDTH * 0.5;
-            theme::tinted(ui, tint, |ui| knob(ui, "Dial", param, setter));
+            theme::tinted(ui, tint, |ui| knob_cell(ui, param, setter, spec));
         });
         let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
         let mut textures = out.textures_delta;
@@ -1026,6 +1111,38 @@ mod arc_tests {
         assert!(lo > 5.0, "a boost reached back to {lo}");
         let (lo, hi) = lit(&gain, db_to_gain(-36.0)).expect("a full cut is not lit");
         assert!(lo < -20.0 && hi > 5.0, "a full cut reached {lo} to {hi}");
+    }
+
+    /// The reversed dial is the low one's mirror: dark at the top, full at the bottom.
+    ///
+    /// Not a cosmetic flag. An upper bound lit from the low end draws the band it keeps
+    /// while the lower bound beside it draws the band it drops, so the pair would read as
+    /// two different quantities. `from_top` is what makes both read as what was taken.
+    #[test]
+    fn a_dial_lit_from_the_top_is_dark_at_its_maximum() {
+        let bound = dial_over(40.0, 16000.0);
+        assert_eq!(
+            lit_from_top(&bound, 16000.0),
+            None,
+            "a wide-open bound is lit"
+        );
+        assert_eq!(
+            lit(&bound, 40.0),
+            None,
+            "the unreversed dial disagrees at its floor"
+        );
+
+        // Closed right down, so the arc is the whole sweep either way round.
+        let (lo, hi) = lit_from_top(&bound, 40.0).expect("a closed bound is not lit");
+        assert!(
+            lo < -20.0 && hi > 20.0,
+            "a closed bound reached {lo} to {hi}"
+        );
+        let (was_lo, was_hi) = lit(&bound, 16000.0).expect("a full dial is not lit");
+        assert!(
+            (lo - was_lo).abs() < 1.0 && (hi - was_hi).abs() < 1.0,
+            "a full sweep reached {lo} to {hi} reversed and {was_lo} to {was_hi} not"
+        );
     }
 
     /// A range that only touches zero grows from its low end.

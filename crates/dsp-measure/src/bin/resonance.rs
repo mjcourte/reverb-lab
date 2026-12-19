@@ -72,6 +72,26 @@ fn peak_near(d: &ResonanceDetector, hz: f32) -> f32 {
         .fold(0.0f32, f32::max)
 }
 
+/// A round step that puts about `want` marks on an axis spanning `range`.
+///
+/// 1, 2 or 5 times a power of ten, which is what a reader can do arithmetic in. Without
+/// it a five-minute recording gets a mark every five seconds and the axis is a smear.
+fn nice_step(range: f32, want: f32) -> f32 {
+    let raw = (range / want.max(1.0)).max(1e-6);
+    let decade = 10f32.powf(raw.log10().floor());
+    let mantissa = raw / decade;
+    decade
+        * if mantissa <= 1.5 {
+            1.0
+        } else if mantissa <= 3.5 {
+            2.0
+        } else if mantissa <= 7.5 {
+            5.0
+        } else {
+            10.0
+        }
+}
+
 /// Mean and half-spread of a set of readings.
 fn spread(v: &[f32]) -> (f32, f32) {
     let mean = v.iter().sum::<f32>() / v.len().max(1) as f32;
@@ -337,18 +357,35 @@ fn draw_bank(analysis: Analysis, out_dir: &str) -> std::io::Result<()> {
 }
 
 /// Run the detector over a recording and draw what it found over time.
+#[allow(clippy::too_many_arguments)]
 fn draw_wav(
     path: &str,
     analysis: Analysis,
     dials: Sensitivity,
     out_dir: &str,
+    window: (f32, f32),
+    floor_db: Option<f32>,
+    top_db: Option<f32>,
+    view_hz: (f32, f32),
+    csv: Option<&str>,
 ) -> std::io::Result<()> {
-    let ir = read_wav(path).map_err(std::io::Error::other)?;
+    let mut ir = read_wav(path).map_err(std::io::Error::other)?;
     let rate = ir.sample_rate;
+    // A passage rather than the whole file. Five minutes in one picture is half a second
+    // a row, which smears anything played in time.
+    let from = ((window.0 * rate) as usize).min(ir.len());
+    let to = if window.1 > 0.0 {
+        (from + (window.1 * rate) as usize).min(ir.len())
+    } else {
+        ir.len()
+    };
+    ir.left = ir.left[from..to].to_vec();
+    ir.right = ir.right[from..to].to_vec();
     let mut d = detector(analysis, dials, rate);
     println!(
-        "\n  {path}: {:.2} s at {:.0} Hz, through {} bins from {:.0} to {:.0} Hz.",
+        "\n  {path}: {:.2} s from {:.1} s, at {:.0} Hz, through {} bins from {:.0} to {:.0} Hz.",
         ir.duration_secs(),
+        window.0,
         rate,
         d.len(),
         analysis.span_hz.0,
@@ -377,45 +414,58 @@ fn draw_wav(
         }
     }
 
-    let axes = Axes::new(1_100.0, 520.0, analysis.span_hz);
+    let axes = Axes::new(1_100.0, 520.0, view_hz);
     // Scale the ramp to the material rather than to a fixed span, so a recording whose
     // worst band is 8 dB is as readable as one whose worst is 30. Floored at the
     // threshold, below which the picture would be showing structure nothing acts on.
-    let top = {
+    // The ramp runs from just under the threshold, not from zero. On dense material
+    // almost every bin carries a decibel or two of prominence, so a ramp starting at zero
+    // spends its whole range on what nothing will ever act on and saturates on the rest.
+    // Below the floor a cell stays black, which makes the picture about what is
+    // actionable rather than about how busy the spectrum is.
+    let floor = floor_db.unwrap_or((dials.threshold_db - 3.0).max(0.0));
+    let top = top_db.unwrap_or_else(|| {
         let mut all: Vec<f32> = frames.iter().flatten().copied().collect();
         all.sort_by(f32::total_cmp);
         let p99 = all
             .get(all.len().saturating_sub(all.len() / 100 + 1))
             .copied()
             .unwrap_or(12.0);
-        p99.max(dials.threshold_db).max(3.0)
-    };
+        p99.max(floor + 9.0)
+    });
     let mut p = Plot::new(
         axes,
-        &format!("{path} \u{2014} prominence over time, 0 to {top:.0} dB above the local spectrum"),
+        &format!(
+            "{path} \u{2014} prominence over time, {floor:.0} to {top:.0} dB above the local spectrum"
+        ),
     );
     p.frame((0.0, 1.0), "time, seconds \u{2192} down", &[]);
     let row_h = plot_height(&axes) / frames.len().max(1) as f32;
     // A mark every second, so a streak can be read against the recording.
     let secs = ir.duration_secs();
-    let step = if secs > 20.0 { 5.0 } else { 1.0 };
+    let step = nice_step(secs, 12.0);
     let mut t = 0.0f32;
     while t <= secs {
         p.left_tick(
             plot_top() + plot_height(&axes) * (t / secs.max(1e-6)),
-            &format!("{t:.0}"),
+            &format!("{:.0}", window.0 + t),
         );
         t += step;
     }
     for (i, row) in frames.iter().enumerate() {
         let y = plot_top() + i as f32 * row_h;
         for (k, &db) in row.iter().enumerate() {
-            if db < 0.5 {
+            if db < floor {
                 continue;
             }
             let lo = d.centres()[k];
             let hi = d.centres().get(k + 1).copied().unwrap_or(lo * 1.02);
-            p.cell((lo, hi), y, row_h + 0.5, db / top);
+            p.cell(
+                (lo, hi),
+                y,
+                row_h + 0.5,
+                (db - floor) / (top - floor).max(1e-6),
+            );
             // A flagged bin gets a mark of its own, the figure alone not saying where the
             // threshold fell.
             if held[i][k] {
@@ -437,7 +487,7 @@ fn draw_wav(
             *m += db / frames.len().max(1) as f32;
         }
     }
-    let axes = Axes::new(1_100.0, 360.0, analysis.span_hz);
+    let axes = Axes::new(1_100.0, 360.0, view_hz);
     let mut p = Plot::new(axes, &format!("{path} \u{2014} mean prominence per bin"));
     p.frame(
         (0.0, 24.0),
@@ -452,17 +502,32 @@ fn draw_wav(
         .collect();
     p.curve(&curve, (0.0, 24.0), "#56b4e9");
     let t = dials.threshold_db;
-    p.curve(
-        &[(analysis.span_hz.0, t), (analysis.span_hz.1, t)],
-        (0.0, 24.0),
-        "#d55e00",
-    );
+    p.curve(&[(view_hz.0, t), (view_hz.1, t)], (0.0, 24.0), "#d55e00");
     p.label(
         (80.0, 56.0),
         &format!("orange: the threshold, {t:.0} dB"),
         "#d55e00",
     );
     p.write(format!("{out_dir}/resonance-mean.svg"))?;
+
+    // Every bin, for a comparison the tables cannot make: two recordings of the same
+    // performance differ bin by bin, and a top-twelve list hides whether a bin absent
+    // from one is really absent or merely thirteenth.
+    if let Some(csv) = csv {
+        let mut out = String::from("hz,q,mean_prominence_db,peak_prominence_db\n");
+        let mut peak = vec![0.0f32; d.len()];
+        for row in &frames {
+            for (p, &db) in peak.iter_mut().zip(row) {
+                *p = p.max(db);
+            }
+        }
+        for (((&hz, &q), &m), &pk) in d.centres().iter().zip(d.q()).zip(&mean).zip(&peak) {
+            use std::fmt::Write as _;
+            let _ = writeln!(out, "{hz:.2},{q:.2},{m:.3},{pk:.3}");
+        }
+        std::fs::write(csv, out)?;
+        println!("  Per-bin figures in {csv}");
+    }
 
     // The worst offenders, which is the list a person acts on.
     let mut tally: Vec<(f32, f32, usize)> = Vec::new();
@@ -494,6 +559,16 @@ struct Args {
     analysis: Analysis,
     dials: Sensitivity,
     out_dir: String,
+    /// Where the drawn passage starts and how long it runs, in seconds. A length of zero
+    /// is the rest of the file.
+    window: (f32, f32),
+    floor_db: Option<f32>,
+    top_db: Option<f32>,
+    /// What the pictures span, which is the analysis span unless it is set. Separate
+    /// because narrowing the analysis weakens the reference at the new edges and
+    /// narrowing the view costs nothing.
+    view_hz: Option<(f32, f32)>,
+    csv: Option<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -503,6 +578,11 @@ fn parse_args() -> Result<Args, String> {
         analysis: Analysis::default(),
         dials: Sensitivity::default(),
         out_dir: "out".into(),
+        window: (0.0, 0.0),
+        floor_db: None,
+        top_db: None,
+        view_hz: None,
+        csv: None,
     };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -518,7 +598,11 @@ fn parse_args() -> Result<Args, String> {
                 "usage: resonance [--wav FILE] [--bank] [--out DIR]\n\
                  \x20                [--low HZ] [--high HZ] [--sharpness X] [--order N]\n\
                  \x20                [--span-erb X] [--threshold DB] [--persistence SECS]\n\
-                 \x20                [--focus-low HZ] [--focus-high HZ]\n\n\
+                 \x20                [--focus-low HZ] [--focus-high HZ]\n\
+                 \x20                [--start SECS] [--length SECS] [--floor DB] [--top DB]\n\
+                 \x20                [--view-low HZ] [--view-high HZ] [--csv FILE]\n\n\
+                 --start and --length draw one passage; --floor and --top set the\n\
+                 colour range, which otherwise runs from just under the threshold.\n\
                  With no flags it runs the three tables. --wav draws a recording,\n\
                  --bank draws the filter bank itself. Pictures go to the out directory."
             );
@@ -541,6 +625,17 @@ fn parse_args() -> Result<Args, String> {
             "--persistence" => args.dials.persistence_secs = num(val)?,
             "--focus-low" => args.dials.focus_hz.0 = num(val)?,
             "--focus-high" => args.dials.focus_hz.1 = num(val)?,
+            "--start" => args.window.0 = num(val)?,
+            "--length" => args.window.1 = num(val)?,
+            "--csv" => args.csv = Some(val.clone()),
+            "--floor" => args.floor_db = Some(num(val)?),
+            "--top" => args.top_db = Some(num(val)?),
+            "--view-low" => {
+                args.view_hz.get_or_insert(args.analysis.span_hz).0 = num(val)?;
+            }
+            "--view-high" => {
+                args.view_hz.get_or_insert(args.analysis.span_hz).1 = num(val)?;
+            }
             other => return Err(format!("unknown flag {other}")),
         }
         i += 2;
@@ -560,7 +655,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     if let Some(path) = &args.wav {
-        return draw_wav(path, args.analysis, args.dials, &args.out_dir).map_err(Into::into);
+        return draw_wav(
+            path,
+            args.analysis,
+            args.dials,
+            &args.out_dir,
+            args.window,
+            args.floor_db,
+            args.top_db,
+            args.view_hz.unwrap_or(args.analysis.span_hz),
+            args.csv.as_deref(),
+        )
+        .map_err(Into::into);
     }
     if args.bank {
         return Ok(());

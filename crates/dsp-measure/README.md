@@ -128,7 +128,7 @@ A bin asserts nothing. It prints a table and the reader draws the conclusion; th
 
 ### Some figures are pictures, and the pictures are SVG
 
-A table answers "how much" and answers "where, across the spectrum, over several seconds" badly. `plot` draws the second kind: a curve against log frequency, and a heat map over time and frequency, which is what `--bin resonance --wav` needs to be judged on real material at all.
+A table answers "how much" and answers "where, across the spectrum, over several seconds" badly. `plot` draws the second kind: a curve against log frequency, and a heat map over time and frequency, which is what `--bin resonance --wav` and `--bin suppress --wav` need to be judged on real material at all.
 
 SVG because it is text. A raster crate is a dependency and a decoder to trust, where this is markup that any browser opens and any diff reads, and the two plots wanted here are a few hundred lines. Nothing in `plot` is a charting library and nothing in it should grow into one.
 

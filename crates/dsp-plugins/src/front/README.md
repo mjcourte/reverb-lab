@@ -21,6 +21,7 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 | [Reverb](reverb/README.md) | One network at the dense end of the axis, and no early reflections | the assembly |
 | [Flutter](flutter/README.md) | A compressor with an oscillator inside its detector | components |
 | [Ring](ring/README.md) | One carrier, from slow tremolo to hard ring modulation | components |
+| [Settle](settle/README.md) | A bell cascade cutting the bands a detector says are ringing | components |
 
 ## What goes where
 

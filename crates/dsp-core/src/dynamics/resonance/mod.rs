@@ -1,20 +1,27 @@
-//! Finding the bands that ring, which is the half of a resonance suppressor that decides.
+//! Finding the bands that ring, and pulling them down.
 //!
-//! A suppressor is two halves: an analyser naming the bands standing above their
-//! neighbours, and a dynamic equaliser pulling those bands down. This is the first. It
-//! moves no gain and nothing plays through it, so what it costs is what it costs to look.
+//! A suppressor is two halves, and this folder holds both. [`ResonanceDetector`] names
+//! the bands standing above their neighbours and moves no gain; [`Suppressor`] is a
+//! cascade of bells over those bands and is the only part a signal passes through. They
+//! are separate types because the decision is worth having on its own: an analyser costs
+//! what it costs to look, and something that only wants to look should not be paying for
+//! filters in its signal path.
 //!
-//! The question it answers is not "what is loud here" but "what is loud here *for here*",
-//! which is why every figure it gives out is a prominence and not a level. A spectrum's
-//! broad shape is a mix decision; a narrow peak standing proud of that shape, and holding
-//! there while the music moves, is a resonance.
+//! The question the deciding half answers is not "what is loud here" but "what is loud
+//! here *for here*", which is why every figure it gives out is a prominence and not a
+//! level. A spectrum's broad shape is a mix decision; a narrow peak standing proud of
+//! that shape, and holding there while the music moves, is a resonance.
 //!
-//! `README.md` is the reasoning, including the Q law, the three dials and what each one
-//! trades. `DEAD-ENDS.md` is what was argued and closed.
+//! `README.md` is the reasoning: the Q law, the dials and what each one trades on the
+//! deciding side, and the bell grid, the time law and the Amount macro on the acting
+//! side. `DEAD-ENDS.md` is what was argued and closed, the two rejected gain paths
+//! among it.
 
 pub mod detector;
+pub mod suppressor;
 
 #[cfg(test)]
 mod tests;
 
 pub use detector::{Analysis, ResonanceDetector, Sensitivity, HYSTERESIS_DB, MAX_SPAN};
+pub use suppressor::{Suppressor, DEPTH_MAX_DB, KNEE_DB, SPEED_RANGE};

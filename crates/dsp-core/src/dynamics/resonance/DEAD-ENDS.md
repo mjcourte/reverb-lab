@@ -45,3 +45,33 @@ The general lesson is the one this folder keeps meeting. A setting whose unit is
 **Why it is closed as the *only* way to do it.** The span is still a setting and still does this, but it is the wrong handle for the job, because a bin is judged against its neighbours and narrowing the span takes those neighbours away. The weakest judgement in the band then sits at exactly the frequency the band was narrowed to, which is the frequency the player cared about. `Sensitivity::focus_hz` restricts the verdict instead, costs nothing, and leaves every bin judged against the whole spectrum.
 
 So: narrow the focus to choose what to act on, and narrow the span only to stop paying for bins nothing will ever act on.
+
+### Subtracting the detection bank's own bands from the signal
+
+**The idea.** The bank already produces a bandpass signal per bin. Scale each one by its cut and subtract it from the input, and the acting half is free: no second set of filters, and the finest resolution available, which is the detector's own 117 bins rather than 39 bells.
+
+**Why it is closed.** The bank's centres are spaced by one bandwidth, which is exactly the spacing at which neighbouring bins overlap at their 3 dB points, so a signal in the overlap appears in two bands at once and summing the subtractions removes it twice. Reconstruction from an overlapping bank needs a correction, and that correction is a design problem of its own: the right weights depend on the cut depths of the neighbours, which change every block. The bank was also built as an analyser, so nothing about its phase was ever a consideration, and three cascaded bandpass sections per bin put a signal back with a phase nobody designed.
+
+A cascade of bells has none of that. It is the product of its sections by construction, so there is nothing to reconstruct, and it is what every dynamic equaliser is built from.
+
+**Re-run it with** `--bin suppress`, whose `worst` column is what a reconstruction error would show up in.
+
+### A handful of bells that chase the flagged peaks
+
+**The idea.** Four to eight dynamic bells that move to wherever the detector's strongest bands are, which is what a dynamic equaliser looks like and is a fifth of the filters.
+
+**Why it is closed.** A bell whose centre moves while it is cutting is a notch sliding under the signal. Sweeping a resonant filter across held material is an effect with a name, and `../../effects/phaser/` is where this project keeps it on purpose. Avoiding it means smoothing the centre as well as the gain, and then a rule for when a band is allowed to jump to a new peak rather than crawl there, and then a rule for which of two peaks a band owns when they swap order. A fixed grid has none of those: the centres never move, so the only thing being smoothed is a gain, which is the thing dynamics processors have always smoothed.
+
+The grid costs 39 bells where 8 would do, and the bench says that is 480 ns at the worst case and nothing at all when the material is clean, because a bell at rest is left out of the cascade. The general lesson is the one the folder keeps meeting: a setting whose value is an index into another setting's output is not a setting, and a filter whose *centre* is an index into the detector's output is the same mistake one level up.
+
+**Re-run it with** `cargo bench -p dsp-bench --no-default-features --bench core -- resonance/suppress`.
+
+### Oversampling, or a matched transform, to stop the bells cramping
+
+**The idea.** A bell near Nyquist comes out far narrower than it was asked for, 20 % at 8 kHz and 67 % at 16 kHz on a 44.1 kHz rate. Run the cascade at twice the rate, or design through a transform that does not warp.
+
+**Why it is closed.** The error has a closed form and costs one tangent to remove. The prototype whose edges land a wanted bandwidth apart after the bilinear transform satisfies `sin(w0) / 2Q = tan(wB / 2)`, so asking for the bandwidth instead of the Q is the whole fix; `magnitude::bandwidth_q` is four lines and the measured bandwidth error afterwards is zero at every frequency up to 0.73 of Nyquist. Oversampling would have added a resampler to the crate that exists to have no dependencies, latency or aliasing to trade off, and twice the filter cost, to fix something arithmetic already fixed.
+
+Band-limiting the acting half was the other way out and is also unnecessary now, which is worth saying because it would have meant deciding what counts as an audible resonance at the top of the spectrum, and nothing here has to.
+
+**Re-run it with** `a_bell_is_the_bandwidth_it_asked_for_right_up_to_two_thirds_of_nyquist`, which asserts both that the naive design is wrong and that the corrected one is not.

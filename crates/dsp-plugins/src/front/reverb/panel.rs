@@ -39,6 +39,9 @@ pub fn default_state() -> Arc<EguiEditorState> {
 }
 
 pub struct ReverbApp {
+    /// A clone of the editor's own notifier, handed to the widgets that move
+    /// on their own. `editor/repaint.rs` is why it cannot be asked for later.
+    repaint: RepaintNotifier,
     params: Arc<ReverbParams>,
     /// Built once rather than on every frame of an immediate-mode GUI, and filtered to the
     /// family this front end is for.
@@ -54,10 +57,11 @@ pub struct ReverbApp {
 impl NiceEguiApp for ReverbApp {
     fn build(
         &mut self,
-        _egui_ctx: egui::Context,
+        egui_ctx: egui::Context,
         nice_gui_ctx: GuiContext,
         _frame: &mut Frame,
     ) -> Result<(), baseview::HandlerError> {
+        crate::editor::repaint::hold(&egui_ctx, self.repaint.clone());
         self.gui = Some(nice_gui_ctx);
         Ok(())
     }
@@ -312,14 +316,16 @@ pub fn panel(
 
 pub fn create(params: Arc<ReverbParams>) -> Option<EguiEditor<ReverbApp>> {
     let presets = presets::all();
+    let repaint = RepaintNotifier::new();
     create_egui_editor(
         params.editor_state.clone(),
-        RepaintNotifier::new(),
+        repaint.clone(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         ReverbApp {
+            repaint,
             params,
             presets,
             gui: None,

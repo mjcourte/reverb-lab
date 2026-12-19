@@ -148,10 +148,9 @@ fn cell(
     // A bar is the one thing on these panels that moves without anybody touching it, so
     // it is also the one thing that has to ask for the next frame: egui redraws on input
     // and nothing else, and a meter that only moved when the mouse did would read as a
-    // broken meter rather than as a still one. Thirty a second is smooth enough for a
-    // level and cheap enough to leave running while the editor is open.
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(33));
+    // broken meter rather than as a still one. `repaint` is why the asking goes through
+    // the editor's notifier rather than through egui's own delay.
+    crate::editor::repaint::ask(ui.ctx());
 
     let size = egui::vec2(KNOB_WIDTH, KNOB_CELL_HEIGHT);
     ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Center), |ui| {

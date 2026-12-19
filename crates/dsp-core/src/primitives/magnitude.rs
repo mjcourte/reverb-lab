@@ -13,6 +13,32 @@ fn below_nyquist(hz: f32, sample_rate: f32) -> f32 {
     hz.min(sample_rate * 0.49)
 }
 
+/// The Q to design a bell at so that its bandwidth comes out at `bandwidth_hz`.
+///
+/// The cookbook's Q describes the *analog* prototype, and the bilinear transform squeezes
+/// that prototype as the centre climbs toward Nyquist, so a bell asked for `f / B` comes
+/// out narrower than `B`: measured, 5 % narrow at a fifth of Nyquist, 17 % at a third,
+/// 59 % at two thirds, and shapeless beyond. This is the cramping, and the usual answers
+/// to it are oversampling or a matched transform, both of which are a great deal of
+/// machinery for an error with a closed form.
+///
+/// The form. The transform maps the analog frequency to `tan(w/2)`, so a prototype whose
+/// edges sit at `r` and `1/r` times its centre lands with digital edges at
+/// `2 atan(t0 r)` and `2 atan(t0 / r)` for `t0 = tan(w0 / 2)`. Taking the tangent of the
+/// difference of those two, the `r` that puts them `wB` apart satisfies
+/// `sin(w0) / (2 Q) = tan(wB / 2)`, and the left side is the cookbook's own `alpha`. So
+/// the correction is one tangent and costs nothing, and as `w0` falls it goes to `f / B`,
+/// which is the uncorrected answer.
+///
+/// Floored rather than allowed to reach zero: a bell at Nyquist cannot be narrow at all,
+/// and asking for one there should give the widest bell available instead of a degenerate
+/// section.
+pub fn bandwidth_q(centre_hz: f32, bandwidth_hz: f32, sample_rate: f32) -> f32 {
+    let w0 = TAU * below_nyquist(centre_hz, sample_rate) / sample_rate;
+    let edge = (core::f32::consts::PI * bandwidth_hz / sample_rate).clamp(1e-6, 1.5);
+    (w0.sin() / (2.0 * edge.tan())).max(0.1)
+}
+
 /// One-pole lowpass, `y[n] = (1 - d) * x[n] + d * y[n-1]`.
 ///
 /// This is the damping element in a feedback loop: unity gain at DC, so the per-line
@@ -176,6 +202,40 @@ impl Biquad {
         }
     }
 
+    /// RBJ peaking equaliser: a bell of `gain_db` at `centre_hz`, flat elsewhere.
+    ///
+    /// `q` is the cookbook's, set at the half-gain points rather than at -3 dB, so a
+    /// bell's width is `centre_hz / q` whatever its height. At a gain of zero the
+    /// numerator and the denominator are equal term for term and the section is a
+    /// pass-through, which is what lets a bank of these sit in a signal path doing
+    /// nothing.
+    pub fn peaking(centre_hz: f32, q: f32, gain_db: f32, sample_rate: f32) -> Self {
+        // Amplitude at the peak is the square root of the gain, because the cookbook
+        // splits it between numerator and denominator.
+        let a = 10f32.powf(gain_db / 40.0);
+        let w0 = TAU * below_nyquist(centre_hz, sample_rate) / sample_rate;
+        let (sin_w0, cos_w0) = w0.sin_cos();
+        let alpha = sin_w0 / (2.0 * q.max(1e-3));
+        let a0 = 1.0 + alpha / a;
+        Self {
+            b0: (1.0 + alpha * a) / a0,
+            b1: -2.0 * cos_w0 / a0,
+            b2: (1.0 - alpha * a) / a0,
+            a1: -2.0 * cos_w0 / a0,
+            a2: (1.0 - alpha / a) / a0,
+            ..Default::default()
+        }
+    }
+
+    /// Redesign as a bell, keeping the filter state.
+    ///
+    /// The one a dynamic equaliser calls, every block, while audio is running through the
+    /// section. Assigning a fresh `Biquad` would zero the state and click on every step.
+    pub fn set_peaking(&mut self, centre_hz: f32, q: f32, gain_db: f32, sample_rate: f32) {
+        let d = Self::peaking(centre_hz, q, gain_db, sample_rate);
+        self.copy_coefficients(&d);
+    }
+
     /// Redesign as a high-pass, keeping the filter state.
     ///
     /// Assigning a freshly constructed `Biquad` would zero `x1..y2` and click on
@@ -287,6 +347,123 @@ mod tests {
         }
         assert!(peak > 0.9, "center gain {peak}");
         assert!(dc_out.abs() < 1e-3, "dc leakage {dc_out}");
+    }
+
+    /// A bell at zero decibels is flat, but it is not silent: it leaves a rounding floor,
+    /// worst at the bottom of the spectrum and stationary.
+    ///
+    /// Its coefficients are equal term for term, `b0 = 1` and `b1 = a1` and `b2 = a2`, so
+    /// the response really is exactly flat. The difference equation sums those terms in
+    /// order and the intermediates round, and a direct form whose poles crowd DC rounds
+    /// hardest: against a half-scale signal the residue is -74 dB at 40 Hz, -101 dB at
+    /// 1 kHz and -126 dB at 12 kHz. It does not accumulate, which is what the ten
+    /// one-second segments here check.
+    ///
+    /// So a cascade of these cannot be made **silent** at rest by flattening every bell,
+    /// only by not running them, which is why
+    /// [`Suppressor`](crate::dynamics::resonance::Suppressor) bypasses its cascade
+    /// outright. Thirty-odd flat bells in series would otherwise put a rounding floor
+    /// under a plugin that is doing nothing.
+    #[test]
+    fn a_flat_bell_leaves_a_rounding_floor_that_does_not_grow() {
+        let fs = 48_000.0;
+        for &(hz, q, floor) in &[
+            (40.0f32, 1.6f32, 3e-4f32),
+            (1_000.0, 30.0, 1e-5),
+            (12_000.0, 90.0, 1e-6),
+        ] {
+            let mut f = Biquad::peaking(hz, q, 0.0, fs);
+            let mut worst = [0.0f32; 10];
+            for (s, seg) in worst.iter_mut().enumerate() {
+                for k in 0..fs as usize {
+                    let n = s * fs as usize + k;
+                    let x = (TAU * 437.0 * n as f32 / fs).sin() * 0.5;
+                    *seg = seg.max((f.process(x) - x).abs());
+                }
+            }
+            let first = worst[0];
+            let last = worst.iter().copied().fold(0.0f32, f32::max);
+            assert!(last < floor, "a flat bell at {hz} Hz rounds by {last}");
+            assert!(
+                last < first * 2.0,
+                "the rounding at {hz} Hz grew from {first} to {last}"
+            );
+        }
+    }
+
+    /// A bell designed through [`bandwidth_q`] is the width it was asked for, where one
+    /// designed at `f / B` is not.
+    ///
+    /// The cramping, and the whole case for the correction. A bell is driven here as the
+    /// suppressor drives one, at an auditory bandwidth, and measured by bisecting for its
+    /// half-gain points, which is where the cookbook's Q puts its edges.
+    #[test]
+    fn a_bell_is_the_bandwidth_it_asked_for_right_up_to_two_thirds_of_nyquist() {
+        /// The distance between a bell's half-gain points, in hertz.
+        fn width(f: f32, q: f32, gain: f32, fs: f32) -> f32 {
+            let b = Biquad::peaking(f, q, gain, fs);
+            let db = |hz: f32| 20.0 * b.magnitude_at(hz, fs).log10();
+            let half = gain * 0.5;
+            let edge = |mut lo: f32, mut hi: f32, rising: bool| {
+                for _ in 0..60 {
+                    let m = 0.5 * (lo + hi);
+                    if (db(m) < half) == rising {
+                        lo = m;
+                    } else {
+                        hi = m;
+                    }
+                }
+                0.5 * (lo + hi)
+            };
+            edge(f, fs * 0.4999, true) - edge(1.0, f, false)
+        }
+
+        let fs = 44_100.0f32;
+        for &(hz, naive_err) in &[(4_000.0f32, 0.054f32), (8_000.0, 0.204), (16_000.0, 0.667)] {
+            let want = super::super::bank::erb_hz(hz);
+            let naive = width(hz, hz / want, -12.0, fs);
+            assert!(
+                (1.0 - naive / want - naive_err).abs() < 0.03,
+                "a bell at {hz} Hz asked for f/B came out {naive} Hz against {want}"
+            );
+            let fixed = width(hz, bandwidth_q(hz, want, fs), -12.0, fs);
+            assert!(
+                (fixed / want - 1.0).abs() < 0.01,
+                "a bell at {hz} Hz asked for {want} Hz came out {fixed} Hz"
+            );
+        }
+    }
+
+    /// A bell reaches the gain it was asked for at its centre, is half of it in decibels
+    /// at its own edges, and is flat far away.
+    ///
+    /// The cookbook defines a peaking Q at the half-gain points rather than at -3 dB, so
+    /// the edges are where the response should read `gain / 2` and not where it is 3 dB
+    /// down. Read off the coefficients, which is what a display of the composite curve
+    /// will do.
+    #[test]
+    fn a_bell_is_its_stated_depth_at_the_centre_and_half_of_it_at_its_edges() {
+        let fs = 48_000.0;
+        for &gain in &[-18.0f32, -6.0, 6.0] {
+            let (hz, q) = (1_000.0f32, 20.0f32);
+            let f = Biquad::peaking(hz, q, gain, fs);
+            let db = |at: f32| 20.0 * f.magnitude_at(at, fs).log10();
+            assert!((db(hz) - gain).abs() < 0.05, "centre read {}", db(hz));
+            // The analog edges, warped by the bilinear transform the cookbook designs
+            // through, as `bank.rs` warps its bandpass edges.
+            let h = 1.0 / (2.0 * q);
+            let ratio = h + (h * h + 1.0).sqrt();
+            let w0 = TAU * hz / fs;
+            let upper = 2.0 * ((w0 * 0.5).tan() * ratio).atan() * fs / TAU;
+            assert!(
+                (db(upper) - gain * 0.5).abs() < 0.3,
+                "the {gain} dB bell read {} dB at its upper edge",
+                db(upper)
+            );
+            for &far in &[hz / 8.0, hz * 8.0] {
+                assert!(db(far).abs() < 0.2, "not flat at {far} Hz: {}", db(far));
+            }
+        }
     }
 }
 

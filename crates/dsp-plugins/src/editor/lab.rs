@@ -57,6 +57,9 @@ pub fn default_state() -> Arc<EguiEditorState> {
 /// The context arrives once in `build` rather than every frame, so the app holds it and
 /// makes a setter from it when it draws.
 pub struct LabApp {
+    /// A clone of the editor's own notifier, handed to the widgets that move
+    /// on their own. `editor/repaint.rs` is why it cannot be asked for later.
+    repaint: RepaintNotifier,
     params: Arc<LabParams>,
     presets: Vec<presets::Preset>,
     /// Index of the preset last applied, for the dropdown's label only.
@@ -412,10 +415,11 @@ fn feed_matrix(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
 impl NiceEguiApp for LabApp {
     fn build(
         &mut self,
-        _egui_ctx: egui::Context,
+        egui_ctx: egui::Context,
         nice_gui_ctx: GuiContext,
         _frame: &mut Frame,
     ) -> Result<(), baseview::HandlerError> {
+        crate::editor::repaint::hold(&egui_ctx, self.repaint.clone());
         // Kept because `ui` is given no context of its own, and every control needs a
         // setter to report its gesture to the host.
         self.gui = Some(nice_gui_ctx);
@@ -435,6 +439,7 @@ impl NiceEguiApp for LabApp {
             last_preset,
             bank,
             gui,
+            repaint: _,
         } = self;
         let Some(gui) = gui.as_ref() else {
             return;
@@ -544,12 +549,13 @@ fn region_row(ui: &mut egui::Ui, p: &LabParams) {
 /// `create_egui_editor` returns a concrete `EguiEditor<A>` now rather than a boxed trait
 /// object, which is why `Plugin::Editor` exists as an associated type.
 pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
+    let repaint = RepaintNotifier::new();
     create_egui_editor(
         params.editor_state.clone(),
         // The adapter does not repaint every frame on its own, so an idle editor costs
         // nothing. This is how a repaint is asked for, and host-side parameter changes
         // arrive through the poll timer.
-        RepaintNotifier::new(),
+        repaint.clone(),
         // Resizability has to be asked for now. The adapter defaults to
         // `ResizeHint::NON_RESIZABLE` to match the old fixed-size behaviour, which was
         // carried over unexamined during the nice-plug migration and left the window
@@ -561,6 +567,7 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
                 .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         LabApp {
+            repaint,
             params,
             presets: lab::presets::all(),
             bank: UserBank::new("lab"),

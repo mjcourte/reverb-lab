@@ -27,6 +27,9 @@ use std::sync::Arc;
 pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(860.0, 720.0);
 
 pub struct MegaApp {
+    /// A clone of the editor's own notifier, handed to the widgets that move
+    /// on their own. `editor/repaint.rs` is why it cannot be asked for later.
+    repaint: RepaintNotifier,
     params: Arc<MegaParams>,
     gui: Option<GuiContext>,
     preset: Option<usize>,
@@ -37,10 +40,11 @@ pub struct MegaApp {
 impl NiceEguiApp for MegaApp {
     fn build(
         &mut self,
-        _egui_ctx: egui::Context,
+        egui_ctx: egui::Context,
         nice_gui_ctx: GuiContext,
         _frame: &mut Frame,
     ) -> Result<(), baseview::HandlerError> {
+        crate::editor::repaint::hold(&egui_ctx, self.repaint.clone());
         self.gui = Some(nice_gui_ctx);
         Ok(())
     }
@@ -216,14 +220,16 @@ pub fn default_state() -> Arc<EguiEditorState> {
 }
 
 pub fn create(params: Arc<MegaParams>) -> Option<EguiEditor<MegaApp>> {
+    let repaint = RepaintNotifier::new();
     create_egui_editor(
         params.editor_state.clone(),
-        RepaintNotifier::new(),
+        repaint.clone(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         MegaApp {
+            repaint,
             params,
             gui: None,
             preset: None,

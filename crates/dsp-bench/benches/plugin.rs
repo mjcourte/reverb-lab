@@ -7,8 +7,8 @@ use criterion::{BenchmarkGroup, Criterion};
 use dsp_bench::dsp_plugins::front::{
     delay::BitShopDelay, flutter::BitShopFlutter, mega::BitShopMega, micropitch::BitShopMicropitch,
     modulation::BitShopModulation, mono::BitShopMono, multitap::BitShopMultitap,
-    phaser::BitShopPhaser, reverb::BitShopReverb, ring::BitShopRing, spring::BitShopSpring,
-    tremolo::BitShopTremolo,
+    phaser::BitShopPhaser, reverb::BitShopReverb, ring::BitShopRing, settle::BitShopSettle,
+    spring::BitShopSpring, tremolo::BitShopTremolo,
 };
 use dsp_bench::dsp_plugins::headless::{FrontEnd, Rig, StereoBlock};
 use dsp_bench::dsp_plugins::meters::{Balance, Meters};
@@ -58,6 +58,7 @@ fn at_defaults(group: &mut Group, front_end: FrontEnd, signal: Signal) {
         FrontEnd::Spring => play!(group, name, BLOCK, signal, BitShopSpring, &[]),
         FrontEnd::Flutter => play!(group, name, BLOCK, signal, BitShopFlutter, &[]),
         FrontEnd::Ring => play!(group, name, BLOCK, signal, BitShopRing, &[]),
+        FrontEnd::Settle => play!(group, name, BLOCK, signal, BitShopSettle, &[]),
     }
 }
 
