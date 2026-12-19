@@ -82,9 +82,13 @@ pub struct Sensitivity {
     /// low, and worse the sharper the bank: the bias cancels the resolution the
     /// sharpening bought. One time constant both ways settles on the mean.
     ///
-    /// Nothing is lost by being slow to let go. A detector still naming a resonance
-    /// 150 ms after it stopped has cost nothing, and a suppressor wanting to come off
-    /// faster than that owns its own release.
+    /// Nothing is lost by being slow to let go, *as long as what reads it knows which
+    /// figure is which*. A detector still naming a resonance 150 ms after it stopped has
+    /// cost nothing, because the verdict is the only thing the hold is for. Anything
+    /// wanting the amount rather than the verdict reads
+    /// [`ResonanceDetector::excess_db`], which has no hold on it: a gain driven from the
+    /// held figure cannot come off faster than this dial whatever its own release says,
+    /// which is the trap `Suppressor::drive` is written the way it is to avoid.
     pub persistence_secs: f32,
     /// The band within which a bin may be flagged, in hertz. Everything by default.
     ///
@@ -136,6 +140,11 @@ pub struct ResonanceDetector {
     envelope_db: Vec<f32>,
     /// The persistent excess over that envelope, in decibels. The output.
     prominence_db: Vec<f32>,
+    /// The same excess before the hold, in decibels.
+    ///
+    /// Kept because the held figure cannot fall faster than the hold, so anything that
+    /// wants to follow a resonance *stopping* has to read what the bank is saying now.
+    excess_db: Vec<f32>,
     flagged: Vec<bool>,
     /// Sorting space for one median window. Never allocated inside `process`.
     window: [f32; 2 * MAX_SPAN + 1],
@@ -166,6 +175,7 @@ impl ResonanceDetector {
             sample_rate,
             envelope_db: vec![0.0; n],
             prominence_db: vec![0.0; n],
+            excess_db: vec![0.0; n],
             flagged: vec![false; n],
             window: [0.0; 2 * MAX_SPAN + 1],
         }
@@ -241,15 +251,18 @@ impl ResonanceDetector {
 
         let focus = self.dials.focus_hz;
         let levels = self.bank.levels_db();
-        for ((((held, flagged), &level), &floor), &hz) in self
+        for ((now, &level), &floor) in self.excess_db.iter_mut().zip(levels).zip(&self.envelope_db)
+        {
+            *now = (level - floor).max(0.0);
+        }
+
+        for (((held, flagged), &excess), &hz) in self
             .prominence_db
             .iter_mut()
             .zip(&mut self.flagged)
-            .zip(levels)
-            .zip(&self.envelope_db)
+            .zip(&self.excess_db)
             .zip(self.bank.centres())
         {
-            let excess = (level - floor).max(0.0);
             *held += (excess - *held) * hold;
             // Prominence is held for every bin whatever the focus, so a display still
             // shows the whole spectrum and only the verdict is narrowed.
@@ -301,6 +314,16 @@ impl ResonanceDetector {
     /// spectrum is.
     pub fn prominence_db(&self) -> &[f32] {
         &self.prominence_db
+    }
+
+    /// How far each bin stands above its neighbourhood right now, before the hold.
+    ///
+    /// [`ResonanceDetector::prominence_db`] is this smoothed by
+    /// [`Sensitivity::persistence_secs`], which is what makes it steady enough to decide
+    /// on. It is also what stops it falling quickly, so this is the figure to read when
+    /// following a resonance that has stopped rather than deciding whether one is there.
+    pub fn excess_db(&self) -> &[f32] {
+        &self.excess_db
     }
 
     /// Which bins are past the threshold and inside [`Sensitivity::focus_hz`], with

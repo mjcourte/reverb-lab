@@ -742,3 +742,74 @@ fn a_bells_gain_cannot_move_faster_than_its_band_rings() {
         seen[0]
     );
 }
+
+/// The cut lets go before the detector stops naming the resonance.
+///
+/// The claim the split in `drive` exists for, and it cannot be met by a gain driven from
+/// `prominence_db`: that figure is the excess through the persistence hold, so it falls
+/// on the hold's schedule and the flag it sets goes out later still. Reading `excess_db`
+/// for the amount, and the flag only for whether to act at all, is what lets the release
+/// govern its own edge. Mutate `drive` back to the held figure and the cut outlasts the
+/// flag instead.
+///
+/// The bound is the analysis bank, not a preference. A level cannot be read faster than
+/// its bin rings, so at the default sharpness a 220 Hz band cannot be let go of in much
+/// under 200 ms however short the release.
+#[test]
+fn the_cut_lets_go_before_the_detector_does() {
+    let flat = noise(2.0, 0x1234_5678);
+    let half = flat.len() / 2;
+    let mut signal = with_resonance(&flat, 220.0, 20.0, 24.0);
+    signal[half..].copy_from_slice(&flat[half..]);
+
+    let mut d = ResonanceDetector::new(Analysis::default(), Sensitivity::default(), SR);
+    let mut s = Suppressor::new(&d, SR);
+    s.set_amount(0.5);
+
+    let k = d
+        .centres()
+        .iter()
+        .enumerate()
+        .min_by(|a, b| {
+            (a.1 / 220.0)
+                .ln()
+                .abs()
+                .total_cmp(&(b.1 / 220.0).ln().abs())
+        })
+        .map(|(i, _)| i)
+        .expect("the bank has no bin near 220 Hz");
+
+    let (mut deepest, mut cut_at, mut flag_at) = (0.0f32, None, None);
+    let mut n = 0usize;
+    for block in signal.chunks(BLOCK) {
+        let mut work = block.to_vec();
+        d.process_mono(block);
+        s.drive(&d, block.len());
+        s.process_mono(&mut work);
+        n += block.len();
+        let since = (n.saturating_sub(half)) as f32 / SR * 1000.0;
+        let cut = s.cut_db().iter().fold(0.0f32, |a, &b| a.min(b));
+        if n <= half {
+            deepest = deepest.min(cut);
+        } else {
+            if cut_at.is_none() && cut > 0.1 * deepest {
+                cut_at = Some(since);
+            }
+            if flag_at.is_none() && !d.flagged()[k] {
+                flag_at = Some(since);
+            }
+        }
+    }
+
+    assert!(deepest < -4.0, "the resonance was only cut {deepest} dB");
+    let cut_at = cut_at.expect("the cut never let go");
+    let flag_at = flag_at.expect("the detector never let go");
+    assert!(
+        cut_at < flag_at,
+        "the cut let go after {cut_at} ms and the flag after {flag_at} ms"
+    );
+    assert!(
+        cut_at < 280.0,
+        "the cut took {cut_at} ms to let go, against a bank that needs about 200"
+    );
+}

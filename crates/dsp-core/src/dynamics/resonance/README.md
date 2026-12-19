@@ -218,6 +218,44 @@ From `--bin suppress --resonance-q`, cut at full Amount:
 
 So it is worth about 3 dB on a strong resonance and nearly triples the cut on a shallow one. The Q 60 rows say why, and the Q 150 row at 12 dB says where it stops mattering: a resonance that sits inside a single bin reads the same either way, and so does one shallow enough that a single bin is all that clears the threshold. Everything else spreads across bins at uneven prominence, which a mean dilutes against the quiet ones. **Every other test in the folder passes under either rule**, which is the reason the figures are here: without them the decision rested on nothing.
 
+### The verdict is held, the amount is not
+
+Two figures come off the detector and the suppressor reads both. `flagged` is the held excess with hysteresis on it, and it decides **whether** a bell cuts. `excess_db` is the same excess before the hold, and it decides **how much**.
+
+Driving the amount from the held figure, which is the obvious thing to do and was done first, makes the release unreachable. The held figure falls on the persistence time constant, and the flag it sets goes out later still, so a bell's gain comes off on the detector's schedule whatever its own release is set to. Measured, a 220 Hz resonance at Amount 0.5:
+
+| What | 90 % recovery after the resonance stops |
+| --- | --- |
+| Driven by the held figure, release 110 ms | 477 ms |
+| The flag alone, for comparison | 357 ms |
+| Driven by the instantaneous excess, same release | 344 ms |
+| And with the release shortened to its floor | 203 ms |
+
+The hysteresis is what makes this safe. The amount can now move at the release's speed, so something has to stop it chattering on a resonance that merely fluctuates, and that is the held verdict holding the bell engaged through the troughs.
+
+### How fast a band can be acted on at all
+
+Not a preference, and not reachable by shortening anything in the suppressor. A level estimate cannot be faster than its bin rings, and `../../primitives/bank.rs` floors each bin's window at two ring times for that reason. Sharpening the bank therefore slows the release, by the ratio the sharpening was asked for:
+
+| Sharpness | Bank window at 220 Hz | 90 % recovery |
+| --- | --- | --- |
+| 1 | 6.6 ms | 43 ms |
+| 2 | 13.0 ms | 85 ms |
+| 3, the default | 19.4 ms | 211 ms |
+| 6 | 39.2 ms | 400 ms |
+
+So the familiar multiband-compressor setting, a 10 ms release on a 200 Hz band for palm mutes, has no counterpart here at the default sharpness and is not a target. 200 ms is the floor, and the honest fast end is "as fast as the band can be measured", which `RELEASE_SECS` reaches by putting its fast end under every band's ring-time floor so the floor is what binds.
+
+**The attack is lagged the same way and more, and that half is not addressed here.** The amount comes off the instantaneous excess, but a bell cannot cut until `flagged`, and that gate is the *held* value climbing past the threshold. Measured at 220 Hz and Amount 0.5, the flag turns on at 125 ms and the cut reaches nine tenths of its depth at 165 ms, against the 20 ms the attack law and the ring-time floor between them would suggest:
+
+| Persistence | Flag on | Cut at 90 % |
+| --- | --- | --- |
+| 0.15 s, the default | 125 ms | 165 ms |
+| 0.05 | 77 ms | 117 ms |
+| 0.02 | 56 ms | 109 ms |
+
+Two things follow. The asymmetry the constants describe is not the one the thing has: 165 ms of attack against about 210 of release is nearly symmetric, where the figures say three to one. And a palm mute's burst is of the same order as the lag, so on the material this was built for the suppressor catches the tail of each event rather than the event. Most of that lag is deliberate, since persistence is what keeps a drum hit from tripping the flag, so shortening it is a trade and not a fix.
+
 ### Amount at zero is a bypass, not a flat cascade
 
 A bell at 0 dB has `b0 = 1` and `b1 = a1` and `b2 = a2`, so its response is exactly flat. Its arithmetic is not: the difference equation sums those terms in order and the intermediate rounds, worst where the poles crowd DC. Against a half-scale signal one flat bell leaves -74 dB of residue at 40 Hz, -101 dB at 1 kHz and -126 dB at 12 kHz, stationary rather than growing. Thirty-nine of them in series would put a floor under a plugin that is doing nothing.
@@ -237,15 +275,15 @@ From `--bin suppress`, a Q 20 resonance in noise at 1 kHz, band 500 Hz to 2 kHz.
 | Amount | depth | cut, 24 dB resonance | worst after | cut, 12 dB resonance | worst after |
 | --- | --- | --- | --- | --- | --- |
 | 0.0 | 0 dB | 0.00 dB | 13.43 dB | 0.00 dB | 8.49 dB |
-| 0.2 | 2.4 | 2.58 | 11.93 | 0.83 | 7.81 |
-| 0.4 | 4.8 | 5.09 | 10.37 | 1.55 | 7.16 |
-| 0.6 | 7.2 | 7.54 | 8.90 | 2.17 | 6.63 |
-| 0.8 | 9.6 | 9.89 | 7.45 | 2.70 | 6.19 |
-| 1.0 | 12.0 | 12.14 | 6.27 | 3.17 | 5.81 |
+| 0.2 | 2.4 | 2.49 | 11.97 | 1.00 | 7.72 |
+| 0.4 | 4.8 | 4.97 | 10.50 | 1.98 | 6.95 |
+| 0.6 | 7.2 | 7.36 | 8.99 | 2.82 | 6.36 |
+| 0.8 | 9.6 | 9.44 | 7.57 | 3.26 | 5.99 |
+| 1.0 | 12.0 | 11.26 | 6.38 | 3.50 | 5.72 |
 
-The two columns are the knee. A 24 dB resonance reads far enough past the threshold to hold the knee wide open, so its cut *is* the depth and nothing else; a 12 dB one sits inside the knee and the dial's shape is visible, 3.2 dB of cut for 12 dB of depth at the top. The mean prominence in the band, not shown, falls from 1.75 dB to 0.99 dB.
+The two columns are the knee. A 24 dB resonance reads far enough past the threshold to hold the knee wide open, so its cut *is* the depth and nothing else; a 12 dB one sits inside the knee and the dial's shape is visible, 3.5 dB of cut for 12 dB of depth at the top. The mean prominence in the band, not shown, falls from 1.75 dB to 1.02 dB.
 
-**Every part of the dial is worth about the same.** The band keeps getting flatter all the way to the top: the worst prominence falls by 1.5, 1.6, 1.5, 1.5 and 1.2 dB across the five steps, so there is no setting past which turning it up buys nothing. That is what the ceiling buys and it is the whole reason for the figure. A ceiling of 24 dB measured here first, and it spent four fifths of the effect by Amount 0.6: the last third of the travel deepened the cut and left the band no flatter, which is a third of a dial that does nothing a player can hear.
+**Every part of the dial is worth about the same.** The band keeps getting flatter all the way to the top: the worst prominence falls by 1.5, 1.5, 1.5, 1.4 and 1.2 dB across the five steps, so there is no setting past which turning it up buys nothing. That is what the ceiling buys and it is the whole reason for the figure. A ceiling of 24 dB measured here first, and it spent four fifths of the effect by Amount 0.6: the last third of the travel deepened the cut and left the band no flatter, which is a third of a dial that does nothing a player can hear.
 
 The cost is headroom. There is now no reserve above what is useful, so a resonance that needs more than 12 dB cannot be fully taken out in one pass, and the answer to one is a second instance rather than a hotter dial.
 
@@ -276,15 +314,15 @@ The honest result, and the limit of what this half can do alone. From `--bin sup
 | Amount | deepest cut | worst prominence after | bells live a block |
 | --- | --- | --- | --- |
 | 0.0 | 0.00 dB | 10.22 dB | 0.0 |
-| 0.2 | 4.80 | 9.37 | 2.5 |
-| 0.4 | 9.60 | 8.75 | 2.2 |
-| 0.6 | 14.40 | 8.49 | 1.9 |
-| 0.8 | 19.20 | 8.39 | 1.7 |
-| 1.0 | 24.00 | 8.37 | 1.5 |
+| 0.2 | 2.40 | 9.76 | 1.7 |
+| 0.4 | 4.80 | 9.29 | 1.6 |
+| 0.6 | 7.20 | 8.99 | 1.4 |
+| 0.8 | 9.60 | 8.71 | 1.4 |
+| 1.0 | 12.00 | 8.47 | 1.4 |
 
-Twenty-four decibels of cut buys 1.85 dB of flatness, and four fifths of that is spent by Amount 0.4. The band does not go flat because what is prominent in 150 to 350 Hz on this material is largely the notes: they move, the detector needs its persistence to see them and the bell needs a ring time to act, so the suppressor is always arriving late at a band that has changed. The bells live a block *falls* as Amount rises, which is the loop closing on itself, a deeper cut removing the prominence that was keeping the band flagged.
+Twelve decibels of cut buys 1.76 dB of flatness, spread evenly: 0.46, 0.47, 0.30, 0.28 and 0.24 dB across the five steps. The band does not go flat because what is prominent in 150 to 350 Hz on this material is largely the notes: they move, and the suppressor arrives late at a band that has changed. The bells live a block *falls* as Amount rises, which is the loop closing on itself, a deeper cut removing the prominence that was keeping the band flagged.
 
-Sweeping the detector's persistence instead, at Amount 0.5, flattens the band **less** the longer it is held: 1.97 dB at 0.05 s, 1.62 at 0.15, 1.20 at 0.30, 0.95 at 0.50, 0.59 at 1.00. Read that the right way round. A short persistence chases the notes and a long one does not, so the dial that makes the number look best is the one acting hardest on the music, and **a flatter band is not the goal on this material**. The detector's own table already said no analyser can tell a held note from a mode. What a suppressor should do about one is still not decided, and nothing above decides it.
+Sweeping the detector's persistence at Amount 0.5 now barely moves the result, which is the split in `drive` showing up as a measurement: −0.13 dB of mean flattening at 0.05 s, −0.11 at 0.15, −0.10 at 0.30, −0.09 at 0.50, −0.07 at 1.00. Before the amount came off the instantaneous excess this dial dominated the figure, which was the symptom of a hold reaching the gain when it should only have been reaching the verdict. It still has the sign it had, because a short persistence does chase the notes, and **a flatter band is not the goal on this material**. The detector's own table already said no analyser can tell a held note from a mode. What a suppressor should do about one is still not decided, and nothing above decides it.
 
 ## References
 

@@ -41,7 +41,13 @@ const ATTACK_SECS: (f32, f32) = (0.080, 0.002);
 /// Longer than the attack at both ends. The detector's hold is deliberately symmetric and
 /// its `DEAD-ENDS.md` says the asymmetry belongs here instead: a suppressor that lets go
 /// as fast as it takes hold chatters on a note that is merely loud.
-const RELEASE_SECS: (f32, f32) = (0.400, 0.030);
+///
+/// The fast end is under every band's ring-time floor, so at the top of the dial it is
+/// the floor that binds and the release is as quick as the band can be measured. Longer
+/// than this and the figure here is what a player hears instead, which was the old fast
+/// end of 30 ms: a cut that stayed on 344 ms after a 220 Hz resonance stopped, against
+/// the 203 ms the analysis bank cannot do better than.
+const RELEASE_SECS: (f32, f32) = (0.120, 0.008);
 
 /// The shallowest cut a bell is run for at all, in decibels.
 ///
@@ -284,17 +290,24 @@ impl Suppressor {
     /// coefficient in blocks: the gains step once a block, as the detector's own hold
     /// does, because a spectrum has nothing to say at audio rate.
     ///
-    /// A bell takes the **maximum** prominence over the detector bins inside it and not
-    /// the mean. The bins are finer than the bells by the detector's sharpness, so a mean
+    /// A bell takes the **maximum** excess over the detector bins inside it and not the
+    /// mean. The bins are finer than the bells by the detector's sharpness, so a mean
     /// would dilute a narrow resonance against the quiet bins either side of it, and the
-    /// bell is the thing that has to cut it. Only flagged bins count, which is how the
-    /// detector's hysteresis and its persistence reach the gain.
+    /// bell is the thing that has to cut it.
+    ///
+    /// **Whether** to cut is the detector's held verdict, hysteresis and persistence and
+    /// all. **How much** is the excess the bank is reading now. The two are split because
+    /// the held figure cannot fall faster than the hold, so a gain driven by it lets go
+    /// on the detector's schedule however short its own release: measured, the cut was
+    /// still 90 % on 477 ms after a resonance stopped, of which the flag alone was 357.
+    /// The verdict stays held because that is what it is for, and the hysteresis on it is
+    /// what stops the amount chattering now that the amount can move quickly.
     pub fn drive(&mut self, detector: &ResonanceDetector, samples: usize) {
         if samples == 0 {
             return;
         }
         let threshold = detector.sensitivity().threshold_db;
-        let prominence = detector.prominence_db();
+        let prominence = detector.excess_db();
         let flagged = detector.flagged();
         let blocks_per_sec = self.sample_rate / samples as f32;
         let depth = self.depth_db();
