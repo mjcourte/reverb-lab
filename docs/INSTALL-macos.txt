@@ -1,0 +1,31 @@
+BitShop for macOS
+
+You need macOS 11 or later, on Apple silicon or on an Intel Mac with AVX2 and FMA
+(from 2013, with some models excepted), and a host that loads VST3 or CLAP. Both
+formats in this folder are universal and carry both architectures.
+
+1. Close your host.
+2. Copy whichever format your host uses. Both hold the same plugins, and both are
+   folders, so copy all of each.
+     BitShop.vst3  to  ~/Library/Audio/Plug-Ins/VST3
+     BitShop.clap  to  ~/Library/Audio/Plug-Ins/CLAP
+   For every user on the machine, use /Library/Audio/Plug-Ins instead.
+3. Clear the quarantine flag. macOS sets it on anything downloaded, and these are not
+   signed by a registered developer, so your host will refuse to load them until it is
+   gone. In Terminal, with the paths you copied to:
+     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/BitShop.vst3
+     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/CLAP/BitShop.clap
+4. Open your host and rescan plugins. They are listed under names starting with BitShop.
+
+To update, replace the same folders and clear the flag again. To remove, delete them.
+Your own presets are in ~/Library/Application Support/BitShop/presets and neither step
+touches them.
+
+Before 1.0 an update may change how a saved session or preset sounds. The release notes
+say when one does, so keep the old files if you have work that depends on them.
+
+Questions and bug reports: https://github.com/mjcourte/reverb-lab/issues
+
+BitShop is free software under the GNU GPL, version 3 or later, with no warranty.
+LICENSE.txt has the terms and THIRD-PARTY.txt covers the packages it is built from.
+The source is offered beside this download, as "Source code" on the release page.

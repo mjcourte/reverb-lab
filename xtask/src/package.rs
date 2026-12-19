@@ -9,10 +9,64 @@ use std::process::Command;
 
 const PACKAGE: &str = "dsp-plugins";
 
-pub fn package() -> nice_plug_xtask::Result<()> {
-    if !cfg!(all(windows, target_arch = "x86_64")) {
-        anyhow::bail!("only the Windows x86-64 package is written; see docs/RELEASING.md");
+/// Everything about a release zip that the machine it is built on decides.
+///
+/// A table rather than a `cfg!` at each of the five places they differ, so adding a
+/// platform is one entry and whoever reads one column reads the whole of that platform.
+struct Target {
+    /// What follows the version in the zip's name, and in the folder inside it.
+    suffix: &'static str,
+    /// The xtask subcommand that builds the bundles.
+    bundle: &'static str,
+    /// The variable holding the builder's home folder, which the remap below hides.
+    home: &'static str,
+    /// One per architecture in the build. Set for the target rather than through
+    /// `RUSTFLAGS`, which would replace the instruction set `.cargo/config.toml` names
+    /// instead of adding to it. A universal build needs both, or the slice whose variable
+    /// is missing still carries the path.
+    remap: &'static [&'static str],
+    /// The install notes this zip carries, written into it as `INSTALL.txt`.
+    install: &'static str,
+    /// Copy the built bundles out of `target/bundled`, in whatever shape they take here.
+    collect: fn(&Path, &str) -> nice_plug_xtask::Result<()>,
+    /// Write `<name>.zip` beside `<name>`, both inside `target/package`.
+    archive: fn(&Path, &str) -> nice_plug_xtask::Result<()>,
+}
+
+impl Target {
+    /// What this machine builds, or a refusal naming the ones that are written.
+    fn host() -> nice_plug_xtask::Result<Self> {
+        if cfg!(all(windows, target_arch = "x86_64")) {
+            Ok(Self {
+                suffix: "windows-x86_64",
+                bundle: "bundle",
+                home: "USERPROFILE",
+                remap: &["CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS"],
+                install: "docs/INSTALL-windows.txt",
+                collect: collect_windows,
+                archive: archive_windows,
+            })
+        } else if cfg!(target_os = "macos") {
+            Ok(Self {
+                suffix: "macos-universal",
+                bundle: "bundle-universal",
+                home: "HOME",
+                remap: &[
+                    "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS",
+                    "CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS",
+                ],
+                install: "docs/INSTALL-macos.txt",
+                collect: collect_macos,
+                archive: archive_macos,
+            })
+        } else {
+            anyhow::bail!("only the Windows and macOS packages are written; see docs/RELEASING.md")
+        }
     }
+}
+
+pub fn package() -> nice_plug_xtask::Result<()> {
+    let target = Target::host()?;
     // The release page offers the commit's source as the source of this binary, which the
     // GPL asks for and an uncommitted edit would make false.
     if !output("git", &["status", "--porcelain"])?.is_empty() {
@@ -28,19 +82,17 @@ pub fn package() -> nice_plug_xtask::Result<()> {
         .version;
 
     // A panic message carries the path of the source it came from, and so the builder's
-    // home folder. Set for the target rather than through `RUSTFLAGS`, which would replace
-    // the instruction set `.cargo/config.toml` names instead of adding to it.
-    let home = std::env::var("USERPROFILE")?;
-    std::env::set_var(
-        "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS",
-        format!("--remap-path-prefix={home}=~"),
-    );
+    // home folder.
+    let home = std::env::var(target.home)?;
+    for var in target.remap {
+        std::env::set_var(var, format!("--remap-path-prefix={home}=~"));
+    }
     // In this process rather than through `cargo xtask`, which the flags would make relink
     // the executable that is running.
-    let bundle = ["bundle", PACKAGE, "--release"].map(String::from);
+    let bundle = [target.bundle, PACKAGE, "--release"].map(String::from);
     nice_plug_xtask::main_with_args("cargo xtask", bundle)?;
 
-    let name = format!("BitShop-{version}-windows-x86_64");
+    let name = format!("BitShop-{version}-{}", target.suffix);
     let out = Path::new("target/package");
     let dir = out.join(&name);
     if dir.exists() {
@@ -48,37 +100,122 @@ pub fn package() -> nice_plug_xtask::Result<()> {
     }
     std::fs::create_dir_all(&dir)?;
 
+    (target.collect)(&dir, &home)?;
+    std::fs::copy(target.install, dir.join("INSTALL.txt"))?;
+    std::fs::copy("crates/dsp-plugins/LICENSE", dir.join("LICENSE.txt"))?;
+    std::fs::write(dir.join("THIRD-PARTY.txt"), notices(&crates)?)?;
+
+    (target.archive)(out, &name)?;
+    println!(
+        "{} from {}",
+        out.join(format!("{name}.zip")).display(),
+        output("git", &["rev-parse", "HEAD"])?.trim()
+    );
+    Ok(())
+}
+
+/// A bare `.clap` beside a `.vst3` bundle holding one architecture.
+fn collect_windows(dir: &Path, home: &str) -> nice_plug_xtask::Result<()> {
     let clap = std::fs::read("target/bundled/BitShop.clap")?;
-    if clap.windows(home.len()).any(|w| w == home.as_bytes()) {
-        anyhow::bail!("the binary names {home}, so the path remap did not take");
-    }
+    names_no_home(&clap, home)?;
     std::fs::write(dir.join("BitShop.clap"), clap)?;
+
     let inner = "BitShop.vst3/Contents/x86_64-win";
     std::fs::create_dir_all(dir.join(inner))?;
     std::fs::copy(
         format!("target/bundled/{inner}/BitShop.vst3"),
         dir.join(inner).join("BitShop.vst3"),
     )?;
-    std::fs::copy("docs/INSTALL.txt", dir.join("INSTALL.txt"))?;
-    std::fs::copy("crates/dsp-plugins/LICENSE", dir.join("LICENSE.txt"))?;
-    std::fs::write(dir.join("THIRD-PARTY.txt"), notices(&crates)?)?;
+    Ok(())
+}
 
-    // Windows' own bsdtar, by path: Git Bash puts a GNU tar in front of it, which cannot
-    // write a zip.
-    let tar = PathBuf::from(std::env::var("SystemRoot")?).join("System32/tar.exe");
-    let zip = format!("{name}.zip");
-    let status = Command::new(tar)
-        .args(["-a", "-cf", &zip, &name])
-        .current_dir(out)
-        .status()?;
-    if !status.success() {
-        anyhow::bail!("tar could not write {zip}");
+/// Two bundle folders, each holding one universal binary and its ad-hoc signature.
+///
+/// Copied whole rather than reaching for the binary inside, which is what keeps
+/// `_CodeSignature` beside the code it covers and the executable bit on `Contents/MacOS`.
+fn collect_macos(dir: &Path, home: &str) -> nice_plug_xtask::Result<()> {
+    for bundle in ["BitShop.vst3", "BitShop.clap"] {
+        copy_tree(&Path::new("target/bundled").join(bundle), &dir.join(bundle))?;
     }
-    println!(
-        "{} from {}",
-        out.join(zip).display(),
-        output("git", &["rev-parse", "HEAD"])?.trim()
-    );
+    let binary = dir.join("BitShop.clap/Contents/MacOS/BitShop");
+    names_no_home(&std::fs::read(&binary)?, home)?;
+
+    // Both architectures, or the Intel half of the universal build never happened and the
+    // zip is an Apple silicon one under a name that promises more.
+    let archs = output("lipo", &["-archs", &binary.to_string_lossy()])?;
+    for arch in ["arm64", "x86_64"] {
+        if !archs.split_whitespace().any(|a| a == arch) {
+            anyhow::bail!("the binary holds {} and not {arch}", archs.trim());
+        }
+    }
+    Ok(())
+}
+
+/// Windows' own bsdtar, by path: Git Bash puts a GNU tar in front of it, which cannot
+/// write a zip.
+fn archive_windows(out: &Path, name: &str) -> nice_plug_xtask::Result<()> {
+    let tar = PathBuf::from(std::env::var("SystemRoot")?).join("System32/tar.exe");
+    run(
+        Command::new(tar).args(["-a", "-cf", &format!("{name}.zip"), name]),
+        out,
+    )
+}
+
+/// `ditto` rather than `zip`: it is what macOS archives bundles with, and it is what keeps
+/// the executable bit and the ad-hoc signature intact on the other side of the download.
+/// `--keepParent` gives the archive the one top folder the Windows zip has.
+fn archive_macos(out: &Path, name: &str) -> nice_plug_xtask::Result<()> {
+    run(
+        Command::new("ditto").args([
+            "-c",
+            "-k",
+            "--sequesterRsrc",
+            "--keepParent",
+            name,
+            &format!("{name}.zip"),
+        ]),
+        out,
+    )
+}
+
+fn run(command: &mut Command, dir: &Path) -> nice_plug_xtask::Result<()> {
+    let status = command.current_dir(dir).status()?;
+    if !status.success() {
+        anyhow::bail!("{command:?} failed");
+    }
+    Ok(())
+}
+
+/// Fail if the built binary still spells out the builder's home folder.
+///
+/// What the remap is for, checked rather than assumed: a variable named wrong sets nothing
+/// and fails silently, and the path then ships in every panic message.
+fn names_no_home(binary: &[u8], home: &str) -> nice_plug_xtask::Result<()> {
+    if binary.windows(home.len()).any(|w| w == home.as_bytes()) {
+        anyhow::bail!("the binary names {home}, so the path remap did not take");
+    }
+    Ok(())
+}
+
+/// Copy a folder and everything under it, keeping each file's mode.
+///
+/// A few lines rather than a dependency, for one tree of plain files and folders. A symlink
+/// is refused rather than followed, because following one would turn a bundle that has
+/// grown one into a bundle holding two copies and no link.
+fn copy_tree(from: &Path, to: &Path) -> nice_plug_xtask::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            copy_tree(&source, &target)?;
+        } else if kind.is_file() {
+            std::fs::copy(&source, &target)?;
+        } else {
+            anyhow::bail!("{} is neither a file nor a folder", source.display());
+        }
+    }
     Ok(())
 }
 
