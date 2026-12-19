@@ -86,6 +86,41 @@ pub fn write_wav(path: impl AsRef<Path>, ir: &Ir) -> Result<(), hound::Error> {
     writer.finalize()
 }
 
+/// Read a WAV of any bit depth or channel count into an [`Ir`].
+///
+/// Mono becomes a pair of identical channels and anything past the second channel is
+/// dropped, because every tool here is stereo in and stereo out. Integer formats are
+/// scaled by their own full scale, so a 16-bit file and a float file of the same recording
+/// read the same.
+pub fn read_wav(path: impl AsRef<Path>) -> Result<Ir, hound::Error> {
+    let mut reader = hound::WavReader::open(path)?;
+    let spec = reader.spec();
+    let full = match spec.sample_format {
+        hound::SampleFormat::Float => 1.0,
+        // 2^(bits-1), which is what an integer sample is a count of.
+        hound::SampleFormat::Int => (1u64 << (spec.bits_per_sample - 1)) as f32,
+    };
+    let samples: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>()?,
+        hound::SampleFormat::Int => reader
+            .samples::<i32>()
+            .map(|s| s.map(|v| v as f32 / full))
+            .collect::<Result<_, _>>()?,
+    };
+    let channels = spec.channels.max(1) as usize;
+    let mut ir = Ir {
+        left: Vec::with_capacity(samples.len() / channels),
+        right: Vec::with_capacity(samples.len() / channels),
+        sample_rate: spec.sample_rate as f32,
+    };
+    for frame in samples.chunks(channels) {
+        let l = frame.first().copied().unwrap_or(0.0);
+        ir.left.push(l);
+        ir.right.push(frame.get(1).copied().unwrap_or(l));
+    }
+    Ok(ir)
+}
+
 /// xorshift64*, so a capture is the same burst on every run and between settings.
 ///
 /// Public because a bin that feeds the engine itself, rather than taking a capture, still

@@ -1,8 +1,10 @@
 # primitives
 
-The building blocks, none of which knows what it is part of: a delay line, the three allpass forms in `allpass/`, a filter, an envelope follower, an LFO, the weighted level in `loudness`, and the tap bank in `multitap/`. Everything else in the crate is assembled from these, so a change here is felt in every module above it.
+The building blocks, none of which knows what it is part of: a delay line, the three allpass forms in `allpass/`, a filter, an envelope follower, an LFO, the weighted level in `loudness`, the tap bank in `multitap/`, and the analysis bins in `bank`. Everything else in the crate is assembled from these, so a change here is felt in every module above it.
 
 Two of them have design arguments of their own and carry their own READMEs. The rest are textbook forms, and what is worth writing down about them is the form itself.
+
+`bank` is a third kind: textbook filters, but arranged by a law that is a decision rather than a form. Its centres, its frequency-dependent Q and the floor on its integration time are set out where they were chosen for, in `../dynamics/resonance/README.md`, because the bank exists for that detector and a second copy of the reasoning here would be the thing this page is against.
 
 ## The mathematics
 

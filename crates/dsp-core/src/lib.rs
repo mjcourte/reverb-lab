@@ -50,6 +50,7 @@ pub use dynamics::compressor::{Compressor, FLUTTER_OCTAVES};
 pub use dynamics::follower::Dynamics;
 pub use dynamics::gate::Gate;
 pub use dynamics::limiter::Limiter;
+pub use dynamics::resonance::{Analysis, ResonanceDetector, Sensitivity};
 pub use effects::micropitch::{Micropitch, PitchSetting};
 pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};
 pub use effects::ringmod::{
@@ -69,6 +70,7 @@ pub use instrument::settings::{Channels, DuckSettings, GateSettings, Settings};
 pub use instrument::spring_tank::{SpringTank, SIZE_RANGE as SPRING_SIZE_RANGE, SPRINGS};
 pub use instrument::tank::TankAmps;
 pub use primitives::allpass::{LatticeAllpass, SchroederAllpass};
+pub use primitives::bank::{erb_hz, BinBank};
 pub use primitives::delay::{swept_position, DelayLine, ModMapping};
 pub use primitives::envelope::Envelope;
 pub use primitives::lfo::{Lfo, LfoShape};

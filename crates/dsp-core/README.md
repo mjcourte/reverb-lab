@@ -6,9 +6,9 @@ The original scope was ONLY tapped delay line and FDN effects, but the mind wand
 
 | Tier          | Holds                                                                                | Knows about                    |
 | ------------- | ------------------------------------------------------------------------------------ | ------------------------------ |
-| `primitives/` | `delay`, `allpass/` (three forms), `magnitude`, `envelope`, `lfo`, `multitap/`       | nothing above it               |
+| `primitives/` | `delay`, `allpass/` (three forms), `magnitude`, `envelope`, `lfo`, `multitap/`, `bank` | nothing above it             |
 | `effects/`    | `stereo_delay/`, `tremolo`, `ringmod`, `micropitch`, `phaser`, `spring`              | primitives                     |
-| `dynamics/`   | `follower` (duck and swell), `gate`, `limiter`, `compressor`                         | primitives                     |
+| `dynamics/`   | `follower` (duck and swell), `gate`, `limiter`, `compressor`, `resonance/`           | primitives                     |
 | `fdn/`        | `network` (the feedback delay network), `mixer` (the matrix)                         | primitives                     |
 | `controls/`   | `density`, `character/` (one file per device), `tone`, `delay`                       | the components each one drives |
 | `instrument/` | `engine` (The Lab's chain), `settings`, `presets`, `regions`, `tank/`, `spring_tank` | everything                     |
