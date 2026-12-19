@@ -192,6 +192,68 @@ fn no_front_end_allocates_inside_process() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Play `P` with every parameter moving, and name the latency it reported if it is not zero.
+fn latency_reported_by<P: Plugin + Default>() -> Option<String> {
+    const MAX_BLOCK: usize = 512;
+    const BLOCKS: usize = 32;
+
+    let mut rig = crate::headless::Rig::<P>::new(48_000.0, MAX_BLOCK);
+    if rig.reported_latency() != 0 {
+        return Some(format!(
+            "{}: reported {} samples from `activate`",
+            P::NAME,
+            rig.reported_latency()
+        ));
+    }
+
+    let (mut left, mut right) = (vec![0.0f32; MAX_BLOCK], vec![0.0f32; MAX_BLOCK]);
+    let mut seed = 0x9e37_79b9u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / (1u32 << 24) as f32
+    };
+    for block in 0..BLOCKS {
+        // A stage with latency usually has it only at some settings, so the parameters
+        // move, as they do in the allocation test above and for the same reason.
+        rig.move_every_parameter(&mut next);
+        for (l, r) in left.iter_mut().zip(&mut right) {
+            *l = next() - 0.5;
+            *r = next() - 0.5;
+        }
+        rig.process(&left, &right);
+        if rig.reported_latency() != 0 {
+            return Some(format!(
+                "{}: reported {} samples at block {block}",
+                P::NAME,
+                rig.reported_latency()
+            ));
+        }
+    }
+    None
+}
+
+/// Every front end reports zero latency, which is the figure a host should compensate by.
+///
+/// Zero is not a choice, it is what the chain is. The dry path is the raw input, copied
+/// and blended against the wet without ever being delayed; the limiter has no lookahead
+/// and says so; the ring modulator is deliberately not oversampled; and the Mega's
+/// block-delayed feedback share is feedback rather than a delayed output. Nothing here
+/// buffers the signal on its way through.
+///
+/// `nice-plug` starts its own figure at zero and reports it over both APIs, so a front end
+/// that never calls `set_latency_samples` is already telling a host the truth. This is what
+/// makes that a claim rather than a coincidence: **a stage with lookahead, an FFT or
+/// oversampling breaks it**, and whoever adds one has to report the figure here rather
+/// than leave every host compensating by nothing.
+#[test]
+fn every_front_end_reports_the_latency_it_has() {
+    let reported: Vec<String> = for_every_front_end!(latency_reported_by)
+        .iter()
+        .filter_map(|check| check())
+        .collect();
+    assert!(reported.is_empty(), "{}", reported.join("\n"));
+}
+
 /// Panic inside `P`, and name whichever part of the containment did not hold.
 fn containment_gap<P: crate::containment::Contained + Default>() -> Option<String> {
     let input = [0.25f32; 64];
