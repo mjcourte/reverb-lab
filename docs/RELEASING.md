@@ -84,6 +84,8 @@ Leave out a heading with nothing under it, except Saved sessions.
 
 ## What the macOS zip does not carry
 
+**The builder's home folder.** A Mach-O carries two things that name the machine it was built on, and neither is reachable by the `--remap-path-prefix` that covers panic messages. The debug map is `N_OSO` entries the linker writes, naming every object file and toolchain library directory by absolute path, which is why `debug = 1` costs Windows nothing, its debug info going to a separate PDB, and cost the first macOS build 153 absolute paths. `LC_ID_DYLIB` is the second, filled in with wherever the linker happened to write the library. `package` strips the first, renames the second and signs the bundle again, then checks that nothing is left; a player loses no backtrace to it, the stripped entries pointing at object files they never had.
+
 **A signature from a registered developer.** The bundles are ad-hoc signed, which is what the bundler does and which Gatekeeper treats as unsigned, so macOS refuses them until the quarantine flag is cleared by hand. `INSTALL-macos.txt` is the one command that does it, and it is the first thing a player on that platform meets. Signing and notarising would remove that step, and it needs a Developer ID certificate and an account to notarise through.
 
 ## Linux

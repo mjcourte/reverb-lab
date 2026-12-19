@@ -133,19 +133,45 @@ fn collect_windows(dir: &Path, home: &str) -> nice_plug_xtask::Result<()> {
 ///
 /// Copied whole rather than reaching for the binary inside, which is what keeps
 /// `_CodeSignature` beside the code it covers and the executable bit on `Contents/MacOS`.
+/// Each copy is then stripped of the two things a Mach-O carries that name the machine it
+/// was built on, and signed again, since both edits invalidate what the bundler signed.
 fn collect_macos(dir: &Path, home: &str) -> nice_plug_xtask::Result<()> {
+    let here = Path::new(".");
     for bundle in ["BitShop.vst3", "BitShop.clap"] {
-        copy_tree(&Path::new("target/bundled").join(bundle), &dir.join(bundle))?;
-    }
-    let binary = dir.join("BitShop.clap/Contents/MacOS/BitShop");
-    names_no_home(&std::fs::read(&binary)?, home)?;
+        let copied = dir.join(bundle);
+        copy_tree(&Path::new("target/bundled").join(bundle), &copied)?;
+        let binary = copied.join("Contents/MacOS/BitShop");
+        let binary = binary.to_string_lossy().into_owned();
 
-    // Both architectures, or the Intel half of the universal build never happened and the
-    // zip is an Apple silicon one under a name that promises more.
-    let archs = output("lipo", &["-archs", &binary.to_string_lossy()])?;
-    for arch in ["arm64", "x86_64"] {
-        if !archs.split_whitespace().any(|a| a == arch) {
-            anyhow::bail!("the binary holds {} and not {arch}", archs.trim());
+        // The debug map: `N_OSO` entries the *linker* writes, naming every object file and
+        // toolchain library directory by absolute path. `--remap-path-prefix` is a rustc
+        // flag and cannot reach them, which is why `debug = 1` is invisible here on Windows,
+        // where it goes to a separate PDB, and 153 absolute paths here. Nobody loses a
+        // backtrace to this: the entries point at object files a player does not have, so
+        // the line numbers they lead to were never theirs to read, and the symbol names a
+        // backtrace does show survive a strip of the debugging symbols alone.
+        run(Command::new("strip").args(["-S", &binary]), here)?;
+        // `LC_ID_DYLIB`, which the linker fills in with wherever it happened to write the
+        // library. A host loads a plugin by the path it found it at, so the name inside is
+        // the bundle's and nothing is resolved through it.
+        run(
+            Command::new("install_name_tool").args(["-id", "BitShop", &binary]),
+            here,
+        )?;
+        run(
+            Command::new("codesign").args(["-f", "-s", "-", &copied.to_string_lossy()]),
+            here,
+        )?;
+
+        names_no_home(&std::fs::read(&binary)?, home)?;
+
+        // Both architectures, or the Intel half of the universal build never happened and
+        // the zip is an Apple silicon one under a name that promises more.
+        let archs = output("lipo", &["-archs", &binary])?;
+        for arch in ["arm64", "x86_64"] {
+            if !archs.split_whitespace().any(|a| a == arch) {
+                anyhow::bail!("{bundle} holds {} and not {arch}", archs.trim());
+            }
         }
     }
     Ok(())
