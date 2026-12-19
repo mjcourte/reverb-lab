@@ -64,9 +64,8 @@ pub(crate) struct BandMeters<'a> {
 /// Draw the row: a strip of bars, the acted band marked under it, and the deepest reading.
 pub(crate) fn band_meters(ui: &mut egui::Ui, m: &BandMeters) {
     // A bar moves without anybody touching it, so it has to ask for the next frame: egui
-    // redraws on input and nothing else. The same thirty a second `meter` asks for.
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(33));
+    // redraws on input and nothing else. The same way `meter` asks.
+    crate::editor::repaint::ask(ui.ctx());
 
     let deepest = m.bands.iter().map(|&(_, db)| db).fold(0.0f32, f32::min);
     let reading = if deepest > -0.05 {

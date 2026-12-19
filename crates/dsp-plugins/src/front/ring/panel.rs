@@ -71,6 +71,9 @@ const SCOPE_WIDTH: f32 = 240.0;
 const SCOPE_HEIGHT: f32 = 110.0;
 
 pub struct RingApp {
+    /// A clone of the editor's own notifier, handed to the widgets that move
+    /// on their own. `editor/repaint.rs` is why it cannot be asked for later.
+    repaint: RepaintNotifier,
     params: Arc<RingParams>,
     gui: Option<GuiContext>,
     /// Which preset the picker is showing, which is editor state and not a parameter.
@@ -82,10 +85,11 @@ pub struct RingApp {
 impl NiceEguiApp for RingApp {
     fn build(
         &mut self,
-        _egui_ctx: egui::Context,
+        egui_ctx: egui::Context,
         nice_gui_ctx: GuiContext,
         _frame: &mut Frame,
     ) -> Result<(), baseview::HandlerError> {
+        crate::editor::repaint::hold(&egui_ctx, self.repaint.clone());
         self.gui = Some(nice_gui_ctx);
         Ok(())
     }
@@ -217,14 +221,16 @@ fn preset_row(
 }
 
 pub fn create(params: Arc<RingParams>) -> Option<EguiEditor<RingApp>> {
+    let repaint = RepaintNotifier::new();
     create_egui_editor(
         params.editor_state.clone(),
-        RepaintNotifier::new(),
+        repaint.clone(),
         EguiNiceSettings::default().with_resize_hint(
             nice_plug::prelude::ResizeHint::resizable()
                 .with_min_logical_size(LogicalSize::new(MIN_SIZE.x, MIN_SIZE.y)),
         ),
         RingApp {
+            repaint,
             params,
             gui: None,
             preset: None,

@@ -34,6 +34,7 @@ mod lfo;
 mod meter;
 mod metrics;
 mod micropitch;
+pub(crate) mod repaint;
 mod scope;
 mod sweep;
 mod taps;
