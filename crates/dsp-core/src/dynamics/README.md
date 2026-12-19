@@ -1,9 +1,15 @@
 # dynamics
 
-Gain moved by an envelope follower: the gate, the output limiter, the compressor, and the
-duck-and-swell pair in `follower`. All of them ask `primitives::envelope` the same question
-and differ in what they do with the answer, which is why they sit together rather than
-beside the stage each one acts on.
+Gain moved by an envelope follower, and the judgement that will move one: the gate, the
+output limiter, the compressor, the duck-and-swell pair in `follower`, and the resonance
+detector in `resonance/`. All of them ask `primitives::envelope` the same question and
+differ in what they do with the answer, which is why they sit together rather than beside
+the stage each one acts on.
+
+`resonance/` is the odd one and carries its own record. It asks that question of a whole
+spectrum at once, through the bin bank in `../primitives/bank.rs`, and moves no gain at
+all: it is the half of a resonance suppressor that decides which bands are ringing, and it
+sits here because the dynamic equaliser that acts on its answer belongs here too.
 
 Two themes run through everything here. A time knob is a **one-pole time constant**, not a 10-90 % figure. And a detector reads the **dry or the input**, never the wet.
 

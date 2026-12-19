@@ -7,12 +7,14 @@
 //!
 //! [`analysis`] takes buffers and returns figures, knowing nothing about what produced the
 //! signal; [`instrument`] is the part that knows which instrument is being measured, and a
-//! bin measuring a component reaches past it. [`reference`](mod@reference) holds the engine settings
+//! bin measuring a component reaches past it. [`plot`] turns a figure into a picture, for
+//! the questions a column of numbers answers badly. [`reference`](mod@reference) holds the engine settings
 //! measured against that no panel ships. See `../README.md`.
 
 pub mod analysis;
 pub mod instrument;
 pub mod ir;
+pub mod plot;
 pub mod reference;
 
 pub use analysis::brightness::{hf_share, post_lowpass};
@@ -28,4 +30,5 @@ pub use instrument::{
     balance_db, engine_for, preset, width_of, BALANCE_WINDOW_SECS, BLOCK, MAX_DELAY_SECS,
     MAX_PREDELAY_SECS, SAMPLE_RATE,
 };
-pub use ir::{capture_ir, capture_noise, noise_burst, write_wav, Ir, Rng};
+pub use ir::{capture_ir, capture_noise, noise_burst, read_wav, write_wav, Ir, Rng};
+pub use plot::{Axes, Plot};

@@ -48,6 +48,21 @@ cargo bench -p dsp-bench --no-default-features --bench core          # without b
 | `engine/default` | 1043 |
 | `engine/delays unfed`, against the row above in the same run | about -110 |
 
+### The resonance detector
+
+On an Apple M-series host, so these are not comparable with the table above and `engine/default` is quoted beside them from the same run:
+
+| Row | ns/sample |
+| --- | --- |
+| `resonance/sharpness` 1, 2, 3, 6 (41, 79, 117, 230 bins) | 82, 172, 255, 567 |
+| `resonance/order` 1, 2, 4, at 117 bins | 167, 259, 541 |
+| `resonance/span` 40..16k, 40..300, 2k..8k (117, 20, 37 bins) | 258, 42, 80 |
+| `engine/default`, the same run | 551 |
+
+**The cost is the bin count and nothing else.** 2.1 to 2.2 ns a bin across every row, whether the bins come from sharpness or from the width of the span, which is what says the median and the hold are not where the time goes: they run once a block and disappear into the per-sample filtering. Within that, a section is about 1.2 ns a bin and the rest is the window and the per-block work.
+
+At the defaults the detector is 255 ns a sample, which is **about half the whole engine**. That is the figure to argue with before putting one in a signal path. The levers are all the same lever: 40 to 300 Hz is 42 ns, and order 1 at sharpness 3 is 167.
+
 ## Front ends
 
 At their defaults with the editor closed, which is how `Rig` runs them. Before and after the balance meter was made to run only while the editor is open:

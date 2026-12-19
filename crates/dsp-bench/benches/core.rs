@@ -7,9 +7,9 @@ use dsp_bench::{row, Signal, BLOCK, SAMPLE_RATE};
 use dsp_core::controls::delay::DelaySetting;
 use dsp_core::instrument::engine::BUTTERWORTH_Q;
 use dsp_core::{
-    Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics, Engine, Fdn, Gate,
-    GateSettings, Levels, Limiter, Loudness, Settings, StereoDelay, StereoProcessor, TankAmps, Tap,
-    MAX_TAPS,
+    Analysis, Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics, Engine, Fdn,
+    Gate, GateSettings, Levels, Limiter, Loudness, ResonanceDetector, Sensitivity, Settings,
+    StereoDelay, StereoProcessor, TankAmps, Tap, MAX_TAPS,
 };
 use std::hint::black_box;
 
@@ -309,6 +309,89 @@ fn engine(c: &mut Criterion) {
     group.finish();
 }
 
+/// A detector over the default span, at one sharpness and order.
+fn detector(sharpness: f32, order: usize) -> ResonanceDetector {
+    let analysis = Analysis {
+        sharpness,
+        order,
+        ..Analysis::default()
+    };
+    ResonanceDetector::new(analysis, Sensitivity::default(), SAMPLE_RATE)
+}
+
+/// What looking costs, which is a bin count and nothing else.
+///
+/// The detector is `order` biquads and a multiply-add per bin per sample, plus a median
+/// per bin per block, so every row here is a row about how many bins there are. The
+/// sharpness rows should come out linear and the span rows should match the bin count the
+/// narrower band builds; a row that does not is the median, which is the one part whose
+/// cost is not per sample.
+fn resonance(c: &mut Criterion) {
+    let mut group = c.benchmark_group("resonance/sharpness");
+    for sharpness in [1.0f32, 2.0, 3.0, 6.0] {
+        let bins = detector(sharpness, 2).len();
+        row(
+            &mut group,
+            &format!("{sharpness:.0} ({bins} bins)"),
+            BLOCK,
+            Signal::Noise,
+            || detector(sharpness, 2),
+            |d, l, r| {
+                d.process(l, r);
+                black_box(d.prominence_db());
+            },
+        );
+    }
+    group.finish();
+
+    // Order changes the work per bin and not the bin count, so this is the one row that
+    // isolates the filter from everything else the detector does.
+    let mut group = c.benchmark_group("resonance/order");
+    for order in [1usize, 2, 4] {
+        row(
+            &mut group,
+            &order.to_string(),
+            BLOCK,
+            Signal::Noise,
+            || detector(3.0, order),
+            |d, l, r| {
+                d.process(l, r);
+                black_box(d.prominence_db());
+            },
+        );
+    }
+    group.finish();
+
+    // What a narrowed analysis span is worth, which is the reason to narrow one.
+    let mut group = c.benchmark_group("resonance/span");
+    for (name, span_hz) in [
+        ("40..16k", (40.0f32, 16_000.0f32)),
+        ("40..300", (40.0, 300.0)),
+        ("2k..8k", (2_000.0, 8_000.0)),
+    ] {
+        let build = move || {
+            let analysis = Analysis {
+                span_hz,
+                ..Analysis::default()
+            };
+            ResonanceDetector::new(analysis, Sensitivity::default(), SAMPLE_RATE)
+        };
+        let bins = build().len();
+        row(
+            &mut group,
+            &format!("{name} ({bins} bins)"),
+            BLOCK,
+            Signal::Noise,
+            build,
+            |d, l, r| {
+                d.process(l, r);
+                black_box(d.prominence_db());
+            },
+        );
+    }
+    group.finish();
+}
+
 fn main() {
     // The caller's job at the boundary, which here is this function.
     let _denormals = DenormalGuard::new();
@@ -317,5 +400,6 @@ fn main() {
     delays(&mut c);
     stages(&mut c);
     engine(&mut c);
+    resonance(&mut c);
     c.final_summary();
 }

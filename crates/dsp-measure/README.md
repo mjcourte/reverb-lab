@@ -110,7 +110,8 @@ Neither is an absolute. Both compare two captures of similar structure and say w
 | Module | Holds | Knows about |
 | --- | --- | --- |
 | `analysis/` | `decay`, `density`, `spectrum`, `stereo`, `brightness` | buffers and nothing else |
-| `ir` | `Ir`, `capture_ir`, `capture_noise`, `noise_burst`, `write_wav` | the `StereoProcessor` trait, and `Engine` for noise |
+| `ir` | `Ir`, `capture_ir`, `capture_noise`, `noise_burst`, `read_wav`, `write_wav` | the `StereoProcessor` trait, and `Engine` for noise |
+| `plot` | `Axes`, `Plot` | pixels and hertz |
 | `instrument` | `preset`, `engine_for`, `width_of`, `without_a_carrier`, `balance_db` | presets, `Settings`, the chain |
 
 Everything in `analysis/` would serve a different reverb unchanged: it takes buffers and returns figures, and none of it knows what produced the signal. That is what lets one decay figure be quoted for a bare delay line, for the assembled instrument, or for a WAV somebody else recorded. `instrument` is the part that would not transfer, and a bin measuring a component reaches straight past it.
@@ -124,5 +125,13 @@ Everything in `analysis/` would serve a different reverb unchanged: it takes buf
 Always run them `--release`. Debug-build DSP measurement is unusably slow, and output goes to `out/`, which is gitignored.
 
 A bin asserts nothing. It prints a table and the reader draws the conclusion; the tests here cover the measurement functions and not the measurements, so no bin holds one and `--lib` is the whole suite.
+
+### Some figures are pictures, and the pictures are SVG
+
+A table answers "how much" and answers "where, across the spectrum, over several seconds" badly. `plot` draws the second kind: a curve against log frequency, and a heat map over time and frequency, which is what `--bin resonance --wav` needs to be judged on real material at all.
+
+SVG because it is text. A raster crate is a dependency and a decoder to trust, where this is markup that any browser opens and any diff reads, and the two plots wanted here are a few hundred lines. Nothing in `plot` is a charting library and nothing in it should grow into one.
+
+The ramp is sampled from viridis, monotonic in lightness, so a cell's value survives being printed and reads the same to a colour-blind eye. The editor's Okabe-Ito palette is categorical and is the wrong tool for a quantity.
 
 Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.
