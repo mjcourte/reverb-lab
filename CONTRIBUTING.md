@@ -114,9 +114,10 @@ One copy of each fact, in the narrowest place that can hold it.
 | `DEAD-ENDS.md`, beside that README | Ideas tried or argued to a conclusion, so nobody reaches for the same obvious improvement again. One `###` each: the idea, why it is closed with the measurement, the general lesson where there is one, and `**Re-run it with**` naming the bins. Retractions go here too. |
 | [`docs/adr/`](docs/adr/README.md) | **Only** a decision governing more than one crate, or governing practice. Amended only by a later record that supersedes it. Titles state the decision without needing the project's vocabulary first. Reaching for a new ADR is the exception; the default home is the module README. |
 | A GitHub issue | Everything not built yet, and the only place it is filed. |
+| [`docs/experiments/`](docs/experiments/README.md) | What was **observed**, before it is a decision and sometimes never becoming one: a measurement against real material, dated, written once, arguing from a committed data file rather than a picture ([ADR-0076](docs/adr/0076-observations-are-recorded-before-they-become-decisions.md)). If it says what was *chosen* it is a README or an ADR; if it says what was *seen* it is a note. |
 | [`README.md`](README.md) | The front page, for a player and for a new contributor. Not a place for a decision. |
 
-**Documentation should not outweigh code.** Scope a module, class or function docstring to what that thing is, do not say the same thing on a class and on its method, and resist inflating the doc volume in every pull request. The tendency to over-index on internal documentation and internal unit tests is the specific failure to watch for.
+**Documentation should not outweigh code.** Scope a module, class or function docstring to what that thing is, do not say the same thing on a class and on its method, and resist inflating the doc volume in every pull request. The tendency to over-index on internal documentation and internal unit tests is the specific failure to watch for. This rule keeps a record proportionate to the code it describes, so it does not reach `docs/experiments/`, which describes no code.
 
 ## Layout, and what lives where
 
