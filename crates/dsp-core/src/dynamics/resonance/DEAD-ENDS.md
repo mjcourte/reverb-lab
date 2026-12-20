@@ -75,3 +75,44 @@ The grid costs 39 bells where 8 would do, and the bench says that is 480 ns at t
 Band-limiting the acting half was the other way out and is also unnecessary now, which is worth saying because it would have meant deciding what counts as an audible resonance at the top of the spectrum, and nothing here has to.
 
 **Re-run it with** `a_bell_is_the_bandwidth_it_asked_for_right_up_to_two_thirds_of_nyquist`, which asserts both that the naive design is wrong and that the corrected one is not.
+
+### Driving the amount from the bell-wide sidechain as well as the timing
+
+The sidechain that times a gain is one bell wide, so the obvious economy is to take the
+amount from it too and stop reading two banks. It does not work and cannot: a bin that
+wide holds the resonance and the band around it together, so the figure it gives is the
+band's loudness and not a peak's prominence. Measured, the cut on a 24 dB resonance fell
+from 22.5 dB to 0.55. Prominence needs a bin narrower than the thing it is measuring, and
+that is what the sharp bank is for. The split stands: magnitude from the sharp bank,
+timing from the wide one.
+
+### A fast release mode, as a switch
+
+The release was slow because the gain was driven by the detector's held figure, and the
+first shape proposed for the fix was a switch putting the suppressor into a quicker set of
+time constants. ADR-0029 is the reason it is not here: a mode needs a structural reason
+and not a convenient one. There was no second structure, only a second set of numbers, and
+the honest fix was in the law instead. Splitting the drive signal and then re-flooring the
+gain on the bell's own bandwidth did what the switch was for, to every setting of the dial
+at once, and left nothing for a player to get wrong.
+
+### A symmetric measure of how long a band has been sounding
+
+The sustain law needs to know whether a band will not stop, and a one-pole over its
+presence is the obvious way to ask. Symmetric, it answers a different question: a figure of
+short notes energises its band again and again, so the measure accumulates through the
+gaps and reads a palm-muted riff as a drone. Measured, it left 1.6 dB between a held
+resonance and a brief one where the law asks for 6. The fall has to be much quicker than
+the rise, half a second up against 80 ms down, and the asymmetry is what makes it a measure
+of sustain rather than of density.
+
+### A lookahead delay to cover the attack
+
+The first onset after silence is about 96 ms, of which 11 is the gain moving and the rest
+is the detector's persistence deciding the band is a resonance and not a transient. A
+lookahead long enough to cover it would be 100 ms of latency on a plugin whose whole job
+is one band, and it would buy only the first event of a passage: the flag stays up through
+the troughs of a figure, so later bursts are caught in 27 ms. The persistence is also not
+a lag to be hidden. It is the thing that keeps a drum hit from arming a bell, so delaying
+the signal to act on it sooner is paying latency to act on a judgement that has not been
+made yet.

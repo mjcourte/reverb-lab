@@ -1,6 +1,6 @@
 //! Pulling down the bands the detector named, which is the half that acts.
 
-use super::detector::ResonanceDetector;
+use super::detector::{Analysis, ResonanceDetector};
 use crate::primitives::bank::erb_hz;
 use crate::primitives::envelope::coefficient;
 use crate::primitives::magnitude::{bandwidth_q, Biquad};
@@ -28,9 +28,9 @@ pub const SPEED_RANGE: f32 = 4.0;
 /// How many of a band's own ring times its gain takes to move, at the least.
 ///
 /// The bound the whole time law rests on. A band's level cannot be measured faster than
-/// the band rings, so a gain that moved faster would be following the detector's variance
-/// and not the music. Read off the **detector's** Q rather than the bell's, because the
-/// detector is the slower of the two and is therefore the one that binds.
+/// the band rings, so a gain that moved faster would be following its sidechain's
+/// variance and not the music. Read off the **bell's** Q, because the sidechain that
+/// drives the gain is one bell wide and that is the width the level is read over.
 const MIN_RING_TIMES: f32 = 1.0;
 
 /// Attack at Amount zero and at Amount one, in seconds, before the ring-time floor.
@@ -59,6 +59,71 @@ const RELEASE_SECS: (f32, f32) = (0.120, 0.008);
 /// Zeroing them would break the equality and the bell would restart with a step.
 const SILENT_CUT_DB: f32 = 0.01;
 
+/// How long the sidechain's reference takes to follow a band's usual loudness, seconds.
+///
+/// Long against anything being followed, because it is a yardstick and not a follower,
+/// and it is the fall alone that takes this long. The rise is immediate: a yardstick has
+/// to be set by the note that is sounding and not by the one before it, and one that
+/// climbed on its own time constant added 40 ms to the onset. Falling slowly is what
+/// carries it across the gaps in a figure.
+const FAST_REF_SECS: f32 = 1.0;
+
+/// What a band keeps of the depth once it counts as sustained.
+///
+/// A resonance suppressor is at its most destructive on a note that is held: taking the
+/// full cut out of one hollows the instrument, where the same cut on a palm mute passes
+/// unnoticed because nothing is there long enough to miss. So depth is spent on what is
+/// brief and withheld from what is not, and this is how much is withheld.
+///
+/// It is a decision and not a side effect. The same number arose by accident from the
+/// sidechain's reference sitting above its own scatter, which left a steady tone reading
+/// nine tenths present and nobody watching the figure.
+pub const SUSTAINED_DEPTH: f32 = 0.5;
+
+/// How long a band must keep sounding before it is cut at [`SUSTAINED_DEPTH`], seconds.
+///
+/// Long against a note and short against a drone. Below this a band is still being given
+/// the benefit of the doubt, which is what a palm-muted figure needs.
+const SUSTAIN_SECS: f32 = 0.5;
+
+/// How quickly a band stops counting as sustained once it goes quiet, seconds.
+///
+/// Much shorter than the rise, and that asymmetry is the point. A figure of short notes
+/// energises its band again and again, so a symmetric measure accumulates through the
+/// gaps and reads a palm-muted riff as a drone: measured, it left only 1.6 dB between
+/// held and brief where the law asks for the difference between full depth and half.
+const SUSTAIN_FORGET_SECS: f32 = 0.08;
+
+/// How present a band must read before it counts towards being sustained.
+///
+/// Low, because what it has to distinguish is sounding from silent and not loud from
+/// quiet. The sidechain scatters by several decibels on material that is not changing,
+/// so a gate near the middle reads a held tone as intermittent and the quick forget
+/// above then stops it ever counting as sustained: at 0.3 a held resonance kept 8.8 dB
+/// of a 12 dB ceiling where the law asks for 6.
+const SUSTAIN_ON: f32 = 0.2;
+
+/// What share of its usual prominence a band must still show to read as fully present.
+///
+/// A level read over a window `T` from a bandwidth `B` has about `2BT` independent
+/// samples in it, which at the sidechain's width is close to one, so its reading scatters
+/// by several decibels on material that is not changing at all. Full presence has to sit
+/// below the reference by about that much or a steady resonance never reaches full depth:
+/// at parity it measured 10.6 dB of cut against a ceiling of 12. Set so that a steady
+/// band reads *fully* present: presence answers whether a band is sounding, and how deep
+/// to cut a band that keeps sounding is [`SUSTAINED_DEPTH`]'s business and not its.
+const PRESENT_FRACTION: f32 = 0.45;
+
+/// The quietest reference worth measuring against, in decibels of prominence.
+///
+/// Below this the band has nothing in it and the comparison would be noise against noise.
+const FAST_REF_FLOOR_DB: f32 = 1.0;
+
+/// Blocks a second, for the one-poles that step once a block.
+fn blocks_per_sec_of(sample_rate: f32, samples: usize) -> f32 {
+    sample_rate / samples as f32
+}
+
 /// A cascade of bells over the bands the detector named, with one gain per bell.
 ///
 /// The acting half. The detector decides and this moves gain, and the two are separate
@@ -83,11 +148,32 @@ const SILENT_CUT_DB: f32 = 0.01;
 pub struct Suppressor {
     centres: Vec<f32>,
     q: Vec<f32>,
-    /// The shortest a bell's gain may take to move, in seconds, from the detector's own
-    /// ring time at that frequency.
+    /// The shortest a bell's gain may take to move, in seconds, from the bell's own ring
+    /// time at that frequency.
     floor_secs: Vec<f32>,
     /// The detector bins inside each bell, as a half-open range.
     bins: Vec<(usize, usize)>,
+    /// A second detector at one bin to the auditory bandwidth, which is the bells' own
+    /// width, feeding the amount.
+    ///
+    /// The sharp bank is what can tell a resonance from its neighbours, and a bin that
+    /// narrow cannot be read quickly: its window is floored at two of its ring times,
+    /// 39 ms at 220 Hz against the bell's 13. So the sharp bank says *which* bells are
+    /// resonant and this one says *when*, which is the same split `drive` already makes
+    /// between the verdict and the amount, one level further down.
+    fast: ResonanceDetector,
+    /// What the sidechain reads when the band is fully present, in decibels.
+    ///
+    /// A peak follower with a slow decay, so `presence` is a ratio against the bell's own
+    /// recent loudest rather than against a decibel figure chosen here. A bell-wide bin
+    /// cannot say how prominent a narrow resonance is, only whether its band is sounding,
+    /// so what it is asked for is a shape between zero and one and never a depth.
+    fast_ref: Vec<f32>,
+    /// How sustained each band is, from zero at its onset to one once it has been
+    /// sounding for [`SUSTAIN_SECS`].
+    sustain: Vec<f32>,
+    /// The fast detector's bins inside each bell, as `bins` is for the sharp one.
+    fast_bins: Vec<(usize, usize)>,
     /// What the band bounds leave of each bell, from zero at a bound to one a bandwidth
     /// inside it.
     weight: Vec<f32>,
@@ -142,8 +228,10 @@ impl Suppressor {
         let floor_secs = centres
             .iter()
             .map(|&f| {
-                let nearest = nearest_bin(bins, f);
-                let q = detector.q().get(nearest).copied().unwrap_or(1.0);
+                // The bell's own ring time and not the sharp bin's. The gain is driven
+                // by a sidechain at this bandwidth, so this is the width the level is
+                // actually read over: 6.6 ms at 220 Hz against the sharp bin's 20.
+                let q = bandwidth_q(f, erb_hz(f), sample_rate);
                 MIN_RING_TIMES * q / (core::f32::consts::PI * f)
             })
             .collect();
@@ -164,6 +252,44 @@ impl Suppressor {
             })
             .collect();
 
+        // Sharpness one puts a bin on each auditory bandwidth, which is where the bells
+        // are, so the two grids line up without either being told about the other. The
+        // window asked for is under every per-bin floor, so what binds is the bin's own
+        // ring time and the sidechain is as quick as its bandwidth allows.
+        let fast = ResonanceDetector::new(
+            Analysis {
+                span_hz: (low, high),
+                sharpness: 1.0,
+                // One section. Order steepens a bin's skirts, which is how the sharp bank
+                // tells a resonance from its neighbours; this one is only reading the
+                // level of a band already judged, so the steepness buys nothing and the
+                // sections would be paid for every sample.
+                order: 1,
+                // Above the per-bin floor on purpose. At the floor a bin holds about one
+                // independent sample, so its reading scatters by several decibels and a
+                // steady resonance reached only 10.7 dB of a 12 dB ceiling. This is the
+                // shortest window that still reads full depth.
+                window_secs: 0.020,
+            },
+            detector.sensitivity(),
+            sample_rate,
+        );
+        let fast_centres = fast.centres();
+        let fast_bins = centres
+            .iter()
+            .map(|&f| {
+                let half = 0.5 * erb_hz(f);
+                let lo = fast_centres.partition_point(|&c| c < f - half);
+                let hi = fast_centres.partition_point(|&c| c <= f + half);
+                if hi > lo {
+                    (lo, hi)
+                } else {
+                    let k = nearest_bin(fast_centres, f);
+                    (k, (k + 1).min(fast_centres.len()))
+                }
+            })
+            .collect();
+
         let n = centres.len();
         let rest = vec![Biquad::peaking(1_000.0, 1.0, 0.0, sample_rate); n];
         let mut suppressor = Self {
@@ -171,6 +297,10 @@ impl Suppressor {
             q,
             floor_secs,
             bins: spans,
+            fast_ref: vec![0.0; n],
+            sustain: vec![0.0; n],
+            fast,
+            fast_bins,
             weight: vec![0.0; n],
             cut_db: vec![0.0; n],
             live: vec![false; n],
@@ -302,14 +432,20 @@ impl Suppressor {
     /// still 90 % on 477 ms after a resonance stopped, of which the flag alone was 357.
     /// The verdict stays held because that is what it is for, and the hysteresis on it is
     /// what stops the amount chattering now that the amount can move quickly.
-    pub fn drive(&mut self, detector: &ResonanceDetector, samples: usize) {
+    pub fn drive(&mut self, detector: &ResonanceDetector, left: &[f32], right: &[f32]) {
+        let samples = left.len().min(right.len());
         if samples == 0 {
             return;
         }
+        self.fast.process(&left[..samples], &right[..samples]);
         let threshold = detector.sensitivity().threshold_db;
         let prominence = detector.excess_db();
+        let quick = self.fast.excess_db();
         let flagged = detector.flagged();
-        let blocks_per_sec = self.sample_rate / samples as f32;
+        let per_sec = blocks_per_sec_of(self.sample_rate, samples);
+        let forget = coefficient(FAST_REF_SECS, per_sec);
+        let settling = coefficient(SUSTAIN_SECS, per_sec);
+        let forgetting = coefficient(SUSTAIN_FORGET_SECS, per_sec);
         let depth = self.depth_db();
         let trim = SPEED_RANGE.powf(-self.speed);
         let attack = between(ATTACK_SECS, self.amount) * trim;
@@ -317,19 +453,64 @@ impl Suppressor {
 
         self.engaged = false;
         for k in 0..self.centres.len() {
+            // Armed by the sharp bank, which is the only thing that can tell a resonance
+            // from the band around it, and that judgement carries its persistence and its
+            // hysteresis. A bell nothing has armed is not cut however loud it gets.
             let (lo, hi) = self.bins[k];
+            let armed = flagged[lo..hi].iter().any(|&f| f);
+
+            // Then the amount, from the sidechain at the bell's own width. Max and not
+            // mean for the reason the sharp path took the max: a bell holds more than one
+            // reading only where the grids do not line up, and the bell is the thing that
+            // has to cut whatever is loudest in it.
             let mut peak = f32::NEG_INFINITY;
-            for (&p, &f) in prominence[lo..hi].iter().zip(&flagged[lo..hi]) {
-                if f {
-                    peak = peak.max(p);
+            if armed {
+                for (&p, &f) in prominence[lo..hi].iter().zip(&flagged[lo..hi]) {
+                    if f {
+                        peak = peak.max(p);
+                    }
                 }
             }
+
+            // How present the band is right now, as a share of its own recent loudest.
+            // The sidechain is one bell wide, so it answers quickly and says nothing
+            // about depth; the ratio turns it into the shape the cut follows.
+            let (flo, fhi) = self.fast_bins[k];
+            let now = quick[flo..fhi].iter().copied().fold(0.0f32, f32::max);
+            let reference = &mut self.fast_ref[k];
+            // Up at once and down slowly. The yardstick has to be established by the note
+            // that is sounding, not by the one before it: a reference that rises on its
+            // own time constant is a gate that opens late, which measured as 40 ms added
+            // to the onset. Falling slowly is what makes it survive the gaps.
+            *reference = if now > *reference {
+                now
+            } else {
+                *reference + (now - *reference) * forget
+            };
+            let presence = if *reference > FAST_REF_FLOOR_DB {
+                (now / (*reference * PRESENT_FRACTION)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            // How long it has been going on, and so how much of the depth it is allowed.
+            // Slow to accumulate and quick to forget, so that a run of short notes keeps
+            // its full depth and only something that really does not stop loses any.
+            let sounding = f32::from(presence > SUSTAIN_ON);
+            let settled = &mut self.sustain[k];
+            let rate = if sounding > *settled {
+                settling
+            } else {
+                forgetting
+            };
+            *settled += (sounding - *settled) * rate;
+            let allowed = 1.0 - *settled * (1.0 - SUSTAINED_DEPTH);
+
             let over = ((peak - threshold) / KNEE_DB).clamp(0.0, 1.0);
-            let target = -depth * self.weight[k] * over;
+            let target = -depth * self.weight[k] * over * presence * allowed;
 
             let cut = &mut self.cut_db[k];
             let wanted = if target < *cut { attack } else { release };
-            *cut += (target - *cut) * coefficient(wanted.max(self.floor_secs[k]), blocks_per_sec);
+            *cut += (target - *cut) * coefficient(wanted.max(self.floor_secs[k]), per_sec);
 
             self.live[k] = *cut < -SILENT_CUT_DB;
             self.engaged |= self.live[k];
@@ -367,6 +548,12 @@ impl Suppressor {
                 }
             }
         }
+    }
+
+    /// Work the gains out from one block of a mono signal, as [`Suppressor::drive`] does
+    /// from a stereo pair.
+    pub fn drive_mono(&mut self, detector: &ResonanceDetector, block: &[f32]) {
+        self.drive(detector, block, block);
     }
 
     /// Cut one block of a mono signal, in place, through the first cascade.

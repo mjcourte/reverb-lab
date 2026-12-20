@@ -103,7 +103,7 @@ fn run(
     for block in signal.chunks(BLOCK) {
         let mut work = block.to_vec();
         d.process_mono(block);
-        s.drive(&d, block.len());
+        s.drive_mono(&d, block);
         s.process_mono(&mut work);
         out.extend_from_slice(&work);
         for (sum, &cut) in total.iter_mut().zip(s.cut_db()) {

@@ -121,7 +121,7 @@ pub fn panel(
                         // would be saying opposite things with the same mark.
                         knob_from_top(ui, "High", &p.high, setter);
                     });
-                    group(ui, "Drive", 2, |ui| {
+                    group(ui, "Reduction", 2, |ui| {
                         knob(ui, "Amount", &p.amount, setter);
                         knob(ui, "Speed", &p.speed, setter);
                     });
@@ -149,7 +149,7 @@ pub fn panel(
         // band: `editor/bands.rs` is why a single reduction figure would be the average
         // of the thing this plugin exists to avoid doing.
         section_row(ui, "settle-bands", |row| {
-            row.section("Reduction", |ui| {
+            row.section("Bands", |ui| {
                 let mut bands = [(0.0f32, 0.0f32); MAX_CUT_BANDS];
                 let live = p.meters.bands.len().min(MAX_CUT_BANDS);
                 for (slot, k) in bands.iter_mut().zip(0..live) {

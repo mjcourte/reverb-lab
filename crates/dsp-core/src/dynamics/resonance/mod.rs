@@ -24,4 +24,4 @@ pub mod suppressor;
 mod tests;
 
 pub use detector::{Analysis, ResonanceDetector, Sensitivity, HYSTERESIS_DB, MAX_SPAN};
-pub use suppressor::{Suppressor, DEPTH_MAX_DB, KNEE_DB, SPEED_RANGE};
+pub use suppressor::{Suppressor, DEPTH_MAX_DB, KNEE_DB, SPEED_RANGE, SUSTAINED_DEPTH};

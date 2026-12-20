@@ -12,7 +12,7 @@
 //! band of noise that rings.
 
 use super::detector::{Analysis, ResonanceDetector, Sensitivity};
-use super::suppressor::{Suppressor, DEPTH_MAX_DB};
+use super::suppressor::{Suppressor, DEPTH_MAX_DB, SUSTAINED_DEPTH};
 use crate::primitives::magnitude::Biquad;
 
 const SR: f32 = 48_000.0;
@@ -480,7 +480,7 @@ fn suppress(signal: &[f32], amount: f32, speed: f32, band: Option<(f32, f32)>) -
     for block in signal.chunks(BLOCK) {
         let mut work = block.to_vec();
         d.process_mono(block);
-        s.drive(&d, block.len());
+        s.drive_mono(&d, block);
         s.process_mono(&mut work);
         out.extend_from_slice(&work);
     }
@@ -553,17 +553,77 @@ fn a_resonance_is_cut_and_a_higher_amount_cuts_more_of_it() {
             "the cut did not deepen with amount: {seen:?} dB"
         );
     }
-    // And at the top of the dial the cut is the depth ceiling, because a resonance this
-    // far past the threshold holds the knee wide open. Written against the ceiling so
-    // that moving it moves the test with it.
+    // And at the top of the dial a resonance this far past the threshold holds the knee
+    // wide open, so what is left deciding the depth is how long it has been sounding.
+    // This one never stops, so it is cut at `SUSTAINED_DEPTH` of the ceiling and not at
+    // the ceiling. `a_held_resonance_is_cut_less_deeply_than_a_brief_one` is where that
+    // is the claim rather than a bound.
     //
     // This is also the figure that pins the max-over-bins rule in `drive`: averaging the
-    // flagged bins inside a bell instead of taking the deepest falls short of the
-    // ceiling, and every other test in this file passes either way.
+    // flagged bins inside a bell instead of taking the deepest falls short of it, and
+    // every other test in this file passes either way.
     let deepest = seen.last().copied().unwrap_or(0.0);
+    let held = DEPTH_MAX_DB * SUSTAINED_DEPTH;
     assert!(
-        deepest > DEPTH_MAX_DB - 1.0,
-        "amount at the top cut {deepest} dB against a ceiling of {DEPTH_MAX_DB}"
+        deepest > held - 1.0,
+        "amount at the top cut {deepest} dB where a held resonance should reach {held}"
+    );
+}
+
+/// A resonance that keeps sounding is cut less deeply than one that comes and goes.
+///
+/// The decision `SUSTAINED_DEPTH` names. A suppressor is at its most destructive on a
+/// held note, where the full cut hollows the instrument, and least noticeable on a brief
+/// one, where nothing is there long enough to miss. So the depth is spent on what is
+/// brief and withheld from what is not.
+///
+/// Both signals carry the same resonance at the same gain, and the only difference is
+/// whether it stops. Mutate `SUSTAINED_DEPTH` to 1.0 and the two come out together.
+#[test]
+fn a_held_resonance_is_cut_less_deeply_than_a_brief_one() {
+    let flat = noise(4.0, 0x1234_5678);
+    let rung = with_resonance(&flat, 1_000.0, 20.0, 24.0);
+
+    // The same material, once held throughout and once in 150 ms bursts.
+    let span = (0.15 * SR) as usize;
+    let mut bursts = flat.clone();
+    let mut i = span;
+    while i + span < flat.len() {
+        bursts[i..i + span].copy_from_slice(&rung[i..i + span]);
+        i += 2 * span;
+    }
+
+    // The deepest cut once the law has had time to act, which is the last second and not
+    // the whole run: every signal starts brief, so a held one reaches the ceiling at its
+    // own onset too and only settles back afterwards.
+    let deepest = |signal: &[f32]| {
+        let mut d = ResonanceDetector::new(Analysis::default(), Sensitivity::default(), SR);
+        let mut s = Suppressor::new(&d, SR);
+        s.set_amount(1.0);
+        let late = signal.len().saturating_sub(SR as usize);
+        let (mut worst, mut n) = (0.0f32, 0usize);
+        for block in signal.chunks(BLOCK) {
+            let mut work = block.to_vec();
+            d.process_mono(block);
+            s.drive_mono(&d, block);
+            s.process_mono(&mut work);
+            n += block.len();
+            if n >= late {
+                worst = worst.min(s.cut_db().iter().fold(0.0f32, |a, &b| a.min(b)));
+            }
+        }
+        -worst
+    };
+
+    let brief = deepest(&bursts);
+    let held = deepest(&rung);
+    assert!(
+        brief > held + 2.0,
+        "a brief resonance was cut {brief} dB and a held one {held}"
+    );
+    assert!(
+        brief > DEPTH_MAX_DB - 1.5,
+        "a brief resonance reached only {brief} dB of a {DEPTH_MAX_DB} dB ceiling"
     );
 }
 
@@ -715,18 +775,22 @@ fn a_bells_gain_cannot_move_faster_than_its_band_rings() {
             .min_by(|a, b| (a.1 / hz).ln().abs().total_cmp(&(b.1 / hz).ln().abs()))
             .map(|(k, _)| k)
             .unwrap_or(0);
+        // A gain moves once per block, so the block is the resolution of the answer. The
+        // floor at 1 kHz is under three milliseconds and at 8 kHz under one, and both land
+        // in the same block at the suite's usual size.
+        const FINE: usize = 16;
         let mut blocks = 0usize;
-        for block in signal.chunks(BLOCK) {
+        for block in signal.chunks(FINE) {
             let mut work = block.to_vec();
             d.process_mono(block);
-            s.drive(&d, block.len());
+            s.drive_mono(&d, block);
             s.process_mono(&mut work);
             blocks += 1;
             if s.cut_db()[bell] < -0.5 * s.depth_db() {
                 break;
             }
         }
-        seen.push(blocks as f32 * BLOCK as f32 / SR);
+        seen.push(blocks as f32 * FINE as f32 / SR);
     }
     // The ring time of a detector bin falls with frequency, so each band is quicker than
     // the one below it.
@@ -784,7 +848,7 @@ fn the_cut_lets_go_before_the_detector_does() {
     for block in signal.chunks(BLOCK) {
         let mut work = block.to_vec();
         d.process_mono(block);
-        s.drive(&d, block.len());
+        s.drive_mono(&d, block);
         s.process_mono(&mut work);
         n += block.len();
         let since = (n.saturating_sub(half)) as f32 / SR * 1000.0;

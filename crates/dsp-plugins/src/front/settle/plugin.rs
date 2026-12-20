@@ -145,7 +145,7 @@ impl Contained for BitShopSettle {
         // Analyse, then decide, then cut: the detector has to have heard the block before
         // the gains that act on it mean anything.
         self.detector.process(left, right);
-        self.suppressor.drive(&self.detector, n);
+        self.suppressor.drive(&self.detector, left, right);
         self.suppressor.process(left, right);
 
         for k in 0..n {

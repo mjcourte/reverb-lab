@@ -426,7 +426,7 @@ impl Acting {
         self.left.copy_from_slice(l);
         self.right.copy_from_slice(r);
         self.detector.process(l, r);
-        self.suppressor.drive(&self.detector, l.len());
+        self.suppressor.drive(&self.detector, l, r);
         self.suppressor.process(&mut self.left, &mut self.right);
     }
 }
