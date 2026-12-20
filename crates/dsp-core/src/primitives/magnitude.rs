@@ -359,6 +359,9 @@ mod tests {
     /// 1 kHz and -126 dB at 12 kHz. It does not accumulate, which is what the ten
     /// one-second segments here check.
     ///
+    /// The exact residue depends on the last bit of the input sine, and so on the platform's
+    /// `sin`. The floors leave room for that.
+    ///
     /// So a cascade of these cannot be made **silent** at rest by flattening every bell,
     /// only by not running them, which is why
     /// [`Suppressor`](crate::dynamics::resonance::Suppressor) bypasses its cascade
@@ -368,8 +371,8 @@ mod tests {
     fn a_flat_bell_leaves_a_rounding_floor_that_does_not_grow() {
         let fs = 48_000.0;
         for &(hz, q, floor) in &[
-            (40.0f32, 1.6f32, 3e-4f32),
-            (1_000.0, 30.0, 1e-5),
+            (40.0f32, 1.6f32, 5e-4f32),
+            (1_000.0, 30.0, 2e-5),
             (12_000.0, 90.0, 1e-6),
         ] {
             let mut f = Biquad::peaking(hz, q, 0.0, fs);
