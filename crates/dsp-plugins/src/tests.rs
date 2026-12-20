@@ -532,9 +532,62 @@ fn no_front_end_holds_on_to_a_bad_sample() {
 /// rather than the value is what allows a readout to round.
 #[test]
 fn every_control_reads_back_its_own_text() {
-    use nice_plug::prelude::Params;
+    let suite = suite_params();
+    let mut refused = std::collections::BTreeMap::new();
+    for (plugin, params) in &suite {
+        for (_, ptr, _) in params.param_map() {
+            for step in 0..=40 {
+                // SAFETY: `params` outlives every pointer its map hands out.
+                let (name, shown, back) = unsafe {
+                    let shown = ptr.normalized_value_to_string(step as f32 / 40.0, true);
+                    let back = ptr
+                        .string_to_normalized_value(&shown)
+                        .map(|at| ptr.normalized_value_to_string(at, true));
+                    (ptr.name().to_string(), shown, back)
+                };
+                if back.as_ref() != Some(&shown) {
+                    refused
+                        .entry(format!("{plugin}: {name}"))
+                        .or_insert(format!("{shown:?} came back as {back:?}"));
+                }
+            }
+        }
+    }
+    assert!(refused.is_empty(), "{refused:#?}");
+}
 
-    let suite: [(&str, Box<dyn Params>); crate::headless::FrontEnd::ALL.len()] = [
+/// Every oscillator's Shape is the same control: a triangle, a sine in the middle, a square.
+///
+/// The box the panels share draws whatever range it is handed, so a Shape that starts at
+/// the sine cannot reach a triangle and looks like a different control.
+#[test]
+fn every_shape_runs_from_triangle_through_sine_to_square() {
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for (plugin, params) in &suite_params() {
+        for (_, ptr, _) in params.param_map() {
+            // SAFETY: `params` outlives every pointer its map hands out.
+            let (name, read) = unsafe {
+                let read = [0.0, 0.5, 1.0].map(|at| ptr.normalized_value_to_string(at, true));
+                (ptr.name().to_string(), read)
+            };
+            if !name.ends_with(" Shape") {
+                continue;
+            }
+            seen += 1;
+            if read != ["Triangle", "Sine", "Square"] {
+                wrong.push(format!("{plugin}: {name} reads {read:?}"));
+            }
+        }
+    }
+    assert!(seen > 0, "no control is called Shape");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every front end's controls, by the name its panel renders under.
+fn suite_params(
+) -> [(&'static str, Box<dyn nice_plug::prelude::Params>); crate::headless::FrontEnd::ALL.len()] {
+    [
         ("lab", Box::new(crate::LabParams::default())),
         ("delay", Box::new(front::delay::DelayParams::default())),
         ("reverb", Box::new(front::reverb::ReverbParams::default())),
@@ -564,27 +617,5 @@ fn every_control_reads_back_its_own_text() {
         ),
         ("ring", Box::new(front::ring::RingParams::default())),
         ("settle", Box::new(front::settle::SettleParams::default())),
-    ];
-
-    let mut refused = std::collections::BTreeMap::new();
-    for (plugin, params) in &suite {
-        for (_, ptr, _) in params.param_map() {
-            for step in 0..=40 {
-                // SAFETY: `params` outlives every pointer its map hands out.
-                let (name, shown, back) = unsafe {
-                    let shown = ptr.normalized_value_to_string(step as f32 / 40.0, true);
-                    let back = ptr
-                        .string_to_normalized_value(&shown)
-                        .map(|at| ptr.normalized_value_to_string(at, true));
-                    (ptr.name().to_string(), shown, back)
-                };
-                if back.as_ref() != Some(&shown) {
-                    refused
-                        .entry(format!("{plugin}: {name}"))
-                        .or_insert(format!("{shown:?} came back as {back:?}"));
-                }
-            }
-        }
-    }
-    assert!(refused.is_empty(), "{refused:#?}");
+    ]
 }

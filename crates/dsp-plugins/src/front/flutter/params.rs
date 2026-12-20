@@ -6,7 +6,7 @@
 
 use super::panel::default_state;
 use crate::meters::Meters;
-use crate::params::output_gain_param;
+use crate::params::{output_gain_param, wave_shape};
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use std::sync::Arc;
@@ -165,12 +165,7 @@ impl Default for FlutterParams {
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
-            flutter_shape: FloatParam::new(
-                "Flutter Shape",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            flutter_shape: wave_shape("Flutter Shape"),
 
             flutter_skew: FloatParam::new(
                 "Flutter Skew",

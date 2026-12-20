@@ -17,7 +17,9 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              release sets how fast the gain recovers, not where to. Reach for Sweep instead."
         }
         "Flutter Rate" => "How fast the oscillator runs, for both destinations.",
-        "Flutter Shape" => "Sine through triangle to ramp, as one axis.",
+        "Flutter Shape" => {
+            "Triangle through sine to square, as one axis with the sine in the middle."
+        }
         "Flutter Skew" => "Leans the waveform, so the rise and the fall take different times.",
         "Flutter Bias" => "Pushes the sweep off centre, toward one end of its travel.",
         "Flutter Jitter" => {

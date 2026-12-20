@@ -58,8 +58,9 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
         }
         "Reverb Mod Rate" => "How fast the reverb's delay lines wander.",
         "Reverb Mod Shape" => {
-            "The waveform of the reverb's own sweep, from a sine through to a triangle. \
-             Safe at any setting: this moves read positions and never the mixing matrix."
+            "The waveform of the reverb's own sweep, from triangle through sine in the \
+             middle to square. Safe at any setting: this moves read positions and never \
+             the mixing matrix."
         }
         "Reverb Mod Skew" => {
             "Makes the reverb's sweep rise and fall at different rates, which no entry in \
@@ -86,8 +87,9 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
         }
         "Spread Mod Rate" => "How fast the injection point sweeps.",
         "Matrix Mod Shape" => {
-            "The waveform the matrix rotates with, from a sine through to a triangle. Safe \
-             at any setting: the matrix stays orthogonal wherever the sweep puts it."
+            "The waveform the matrix rotates with, from triangle through sine in the middle \
+             to square. Safe at any setting: the matrix stays orthogonal wherever the \
+             sweep puts it."
         }
         "Matrix Mod Skew" => "Makes the matrix rotate one way faster than it comes back.",
         "Matrix Mod Bias" => {

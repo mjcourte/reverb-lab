@@ -3,8 +3,10 @@
 use nice_plug::prelude::*;
 
 use super::smoothing::GAIN_SMOOTH_MS;
-use crate::units::{LineCount, MixTopology};
+use crate::front::delay::shape_name;
+use crate::units::{parse_shape, LineCount, MixTopology};
 use crate::MAX_PREDELAY_MS;
+use std::sync::Arc;
 
 /// Size bounds. Named because the region reachability test sweeps them, and a test
 /// carrying its own copy of a range is a test that stops meaning anything when the
@@ -223,9 +225,20 @@ impl Default for TailGroup {
 
 /// The four that shape one of the network's oscillators, one constructor each, so the
 /// line, matrix and spread sweeps cannot come to disagree about a range.
-fn wave_shape(name: &str) -> FloatParam {
-    FloatParam::new(name, 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-        .with_value_to_string(formatters::v2s_f32_rounded(2))
+///
+/// The shape is the whole axis, triangle to square with the sine at zero, and its readout
+/// names them. The Micropitch and the Flutter take theirs from here too.
+pub(crate) fn wave_shape(name: &str) -> FloatParam {
+    FloatParam::new(
+        name,
+        0.0,
+        FloatRange::Linear {
+            min: -1.0,
+            max: 1.0,
+        },
+    )
+    .with_value_to_string(Arc::new(shape_name))
+    .with_string_to_value(Arc::new(parse_shape))
 }
 
 fn wave_skew(name: &str) -> FloatParam {

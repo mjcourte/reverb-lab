@@ -23,9 +23,9 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              which is a different effect."
         }
         "Detune Shape" => {
-            "The drift's waveform, from triangle at zero to square at one. A triangle \
-             passes through every detune between the two ends; a square spends its time \
-             at the ends and steps between them."
+            "The drift's waveform, from triangle through sine in the middle to square. \
+             A triangle passes through every detune between the two ends; a square spends \
+             its time at the ends and steps between them."
         }
         "Detune Jitter" => {
             "How unsteady the drift is. At zero it is a clean cycle, which is still a \
