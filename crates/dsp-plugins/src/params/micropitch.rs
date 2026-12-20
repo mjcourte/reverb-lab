@@ -6,6 +6,7 @@
 //! detuner needs around the voices rather than the voices themselves.
 //! `../front/micropitch/README.md` is what the controls are and why they are these.
 
+use super::wave_shape;
 use dsp_core::effects::micropitch::{MAX_CENTS, MAX_DELAY_MS, MAX_DETUNE_MOD_CENTS};
 use dsp_core::PitchSetting;
 use nice_plug::prelude::*;
@@ -86,12 +87,7 @@ impl Default for MicropitchGroup {
             )
             .with_unit(" Hz")
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
-            mod_shape: FloatParam::new(
-                "Detune Shape",
-                0.0,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            mod_shape: wave_shape("Detune Shape"),
             mod_jitter: FloatParam::new(
                 "Detune Jitter",
                 0.0,
