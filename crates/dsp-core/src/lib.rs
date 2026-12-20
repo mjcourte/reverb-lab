@@ -52,6 +52,7 @@ pub use dynamics::gate::Gate;
 pub use dynamics::limiter::Limiter;
 pub use dynamics::resonance::{
     Analysis, ResonanceDetector, Sensitivity, Suppressor, DEPTH_MAX_DB, SPEED_RANGE,
+    SUSTAINED_DEPTH,
 };
 pub use effects::micropitch::{Micropitch, PitchSetting};
 pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};

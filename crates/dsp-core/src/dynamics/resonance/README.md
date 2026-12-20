@@ -81,17 +81,19 @@ That is the cramping, and the two usual answers to it are oversampling and a mat
 
 ### A bell's gain cannot move faster than its band rings
 
-The same bound the analysis window already obeys, applied to the gain. A band's level is only knowable over about a ring time, so a gain moving faster than that is following the detector's own variance rather than the music. The floor is read off the **detector's** Q and not the bell's, because the detector is the slower of the two and is therefore what binds:
+The same bound the analysis window already obeys, applied to the gain. A band's level is only knowable over about a ring time, so a gain moving faster than that is following its sidechain's variance rather than the music. The floor is read off the **bell's** Q, because the sidechain that drives the gain is one bell wide and that is the width the level is actually read over:
 
 ```text
-    floor(f) = Q_detector(f) / (pi f)
+    floor(f) = Q_bell(f) / (pi f)
 ```
 
-At sharpness 3 that is 38 ms at 40 Hz, 30 ms at 1 kHz and 7 ms at 10 kHz. It falls as frequency rises because `Q / f` does, so **the high bands are quicker than the low ones without anybody setting a second figure**, which is the behaviour a suppressor wants and the shape the ear expects. `a_bells_gain_cannot_move_faster_than_its_band_rings` measures the ordering holding.
+That is 11.0 ms at 40 Hz, 6.6 ms at 220 Hz, 2.4 ms at 1 kHz and 0.2 ms at 10 kHz. It falls as frequency rises because `Q / f` does, so **the high bands are quicker than the low ones without anybody setting a second figure**, which is the behaviour a suppressor wants and the shape the ear expects. `a_bells_gain_cannot_move_faster_than_its_band_rings` measures the ordering holding, at a sixteen-sample block, because at the suite's usual block the floors above 1 kHz are shorter than one block and the answer would be the block.
+
+A gain driven by the sharp bank would be floored three times slower, 19.7 ms at 220 Hz and 7.2 at 1 kHz, which is the figure that used to be here.
 
 ### The release is asymmetric, and this is where the asymmetry belongs
 
-The detector's hold is symmetric and `DEAD-ENDS.md` is why: an asymmetric hold biases every figure low, and worst where the detector is working hardest. Nothing is lost by a detector being slow to let go, because a suppressor wanting to come off faster owns its own release. This is that release. It is the longer of the two time constants at both ends of the Amount dial, 400 ms down to 30 ms against an attack of 80 ms down to 2 ms, because a suppressor that lets go as fast as it takes hold chatters on a note that is merely loud.
+The detector's hold is symmetric and `DEAD-ENDS.md` is why: an asymmetric hold biases every figure low, and worst where the detector is working hardest. Nothing is lost by a detector being slow to let go, because a suppressor wanting to come off faster owns its own release. This is that release. It is the longer of the two time constants at both ends of the Amount dial, 120 ms down to 8 ms against an attack of 80 ms down to 2 ms, because a suppressor that lets go as fast as it takes hold chatters on a note that is merely loud. Both fast ends sit under every band's ring-time floor, so at the top of the dial the floor is what binds and the asymmetry there is the one the floor has.
 
 ## Decisions
 
@@ -218,34 +220,67 @@ From `--bin suppress --resonance-q`, cut at full Amount:
 
 So it is worth about 3 dB on a strong resonance and nearly triples the cut on a shallow one. The Q 60 rows say why, and the Q 150 row at 12 dB says where it stops mattering: a resonance that sits inside a single bin reads the same either way, and so does one shallow enough that a single bin is all that clears the threshold. Everything else spreads across bins at uneven prominence, which a mean dilutes against the quiet ones. **Every other test in the folder passes under either rule**, which is the reason the figures are here: without them the decision rested on nothing.
 
-### Amount at zero is a bypass, not a flat cascade
+### The verdict is held, the amount is not
 
-A bell at 0 dB has `b0 = 1` and `b1 = a1` and `b2 = a2`, so its response is exactly flat. Its arithmetic is not: the difference equation sums those terms in order and the intermediate rounds, worst where the poles crowd DC. Against a half-scale signal one flat bell leaves -74 dB of residue at 40 Hz, -101 dB at 1 kHz and -126 dB at 12 kHz, stationary rather than growing. Thirty-nine of them in series would put a floor under a plugin that is doing nothing.
+Two figures come off the detector and the suppressor reads both. `flagged` is the held excess with hysteresis on it, and it decides **whether** a bell cuts. `excess_db` is the same excess before the hold, and it decides **how much**.
 
-So at rest the cascade is not run at all, and `at_amount_zero_the_suppressor_returns_the_signal_it_was_given` compares samples rather than levels. A bell also drops out of the cascade the moment its cut is shallower than a hundredth of a decibel, which is what makes the cost follow the work; its state is **not** cleared when it goes, because a flat bell holds `x1 == y1` and `x2 == y2` and that equality is what makes it transparent again whenever it comes back. Zeroing it would restart the bell with a step of nearly the whole sample.
+Driving the amount from the held figure, which is the obvious thing to do and was done first, makes the release unreachable. The held figure falls on the persistence time constant, and the flag it sets goes out later still, so a bell's gain comes off on the detector's schedule whatever its own release is set to. Measured, a 220 Hz resonance at Amount 0.5:
 
-### The band bounds are the suppressor's own, with a shoulder
+| What | 90 % recovery after the resonance stops |
+| --- | --- |
+| Driven by the held figure, release 110 ms | 477 ms |
+| The flag alone, for comparison | 357 ms |
+| Driven by the instantaneous excess, same release | 344 ms |
+| And with the release shortened to its floor | 203 ms |
 
-They are not the detector's `Sensitivity::focus_hz`. That is a hard edge on the verdict, so a bound built on it would hand full depth to a bell just inside and none to its neighbour, and a player dragging the dial would hear the sound jump rather than open. The bound here carries a raised-cosine shoulder one bandwidth wide inside it, and the detector is left judging the whole spectrum.
+The hysteresis is what makes this safe. The amount can now move at the release's speed, so something has to stop it chattering on a resonance that merely fluctuates, and that is the held verdict holding the bell engaged through the troughs.
 
-A bell whose shoulder has reached zero holds unity and stays out of the cascade, so the cost of the thing follows the width of the band rather than the width of the span. The shoulder is narrow in absolute terms, 29 Hz at 1 kHz, so what it buys is continuity and not a gentle feel: `moving_a_bound_across_a_resonance_opens_the_cut_without_a_step` tests it as continuity is tested, by refining the sweep and watching the largest step shrink in proportion. A hard edge keeps its full-depth jump at every resolution.
+### How fast a band can be acted on at all
 
-### What Amount is worth, and where it stops being worth anything
+A level estimate cannot be faster than its bin rings, and `../../primitives/bank.rs` floors each bin's window at two ring times for that reason. Sharpening the bank therefore slows everything read from it, by the ratio the sharpening was asked for:
 
-From `--bin suppress`, a Q 20 resonance in noise at 1 kHz, band 500 Hz to 2 kHz. `worst` is the 99th percentile of prominence across bins and blocks afterwards, which is where a cut on a few bands for part of a take shows up at all; the mean beside it says the rest of the band was left alone.
+| Sharpness | Bank window at 220 Hz | 90 % recovery, driven from the sharp bank |
+| --- | --- | --- |
+| 1 | 6.6 ms | 43 ms |
+| 2 | 13.0 ms | 85 ms |
+| 3, the default | 19.4 ms | 211 ms |
+| 6 | 39.2 ms | 400 ms |
 
-| Amount | depth | cut, 24 dB resonance | worst after | cut, 12 dB resonance | worst after |
-| --- | --- | --- | --- | --- | --- |
-| 0.0 | 0 dB | 0.00 dB | 13.43 dB | 0.00 dB | 8.49 dB |
-| 0.2 | 2.4 | 2.58 | 11.93 | 0.83 | 7.81 |
-| 0.4 | 4.8 | 5.09 | 10.37 | 1.55 | 7.16 |
-| 0.6 | 7.2 | 7.54 | 8.90 | 2.17 | 6.63 |
-| 0.8 | 9.6 | 9.89 | 7.45 | 2.70 | 6.19 |
-| 1.0 | 12.0 | 12.14 | 6.27 | 3.17 | 5.81 |
+So the familiar multiband-compressor setting, a 10 ms release on a 200 Hz band for palm mutes, has no counterpart on the sharp bank and 200 ms is its floor. **That bound belongs to the bandwidth and not to the suppressor**, which is the opening the next section goes through: the figure a gain follows does not have to be read at the width the verdict was reached at.
 
-The two columns are the knee. A 24 dB resonance reads far enough past the threshold to hold the knee wide open, so its cut *is* the depth and nothing else; a 12 dB one sits inside the knee and the dial's shape is visible, 3.2 dB of cut for 12 dB of depth at the top. The mean prominence in the band, not shown, falls from 1.75 dB to 0.99 dB.
+### Timing from one bank, magnitude from another
 
-**Every part of the dial is worth about the same.** The band keeps getting flatter all the way to the top: the worst prominence falls by 1.5, 1.6, 1.5, 1.5 and 1.2 dB across the five steps, so there is no setting past which turning it up buys nothing. That is what the ceiling buys and it is the whole reason for the figure. A ceiling of 24 dB measured here first, and it spent four fifths of the effect by Amount 0.6: the last third of the travel deepened the cut and left the band no flatter, which is a third of a dial that does nothing a player can hear.
+The two things a gain needs are not the same measurement and do not want the same bandwidth.
+
+- **Whether, and how much**, is a judgement about a peak against its neighbours. It needs a bin narrower than the resonance, which is what sharpness buys and what costs the time above. A bell-wide reading cannot make it at all: one bin is 132 Hz at 1 kHz, so a narrow resonance is averaged in with the band around it and reads as barely prominent. Driven that way the cut collapsed from 22.5 dB to 0.55.
+- **When**, and **whether the band is still sounding**, is a question about one band's level over time. It wants the bandwidth the bell has, because that is the thing being cut, and at that width it can be answered in a couple of milliseconds.
+
+So the suppressor runs a second bank of its own: sharpness one, which puts a bin on each auditory bandwidth and so lines the two grids up without either being told about the other, one section rather than the default's two because skirt steepness is what tells a resonance from its neighbours and this bank is not being asked to, and a 20 ms window. Magnitude comes off the sharp bank, timing off this one.
+
+Its reading is turned into a **presence**, a share of the band's own recent loudest, rather than used as a level: the band it watches is one bell wide, so the figure it gives is not a prominence and must not be read as one. The reference rises instantly and falls over a second. Instantly, because a yardstick has to be set by the note that is sounding and not the one before it, and one that climbed on its own time constant opened late and added 40 ms to the onset; slowly, because that is what carries it across the gaps in a figure.
+
+Measured at 220 Hz and full Amount, with the band at 150 to 350 Hz:
+
+| | 1 dB | 3 dB | 6 dB | 9 dB |
+| --- | --- | --- | --- | --- |
+| Onset, from silence | 96 ms | 97 ms | 100 ms | 107 ms |
+| Release, from full cut | 103 ms | 74 ms | 42 ms | 0 ms |
+
+**The onset figure is 96 ms of waiting and then 11 ms of moving.** The waiting is the detector's persistence, and it is deliberate: the hold climbing past the threshold is what keeps a drum hit from arming a bell. Nothing in the suppressor can shorten it and nothing should. What the sidechain bought is everything after it, and the shape is now a gate rather than a ramp.
+
+It is also only the first onset. The flag stays up through the troughs of a figure, so a band that has been named once is re-engaged at the sidechain's speed and not the detector's. Measured over 150 ms bursts at 220 Hz, time to 1 dB: 86 ms on the first, then 27 and 27. **Lookahead would buy the first burst of a passage and nothing else**, which is not worth a delay line on every band or a latency figure on the plugin.
+
+### Depth is spent on what is brief
+
+A resonance suppressor is at its most destructive on a note that is held. Twelve decibels out of a palm mute passes unnoticed because nothing is there long enough to miss; the same cut on a sustained note hollows the instrument, and on a chord it is the kind of damage that is only heard in the mix. So how long a band has been sounding sets how much of the depth it is allowed:
+
+```text
+    allowed(f) = 1 - sustained(f) * (1 - SUSTAINED_DEPTH)
+```
+
+where `sustained` rises over half a second of the band reading present and falls over 80 ms of it not. A band that will not stop keeps half the depth; everything shorter keeps all of it. The asymmetry is what makes it a law about sustain rather than about density: a figure of short notes energises its band again and again, and a symmetric measure accumulates through the gaps and reads a riff as a drone, which left 1.6 dB between held and brief where the law asks for 6. `a_held_resonance_is_cut_less_deeply_than_a_brief_one` measures the gap, over the last second of each so a held note is not credited with its own onset.
+
+It is a decision and not a side effect, and that distinction is the reason the constant exists. The same halving arose first by accident, from the sidechain's reference sitting above its own scatter so that a steady tone read as only partly present. The accident was removed, by setting full presence below the reference by about the scatter, and the halving was then stated.
 
 The cost is headroom. There is now no reserve above what is useful, so a resonance that needs more than 12 dB cannot be fully taken out in one pass, and the answer to one is a second instance rather than a hotter dial.
 
@@ -255,13 +290,13 @@ From `cargo bench -p dsp-bench --no-default-features --bench core -- resonance`,
 
 | | ns/sample |
 | --- | --- |
-| the detector alone, sharpness 3 | 267 |
-| and a suppressor that has found nothing | 267 |
-| every bell live, 40 Hz to 16 kHz | 747 |
-| every bell live, 2 to 8 kHz | 421 |
-| every bell live, 150 to 350 Hz | 318 |
+| the detector alone, sharpness 3 | 263 |
+| and a suppressor that has found nothing | 335 |
+| every bell live, 40 Hz to 16 kHz | 498 |
+| every bell live, 2 to 8 kHz | 351 |
+| every bell live, 150 to 350 Hz | 356 |
 
-The first two rows are the same number, which is the bypass working: a suppressor over material with no resonance in it costs what looking costs and nothing more. The worst case is 480 ns over the detector for 39 bells on two channels, and a band is cheaper in proportion to its width, 51 ns over resting for 150 to 350 Hz. Against the whole engine's 558 ns in the same run, looking and acting at the worst case is about one and a third engines.
+Resting is no longer free. The sidechain is a second bank and it runs whether anything is found or not, because what it reads is how a decision about a band is timed and there is nothing to time until it has been read. Its 72 ns is close to the 86 the sharpness-1 bank costs on its own, which is what it is. The cascade on top is 163 ns for 39 bells on two channels, and a band costs about the same as the whole span at this width because a handful of bells is lost in the bank underneath it. Against the whole engine's 558 ns in the same run, looking and acting at the worst case is a little under one engine.
 
 ### Flat material comes through untouched, bit for bit
 
@@ -276,15 +311,15 @@ The honest result, and the limit of what this half can do alone. From `--bin sup
 | Amount | deepest cut | worst prominence after | bells live a block |
 | --- | --- | --- | --- |
 | 0.0 | 0.00 dB | 10.22 dB | 0.0 |
-| 0.2 | 4.80 | 9.37 | 2.5 |
-| 0.4 | 9.60 | 8.75 | 2.2 |
-| 0.6 | 14.40 | 8.49 | 1.9 |
-| 0.8 | 19.20 | 8.39 | 1.7 |
-| 1.0 | 24.00 | 8.37 | 1.5 |
+| 0.2 | 1.99 | 9.89 | 1.3 |
+| 0.4 | 4.33 | 9.50 | 1.2 |
+| 0.6 | 6.84 | 9.11 | 1.1 |
+| 0.8 | 9.18 | 8.85 | 0.9 |
+| 1.0 | 11.48 | 8.63 | 0.8 |
 
-Twenty-four decibels of cut buys 1.85 dB of flatness, and four fifths of that is spent by Amount 0.4. The band does not go flat because what is prominent in 150 to 350 Hz on this material is largely the notes: they move, the detector needs its persistence to see them and the bell needs a ring time to act, so the suppressor is always arriving late at a band that has changed. The bells live a block *falls* as Amount rises, which is the loop closing on itself, a deeper cut removing the prominence that was keeping the band flagged.
+The deepest cut falls short of the ceiling, and that is the sustain law: the loudest resonance on this take is partly a held note, so part of the depth is deliberately withheld from it. Eleven and a half decibels of cut buys 1.59 dB of flatness, spread evenly: 0.33, 0.39, 0.39, 0.26 and 0.22 dB across the five steps. The band does not go flat because what is prominent in 150 to 350 Hz on this material is largely the notes: they move, and the suppressor arrives late at a band that has changed. The bells live a block *falls* as Amount rises, which is the loop closing on itself, a deeper cut removing the prominence that was keeping the band flagged.
 
-Sweeping the detector's persistence instead, at Amount 0.5, flattens the band **less** the longer it is held: 1.97 dB at 0.05 s, 1.62 at 0.15, 1.20 at 0.30, 0.95 at 0.50, 0.59 at 1.00. Read that the right way round. A short persistence chases the notes and a long one does not, so the dial that makes the number look best is the one acting hardest on the music, and **a flatter band is not the goal on this material**. The detector's own table already said no analyser can tell a held note from a mode. What a suppressor should do about one is still not decided, and nothing above decides it.
+Sweeping the detector's persistence at Amount 0.5 barely moves the result, which is the split in `drive` showing up as a measurement: −0.10 dB of mean flattening at 0.05 s, −0.09 at 0.15, −0.08 at 0.30, −0.07 at 0.50, −0.06 at 1.00. Before the amount came off the instantaneous excess this dial dominated the figure, which was the symptom of a hold reaching the gain when it should only have been reaching the verdict. It still has the sign it had, because a short persistence does chase the notes, and **a flatter band is not the goal on this material**. The detector's own table already said no analyser can tell a held note from a mode, and the sustain law above is the suppressor's answer to that: it cannot tell them apart either, so it treats what is held more gently than what is not, whichever one it turns out to be.
 
 ## References
 
