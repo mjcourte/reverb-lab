@@ -309,3 +309,19 @@ fn every_front_end_measures_both_sides_of_its_own_block() {
          `build.rs` has stopped reaching one of them"
     );
 }
+
+/// Every tab of the Lab renders a picture of its own: something drawn, and not the same
+/// picture as another tab, which is what a tab that never switched would give.
+#[test]
+fn every_lab_tab_renders_a_picture_of_its_own() {
+    let mut seen: Vec<(crate::editor::LabTab, Vec<u8>)> = Vec::new();
+    for tab in crate::editor::LabTab::ALL {
+        let (w, h, png) = render_lab_tab_png(tab, (640, 480))
+            .unwrap_or_else(|e| panic!("{tab:?}: the render failed: {e}"));
+        assert_eq!((w, h), (640, 480));
+        if let Some((other, _)) = seen.iter().find(|(_, p)| *p == png) {
+            panic!("{tab:?} draws the same picture as {other:?}");
+        }
+        seen.push((tab, png));
+    }
+}

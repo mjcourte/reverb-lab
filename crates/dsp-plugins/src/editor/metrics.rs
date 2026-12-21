@@ -1,7 +1,7 @@
 //! Every size the editor lays out against.
 //!
-//! Labels are added with `add_sized` at a fixed `LABEL_WIDTH` and every column is the same
-//! computed `COLUMN_WIDTH`. `set_min_width` on an inner column cannot widen the window, so
+//! Labels are added with `add_sized` at a fixed `LABEL_WIDTH` and every panel is the same
+//! `PANEL_WIDTH`. `set_min_width` on an inner panel cannot widen the window, so
 //! a width picked by eye clips its contents rather than growing the frame.
 
 use super::widgets::{KNOB_CELL_HEIGHT, KNOB_WIDTH};
@@ -133,9 +133,9 @@ pub(super) const PANEL_CHROME_X: f32 = 2.0 * (PANEL_MARGIN + PANEL_STROKE);
 /// `every_section_panel_is_the_same_width` is what notices when a new value outgrows it.
 pub(super) const PANEL_WIDTH: f32 = 378.0;
 
-/// A column is one panel wide. Nothing sits outside a panel any more, so these are the
-/// same measurement seen from the two sides of the panel margin.
-pub(super) const COLUMN_WIDTH: f32 = PANEL_WIDTH + 2.0 * (PANEL_MARGIN + PANEL_STROKE);
+/// A panel one `PANEL_WIDTH` wide with its frame, which a section heading has to fit.
+#[cfg(test)]
+const COLUMN_WIDTH: f32 = PANEL_WIDTH + 2.0 * (PANEL_MARGIN + PANEL_STROKE);
 
 #[cfg(test)]
 mod tests {
