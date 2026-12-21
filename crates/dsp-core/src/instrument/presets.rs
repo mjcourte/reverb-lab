@@ -66,7 +66,8 @@ pub fn all() -> Vec<Preset> {
 /// of the *sound*, so reading it to decide which panel offers a preset asked it to carry a
 /// second meaning, and adding a preset then settled its owner by whichever word fitted
 /// (ADR-0053). Here a preset is in one list or the other, and there is nowhere else to put
-/// it.
+/// it. Which plugins *offer* it is a separate question, answered in `dsp-plugins` by what
+/// each plays the same (ADR-0077).
 pub fn reverb() -> Vec<Preset> {
     vec![
         Preset {

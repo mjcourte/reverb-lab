@@ -16,7 +16,9 @@ use std::sync::Arc;
 pub const TITLE: &str = "BitShop The Lab";
 
 pub struct BitShopLab {
-    params: Arc<LabParams>,
+    /// Crate-visible so a test can load a preset into the running plugin through the real
+    /// writers, as `front::lab::tests` does to play the Reverb's presets here.
+    pub(crate) params: Arc<LabParams>,
     fault: Fault,
     /// Crate-visible so `engine`'s own tests can drive the slew limiter and the block guard
     /// through an assembled plugin rather than through a state built by hand. Reaching the

@@ -5,8 +5,9 @@
 //! this module owns is one decision: which of the Reverb's parameter groups a load may write.
 //!
 //! The list is `dsp_core::instrument::presets::reverb`, which is the tail with nothing in
-//! front of it. The Lab's own run the delay and the reverb together and are a disjoint list,
-//! so no sound has two routes to it (ADR-0053).
+//! front of it. These are the presets' home. The Lab offers them too, because it plays
+//! each one exactly as this plugin does, and offers none of its own here, since this
+//! plugin cannot play the delay or the inserts (ADR-0077).
 
 use nice_plug::prelude::*;
 

@@ -44,9 +44,15 @@ Under it are four columns, cut so they end near one height: the matrix over the 
 
 Controls this panel draws that none of its presets reach are listed in `tests.rs` as `UNDEMONSTRATED` and checked both ways, so the list shrinks as the gap is filled. Most of them are a control some other panel owns and demonstrates in its own list, so what is missing is a Lab patch that makes the control the point, not a sound nobody can reach.
 
-They fall in three groups. **The synced times**, the engines' Sync and Division and the tremolo's, which no preset here can move: a preset is resolved settings, and a resolved time carries no division. **The Late LFO's other waves**: the shape row on Matrix and Spread, which nothing in the suite demonstrates and `../reverb/README.md` lists as well, Line's Bias and Jitter, which the Reverb's `Driftwood` moves, and Matrix Mod's depth and rate, which the Reverb's presets move. And three on their own: Offset, which Lilt moves on engine B and is listed for A, the two engines sharing their control names and the list being of names; Width, which Keyhole is written to show; and Ring Separation, which `--bin topology` measures as flat across every ring count at sixteen lines.
+They fall in three groups. **The synced times**, the engines' Sync and Division and the tremolo's, which no preset here can move: a preset is resolved settings, and a resolved time carries no division. **The Late LFO's shape row** on Matrix and Spread, which nothing in the suite demonstrates and `../reverb/README.md` lists as well. And two on their own: Offset, which Lilt moves on engine B and is listed for A, the two engines sharing their control names and the list being of names; and Ring Separation, which `--bin topology` measures as flat across every ring count at sixteen lines. Line's Bias and Jitter, Matrix Mod's depth and rate, and Width left the list when the Reverb's presets came onto this menu.
 
 Four are exempt rather than missing, and are a decision: the **channel menu** says what arrives, which is the host's question and not the patch's; the **two mutes** are monitoring, and `../../presets.rs` is why a preset that cleared them would break auditioning; and **Freeze** holds whatever is in the tank, so a preset recalled into an empty one would arrive silent.
+
+## The Reverb's presets are on this menu too
+
+After the Lab's own, under a heading that names their home. A preset still belongs to one list in the core, where it is written and measured, and the Lab only offers the Reverb's (mjcourte/reverb-lab#143). The condition is that the Lab plays every one of them exactly as the Reverb does: `every_reverb_preset_plays_the_same_in_the_lab` loads each into both real plugins and requires the outputs to agree to the bit, tail included. That holds because the Reverb hides no setting its presets change, which `no_reverb_preset_needs_a_group_the_panel_hides` keeps true from the other side, and because a preset closes every stage it does not use.
+
+Promotion runs one way. The Reverb cannot play the delay or the inserts, so it offers none of the Lab's.
 
 ## Concert Hall
 

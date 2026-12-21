@@ -5,10 +5,13 @@
 //! Lab decides about them is narrower than what every other front end decides, and that
 //! narrowness is the whole of this module.
 //!
-//! The list is `dsp_core::instrument::presets::lab`, the ones that run the delay and the
-//! reverb together, which is the thing no other front end can be asked for. Naming the
-//! function rather than filtering a tag is what makes ownership structural: a preset is in
-//! that list or in the Reverb's, and there is nowhere else to put it (ADR-0053).
+//! The list is the Lab's own, `dsp_core::instrument::presets::lab`, followed by the
+//! Reverb's. A preset still has one home: it is written, measured and named in one core
+//! list, and the function it is in is what makes that structural (ADR-0053). What changed
+//! is that the Lab also *offers* the Reverb's, because it plays every one of them exactly
+//! as the Reverb does (`every_reverb_preset_plays_the_same_in_the_lab`), and a sound the
+//! current plugin already makes should not send a player to another one to find it
+//! (mjcourte/reverb-lab#143).
 //!
 //! **A load writes the groups this front end nests and no others**, which here is every
 //! group there is. A write to a group a front end only holds would reach a parameter the
@@ -21,9 +24,16 @@ pub(crate) use crate::presets::Preset;
 use crate::presets as core_presets;
 use crate::LabParams;
 
-/// The presets this front end offers, in the core's order.
+/// The presets this front end offers: its own, then the Reverb's, each in the core's order.
 pub(crate) fn all() -> Vec<Preset> {
-    core_presets::lab()
+    let mut offered = core_presets::lab();
+    offered.extend(core_presets::reverb());
+    offered
+}
+
+/// Where the menu's run of presets from elsewhere begins, and what it is headed.
+pub(crate) fn promoted() -> (usize, &'static str) {
+    (core_presets::lab().len(), "From the Reverb")
 }
 
 /// Write a preset into the groups this panel registers.
