@@ -2,9 +2,9 @@
 //! per-line pan.
 //!
 //! ```text
-//!   in -> input diffusers -> b -> [ delay_i -> allpass xD -> damp -> gain_i ] -> A -+
-//!                                      ^                        |                  |
-//!                                      +------------------------ A ----------------+
+//!   in -> input diffusers -> b -> [ delay_i -> allpass xD -> damp -> bells -> gain_i ] -> A -+
+//!                                      ^                                 |                  |
+//!                                      +--------------------------------- A ----------------+
 //!                                                |
 //!                                   per-line pan -> L / R
 //! ```
@@ -23,11 +23,13 @@
 //! | file | what |
 //! | --- | --- |
 //! | `fdn` | the network: its lines, every setting it takes, and what it does to a block |
+//! | `lengthen` | the bells that make chosen resonances ring longer, and their ceiling |
 //! | `pan` | where each line sits in the stereo image |
 //!
 //! `../README.md` carries the derivation, the references and the figures.
 
 mod fdn;
+mod lengthen;
 mod pan;
 #[cfg(test)]
 mod tests;
@@ -36,3 +38,4 @@ pub use fdn::{
     mod_phase_turns, Fdn, DIFFUSERS_PER_LINE, INPUT_DIFFUSERS, INPUT_DIFFUSER_MS,
     INTERIOR_TAPS_PER_LINE,
 };
+pub use lengthen::{Resonance, MAX_BELLS, MAX_LENGTHENING};

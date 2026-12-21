@@ -71,6 +71,27 @@ impl OnePoleLp {
         self.z = (1.0 - self.d) * x + self.d * self.z;
         self.z
     }
+
+    /// The steady-state response at one frequency, as a complex gain `(re, im)`.
+    ///
+    /// `H = (1 - d) / (1 - d e^-jw)`, in double precision for the reason
+    /// [`Biquad::magnitude_at`] gives. Complex rather than a magnitude because the low
+    /// shelf is built from this one and adds it to unity, which needs the phase.
+    pub fn response_at(&self, hz: f32, sample_rate: f32) -> (f64, f64) {
+        let d = f64::from(self.d);
+        let w = core::f64::consts::TAU * f64::from(hz) / f64::from(sample_rate);
+        let (sin_w, cos_w) = w.sin_cos();
+        // (1 - d) over (1 - d cos w) + j d sin w.
+        let (re, im) = (1.0 - d * cos_w, d * sin_w);
+        let scale = (1.0 - d) / (re * re + im * im);
+        (re * scale, -im * scale)
+    }
+
+    /// The steady-state magnitude at one frequency.
+    pub fn magnitude_at(&self, hz: f32, sample_rate: f32) -> f32 {
+        let (re, im) = self.response_at(hz, sample_rate);
+        re.hypot(im) as f32
+    }
 }
 
 /// One-pole DC blocker, `y[n] = x[n] - x[n-1] + r * y[n-1]`.
@@ -236,6 +257,12 @@ impl Biquad {
         self.copy_coefficients(&d);
     }
 
+    /// Redesign as a unity-peak bandpass, keeping the filter state.
+    pub fn set_bandpass(&mut self, center_hz: f32, q: f32, sample_rate: f32) {
+        let d = Self::bandpass(center_hz, q, sample_rate);
+        self.copy_coefficients(&d);
+    }
+
     /// Redesign as a high-pass, keeping the filter state.
     ///
     /// Assigning a freshly constructed `Biquad` would zero `x1..y2` and click on
@@ -302,6 +329,15 @@ impl Biquad {
     /// [`loudness::AWeighting`](super::loudness::AWeighting) does, can work out what to
     /// divide by while it is being built.
     pub fn magnitude_at(&self, hz: f32, sample_rate: f32) -> f32 {
+        let (re, im) = self.response_at(hz, sample_rate);
+        re.hypot(im) as f32
+    }
+
+    /// Steady-state response at one frequency, as a complex gain `(re, im)`.
+    ///
+    /// For a section summed with something else rather than cascaded, where the phase
+    /// decides what the sum comes to.
+    pub fn response_at(&self, hz: f32, sample_rate: f32) -> (f64, f64) {
         // In double precision, the coefficients included. A section with a corner far
         // below Nyquist has `a1` near -2 and `a2` near 1, so the denominator is the
         // difference of numbers that nearly cancel, and in single precision what survives
@@ -312,9 +348,11 @@ impl Biquad {
         let (sin_2w, cos_2w) = (2.0 * w).sin_cos();
         let (b0, b1, b2) = (f64::from(self.b0), f64::from(self.b1), f64::from(self.b2));
         let (a1, a2) = (f64::from(self.a1), f64::from(self.a2));
-        let num = (b0 + b1 * cos_w + b2 * cos_2w).hypot(b1 * sin_w + b2 * sin_2w);
-        let den = (1.0 + a1 * cos_w + a2 * cos_2w).hypot(a1 * sin_w + a2 * sin_2w);
-        (num / den.max(1e-30)) as f32
+        // Both at z = e^(-jw), so the imaginary parts carry a minus sign.
+        let (nr, ni) = (b0 + b1 * cos_w + b2 * cos_2w, -(b1 * sin_w + b2 * sin_2w));
+        let (dr, di) = (1.0 + a1 * cos_w + a2 * cos_2w, -(a1 * sin_w + a2 * sin_2w));
+        let den = (dr * dr + di * di).max(1e-60);
+        ((nr * dr + ni * di) / den, (ni * dr - nr * di) / den)
     }
 }
 
@@ -577,6 +615,13 @@ impl LowShelf {
     pub fn process(&mut self, x: f32) -> f32 {
         // Branchless, and exactly x when gain is 1.0.
         x + (self.gain - 1.0) * self.lp.process(x)
+    }
+
+    /// The steady-state magnitude at one frequency: `|1 + (g - 1) H_lp|`.
+    pub fn magnitude_at(&self, hz: f32, sample_rate: f32) -> f32 {
+        let (re, im) = self.lp.response_at(hz, sample_rate);
+        let g = f64::from(self.gain) - 1.0;
+        (1.0 + g * re).hypot(g * im) as f32
     }
 }
 
