@@ -231,11 +231,14 @@ impl Default for Settings {
             // A little under unity, where the limiter earns its place without being
             // heard: at exactly 0 dB a true-peak overshoot leaves the plugin.
             ceiling_db: -0.3,
-            // The plugin's own starting point, which is also every preset's: dry-leaning,
-            // the delay silent and the network up, so a preset that writes nothing about
-            // the halves still arrives as a reverb rather than as a delay.
+            // Every preset's starting point: dry-leaning and the network up, so a preset
+            // that writes nothing about the halves still arrives as a reverb rather than as
+            // a delay. The delay is out of circuit at both ends, fed nothing and with its
+            // engines down, so a preset that uses it opens it on purpose and one that does
+            // not shows no routing into a stage nobody hears.
             levels: Levels {
-                input_to_delay: 1.0,
+                input_to_delay: 0.0,
+                early_a: 0.0,
                 input_to_reverb: 1.0,
                 send: 0.0,
                 delay_level: 0.0,

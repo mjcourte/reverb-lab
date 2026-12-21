@@ -76,7 +76,8 @@ pub fn reverb() -> Vec<Preset> {
                 decay_secs: 0.3,
                 density: 0.55,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -98,7 +99,8 @@ pub fn reverb() -> Vec<Preset> {
                 decay_secs: 0.8,
                 density: 0.68,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -119,7 +121,8 @@ pub fn reverb() -> Vec<Preset> {
                 decay_secs: 1.5,
                 density: 0.8,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -198,7 +201,8 @@ pub fn reverb() -> Vec<Preset> {
                 decay_secs: 6.0,
                 density: 0.95,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -222,7 +226,8 @@ pub fn reverb() -> Vec<Preset> {
                 decay_secs: 14.0,
                 late_mod_rate: 0.25,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -254,7 +259,8 @@ pub fn reverb() -> Vec<Preset> {
                 dist_depth: 1.0,
                 dist_rate: 0.07,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -284,7 +290,8 @@ pub fn reverb() -> Vec<Preset> {
                 late_mod_shape: 0.45,
                 late_mod_skew: 0.65,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -314,7 +321,8 @@ pub fn reverb() -> Vec<Preset> {
                 late_mod_jitter: 0.75,
                 late_mod_rate: 0.45,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -346,7 +354,8 @@ pub fn reverb() -> Vec<Preset> {
                 matrix_depth: 0.6,
                 matrix_rate: 0.06,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -385,7 +394,8 @@ pub fn reverb() -> Vec<Preset> {
                 matrix_depth: 0.45,
                 matrix_rate: 0.04,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -486,6 +496,10 @@ pub fn reverb() -> Vec<Preset> {
 /// tap, which keeps the width of what is heard; the presets that sweep were measured
 /// again (`README.md`).
 fn sides(d: DelaySetting) -> [DelaySetting; 2] {
+    // B's tap reads the sweep a quarter turn on only where there is a sweep to read. At
+    // no depth it stays at the default, so a panel shows no offset on modulation that is
+    // not there.
+    let swept = d.mod_depth_ms != 0.0;
     let side = |time: f32, offset: f32, feedback: f32, pan: f32, phase: f32| {
         let mut taps = d.taps;
         taps[0] = Tap {
@@ -512,7 +526,7 @@ fn sides(d: DelaySetting) -> [DelaySetting; 2] {
             d.offset.1,
             d.feedback.1,
             1.0,
-            d.mod_stereo_phase_turns,
+            if swept { d.mod_stereo_phase_turns } else { 0.0 },
         ),
     ]
 }
@@ -819,7 +833,8 @@ pub fn lab() -> Vec<Preset> {
                 decay_secs: 5.0,
                 density: 0.95,
                 levels: Levels {
-                    input_to_delay: 1.0,
+                    input_to_delay: 0.0,
+                    early_a: 0.0,
                     input_to_reverb: 1.0,
                     send: 0.0,
                     delay_level: 0.0,
@@ -903,6 +918,7 @@ pub fn lab() -> Vec<Preset> {
                     output_gain: db_to_lin(4.4),
                     input_to_pitch: 1.0,
                     pitch_to_reverb: 1.0,
+                    early_a: 0.0,
                     ..Levels::default()
                 },
                 pitch: PitchSetting {
@@ -945,6 +961,7 @@ pub fn lab() -> Vec<Preset> {
                     output_gain: db_to_lin(4.8),
                     late_to_trem: 1.0,
                     trem_level: 1.0,
+                    early_a: 0.0,
                     ..Levels::default()
                 },
                 tremolo: TremoloSetting {
@@ -985,6 +1002,8 @@ pub fn lab() -> Vec<Preset> {
                     pitch_to_trem: 0.45,
                     input_to_trem: 1.0,
                     trem_level: 1.0,
+                    early_a: 0.0,
+                    input_to_out: 0.0,
                     ..Levels::default()
                 },
                 pitch: PitchSetting {
@@ -1144,6 +1163,7 @@ fn concert_hall_reflections() -> [Tap; MAX_TAPS] {
 mod tests {
     use super::*;
     use crate::fdn::mixer::MAX_LINES;
+    use crate::Stage;
 
     /// A dual delay split by [`sides`] is the dual delay, sample for sample, in everything
     /// the two engines can state apart.
@@ -1236,6 +1256,146 @@ mod tests {
                 p.name
             );
         }
+    }
+
+    /// No preset routes signal anywhere it is not heard.
+    ///
+    /// A feed that is up and not on a path from the input to the output changes no sample,
+    /// and on the Lab's grid it still reads as routing: a player looking for why a stage
+    /// sounds the way it does finds a feed into it and nothing coming out. The engine
+    /// levels balance the two delays inside the early stage, so with that stage out of
+    /// circuit they are down too, and the whole of its column reads as off.
+    #[test]
+    fn no_preset_routes_signal_where_it_is_not_heard() {
+        let mut wrong = Vec::new();
+        for p in all() {
+            let levels = &p.settings.levels;
+            for from in Stage::ALL {
+                for to in Stage::ALL {
+                    let level = levels.feed(from, to).unwrap_or(0.0);
+                    if level != 0.0 && !levels.live_feed(from, to) {
+                        wrong.push(format!(
+                            "{}: {} -> {} is {level:.2} and carries nothing to the output",
+                            p.name,
+                            from.name(),
+                            to.name()
+                        ));
+                    }
+                }
+            }
+            if !levels.stage_live(Stage::Early) {
+                for (engine, level) in [("A", levels.early_a), ("B", levels.early_b)] {
+                    if level != 0.0 {
+                        wrong.push(format!(
+                            "{}: Engine {engine} is {level:.2} with Early out of circuit",
+                            p.name
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+    }
+
+    /// No preset shapes a modulator that moves nothing.
+    ///
+    /// An LFO at no depth has no target, so its rate and shape change no sample, and a
+    /// panel showing them set reads as modulation that is not there. With the depth at
+    /// zero every other control of that oscillator stays at its default.
+    #[test]
+    fn no_preset_shapes_a_modulator_at_no_depth() {
+        let base = Settings::base();
+        let delay = DelaySetting::default();
+        let pitch = PitchSetting::default();
+        let trem = TremoloSetting::default();
+        let mut wrong = Vec::new();
+        for p in all() {
+            let s = &p.settings;
+            let mut quiet = |lfo: &str, depth: f32, rest: &[(&str, f32, f32)]| {
+                if depth != 0.0 {
+                    return;
+                }
+                for (field, got, default) in rest {
+                    if got != default {
+                        wrong.push(format!(
+                            "{}: {lfo} is at no depth with {field} {got} (default {default})",
+                            p.name
+                        ));
+                    }
+                }
+            };
+            #[rustfmt::skip]
+            quiet("the line sweep", s.late_mod_depth, &[
+                ("rate", s.late_mod_rate, base.late_mod_rate),
+                ("shape", s.late_mod_shape, base.late_mod_shape),
+                ("skew", s.late_mod_skew, base.late_mod_skew),
+                ("bias", s.late_mod_bias, base.late_mod_bias),
+                ("jitter", s.late_mod_jitter, base.late_mod_jitter),
+            ]);
+            #[rustfmt::skip]
+            quiet("the matrix sweep", s.matrix_depth, &[
+                ("rate", s.matrix_rate, base.matrix_rate),
+                ("shape", s.matrix_shape, base.matrix_shape),
+                ("skew", s.matrix_skew, base.matrix_skew),
+                ("bias", s.matrix_bias, base.matrix_bias),
+                ("jitter", s.matrix_jitter, base.matrix_jitter),
+            ]);
+            #[rustfmt::skip]
+            quiet("the distribution sweep", s.dist_depth, &[
+                ("rate", s.dist_rate, base.dist_rate),
+                ("shape", s.dist_shape, base.dist_shape),
+                ("skew", s.dist_skew, base.dist_skew),
+                ("bias", s.dist_bias, base.dist_bias),
+                ("jitter", s.dist_jitter, base.dist_jitter),
+            ]);
+            for (engine, d) in ["Engine A's sweep", "Engine B's sweep"]
+                .iter()
+                .zip(&s.early)
+            {
+                let shape_moved = f32::from(u8::from(d.mod_shape != delay.mod_shape));
+                #[rustfmt::skip]
+                quiet(engine, d.mod_depth_ms, &[
+                    ("rate", d.mod_rate_hz, delay.mod_rate_hz),
+                    ("shape", d.mod_shape_axis, delay.mod_shape_axis),
+                    ("waveform", shape_moved, 0.0),
+                    ("skew", d.mod_skew, delay.mod_skew),
+                    ("bias", d.mod_bias, delay.mod_bias),
+                    ("jitter", d.mod_jitter, delay.mod_jitter),
+                ]);
+                // Not the sweep-wide stereo phase: the Lab's tap engines pin it at zero and
+                // carry the offset on the taps, so zero is where it rests there. A tap's
+                // phase is where that tap reads the sweep, and the panel draws it.
+                let tap_phases: Vec<(String, f32, f32)> = (d.taps.iter().take(d.tap_count))
+                    .enumerate()
+                    .map(|(k, t)| (format!("tap {} phase", k + 1), t.phase_turns, 0.0))
+                    .collect();
+                let tap_phases: Vec<(&str, f32, f32)> = tap_phases
+                    .iter()
+                    .map(|(f, got, default)| (f.as_str(), *got, *default))
+                    .collect();
+                quiet(engine, d.mod_depth_ms, &tap_phases);
+            }
+            let (pi, tr) = (&s.pitch, &s.tremolo);
+            #[rustfmt::skip]
+            quiet("the pitch sweep", pi.mod_depth, &[
+                ("rate", pi.mod_rate_hz, pitch.mod_rate_hz),
+                ("shape", pi.mod_shape, pitch.mod_shape),
+                ("skew", pi.mod_skew, pitch.mod_skew),
+                ("bias", pi.mod_bias, pitch.mod_bias),
+                ("jitter", pi.mod_jitter, pitch.mod_jitter),
+            ]);
+            #[rustfmt::skip]
+            quiet("the tremolo", tr.depth, &[
+                ("rate", tr.rate_hz, trem.rate_hz),
+                ("shape", tr.shape, trem.shape),
+                ("skew", tr.skew, trem.skew),
+                ("bias", tr.bias, trem.bias),
+                ("jitter", tr.jitter, trem.jitter),
+                ("stereo offset", tr.stereo_turns, trem.stereo_turns),
+                ("band offset", tr.band_turns, trem.band_turns),
+            ]);
+        }
+        assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
     }
 
     #[test]

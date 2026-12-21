@@ -119,6 +119,10 @@ What stays with the parameters is what only a control surface needs, such as whi
 
 A preset is complete rather than sparse, because one that set only some settings would leave the rest wherever the last preset put them. The literals are written as `Settings::base()` plus overrides, which keeps the source short while the result stays whole.
 
+**A preset routes signal only where it is heard.** A feed that is up but not on a path from the input to the output changes no sample. On the Lab's grid it still reads as routing, though, and a player tracing why a stage sounds as it does finds a feed into a stage and nothing coming out. So every feed that is up has to be *live* (`Levels::live_feed`), and with the early stage out of circuit both engine levels are down too. `Settings::base()` starts the delay closed at both ends for the same reason. The catalogue once fed the delay in almost every preset that never used it; clearing those feeds changed no preset by a single bit, which is the evidence they were dead. `no_preset_routes_signal_where_it_is_not_heard` holds the rule.
+
+**A preset shapes a modulator only where it has depth.** An LFO at no depth moves nothing, so its rate, shape, skew, bias, jitter and phase offsets stay at their defaults, and that includes a tap's phase, which is where the tap reads the early sweep. `sides` used to move the quarter turn onto B's tap whether or not there was a sweep. `no_preset_shapes_a_modulator_at_no_depth` holds this rule, and the same bit-for-bit check showed that it too changed no preset.
+
 `--bin presets` plays every named preset and reports its decay per band, its density and its mixing time. The first run found the decay control honest in the 2 kHz band and long by a fifth to a quarter in the bass, which is a property of the instrument that no measurement of a component could have shown.
 
 ### A preset note may quote a figure, and only one the preset is set to
