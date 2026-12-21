@@ -1,0 +1,217 @@
+//! What the Voicing must do, asked from outside it.
+
+use nice_plug::prelude::*;
+
+use super::params::*;
+use super::*;
+use crate::headless::Rig;
+use crate::presets::Recorder;
+
+const RATE: f32 = 48_000.0;
+const BLOCK: usize = 512;
+
+/// Four intervals of two controls each, the source's level and a trim, and nothing else.
+///
+/// The detector's own dials are deliberately not here (`params.rs` says why), so one
+/// arriving later has to answer for itself in this list before it reaches the panel.
+#[test]
+fn the_voicing_front_end_owns_four_intervals_a_source_and_a_trim() {
+    let params = VoicingParams::default();
+    let mut got: Vec<String> = params
+        .param_map()
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .collect();
+    got.sort_unstable();
+    let mut expected: Vec<String> = (1..=4)
+        .flat_map(|n| [format!("vc{n}_st"), format!("vc{n}_lvl")])
+        .chain(["vcsrc".to_string(), "outgain".to_string()])
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(got, expected, "the voicing front end's parameters");
+}
+
+/// An interval steps in whole semitones, and prints a number it can read back.
+#[test]
+fn an_interval_is_whole_semitones_either_way() {
+    let p = VoicingParams::default();
+    for row in p.intervals() {
+        assert_eq!(row.semitones.preview_plain(0.0), -REACH);
+        assert_eq!(row.semitones.preview_plain(1.0), REACH);
+        let near_a_fifth = row.semitones.preview_normalized(7.3);
+        assert_eq!(row.semitones.preview_plain(near_a_fifth), 7.0);
+    }
+}
+
+/// `seconds` of `hz` at a level of 0.3, through the Voicing with `set` applied, left side
+/// only, as (input, output).
+fn played(hz: f32, seconds: f32, set: &[(&str, f32)]) -> (Vec<f32>, Vec<f32>) {
+    let mut rig = Rig::<BitShopVoicing>::new(RATE, BLOCK);
+    for (id, plain) in set {
+        rig.set(id, *plain);
+    }
+    let total = (seconds * RATE) as usize;
+    let (mut input, mut output) = (Vec::new(), Vec::new());
+    for start in (0..total).step_by(BLOCK) {
+        let x: [f32; BLOCK] = std::array::from_fn(|k| {
+            let t = (start + k) as f32 / RATE;
+            0.3 * (std::f32::consts::TAU * hz * t).sin()
+        });
+        input.extend_from_slice(&x);
+        output.extend_from_slice(rig.process(&x, &x).0);
+    }
+    (input, output)
+}
+
+/// The level of `hz` in `x`, by a single-bin correlation over the whole slice.
+fn level_at(x: &[f32], hz: f32) -> f32 {
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (k, &v) in x.iter().enumerate() {
+        let w = std::f64::consts::TAU * hz as f64 * k as f64 / RATE as f64;
+        re += v as f64 * w.cos();
+        im += v as f64 * w.sin();
+    }
+    (2.0 * (re * re + im * im).sqrt() / x.len() as f64) as f32
+}
+
+/// With every interval at zero, what leaves is what arrived, to the sample.
+///
+/// The voices are added and never traded against the source, so a plugin with nothing to
+/// add has to be a wire. Anything else here would be the analysis leaking into the path it
+/// only listens to.
+#[test]
+fn with_every_interval_off_it_is_a_wire() {
+    let off: Vec<(String, f32)> = (1..=4).map(|n| (format!("vc{n}_lvl"), 0.0)).collect();
+    let set: Vec<(&str, f32)> = off.iter().map(|(id, v)| (id.as_str(), *v)).collect();
+    let (input, output) = played(440.0, 1.0, &set);
+    assert_eq!(input, output);
+}
+
+/// An octave up, alone, puts its energy an octave up and leaves the note it came from.
+///
+/// Measured over the second half, once the detector has committed to the tone. The source
+/// is off, so anything at the fundamental is the voices playing the wrong pitch.
+#[test]
+fn an_octave_up_sounds_an_octave_up() {
+    let (_, output) = played(
+        440.0,
+        1.0,
+        &[("vcsrc", 0.0), ("vc1_st", 12.0), ("vc1_lvl", 1.0)],
+    );
+    let settled = &output[output.len() / 2..];
+    let octave = level_at(settled, 880.0);
+    let note = level_at(settled, 440.0);
+    // At 100 % the voice is the partial's own level, which for a lone sine is the input.
+    assert!(
+        (octave / 0.3 - 1.0).abs() < 0.1,
+        "the octave sounds at {octave} for a note at 0.3"
+    );
+    assert!(
+        note < 0.01 * octave,
+        "the note itself is left at {note} against {octave}"
+    );
+}
+
+/// The source is a level of its own: at zero the input is gone and the voices remain.
+#[test]
+fn the_source_level_takes_the_input_away_and_leaves_the_voices() {
+    let (_, with) = played(440.0, 1.0, &[("vc1_st", 12.0), ("vc1_lvl", 1.0)]);
+    let (_, without) = played(
+        440.0,
+        1.0,
+        &[("vcsrc", 0.0), ("vc1_st", 12.0), ("vc1_lvl", 1.0)],
+    );
+    let half = with.len() / 2;
+    assert!(level_at(&with[half..], 440.0) > 0.25);
+    assert!(level_at(&without[half..], 440.0) < 0.01);
+    let (a, b) = (
+        level_at(&with[half..], 880.0),
+        level_at(&without[half..], 880.0),
+    );
+    assert!(
+        (a - b).abs() < 0.01,
+        "the octave is {a} with the source and {b} without"
+    );
+}
+
+/// Every preset sits inside the ranges the panel offers.
+///
+/// A figure outside a dial's range is silently clamped, so the preset would recall as
+/// something nobody chose and `still_applies` would never come back true for it.
+#[test]
+fn every_preset_sits_inside_the_controls_own_ranges() {
+    let p = VoicingParams::default();
+    let inside = |param: &FloatParam, v: f32| {
+        v >= param.preview_plain(0.0) - 1e-3 && v <= param.preview_plain(1.0) + 1e-3
+    };
+    for preset in PRESETS {
+        for (row, &(semitones, level)) in p.intervals().into_iter().zip(&preset.intervals) {
+            assert!(
+                inside(&row.semitones, semitones) && inside(&row.level, level),
+                "{}: {semitones} st at {level}",
+                preset.name
+            );
+            assert_eq!(semitones.fract(), 0.0, "{}: {semitones} st", preset.name);
+        }
+        assert!(inside(&p.source, preset.source), "{}", preset.name);
+        assert!(
+            preset.intervals.iter().any(|&(_, level)| level > 0.0),
+            "{}: every interval is off, so it is a wire",
+            preset.name
+        );
+    }
+}
+
+/// A preset written out reads back as itself, so the picker stops claiming one that has
+/// been edited away.
+#[test]
+fn a_preset_written_out_reads_back_as_itself() {
+    for (i, preset) in PRESETS.iter().enumerate() {
+        let p = VoicingParams::default();
+        let recorder = Recorder::default();
+        preset.apply(&p, &ParamSetter::new(&recorder));
+        for (j, other) in PRESETS.iter().enumerate() {
+            assert_eq!(
+                other.still_applies(&p),
+                i == j,
+                "{} was read back as {}",
+                preset.name,
+                other.name
+            );
+        }
+    }
+}
+
+/// Every control is written by a preset or declared exempt. Out Gain is the standing
+/// exception across the suite: it is where the player set their level.
+#[test]
+fn every_control_is_either_a_presets_business_or_declared_exempt() {
+    const EXEMPT: [&str; 1] = ["Out Gain"];
+
+    let p = VoicingParams::default();
+    let recorder = Recorder::default();
+    PRESETS[0].apply(&p, &ParamSetter::new(&recorder));
+
+    for (_, ptr, _) in p.param_map() {
+        // Safe: the parameter set outlives this call.
+        let name = unsafe { ptr.name() };
+        assert!(
+            recorder.wrote(name) || EXEMPT.contains(&name),
+            "{name} is neither written by a preset nor declared exempt"
+        );
+    }
+}
+
+/// Every preset has a name and a note of its own.
+#[test]
+fn every_preset_has_a_name_and_a_note_of_its_own() {
+    for preset in PRESETS {
+        assert!(!preset.name.is_empty() && !preset.note.is_empty());
+    }
+    for (i, a) in PRESETS.iter().enumerate() {
+        for b in &PRESETS[i + 1..] {
+            assert_ne!(a.name, b.name, "two presets named {}", a.name);
+            assert_ne!(a.note, b.note, "two presets with one note");
+        }
+    }
+}

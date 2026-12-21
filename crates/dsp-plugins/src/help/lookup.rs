@@ -8,7 +8,7 @@ use crate::front;
 /// The components first and the plugins after, which decides the order of a search whose
 /// answers are unique anyway; `tests.rs` is what keeps them unique. A plugin with no entry
 /// here shows nothing another plugin does not show too.
-pub(super) const TABLES: [fn(&str) -> Option<&'static str>; 18] = [
+pub(super) const TABLES: [fn(&str) -> Option<&'static str>; 19] = [
     ducker::help,
     gate::help,
     line::help,
@@ -25,6 +25,7 @@ pub(super) const TABLES: [fn(&str) -> Option<&'static str>; 18] = [
     front::phaser::help::help,
     front::ring::help::help,
     front::settle::help::help,
+    front::voicing::help::help,
     front::spring::help::help,
     front::tremolo::help::help,
 ];
