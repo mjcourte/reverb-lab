@@ -114,7 +114,14 @@ pub(crate) fn layout(
                     .selected_text(last_preset.map_or("", |i| presets[i].name))
                     .width(SLIDER_WIDTH)
                     .show_ui(ui, |ui| {
+                        let (promoted_from, heading) = lab::presets::promoted();
                         for (i, preset) in presets.iter().enumerate() {
+                            // The presets this plugin plays and another one owns, under
+                            // the name of their home, so the menu says where they live.
+                            if i == promoted_from {
+                                ui.separator();
+                                ui.label(secondary(ui, heading));
+                            }
                             if ui
                                 .selectable_label(*last_preset == Some(i), preset.name)
                                 .on_hover_text(preset.note)

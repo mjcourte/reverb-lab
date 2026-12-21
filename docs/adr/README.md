@@ -41,10 +41,11 @@ A title should say the decision without needing the project's vocabulary first.
 | [0028](0028-the-continuum-is-one-matrix-parameter.md) | Delay and reverb are one structure, separated by density | Accepted |
 | [0029](0029-what-is-allowed-to-be-a-mode.md) | What is allowed to be a mode | Accepted |
 | [0051](0051-an-advanced-module-exposes-the-feedback-matrix.md) | An advanced module exposes the feedback matrix, normalised so it cannot diverge | Proposed |
-| [0053](0053-the-plugin-becomes-a-suite-of-front-ends.md) | The plugin becomes several plugins over one core, and a preset belongs to one of them | Accepted |
+| [0053](0053-the-plugin-becomes-a-suite-of-front-ends.md) | The plugin becomes several plugins over one core, and a preset belongs to one of them | Accepted, in part superseded by 0077 |
 | [0054](0054-the-component-crate-is-named-for-what-it-is-and-its-folders-are-a-dependency-order.md) | The component crate is named for what it is, and its folders are a dependency order | Accepted |
 | [0055](0055-the-plugin-crate-is-named-for-the-collection-it-is-and-the-bundle-for-the-product.md) | The plugin crate is named for the collection it is, and the bundle for the product | Accepted |
 | [0076](0076-observations-are-recorded-before-they-become-decisions.md) | Record an observation before it is a decision, in a dated lab note | Accepted |
+| [0077](0077-a-plugin-offers-every-preset-it-plays-the-same-as-its-home.md) | A plugin offers every preset it plays the same as the plugin that owns it | Accepted |
 
 ## Where the rest went
 

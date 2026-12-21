@@ -7,24 +7,102 @@ use crate::headless::Rig;
 use crate::presets::Recorder;
 use crate::LabParams;
 
-/// No sound has two routes to it: the two menus share no preset.
+/// The Lab offers the Reverb's presets after its own, and the Reverb offers none of the Lab's.
 ///
-/// Each list is a function in the core rather than a tag read here, so a preset is in one
-/// or the other by construction and this cannot fail by a filter going wrong. What it can
-/// still catch is the same sound written into both lists, which nothing else would notice:
-/// the Lab is the delay and the reverb together and the Reverb is the tail, and a name on
-/// both menus means one of them is offering something it cannot describe.
+/// Promotion runs one way, into the plugin that contains another: the Lab plays the tail,
+/// and the Reverb cannot play the delay or the inserts. Every name on the Lab's menu is its
+/// own, so a preset written into both core lists, which nothing else would notice, fails
+/// here as a name twice on one menu.
 #[test]
-fn the_two_menus_share_no_preset() {
-    for mine in presets::all() {
+fn the_lab_offers_its_own_presets_then_the_reverbs() {
+    let offered = presets::all();
+    let reverb = crate::front::reverb::presets::all();
+    let (from, _) = presets::promoted();
+    let names = |list: &[presets::Preset]| list.iter().map(|p| p.name).collect::<Vec<_>>();
+    assert_eq!(
+        names(&offered[from..]),
+        names(&reverb),
+        "the Reverb's presets, in order, after the Lab's own"
+    );
+    for (i, a) in offered.iter().enumerate() {
         assert!(
-            !crate::front::reverb::presets::all()
-                .iter()
-                .any(|theirs| theirs.name == mine.name),
-            "{} is on both menus",
-            mine.name
+            !offered[..i].iter().any(|b| b.name == a.name),
+            "{} is twice on the Lab's menu",
+            a.name
         );
     }
+}
+
+/// Every Reverb preset plays in the Lab exactly as it plays in the Reverb.
+///
+/// The condition for the Lab offering them at all (mjcourte/reverb-lab#143): a preset is
+/// promoted into a plugin only where that plugin plays it the same. Each preset is loaded
+/// into both real plugins through their own writers, the same burst is played through
+/// both, and the outputs have to agree to the bit, tail included. The Reverb holds the
+/// groups it hides at the values the Lab is written to, which is what
+/// `no_reverb_preset_needs_a_group_the_panel_hides` keeps true from the other side.
+#[test]
+fn every_reverb_preset_plays_the_same_in_the_lab() {
+    use crate::front::reverb::{self, BitShopReverb};
+    use std::sync::Arc;
+    const BLOCK: usize = 256;
+
+    let mut wrong = Vec::new();
+    for preset in reverb::presets::all() {
+        let mut home = Rig::<BitShopReverb>::new(48_000.0, BLOCK);
+        let params = Arc::clone(&home.plugin().params);
+        reverb::presets::apply(&preset, &params, &ParamSetter::new(&Recorder::default()));
+        home.arrive();
+
+        let mut lab = Rig::<BitShopLab>::new(48_000.0, BLOCK);
+        let params = Arc::clone(&lab.plugin().params);
+        presets::apply(&preset, &params, &ParamSetter::new(&Recorder::default()));
+        lab.arrive();
+        // The Lab as it opens, so a load that wrote nothing cannot pass as a match.
+        let mut untouched = Rig::<BitShopLab>::new(48_000.0, BLOCK);
+
+        let (mut worst, mut peak, mut moved) = (0.0f32, 0.0f32, 0.0f32);
+        let mut seed = 0x2545_f491u32;
+        // A quarter second of signal, then the tail to the end of the second.
+        for block in 0..(48_000 / BLOCK) {
+            let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+            for k in 0..BLOCK {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let noise = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
+                let t = (block * BLOCK + k) as f32 / 48_000.0;
+                let on = if t < 0.25 { 1.0 } else { 0.0 };
+                l[k] = on * (0.3 * (std::f32::consts::TAU * 330.0 * t).sin() + 0.1 * noise);
+                r[k] = on * (0.3 * (std::f32::consts::TAU * 440.0 * t).sin() - 0.1 * noise);
+            }
+            let (hl, hr) = home.process(&l, &r);
+            let theirs: Vec<f32> = hl.iter().chain(hr).copied().collect();
+            let (ul, ur) = untouched.process(&l, &r);
+            let opened: Vec<f32> = ul.iter().chain(ur).copied().collect();
+            let (ll, lr) = lab.process(&l, &r);
+            for ((a, b), o) in theirs.iter().zip(ll.iter().chain(lr)).zip(&opened) {
+                worst = worst.max((a - b).abs());
+                peak = peak.max(a.abs());
+                moved = moved.max((b - o).abs());
+            }
+        }
+        if peak < 1e-3 {
+            wrong.push(format!(
+                "{}: silent in the Reverb, so nothing was compared",
+                preset.name
+            ));
+        } else if moved < 1e-3 {
+            wrong.push(format!(
+                "{}: plays as the Lab opens, so the load wrote nothing",
+                preset.name
+            ));
+        } else if worst > 0.0 {
+            wrong.push(format!(
+                "{}: differs by {worst:.3e} against a peak of {peak:.3}",
+                preset.name
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
 /// Every control a preset load writes is one the host registered.
@@ -122,17 +200,13 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and the
     /// reason it is longer here than on any other panel.
-    const UNDEMONSTRATED: [&str; 19] = [
+    const UNDEMONSTRATED: [&str; 14] = [
         "Delay Sync",
         "Delay Div",
         "Trem Sync",
         "Trem Div",
         "Delay Offset",
         "Ring Separation",
-        "Reverb Mod Bias",
-        "Reverb Mod Jitter",
-        "Matrix Mod Depth",
-        "Matrix Mod Rate",
         "Matrix Mod Shape",
         "Matrix Mod Skew",
         "Matrix Mod Bias",
@@ -141,7 +215,6 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
         "Spread Mod Skew",
         "Spread Mod Bias",
         "Spread Mod Jitter",
-        "Width",
     ];
 
     let p = LabParams::default();

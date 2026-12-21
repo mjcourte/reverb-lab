@@ -181,6 +181,16 @@ impl<P: Plugin + Default> Rig<P> {
         }
     }
 
+    /// Bring every smoother to its parameter's value, as [`Rig::set`] does for one: for a
+    /// test that wrote the parameters some other way, such as a preset load.
+    #[cfg(test)]
+    pub(crate) fn arrive(&mut self) {
+        for (_, ptr) in &self.by_id {
+            // Safe: `_params` outlives every use of these pointers.
+            unsafe { ptr._internal_update_smoother(self.sample_rate, true) };
+        }
+    }
+
     /// Give every parameter a fresh normalised value, with the smoothers left to travel.
     #[cfg(test)]
     pub(crate) fn move_every_parameter(&mut self, mut next: impl FnMut() -> f32) {

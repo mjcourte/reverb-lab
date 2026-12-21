@@ -14,7 +14,8 @@ use std::sync::Arc;
 pub(super) const TITLE: &str = "BitShop Reverb";
 
 pub struct BitShopReverb {
-    pub(super) params: Arc<ReverbParams>,
+    /// Crate-visible for the reason the Lab's is: a preset loaded into the running plugin.
+    pub(crate) params: Arc<ReverbParams>,
     fault: Fault,
     pub(super) state: EngineState,
 }
