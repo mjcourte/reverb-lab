@@ -8,8 +8,9 @@ use dsp_core::controls::delay::DelaySetting;
 use dsp_core::instrument::engine::BUTTERWORTH_Q;
 use dsp_core::{
     Analysis, Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics, Engine, Fdn,
-    Gate, GateSettings, Levels, Limiter, Loudness, Partials, ResonanceDetector, Sensitivity,
-    Settings, StereoDelay, StereoProcessor, Suppressor, TankAmps, Tap, MAX_TAPS,
+    Gate, GateSettings, Levels, Limiter, Loudness, Partials, ResonanceDetector, Resynth,
+    Sensitivity, Settings, StereoDelay, StereoProcessor, Suppressor, TankAmps, Tap, Voiced,
+    MAX_TAPS, MAX_VOICES,
 };
 use std::hint::black_box;
 
@@ -513,6 +514,64 @@ fn partials(c: &mut Criterion) {
     group.finish();
 }
 
+/// An oscillator bank sounding a fixed set of partials, and the block it writes into.
+struct Voicing {
+    resynth: Resynth,
+    tones: Vec<Voiced>,
+    out: Vec<f32>,
+}
+
+impl Voicing {
+    fn new(voices: usize, intervals: &[(f32, f32)]) -> Self {
+        let mut resynth = Resynth::new(SAMPLE_RATE);
+        resynth.set_intervals(intervals);
+        let tones = (0..voices as u32)
+            .map(|k| Voiced {
+                id: k,
+                hz: 110.0 * (k + 1) as f32,
+                level_db: -30.0,
+            })
+            .collect();
+        Self {
+            resynth,
+            tones,
+            out: vec![0.0; BLOCK],
+        }
+    }
+
+    fn step(&mut self) {
+        self.resynth.set_tones(self.tones.iter().copied());
+        self.resynth.process(&mut self.out);
+    }
+}
+
+/// What sounding partials costs, which is voices times intervals.
+///
+/// Each oscillator is a complex rotation and a gain glide a sample, with one `sin_cos`
+/// per oscillator per block, so the rows should scale with the product and nothing else.
+fn resynth(c: &mut Criterion) {
+    let mut group = c.benchmark_group("resynth");
+    let octaves = [(0.0f32, 1.0f32), (12.0, 0.5), (-12.0, 0.5), (19.0, 0.25)];
+    for (name, voices, intervals) in [
+        ("8 voices, unison", 8usize, &octaves[..1]),
+        ("32 voices, unison", MAX_VOICES, &octaves[..1]),
+        ("32 voices, 4 intervals", MAX_VOICES, &octaves[..]),
+    ] {
+        row(
+            &mut group,
+            name,
+            BLOCK,
+            Signal::Noise,
+            move || Voicing::new(voices, intervals),
+            |v, _, _| {
+                v.step();
+                black_box(&v.out);
+            },
+        );
+    }
+    group.finish();
+}
+
 fn main() {
     // The caller's job at the boundary, which here is this function.
     let _denormals = DenormalGuard::new();
@@ -524,5 +583,6 @@ fn main() {
     resonance(&mut c);
     suppress(&mut c);
     partials(&mut c);
+    resynth(&mut c);
     c.final_summary();
 }

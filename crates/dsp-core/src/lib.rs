@@ -56,6 +56,7 @@ pub use dynamics::resonance::{
 };
 pub use effects::micropitch::{Micropitch, PitchSetting};
 pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};
+pub use effects::resynth::{Resynth, Voiced, MAX_INTERVALS, MAX_VOICES};
 pub use effects::ringmod::{
     region as ring_region, Region as RingRegion, RingMod, MAX_CARRIER_HZ, PITCH_FLOOR_HZ,
     SIGN_CHANGE_DEPTH,
