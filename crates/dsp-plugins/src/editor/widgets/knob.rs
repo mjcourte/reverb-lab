@@ -469,7 +469,17 @@ fn dial<P: DialParam>(
     param: &P,
     setter: &ParamSetter,
 ) {
-    let mut normalized = param.modulated_normalized_value();
+    // Where this knob's turn has got to, kept between frames: a stepped parameter snaps,
+    // so reading it back each frame threw away every movement smaller than half a step.
+    let turn_id = response.id.with("turn");
+    let last = ui.ctx().data(|d| d.get_temp::<Turn>(turn_id));
+    let now = param.unmodulated_normalized_value();
+    let snap = |n: f32| param.preview_normalized(param.preview_plain(n));
+    let turned = |delta: f32, travel: f32| {
+        let t = turn(last, now, delta, travel, snap);
+        ui.ctx().data_mut(|d| d.insert_temp(turn_id, t));
+        t.at
+    };
 
     // The wheel turns the knob under the pointer, with no click first. Taken before
     // the drag arm because the two are independent: you can wheel a knob you are not
@@ -497,12 +507,12 @@ fn dial<P: DialParam>(
     } else if wheel != 0.0 {
         let fine = ui.input(|i| i.modifiers.shift_only());
         let travel = if fine { FINE_WHEEL } else { COARSE_WHEEL };
-        normalized = knob_step(normalized, wheel, travel);
+        let at = turned(wheel, travel);
         // A wheel notch is a complete gesture rather than the middle of one: the
         // host gets a begin and an end around each, which is what makes it record
         // as a value change instead of as a drag that never finishes.
         setter.begin_set_parameter(param);
-        setter.set_parameter_normalized(param, normalized);
+        setter.set_parameter_normalized(param, at);
         setter.end_set_parameter(param);
     } else if response.double_clicked() || (response.clicked() && ui.input(|i| i.modifiers.command))
     {
@@ -516,8 +526,8 @@ fn dial<P: DialParam>(
         // under a finger even though it is rotating.
         let fine = ui.input(|i| i.modifiers.shift_only());
         let travel = if fine { FINE_DRAG } else { COARSE_DRAG };
-        normalized = knob_step(normalized, -response.drag_delta().y, travel);
-        setter.set_parameter_normalized(param, normalized);
+        let at = turned(-response.drag_delta().y, travel);
+        setter.set_parameter_normalized(param, at);
     } else if response.drag_stopped() {
         setter.end_set_parameter(param);
     }
@@ -526,7 +536,10 @@ fn dial<P: DialParam>(
         Some(origin) => origin,
         None => param.zero().map_or(ArcOrigin::Low, ArcOrigin::Marked),
     };
-    paint_knob(ui, rect, normalized, origin, &response, look.track);
+    // The parameter as it now stands, snapped, and not where the turn has got to: a
+    // stepped knob points at the step it is on.
+    let shown = param.modulated_normalized_value();
+    paint_knob(ui, rect, shown, origin, &response, look.track);
     explain(response, param.name());
 }
 
@@ -766,6 +779,34 @@ fn knob_step(normalized: f32, delta: f32, travel: f32) -> f32 {
     (normalized + delta / travel).clamp(0.0, 1.0)
 }
 
+/// Where a knob's turn has got to, and the value its parameter snapped to from there.
+///
+/// Kept in egui memory between frames, because a stepped parameter reads back as its
+/// step: a turn that restarted from the parameter each frame lost every movement short
+/// of half a step, so a slow drag across six choices never left the first. The note
+/// divisions passed only because their steps are smaller, and a fine drag stuck on them
+/// too.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Turn {
+    at: f32,
+    snapped: f32,
+}
+
+/// One frame of a turn: on from where the last one got to, so long as the parameter is
+/// still where that left it. Moved by anything else, an automation lane, a preset or a
+/// reset, the turn starts again from the parameter.
+fn turn(last: Option<Turn>, now: f32, delta: f32, travel: f32, snap: impl Fn(f32) -> f32) -> Turn {
+    let from = match last {
+        Some(t) if (t.snapped - now).abs() < 1e-6 => t.at,
+        _ => now,
+    };
+    let at = knob_step(from, delta, travel);
+    Turn {
+        at,
+        snapped: snap(at),
+    }
+}
+
 /// Where one knob's entry buffer lives in egui memory.
 ///
 /// The scope id alone is not enough: sibling knobs drawn in one row can land on the same
@@ -1002,6 +1043,52 @@ mod tests {
             assert!(FINE_DRAG > COARSE_DRAG);
             assert!(FINE_WHEEL > COARSE_WHEEL);
         }
+    }
+
+    /// A slow turn across a stepped control adds up to the next step.
+    ///
+    /// Six steps, as the Cascade's Interval had, turned a pixel a frame for a third of
+    /// the travel, which in no one frame comes near half a step. Before `Turn` the turn
+    /// restarted from the snapped parameter every frame and never left the first step.
+    #[test]
+    fn a_slow_turn_across_steps_adds_up() {
+        let p = FloatParam::new("Steps", 0.0, FloatRange::Linear { min: 0.0, max: 5.0 })
+            .with_step_size(1.0);
+        let snap = |n: f32| p.preview_normalized(p.preview_plain(n));
+        let frames = (COARSE_DRAG / 3.0) as usize;
+
+        let (mut last, mut now) = (None, p.unmodulated_normalized_value());
+        for _ in 0..frames {
+            let t = turn(last, now, 1.0, COARSE_DRAG, snap);
+            // The parameter takes the step the turn has reached.
+            now = t.snapped;
+            last = Some(t);
+        }
+        assert_eq!(
+            p.preview_plain(now),
+            2.0,
+            "a third of the travel is two steps"
+        );
+
+        // What it was: a turn read back from the parameter every frame.
+        let mut stuck = p.unmodulated_normalized_value();
+        for _ in 0..frames {
+            stuck = snap(knob_step(stuck, 1.0, COARSE_DRAG));
+        }
+        assert_eq!(p.preview_plain(stuck), 0.0);
+    }
+
+    /// A parameter moved by anything else starts the turn again from where it now is.
+    #[test]
+    fn a_turn_starts_again_from_a_parameter_moved_elsewhere() {
+        let snap = |n: f32| (n * 5.0).round() / 5.0;
+        let t = Turn {
+            at: 0.55,
+            snapped: 0.6,
+        };
+        assert_eq!(turn(Some(t), 0.6, 0.0, COARSE_DRAG, snap).at, 0.55);
+        assert_eq!(turn(Some(t), 0.2, 0.0, COARSE_DRAG, snap).at, 0.2);
+        assert_eq!(turn(None, 0.2, 0.0, COARSE_DRAG, snap).at, 0.2);
     }
 
     /// The lift is the arc's own geometry, not a number that looked right.
