@@ -10,12 +10,12 @@ use crate::presets::Recorder;
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
 
-/// Three for the space, one for the resonances, and the send's two levels.
+/// Three for the space, three for the resonances, and the send's two levels.
 ///
 /// The detector's dials and the bells' width are deliberately not here (`params.rs` says
 /// why), so one arriving later answers for itself in this list first.
 #[test]
-fn the_cascade_front_end_owns_a_space_a_length_and_two_levels() {
+fn the_cascade_front_end_owns_a_space_its_resonances_and_two_levels() {
     let params = CascadeParams::default();
     let mut got: Vec<String> = params
         .param_map()
@@ -23,7 +23,9 @@ fn the_cascade_front_end_owns_a_space_a_length_and_two_levels() {
         .map(|(id, _, _)| id)
         .collect();
     got.sort_unstable();
-    let mut expected = vec!["csdecay", "cssize", "csdamp", "cslen", "csmix", "outgain"];
+    let mut expected = vec![
+        "csdecay", "cssize", "csdamp", "cslen", "csfb", "csint", "csmix", "outgain",
+    ];
     expected.sort_unstable();
     assert_eq!(got, expected, "the cascade front end's parameters");
 }
@@ -88,6 +90,68 @@ fn a_lengthened_tail_outlasts_the_plain_one() {
     );
 }
 
+/// The level of `hz` in `x`, by a single-bin correlation over the whole slice.
+fn level_at(x: &[f32], hz: f32) -> f32 {
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (k, &v) in x.iter().enumerate() {
+        let w = std::f64::consts::TAU * f64::from(hz) * k as f64 / f64::from(RATE);
+        re += f64::from(v) * w.cos();
+        im += f64::from(v) * w.sin();
+    }
+    (2.0 * re.hypot(im) / x.len() as f64) as f32
+}
+
+/// Fed back an octave up, a note's tail grows the octave the plain tail does not have.
+///
+/// A lone 440 Hz sine has nothing at 880 for the network to ring, so what is there half a
+/// second to a second and a half after the note is the voices'.
+#[test]
+fn voice_feedback_grows_the_octave_above_what_the_tail_holds() {
+    let octave = |feedback: f32| {
+        let (_, out) = played(1.0, 1.5, &[("csmix", 1.0), ("csfb", feedback)]);
+        let from = (1.5 * RATE) as usize;
+        level_at(&out[from..from + RATE as usize], 880.0)
+    };
+    let (plain, fed) = (octave(0.0), octave(0.5));
+    assert!(
+        fed > 10.0 * plain && fed > 1e-3,
+        "the octave at {fed} fed back, against {plain} plain"
+    );
+}
+
+/// At its most, on the longest and most lengthened tail, feedback adds level and does not
+/// run away.
+///
+/// The network gives a held sine back 20 dB louder at its peaks at this decay (`--bin
+/// feedback`), so voices fed back at 90 % of what they hear would climb by that every
+/// generation. The lineage holds each generation to 90 % of the one before. On this lone
+/// sine the loudest second comes out about 10 dB over the plain tail, and with every
+/// partial voiced as an original about 24 dB over and still climbing.
+#[test]
+fn voice_feedback_at_its_most_stays_within_reach_of_the_plain_tail() {
+    let loudest = |feedback: f32| {
+        let (_, out) = played(
+            1.0,
+            9.0,
+            &[
+                ("csmix", 1.0),
+                ("csdecay", 20.0),
+                ("cslen", 8.0),
+                ("csfb", feedback),
+            ],
+        );
+        out[RATE as usize..]
+            .chunks(RATE as usize)
+            .map(level_db)
+            .fold(f32::NEG_INFINITY, f32::max)
+    };
+    let (plain, fed) = (loudest(0.0), loudest(MAX_FEEDBACK));
+    assert!(
+        fed - plain < 15.0,
+        "fed back at its most, {fed:.1} dB against {plain:.1} dB plain"
+    );
+}
+
 /// Every preset sits inside the ranges the panel offers.
 #[test]
 fn every_preset_sits_inside_the_controls_own_ranges() {
@@ -101,6 +165,7 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
             (&p.size, preset.size),
             (&p.damping, preset.damping),
             (&p.length, preset.length),
+            (&p.feedback, preset.feedback),
             (&p.mix, preset.mix),
         ] {
             assert!(inside(param, v), "{}: {} at {v}", preset.name, param.name());

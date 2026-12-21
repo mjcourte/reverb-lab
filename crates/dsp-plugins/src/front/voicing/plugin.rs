@@ -163,8 +163,10 @@ impl Contained for BitShopVoicing {
             // own partial sits in the two sides, which is a few multiplies a voice and not a
             // second analysis.
             let (vl, vr) = (&mut self.voices.0[..m], &mut self.voices.1[..m]);
-            let image = stereo.then_some((&*l, &*r));
-            self.resynth.process_stereo(image, vl, vr);
+            if stereo {
+                self.resynth.listen(l, r);
+            }
+            self.resynth.process_stereo(stereo, vl, vr);
 
             // The source keeps its own image whatever the voices hear.
             for k in 0..m {

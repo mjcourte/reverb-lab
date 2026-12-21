@@ -283,17 +283,35 @@ impl Resynth {
         }
     }
 
+    /// Read one block of the two sides the partials were read from, so each voice knows
+    /// where its own partial sits in them.
+    ///
+    /// Called with every block of that signal, in order, so each voice's reading rotation
+    /// stays in step with it. Heard by [`Resynth::process_stereo`] when asked to place.
+    pub fn listen(&mut self, left: &[f32], right: &[f32]) {
+        let k = self.image;
+        for v in &mut self.voices {
+            if !v.busy {
+                continue;
+            }
+            for (&xl, &xr) in left.iter().zip(right) {
+                let (qr, qi) = v.q;
+                let (ur, ui) = v.u;
+                v.q = (qr * ur - qi * ui, qr * ui + qi * ur);
+                v.left.0 += (xl * v.q.0 - v.left.0) * k;
+                v.left.1 += (xl * v.q.1 - v.left.1) * k;
+                v.right.0 += (xr * v.q.0 - v.right.0) * k;
+                v.right.1 += (xr * v.q.1 - v.right.1) * k;
+            }
+        }
+    }
+
     /// Write one block of the voices into `left` and `right`, each interval at its pan.
     ///
-    /// With `image`, the two sides of the signal the partials were read from over the same
-    /// block, each voice starts from where its own partial sits in it. Without, every voice
-    /// starts from the centre. As long as the shorter of `left` and `right`.
-    pub fn process_stereo(
-        &mut self,
-        image: Option<(&[f32], &[f32])>,
-        left: &mut [f32],
-        right: &mut [f32],
-    ) {
+    /// With `placed`, each voice starts from where [`Resynth::listen`] last heard its
+    /// partial sit. Without, every voice starts from the centre. As long as the shorter of
+    /// `left` and `right`.
+    pub fn process_stereo(&mut self, placed: bool, left: &mut [f32], right: &mut [f32]) {
         let n = left.len().min(right.len());
         let (left, right) = (&mut left[..n], &mut right[..n]);
         left.fill(0.0);
@@ -302,13 +320,9 @@ impl Resynth {
             if !v.busy {
                 continue;
             }
-            // Read before this block is heard, so it is a block late, which against a
-            // reading that looks back fifty milliseconds is nothing.
-            let angle = if image.is_some() {
-                v.angle()
-            } else {
-                FRAC_PI_4
-            };
+            // A block or so late, which against a reading that looks back fifty
+            // milliseconds is nothing.
+            let angle = if placed { v.angle() } else { FRAC_PI_4 };
             let mut target = [(0.0, 0.0); MAX_INTERVALS];
             for (i, t) in target.iter_mut().enumerate().take(self.intervals) {
                 let (l, r) = pan_gains(angle, self.pans[i]);
@@ -329,18 +343,6 @@ impl Resynth {
                 }
                 *yl += v.amp * sl;
                 *yr += v.amp * sr;
-            }
-            if let Some((l, r)) = image {
-                let k = self.image;
-                for (&xl, &xr) in l.iter().zip(r).take(n) {
-                    let (qr, qi) = v.q;
-                    let (ur, ui) = v.u;
-                    v.q = (qr * ur - qi * ui, qr * ui + qi * ur);
-                    v.left.0 += (xl * v.q.0 - v.left.0) * k;
-                    v.left.1 += (xl * v.q.1 - v.left.1) * k;
-                    v.right.0 += (xr * v.q.0 - v.right.0) * k;
-                    v.right.1 += (xr * v.q.1 - v.right.1) * k;
-                }
             }
             if !v.held && v.amp < SILENT {
                 v.busy = false;
@@ -545,12 +547,14 @@ mod tests {
         );
     }
 
-    /// Render in stereo against `image`, a function of the sample index giving both sides.
+    /// Render in stereo, listening to `image`, a function of the sample index giving both
+    /// sides, and placing each voice from what was heard if `placed`.
     fn render_stereo(
         r: &mut Resynth,
         secs: f32,
         tones: &[Voiced],
         image: Option<&dyn Fn(usize) -> (f32, f32)>,
+        placed: bool,
     ) -> (Vec<f32>, Vec<f32>) {
         let n = (secs * SR) as usize;
         let (mut left, mut right) = (vec![0.0; n], vec![0.0; n]);
@@ -559,13 +563,13 @@ mod tests {
         for (l, rt) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)) {
             r.set_tones(tones.iter().copied());
             let m = l.len();
-            let sides = image.map(|f| {
+            r.process_stereo(placed, l, rt);
+            if let Some(f) = image {
                 for k in 0..m {
                     (il[k], ir[k]) = f(start + k);
                 }
-                (&il[..m], &ir[..m])
-            });
-            r.process_stereo(sides, l, rt);
+                r.listen(&il[..m], &ir[..m]);
+            }
             start += m;
         }
         (left, right)
@@ -594,7 +598,7 @@ mod tests {
         ] {
             let mut r = Resynth::new(SR);
             r.set_pans(&[pan]);
-            let (l, rt) = render_stereo(&mut r, 1.0, &partial, None);
+            let (l, rt) = render_stereo(&mut r, 1.0, &partial, None, false);
             let half = SR as usize / 2;
             for (side, got, want) in [
                 ("left", rms_db(&l[half..]), want_l),
@@ -624,7 +628,7 @@ mod tests {
         let mean = |share: f32| 20.0 * (0.5 * share * 0.5 / SQRT_2).log10();
         let tones = [tone(1, 1_000.0, mean(1.0)), tone(2, 1_100.0, mean(1.0))];
         let mut r = Resynth::new(SR);
-        let (l, rt) = render_stereo(&mut r, 2.0, &tones, Some(&image));
+        let (l, rt) = render_stereo(&mut r, 2.0, &tones, Some(&image), true);
         let tail = SR as usize;
         // Separate the two voices on each side by correlating against each frequency.
         let level = |x: &[f32], hz: f32| {
@@ -652,21 +656,22 @@ mod tests {
         }
     }
 
-    /// The same partials played with no image are both in the centre.
+    /// A voice heard hard left is placed there only when asked to place; otherwise it is
+    /// in the centre, whatever was heard.
     #[test]
-    fn without_an_image_every_voice_is_in_the_centre() {
+    fn a_voice_not_asked_to_place_is_in_the_centre() {
         let a = sine(1_000.0, 0.5);
         let image = |n: usize| (a(n), 0.0);
         let tones = [tone(1, 1_000.0, -20.0)];
         let mut r = Resynth::new(SR);
-        let (l, rt) = render_stereo(&mut r, 1.0, &tones, Some(&image));
+        let (l, rt) = render_stereo(&mut r, 1.0, &tones, Some(&image), true);
         let half = SR as usize / 2;
         assert!(
             rms_db(&rt[half..]) < -100.0,
             "read as hard left with the image"
         );
         let mut r = Resynth::new(SR);
-        let (l2, r2) = render_stereo(&mut r, 1.0, &tones, None);
+        let (l2, r2) = render_stereo(&mut r, 1.0, &tones, Some(&image), false);
         let (dl, dr) = (rms_db(&l2[half..]), rms_db(&r2[half..]));
         assert!(
             (dl - dr).abs() < 0.01 && (dl + 20.0).abs() < 0.05,

@@ -147,11 +147,31 @@ fn meters(c: &mut Criterion) {
     group.finish();
 }
 
+/// The Cascade's voices fed back, off and at the Climbing Hall's half.
+///
+/// On noise, which holds few partials, so this is the floor of what the voices cost. The
+/// ceiling is every voice sounding, which is `core`'s resynth row at one interval read from
+/// the image.
+fn cascade_feedback(c: &mut Criterion) {
+    let mut group = c.benchmark_group("toggle/voice feedback");
+    play!(&mut group, "off", BLOCK, Signal::Noise, BitShopCascade, &[]);
+    play!(
+        &mut group,
+        "on",
+        BLOCK,
+        Signal::Noise,
+        BitShopCascade,
+        &[("csfb", 0.5)]
+    );
+    group.finish();
+}
+
 fn main() {
     let mut c = dsp_bench::criterion();
     meters(&mut c);
     suite(&mut c);
     block_size(&mut c);
     toggles(&mut c);
+    cascade_feedback(&mut c);
     c.final_summary();
 }

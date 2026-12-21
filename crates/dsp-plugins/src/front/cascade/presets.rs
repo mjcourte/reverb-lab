@@ -1,10 +1,12 @@
-//! The named settings: a space each, and how much longer what rings in it rings.
+//! The named settings: a space each, how much longer what rings in it rings, and what is
+//! fed back from it.
 //!
 //! Figures rather than a `dsp_core::Settings`: a chain over components has no engine for
 //! one to resolve against, and every field here is a control on the panel
 //! (`../README.md`). One of them is the same space with nothing lengthened, so the effect
 //! can be heard against its absence by switching presets.
 
+use super::params::FeedInterval;
 use super::CascadeParams;
 use nice_plug::prelude::*;
 
@@ -15,6 +17,8 @@ pub struct Preset {
     pub size: f32,
     pub damping: f32,
     pub length: f32,
+    pub feedback: f32,
+    pub interval: FeedInterval,
     pub mix: f32,
 }
 
@@ -31,6 +35,10 @@ impl Preset {
         set(&p.size, self.size);
         set(&p.damping, self.damping);
         set(&p.length, self.length);
+        set(&p.feedback, self.feedback);
+        setter.begin_set_parameter(&p.interval);
+        setter.set_parameter(&p.interval, self.interval);
+        setter.end_set_parameter(&p.interval);
         if !p.output_mode.is_send() {
             set(&p.mix, self.mix);
         }
@@ -43,6 +51,8 @@ impl Preset {
             && same(p.size.value(), self.size)
             && same(p.damping.value(), self.damping)
             && same(p.length.value(), self.length)
+            && same(p.feedback.value(), self.feedback)
+            && p.interval.value() == self.interval
             && (p.output_mode.is_send() || same(p.mix.value(), self.mix))
     }
 }
@@ -56,6 +66,8 @@ pub const PRESETS: &[Preset] = &[
         size: 1.0,
         damping: 8_000.0,
         length: 3.0,
+        feedback: 0.0,
+        interval: FeedInterval::OctaveUp,
         mix: 0.35,
     },
     Preset {
@@ -66,6 +78,8 @@ pub const PRESETS: &[Preset] = &[
         size: 1.0,
         damping: 8_000.0,
         length: 1.0,
+        feedback: 0.0,
+        interval: FeedInterval::OctaveUp,
         mix: 0.35,
     },
     Preset {
@@ -76,6 +90,8 @@ pub const PRESETS: &[Preset] = &[
         size: 0.6,
         damping: 10_000.0,
         length: 8.0,
+        feedback: 0.0,
+        interval: FeedInterval::OctaveUp,
         mix: 0.3,
     },
     Preset {
@@ -86,6 +102,8 @@ pub const PRESETS: &[Preset] = &[
         size: 1.2,
         damping: 6_000.0,
         length: 6.0,
+        feedback: 0.0,
+        interval: FeedInterval::OctaveUp,
         mix: 0.4,
     },
     Preset {
@@ -96,6 +114,32 @@ pub const PRESETS: &[Preset] = &[
         size: 1.8,
         damping: 2_500.0,
         length: 4.0,
+        feedback: 0.0,
+        interval: FeedInterval::OctaveUp,
         mix: 0.5,
+    },
+    Preset {
+        name: "Climbing Hall",
+        note: "The lengthened hall with each note fed back an octave up at half its level, \
+               so a chord gathers its octaves above it as it fades",
+        decay: 3.0,
+        size: 1.0,
+        damping: 9_000.0,
+        length: 3.0,
+        feedback: 0.5,
+        interval: FeedInterval::OctaveUp,
+        mix: 0.35,
+    },
+    Preset {
+        name: "Falling Fifths",
+        note: "A long dark space where each note sinks a fifth at a time, every step \
+               quieter than the last, until the bottom stops reading",
+        decay: 6.0,
+        size: 1.4,
+        damping: 4_000.0,
+        length: 4.0,
+        feedback: 0.6,
+        interval: FeedInterval::FifthDown,
+        mix: 0.45,
     },
 ];
