@@ -1,6 +1,6 @@
 # ADR-0077: A plugin offers every preset it plays the same as the plugin that owns it
 
-**Status** Accepted · **Date** 2026-12-20 · **Amended** 2026-12-20 (the Mega into the Lab passes, after two changes it found; see the Addendum) · **Supersedes** the clause of ADR-0053 that a preset is offered by one front end only. The rest of ADR-0053 stands, including that a preset belongs to one.
+**Status** Accepted · **Date** 2026-12-20 · **Amended** 2026-12-20 (the Mega into the Lab passes, after two changes it found; the delays into the Mega pass, after two more; see the Addenda) · **Supersedes** the clause of ADR-0053 that a preset is offered by one front end only. The rest of ADR-0053 stands, including that a preset belongs to one.
 
 ## Context
 
@@ -39,3 +39,13 @@ The second hop passes, and it is the first between two implementations rather th
 **Mono meant two things.** The Mega summed only what its engines hear; the engine summed the input in place, so its dry came out mono as well. The engine now has the Mega's meaning, because nothing chose the other (`dsp-core/src/instrument/README.md`). That changes the dry of every Lab and Reverb patch on a stereo source with Mono in.
 
 **A control the home leaves to the player is left alone, not closed.** The Mega's presets never write Out Gain. Writing the Lab's 1.0 instead would not even be 1.0, since the host's trip through a skewed range lands one step under, so a promoted Mega preset writes every output control but that one.
+
+## Addendum, 2026-12-20: the delays into the Mega
+
+Two more hops pass: the Mono Delay into the Multitap, and the Multitap into the Mega. The Mega offers what the Multitap's menu offers, so the Mono Delay's presets reach it through the Multitap, each headed with its home rather than with the plugin it passed through. The Dual Delay is not among them: its two lines are the two channels at two times, and a Mega engine holds one time across both.
+
+**Two ranges for one control round a value two ways.** The Mono Delay's Time ran to two seconds and the tap engines' to 1.2, so a time written to each came back from the host as a different float, 280 ms as 280.00006 on one. The Mono Delay now takes the tap engines' range from one function, and gave up the time past 1.2 seconds for it. A control a preset carries between plugins has one range, not two that agree.
+
+**A sound with two homes is one with a home and an offer.** Five Mono Delay presets were also copied, figure for figure, into the Multitap's own list, from before a plugin could offer another's. They left that list and are offered there instead.
+
+`every_mono_preset_plays_the_same_in_the_multitap`, `every_multitap_preset_plays_the_same_in_the_mega` and `every_mono_preset_plays_the_same_in_the_mega` are the evidence; `the_multitap_offers_its_own_presets_then_the_monos` and `the_mega_offers_its_own_presets_then_the_multitaps_then_the_monos` hold the order, the headings and the uniqueness of names.

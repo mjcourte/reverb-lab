@@ -56,8 +56,8 @@ Every field in one of those tables is a control on the panel, deliberately. A pr
 
 | Was, in the core list | Is, and where |
 | --- | --- |
-| Slapback, Tape Echo, Bucket Brigade, Lo-Fi Digital | Mono Delay and Multitap, at the same time, feedback, damping and character |
-| Dotted 8th (sync) | Mono Delay and Multitap as Dotted 8th, the division being the panel's own |
+| Slapback, Tape Echo, Bucket Brigade, Lo-Fi Digital | Mono Delay, at the same time, feedback, damping and character, and offered by the Multitap and the Mega |
+| Dotted 8th (sync) | Mono Delay as Dotted 8th, the division being the panel's own, and offered by the Multitap and the Mega |
 | Ping Pong Delay | Multitap as Ping Pong, re-cut: hard-panned taps at 600 ms reach an alternation that a cross-feed at 300 ms cannot |
 | Dual Mono Delay, Dual Digital | Dual Delay, the two times and the feedback pair unchanged |
 | Circular Delays | Multitap, the three arrivals and the lap unchanged |

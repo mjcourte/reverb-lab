@@ -43,6 +43,8 @@ Four, and each one needs both engines:
 
 A preset that silenced an engine, or set the two alike, would be a Multitap patch on a panel twice the size. `every_preset_needs_both_engines` keeps one out of the list.
 
+Those patches are on the menu all the same, after these and under the name of their home: the Multitap's, then the Mono Delay's, which reach here through what the Multitap offers. Each plays on engine A with B out of circuit, its level at zero and nothing crossing either way, and `every_multitap_preset_plays_the_same_in_the_mega` and `every_mono_preset_plays_the_same_in_the_mega` hold them to their homes to the bit (ADR-0077). They are offered rather than owned, so the rule above still says what a Mega preset is.
+
 `Two Circles` diffuses its two engines by different amounts, more on the long lap than the short one, so the far cluster keeps the softer edge and stays the far one rather than merely the quieter one. The control itself is the Multitap's, since the engine is.
 
 ## The taps trade

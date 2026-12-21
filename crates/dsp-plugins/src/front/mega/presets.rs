@@ -16,6 +16,7 @@ use super::MegaParams;
 use crate::params::{TapCross, TapEngine, TapMedium, TapSweep};
 use crate::units::{InputMode, Medium, TempoDivision};
 use dsp_core::primitives::multitap::MAX_TAPS;
+use std::sync::LazyLock;
 
 /// One tap's figures, in the units its own knobs read.
 #[derive(Clone, Copy)]
@@ -88,6 +89,7 @@ const PLAIN_ENGINE: EngineFigures = EngineFigures {
 };
 
 /// A named starting point for this front end.
+#[derive(Clone, Copy)]
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
@@ -313,6 +315,87 @@ const PLAIN: Preset = Preset {
     post_lp_hz: 20_000.0,
     mix: 0.35,
 };
+
+/// An engine the preset does not use: heard nowhere, at its plain figures.
+///
+/// Out of circuit rather than merely quiet (ADR-0077). Its level is zero, set with it, and
+/// nothing crosses between it and the other engine, so no setting of it reaches the output.
+const UNUSED_ENGINE: EngineFigures = PLAIN_ENGINE;
+
+/// A Multitap preset as this plugin plays it: the one engine on A, and B out of circuit.
+///
+/// Every engine control the Multitap has is A's, the grid included, with no cross: the
+/// Multitap has one loop and nowhere to send a tap but its own.
+pub(crate) fn from_multitap(p: &crate::front::multitap::Preset) -> Preset {
+    let taps = p.taps.map(|t| TapFigures {
+        spacing: t.spacing,
+        level: t.level,
+        pan: t.pan,
+        send: t.send,
+        cross: 0.0,
+        depth: t.depth,
+        phase: t.phase,
+    });
+    Preset {
+        name: p.name,
+        note: p.note,
+        input: p.input,
+        a: EngineFigures {
+            time_ms: p.time_ms,
+            sync: p.sync,
+            div: p.div,
+            offset: p.offset,
+            feedback: p.feedback,
+            damping_hz: p.damping_hz,
+            diffusion: p.diffusion,
+            tap_spread: p.tap_spread,
+            taps,
+        },
+        b: UNUSED_ENGINE,
+        character: p.character,
+        device: p.device,
+        mod_depth: p.mod_depth,
+        mod_rate_hz: p.mod_rate_hz,
+        mod_shape: p.mod_shape,
+        mod_skew: p.mod_skew,
+        mod_bias: p.mod_bias,
+        mod_jitter: p.mod_jitter,
+        level_a: 1.0,
+        level_b: 0.0,
+        duck_db: p.duck_db,
+        duck_threshold_db: p.duck_threshold_db,
+        duck_release_ms: p.duck_release_ms,
+        post_hp_hz: p.post_hp_hz,
+        post_lp_hz: p.post_lp_hz,
+        mix: p.mix,
+    }
+}
+
+/// One entry on this plugin's menu, and the heading of the home it comes from, `None` for
+/// this plugin's own.
+#[derive(Clone, Copy)]
+pub struct Offered {
+    pub preset: Preset,
+    pub heading: Option<&'static str>,
+}
+
+/// What the menu offers: this plugin's own presets, then everything the Multitap's menu
+/// offers, under the heading of each one's home.
+///
+/// The Multitap's own come under its name, and what it offers from the Mono Delay keeps
+/// that name, so a preset is always headed with where it lives rather than with the plugin
+/// it passed through.
+pub static OFFERED: LazyLock<Vec<Offered>> = LazyLock::new(|| {
+    let own = PRESETS.iter().map(|&preset| Offered {
+        preset,
+        heading: None,
+    });
+    let multitap = crate::front::multitap::OFFERED.iter().map(|o| Offered {
+        preset: from_multitap(&o.preset),
+        heading: Some(o.heading.unwrap_or("From the Multitap")),
+    });
+    own.chain(multitap).collect()
+});
 
 /// Every named starting point, in the order the list shows them.
 ///

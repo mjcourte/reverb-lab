@@ -19,6 +19,6 @@ mod tests;
 pub use panel::{default_state, panel};
 pub use params::{multitap_setting, MultitapParams};
 pub use plugin::BitShopMultitap;
-pub use presets::{Preset, PRESETS};
+pub use presets::{Offered, Preset, OFFERED, PRESETS};
 
 pub(crate) use panel::MIN_SIZE;

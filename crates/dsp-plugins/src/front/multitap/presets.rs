@@ -7,6 +7,10 @@
 //! Delay family, where they were reachable only by writing a `Settings` by hand; the rest
 //! are what the grid makes sayable, a tap carrying a depth and a phase of its own.
 //!
+//! A sound one line read once can make belongs to the Mono Delay, and this menu offers
+//! those after its own, from [`OFFERED`], because the grid plays every one of them exactly
+//! as the Mono Delay does (ADR-0077).
+//!
 //! Out Gain is the one control no preset writes. A preset is a sound, and one that reached
 //! the output level would undo a level set for the track rather than for the patch.
 
@@ -15,6 +19,7 @@ use nice_plug::prelude::*;
 use super::MultitapParams;
 use crate::units::{InputMode, Medium, TempoDivision};
 use dsp_core::primitives::multitap::MAX_TAPS;
+use std::sync::LazyLock;
 
 /// One tap's figures, in the units its own knobs read.
 #[derive(Clone, Copy)]
@@ -57,6 +62,7 @@ const BASE_TAP: TapFigures = TapFigures {
 const ONE_TAP: [TapFigures; MAX_TAPS] = [BASE_TAP, off(1.0, -1.0), off(2.0, 1.0), off(3.0, -1.0)];
 
 /// A named starting point for this front end.
+#[derive(Clone, Copy)]
 pub struct Preset {
     pub name: &'static str,
     pub note: &'static str,
@@ -431,66 +437,6 @@ pub const PRESETS: &[Preset] = &[
         ..PLAIN
     },
     Preset {
-        name: "Slapback",
-        note: "One short repeat and a little tape on it. No loop at all, so what is heard \
-               is the single reflection and nothing after it.",
-        time_ms: 115.0,
-        feedback: 0.0,
-        damping_hz: 6_000.0,
-        character: 0.25,
-        mix: 0.34,
-        ..PLAIN
-    },
-    Preset {
-        name: "Lo-Fi Digital",
-        note: "Eight bits inside the loop, so the grain accumulates as the repeats decay \
-               rather than sitting at one level.",
-        time_ms: 250.0,
-        feedback: 0.6,
-        damping_hz: 12_000.0,
-        character: 0.8,
-        device: Medium::Dig,
-        mix: 0.4,
-        ..PLAIN
-    },
-    Preset {
-        name: "Tape Echo",
-        note: "Darker repeats with a little wobble, the way a transport never quite holds \
-               its speed.",
-        time_ms: 280.0,
-        feedback: 0.62,
-        damping_hz: 3_200.0,
-        character: 0.6,
-        device: Medium::Tape,
-        mod_depth: 0.12,
-        mod_rate_hz: 0.55,
-        mod_jitter: 0.35,
-        mix: 0.34,
-        ..PLAIN
-    },
-    Preset {
-        name: "Bucket Brigade",
-        note: "An analog register, where the brightness follows the delay time because the \
-               delay is the clock.",
-        time_ms: 320.0,
-        feedback: 0.55,
-        damping_hz: 9_000.0,
-        character: 0.85,
-        device: Medium::Bbd,
-        mix: 0.35,
-        ..PLAIN
-    },
-    Preset {
-        name: "Dotted 8th",
-        note: "Locked to the host at a dotted eighth. The time source is the patch here.",
-        sync: true,
-        div: TempoDivision::EighthDotted,
-        feedback: 0.45,
-        damping_hz: 7_000.0,
-        mix: 0.3,
-        ..PLAIN
-    },
-    Preset {
         name: "Ping Pong",
         note: "Each repeat arrives on the other side from the last, which is a layout and \
                not a cross-feed.",
@@ -523,3 +469,58 @@ pub const PRESETS: &[Preset] = &[
         ..PLAIN
     },
 ];
+
+/// A Mono Delay preset as this plugin plays it: the grid at its degenerate case, the base
+/// read alone at unity with Spread at zero, which is what the Mono Delay was cut from
+/// (`../mono/README.md`). Every other control is the Mono's, figure for figure.
+pub(crate) fn from_mono(p: &crate::front::mono::Preset) -> Preset {
+    Preset {
+        name: p.name,
+        note: p.note,
+        input: p.input,
+        time_ms: p.time_ms,
+        sync: p.sync,
+        div: p.div,
+        offset: p.offset,
+        feedback: p.feedback,
+        damping_hz: p.damping_hz,
+        diffusion: p.diffusion,
+        tap_spread: 0.0,
+        taps: ONE_TAP,
+        character: p.character,
+        device: p.device,
+        mod_depth: p.mod_depth,
+        mod_rate_hz: p.mod_rate_hz,
+        mod_shape: p.mod_shape,
+        mod_skew: p.mod_skew,
+        mod_bias: p.mod_bias,
+        mod_jitter: p.mod_jitter,
+        duck_db: p.duck_db,
+        duck_threshold_db: p.duck_threshold_db,
+        duck_release_ms: p.duck_release_ms,
+        post_hp_hz: p.post_hp_hz,
+        post_lp_hz: p.post_lp_hz,
+        mix: p.mix,
+    }
+}
+
+/// One entry on this plugin's menu, and the heading of the home it comes from, `None` for
+/// this plugin's own.
+#[derive(Clone, Copy)]
+pub struct Offered {
+    pub preset: Preset,
+    pub heading: Option<&'static str>,
+}
+
+/// What the menu offers: this plugin's own presets, then the Mono Delay's.
+pub static OFFERED: LazyLock<Vec<Offered>> = LazyLock::new(|| {
+    let own = PRESETS.iter().map(|&preset| Offered {
+        preset,
+        heading: None,
+    });
+    let mono = crate::front::mono::PRESETS.iter().map(|p| Offered {
+        preset: from_mono(p),
+        heading: Some("From the Mono Delay"),
+    });
+    own.chain(mono).collect()
+});

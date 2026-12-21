@@ -65,8 +65,8 @@ pub(crate) use tremolo::{trem_bands, trem_lfo};
 pub(crate) use userbank::user_bank_row;
 pub(crate) use widgets::{
     choice, choice_row, group, knob, knob_cell, knob_enabled, knob_from_top, knob_linked, knob_row,
-    knob_switched, knobs, output_mode, picker, pills, preset_menu, quad, steps, toggle,
-    uncaptioned, KnobCell, QuadDial, QuadFit, KNOB_WIDTH,
+    knob_switched, knobs, output_mode, picker, pills, preset_menu, preset_menu_headed, quad, steps,
+    toggle, uncaptioned, KnobCell, QuadDial, QuadFit, KNOB_WIDTH,
 };
 
 // Reached only by a front end's own tests, which measure a layout rather than model it.

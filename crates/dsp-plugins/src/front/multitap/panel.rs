@@ -2,11 +2,11 @@
 
 use super::params::{publish_time, MultitapParams};
 use super::plugin::TITLE;
-use super::presets::PRESETS;
+use super::presets::OFFERED;
 use crate::editor::{
     chrome, engine_body, engine_medium, group, knob, knob_enabled, knob_row, knobs, meter,
-    meter_pair, output_mode, picker, preset_menu, section, title, uncaptioned, user_bank_row,
-    Detector, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
+    meter_pair, output_mode, picker, preset_menu_headed, section, title, uncaptioned,
+    user_bank_row, Detector, MeterOrigin, UserBank, PRESET_MENU_WIDTH,
 };
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
 use crate::params::SendTargets;
@@ -169,18 +169,19 @@ fn preset_row(
     setter: &ParamSetter,
     showing: &mut Option<usize>,
 ) {
-    if showing.is_some_and(|i| !PRESETS[i].still_applies(p)) {
+    if showing.is_some_and(|i| !OFFERED[i].preset.still_applies(p)) {
         *showing = None;
     }
-    if let Some(i) = preset_menu(
+    if let Some(i) = preset_menu_headed(
         ui,
         "bitshop-multitap-presets",
         PRESET_MENU_WIDTH,
-        PRESETS,
+        &OFFERED,
         *showing,
-        |x| (x.name, x.note),
+        |x| (x.preset.name, x.preset.note),
+        |x| x.heading,
     ) {
-        PRESETS[i].apply(p, setter);
+        OFFERED[i].preset.apply(p, setter);
         *showing = Some(i);
     }
 }

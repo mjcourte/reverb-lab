@@ -1,6 +1,7 @@
 //! What this front end has to keep true.
 
 use super::presets::PRESETS;
+use super::BitShopMega;
 use nice_plug::prelude::*;
 
 use super::params::*;
@@ -80,7 +81,7 @@ fn every_preset_needs_both_engines() {
 /// Every preset is reachable from the panel, control for control.
 #[test]
 fn every_preset_recognises_the_patch_it_just_wrote() {
-    for preset in PRESETS {
+    for preset in &menu() {
         let p = MegaParams::default();
         let recorder = Recorder::default();
         preset.apply(&p, &ParamSetter::new(&recorder));
@@ -347,7 +348,7 @@ fn in_send_a_preset_leaves_mix_and_gain_alone() {
         gain: &p.output_gain,
         dry: None,
     };
-    for preset in PRESETS.iter() {
+    for preset in menu().iter() {
         let written =
             crate::presets::sent_and_written(&p.output_mode, &send, |s| preset.apply(&p, s));
         assert!(
@@ -361,4 +362,93 @@ fn in_send_a_preset_leaves_mix_and_gain_alone() {
             preset.name
         );
     }
+}
+/// The menu's entry for a preset from another home, found by its name and its heading.
+fn offered_from(heading: &str, name: &str) -> super::presets::Preset {
+    super::presets::OFFERED
+        .iter()
+        .find(|o| o.heading == Some(heading) && o.preset.name == name)
+        .unwrap_or_else(|| panic!("{name} is not on the menu under {heading}"))
+        .preset
+}
+
+/// The Mega offers its own presets, then the Multitap's, then the Mono Delay's, each in its
+/// home's order and under its home's name, and no name twice.
+#[test]
+fn the_mega_offers_its_own_presets_then_the_multitaps_then_the_monos() {
+    use crate::front::{mono, multitap};
+    let want: Vec<(&str, Option<&str>)> = PRESETS
+        .iter()
+        .map(|p| (p.name, None))
+        .chain(
+            multitap::PRESETS
+                .iter()
+                .map(|p| (p.name, Some("From the Multitap"))),
+        )
+        .chain(
+            mono::PRESETS
+                .iter()
+                .map(|p| (p.name, Some("From the Mono Delay"))),
+        )
+        .collect();
+    let offered = &*super::presets::OFFERED;
+    let got: Vec<(&str, Option<&str>)> =
+        offered.iter().map(|o| (o.preset.name, o.heading)).collect();
+    assert_eq!(
+        got, want,
+        "each home's presets, in its order, under its name"
+    );
+    for (i, a) in offered.iter().enumerate() {
+        assert!(
+            !offered[..i].iter().any(|b| b.preset.name == a.preset.name),
+            "{} is twice on the Mega's menu",
+            a.preset.name
+        );
+    }
+}
+
+/// Every Multitap preset plays in the Mega exactly as it plays in the Multitap.
+///
+/// The Multitap is one tap engine and the Mega two of the same group, so this is the
+/// Multitap's patch on engine A with B out of circuit (ADR-0077).
+#[test]
+fn every_multitap_preset_plays_the_same_in_the_mega() {
+    use crate::front::multitap::{BitShopMultitap, PRESETS as MULTITAP};
+    use crate::presets::{loaded, plays_the_same};
+    let wrong: Vec<String> = MULTITAP
+        .iter()
+        .filter_map(|preset| {
+            let there = offered_from("From the Multitap", preset.name);
+            let home = loaded(|h: &mut BitShopMultitap, s| preset.apply(&h.params, s));
+            let mega = loaded(|m: &mut BitShopMega, s| there.apply(&m.params, s));
+            plays_the_same(preset.name, home, mega)
+        })
+        .collect();
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// Every Mono Delay preset plays in the Mega exactly as it plays in the Mono Delay.
+///
+/// One line read once is a tap engine at its base read alone, on engine A, with B out of
+/// circuit (ADR-0077). It holds because the two Time controls are one range,
+/// `params::taps::time_range`, so a time written to either comes back as the same float.
+#[test]
+fn every_mono_preset_plays_the_same_in_the_mega() {
+    use crate::front::mono::{BitShopMono, PRESETS as MONO};
+    use crate::presets::{loaded, plays_the_same};
+    let wrong: Vec<String> = MONO
+        .iter()
+        .filter_map(|preset| {
+            let there = offered_from("From the Mono Delay", preset.name);
+            let home = loaded(|h: &mut BitShopMono, s| preset.apply(&h.params, s));
+            let mega = loaded(|m: &mut BitShopMega, s| there.apply(&m.params, s));
+            plays_the_same(preset.name, home, mega)
+        })
+        .collect();
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// Every preset on the menu, this plugin's own and those it offers from elsewhere.
+fn menu() -> Vec<super::presets::Preset> {
+    super::presets::OFFERED.iter().map(|o| o.preset).collect()
 }

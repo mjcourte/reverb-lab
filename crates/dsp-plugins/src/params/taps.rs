@@ -33,6 +33,19 @@ pub(crate) const MIN_TIME_MS: f32 = 0.1;
 /// How much of the knob's travel the short end gets. See the Dual Delay's own note.
 const TIME_SKEW: f32 = -2.5;
 
+/// The base read's range, which the Mono Delay's line shares.
+///
+/// One function rather than two literals, because a preset moves between the two only if a
+/// time written to one comes back from the host as the same float on the other, and two
+/// ranges that differed in any figure would round it differently (ADR-0077).
+pub(crate) fn time_range() -> FloatRange {
+    FloatRange::Skewed {
+        min: MIN_TIME_MS,
+        max: MAX_TIME_MS,
+        factor: FloatRange::skew_factor(TIME_SKEW),
+    }
+}
+
 /// The widest a tap may sit from the base read, as a multiple of it.
 pub(crate) const MAX_SPACING: f32 = 3.0;
 
@@ -464,17 +477,9 @@ impl TapEngine {
         );
 
         Self {
-            time: FloatParam::new(
-                "Delay Time",
-                300.0,
-                FloatRange::Skewed {
-                    min: MIN_TIME_MS,
-                    max: MAX_TIME_MS,
-                    factor: FloatRange::skew_factor(TIME_SKEW),
-                },
-            )
-            .with_value_to_string(Arc::new(format_ms))
-            .with_string_to_value(Arc::new(parse_leading_f32)),
+            time: FloatParam::new("Delay Time", 300.0, time_range())
+                .with_value_to_string(Arc::new(format_ms))
+                .with_string_to_value(Arc::new(parse_leading_f32)),
 
             sync: BoolParam::new("Delay Sync", false),
             div: EnumParam::new("Delay Div", TempoDivision::Eighth),

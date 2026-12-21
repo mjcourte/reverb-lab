@@ -47,3 +47,5 @@ Seven, all of them one line read once:
 | Ducked Eighth | A long feedback that steps aside for the part |
 
 Out Gain is the one control no preset writes: a preset is a sound, and the output level belongs to the track.
+
+The [Multitap](../multitap/README.md) and the [Mega](../mega/README.md) offer every one of these as well, under a heading naming this plugin, because both play them exactly as this one does (ADR-0077). That is why the line stops at 1.2 seconds rather than the Dual Delay's two: it is the tap engines' range, `params::taps::time_range`, and a range that differed in any figure would also round a time written to it differently.

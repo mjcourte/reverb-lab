@@ -24,19 +24,14 @@ use std::sync::Arc;
 
 const LEVEL_SMOOTH_MS: f32 = 20.0;
 
-/// The longest the base read may be set to.
-///
-/// The Dual Delay's two seconds, because this plugin has the Dual's reason and not the tap
-/// delays'. There a tap sits at a multiple of the base, so the widest spacing already puts
-/// the last arrival at four times this figure, and two seconds would send it eight seconds
-/// out. One line read once has no multiplier, so the ceiling is the one a delay wants.
-pub(crate) const MAX_TIME_MS: f32 = 2_000.0;
-
-/// The shortest, which is a flange rather than a delay.
-pub(crate) const MIN_TIME_MS: f32 = 0.1;
-
-/// How much of the knob's travel the short end gets. See the Dual Delay's own note.
-const TIME_SKEW: f32 = -2.5;
+// The longest the line may be set to: the tap engines', whose range this one is.
+//
+// It was the Dual Delay's two seconds, one line read once having no tap multiplier to
+// keep the ceiling down. It gave that up so that every Mono preset plays exactly the same
+// on the Multitap and the Mega, which offer them (ADR-0077): those hold the line at 1.2
+// seconds, and a range that differed in any figure would also round a time written to it
+// differently. `time_range` is the one copy.
+use crate::params::taps::{time_range, MAX_TIME_MS};
 
 /// Delay-line allocation bound, in seconds.
 ///
@@ -163,17 +158,9 @@ impl MonoParams {
 
             input: EnumParam::new("Input", InputMode::Mono),
 
-            time: FloatParam::new(
-                "Delay Time",
-                300.0,
-                FloatRange::Skewed {
-                    min: MIN_TIME_MS,
-                    max: MAX_TIME_MS,
-                    factor: FloatRange::skew_factor(TIME_SKEW),
-                },
-            )
-            .with_value_to_string(Arc::new(format_ms))
-            .with_string_to_value(Arc::new(parse_leading_f32)),
+            time: FloatParam::new("Delay Time", 300.0, time_range())
+                .with_value_to_string(Arc::new(format_ms))
+                .with_string_to_value(Arc::new(parse_leading_f32)),
 
             sync: BoolParam::new("Delay Sync", false),
             div: EnumParam::new("Delay Div", TempoDivision::Eighth),

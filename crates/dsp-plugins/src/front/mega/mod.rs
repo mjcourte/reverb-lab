@@ -22,4 +22,4 @@ pub(crate) use panel::MIN_SIZE;
 pub use panel::{default_state, panel};
 pub use params::MegaParams;
 pub use plugin::BitShopMega;
-pub use presets::{Preset, PRESETS};
+pub use presets::{Offered, Preset, OFFERED, PRESETS};
