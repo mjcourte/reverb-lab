@@ -6,7 +6,7 @@ Sines at up to four intervals from every partial the input holds, each placed in
 
 The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the network reverberates them. Built as an insert that goes before the Reverb or the Lab, it does that already, and it can be heard on any material before anything is decided about a panel in the Lab. Whether it later becomes a stage of the engine is a question that a panel drawing it would answer, and not before.
 
-**It listens to the input and never to its output**, so the voices are fed forward and there is no loop to keep stable. Listening to a tail is the feedback variant, which is shimmer at an octave and is gated on a stated bound in mjcourte/reverb-lab#152.
+**It listens to the input and never to its output**, so the voices are fed forward and there is no loop to keep stable. Listening to a tail is the feedback variant, which the Cascade carries as Voice Feedback, under the bound in `dsp-core/src/effects/README.md`.
 
 ## The controls
 

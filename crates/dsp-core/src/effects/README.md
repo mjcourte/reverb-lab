@@ -218,3 +218,32 @@ The angle is the centre unless the caller passes the two sides the partials were
 What the reading hears besides its partial is its neighbours. A one-pole over 50 ms lets a partial 100 Hz away through at about 3 % of its level and one 20 Hz away at about a sixth. Two partials 100 Hz apart, one hard left and one two thirds right, are each placed within 0.02 of their own level on each side (`a_voice_sits_where_its_partial_does_in_the_image`). Shorter would follow a partial crossing the image sooner and hear its neighbours more.
 
 Cost, from the same bench at thirty-two voices and four intervals: 167 ns a sample to one output, 259 to two from the centre, and 359 to two from the image. Reading the image is about 3 ns a voice, where a second detector would be about 450 ns whatever the voices.
+
+### Voices fed back are bounded by their lineage, not by their gain
+
+Sines at an interval of a tail's partials, fed back into the network that makes the tail, come back as partials and are voiced again. Each return is the voice's level times what the network does to a held sine at that frequency, and `--bin feedback` reads that off the Cascade's network: its mid against the sine, 200 Hz to 8 kHz.
+
+| decay | median | 99th percentile | peak |
+| --- | --- | --- | --- |
+| 0.3 s | -6.0 dB | +2.0 dB | +5.0 dB |
+| 3 s | -2.4 dB | +6.4 dB | +11.7 dB |
+| 20 s | +2.1 dB | +12.9 dB | +20.6 dB |
+
+That is before a band is lengthened, which adds to it. A ceiling on the voices' gain that held the loop under one at 20 s would be 20 dB down, and inaudible at 0.3 s. That ceiling is in `DEAD-ENDS.md`.
+
+**`Lineage` bounds each generation against the one before it instead.** A partial within 30 cents of where a voice was sent is that voice's child, and it is voiced no louder than its parent sent. With the voice gain `g` under one, each generation is at most `g` times the last, whatever the network does in between, and a chain of them dies away. A child keeps its bound for as long as it is followed by the same id, so a parent that stops does not promote its children to originals. Unison has no place here: a voice at its own partial's pitch is its own child, which the bound can hold but not bring down, so it would freeze the note. The Cascade's interval menu leaves it out.
+
+From `--bin feedback`, the Cascade's chain with a 220 Hz note of four harmonics, an octave up, in dB RMS of the mid:
+
+| setting | arm | loudest second | 8 s after | 29 s after |
+| --- | --- | --- | --- | --- |
+| Decay 3 s, Length 3x, 50 % | off | -11.1 | -72.0 | -230.3 |
+| | lineage | -9.2 | -62.6 | -220.2 |
+| | unbounded | -8.4 | -49.6 | -200.2 |
+| Decay 20 s, Length 8x, 90 % | off | -5.7 | -11.4 | -26.7 |
+| | lineage | +6.3 | +5.1 | -9.6 |
+| | unbounded | +32.5 | +29.9 | +18.2 |
+
+At the far corner the bounded tail is 12 dB over the plain one at its loudest and then falls at the plain tail's own lengthened rate; unbounded it climbs nearly 40 dB and is still 18 dB up at half a minute. At the middle setting the generations are plainly there, from -54 dB at 1760 Hz against -106 dB plain, and the whole tail is 2 dB louder.
+
+The bound has one gap it does not close. A child the tracker loses and finds again under a new id is an original for a block, and its voice is sent at its full level times `g` once before its own children are bound again. The tests and the far corner above include whatever that costs.

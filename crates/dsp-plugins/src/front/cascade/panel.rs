@@ -118,11 +118,14 @@ pub fn panel(
                 });
             });
 
-            // Its own box, because it is the one control that is about what the tail
-            // holds rather than about the space.
+            // Its own box, because these are the controls about what the tail holds
+            // rather than about the space: how much longer it rings, and what is fed back
+            // from it and where.
             row.compact("Resonances", |ui| {
                 knob_row(ui, |ui| {
                     knob(ui, "Length", &p.length, setter);
+                    knob(ui, "Feedback", &p.feedback, setter);
+                    knob(ui, "Interval", &p.interval, setter);
                 });
             });
 

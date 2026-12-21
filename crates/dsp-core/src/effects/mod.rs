@@ -16,6 +16,7 @@
 //! which is an arrangement and so lives a tier up. Both get called a spring tank in
 //! conversation; only one of them is one.
 
+pub mod lineage;
 pub mod micropitch;
 pub mod phaser;
 pub mod resynth;

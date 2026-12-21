@@ -592,8 +592,11 @@ impl Voicing {
         let (a, b) = (&mut self.out.0, &mut self.out.1);
         match self.sides {
             Sides::One => self.resynth.process(a),
-            Sides::Centre => self.resynth.process_stereo(None, a, b),
-            Sides::Image => self.resynth.process_stereo(Some((l, r)), a, b),
+            Sides::Centre => self.resynth.process_stereo(false, a, b),
+            Sides::Image => {
+                self.resynth.process_stereo(true, a, b);
+                self.resynth.listen(l, r);
+            }
         }
     }
 }
@@ -612,6 +615,12 @@ fn resynth(c: &mut Criterion) {
     for (name, voices, intervals, sides) in [
         ("8 voices, unison", 8usize, &octaves[..1], Sides::One),
         ("32 voices, unison", all, &octaves[..1], Sides::One),
+        (
+            "32 voices, one interval, from the image",
+            all,
+            &octaves[..1],
+            Sides::Image,
+        ),
         ("32 voices, 4 intervals", all, &octaves[..], Sides::One),
         (
             "32 voices, 4 intervals, two sides",

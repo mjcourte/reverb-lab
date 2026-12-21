@@ -89,3 +89,11 @@ The grading itself was the wrong question twice over: in the structure that does
 **The lesson.** The first version was defensible on physical grounds and still wrong. "What does a real tank do" had a clean answer that did not settle the design; "what does a guitarist plugging into this expect" did. Both reasonings are legitimate, and the second outranks the first when they disagree.
 
 **Re-run it with** `--bin spring`.
+
+### A ceiling on the gain of voices fed back
+
+**The idea.** Voices fed back into a network are a loop, so cap their gain below the network's gain on a held sine and the loop is under one.
+
+**Why it is closed.** The network's gain on a held sine is not one figure. At its peaks it is 5 dB over the sine at a 0.3 s decay and 20.6 dB over at 20 s, before any band is lengthened, which adds to it. A cap safe at the long end is 20 dB down at the short end, where the voices would be inaudible. The bound that holds is on the lineage instead: each generation against the one before (`README.md`).
+
+**Re-run it with** `--bin feedback`.

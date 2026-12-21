@@ -54,6 +54,7 @@ pub use dynamics::resonance::{
     Analysis, Partial, Partials, ResonanceDetector, Sensitivity, Suppressor, DEPTH_MAX_DB,
     MAX_PARTIALS, SPEED_RANGE, SUSTAINED_DEPTH,
 };
+pub use effects::lineage::{Lineage, KIN_CENTS};
 pub use effects::micropitch::{Micropitch, PitchSetting};
 pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};
 pub use effects::resynth::{Resynth, Voiced, MAX_INTERVALS, MAX_VOICES};
