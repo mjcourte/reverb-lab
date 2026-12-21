@@ -36,9 +36,15 @@ The inserts are drawn by the same code as their own plugins, `../../editor/tremo
 
 ## Where the panel puts things
 
-The band across the top is what acts on the wet once it is summed: Output, Ducking and Gate, a row of cells each. The Medium closes it, being no wet stage, because it is the one other box as short as the band.
+**Tabs, one a stage, because the stages had outgrown one screen.** The panel opened 1065 tall with every stage on it, against a limit of 1080, and more stages are coming (mjcourte/reverb-lab#164). The cut falls between stages and never inside one, because `../DEAD-ENDS.md` closed hiding the Mega's second engine behind a tab: a tab must not hide half of something whose point is the relationship between the halves. So the tabs are Routing, Pitch, Early, Late, Tremolo and Dynamics, in the order the signal meets them. Each stage keeps its oscillator beside it, and the two engines share the Early tab, one over the other.
 
-Under it are four columns, cut so they end near one height: the matrix over the Late LFO, the two engines over the reverb they can feed, the early and tremolo oscillators, and the pitch stage over the tremolo's bands. **The order is by what sits next to what, not by the signal.** A row per group of stages read in order and opened far taller than a screen; the matrix already says the order, so the columns keep each stage touching its own oscillator instead. The reverb is drawn wide and short, what is played in one row and what is set once under it, which is what lets it stand under the engines.
+**What is heard whichever tab is open stays above the tabs.** The title row, and the Output box with its Balance: these act on the summed wet, and are set while listening to the whole plugin. The tab bar stands beside Output, in its own panel, in the width Output leaves.
+
+**A tab is lit while its stage is heard**, which is a dot under it: the stage is reached from the input by feeds above zero, and passes on to the output. `stages_in_path` reads the same `feed` the matrix turns, so the dot and the matrix cannot disagree. A tab therefore hides a stage's controls but never that it is sounding. Routing and Dynamics carry no dot, the one being no stage and the other always in the path.
+
+**The open tab is a view, not a parameter**: saved with the session under `labtab`, as the tap panels' unit toggle is, and out of the host's reach. A saved index this build does not have opens Routing.
+
+**Every tab is laid out every frame and only the open one is seen**, the rest hidden and disabled, so the area is the tallest tab and the window does not move when a tab is chosen. The cost is no more than the single panel had, which laid out everything every frame. `cargo xtask render lab` draws each tab beside `lab.png`, as `lab-<tab>.png`.
 
 ## Controls no preset here demonstrates
 

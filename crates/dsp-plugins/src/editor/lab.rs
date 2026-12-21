@@ -1,4 +1,4 @@
-//! The Lab's panel: every parameter the engine has, laid out by signal flow.
+//! The Lab's panel: every parameter the engine has, a tab a stage under the output band.
 //!
 //! Density and Decay sit side by side deliberately: Density drives six internal settings
 //! and Decay is pointedly not one of them, so the independence is visible.
@@ -10,9 +10,10 @@ use nice_plug_egui::{
     baseview, create_egui_editor, EguiEditor, EguiEditorState, EguiNiceSettings, Frame,
     NiceEguiApp, RepaintNotifier,
 };
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use super::chrome::{chrome, column, panel, section};
+use super::chrome::{chrome, panel, section};
 use super::layout::{knob_grid, Edge, Grid};
 use super::lfo::{lfo_body, Osc, Wave, LFO_FIT};
 use super::meter::{meter, meter_pair, Detector, MeterOrigin};
@@ -25,7 +26,7 @@ use super::tremolo::{trem_bands, trem_lfo};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
     dropdown, dropdown_compact, group, knob, knob_cell, knob_row, output_mode, quad, secondary,
-    toggle, uncaptioned, KnobCell, QuadDial, KNOB_CELL_HEIGHT, KNOB_WIDTH,
+    tabs, toggle, uncaptioned, KnobCell, QuadDial, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
@@ -160,21 +161,20 @@ pub(crate) fn layout(
                 dropdown_compact(ui, &p.output.channel_mode, setter);
                 ui.add_space(24.0);
                 output_mode(ui, &p.output_mode, &send, setter);
-                ui.add_space(24.0);
-                ui.label(secondary(
-                    ui,
-                    "Hover a control to read what it does. Double-click or Ctrl+click \
-                     resets it, Shift+drag is fine, and the wheel turns it. Click a \
-                     value to type one.",
-                ));
             });
         });
         ui.add_space(PANEL_GAP);
 
-        // The band across the top: everything that acts on the wet once it is summed, each
-        // in one row of cells. Set while listening to the whole plugin rather than to one
-        // stage of it, which is why it sits above the stages. Each panel is sized to its
-        // contents, since they sit side by side.
+        // One tab a stage, lit while the stage is in the path, so a tab hides a stage's
+        // controls and never that it sounds. `README.md` has why the cut falls here.
+        let open = LabTab::from_index(p.tab.load(Ordering::Relaxed));
+        let live = stages_in_path(p);
+        let labels = LabTab::ALL.map(|t| (t.label(), t.stage().map(|s| live[s])));
+
+        // The band above the tabs: what acts on the wet once it is summed, set while
+        // listening to the whole plugin rather than to one stage of it, so it is shown
+        // whichever tab is open. The tabs stand beside it on its bottom edge, in the
+        // width it leaves, rather than taking a row of their own.
         ui.horizontal_top(|ui| {
             section(ui, "Output", None, |ui| {
                 ui.horizontal(|ui| {
@@ -197,91 +197,165 @@ pub(crate) fn layout(
                     });
                 });
             });
-            section(ui, "Ducking", None, |ui| {
-                knob_row(ui, |ui| {
-                    knob(ui, "Duck", &p.dynamics.duck_amount, setter);
-                    knob(ui, "Swell", &p.dynamics.swell, setter);
-                    knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
-                    knob(ui, "Release", &p.dynamics.duck_release, setter);
-                    meter_pair(
-                        ui,
-                        &Detector {
-                            label: "Duck",
-                            key_db: p.meters.duck.level_db(),
-                            key_window: (METER_FLOOR_DB, METER_CEILING_DB),
-                            threshold_db: p.dynamics.duck_threshold.value(),
-                            reduction_db: p.meters.duck.reduction_db(),
-                            gr_window: (GR_FLOOR_DB, 0.0),
-                        },
-                    );
+            ui.add_space(PANEL_GAP);
+            // As tall as the box beside it and no taller, so the tabs sit on its bottom
+            // edge without the band reaching for the whole window.
+            let band = egui::vec2(ui.available_width(), ui.min_rect().height());
+            ui.allocate_ui_with_layout(band, egui::Layout::left_to_right(egui::Align::Max), |ui| {
+                // In a panel of their own, as the title row is, so the bar reads as chrome
+                // and not as a row of stray buttons.
+                panel().show(ui, |ui| {
+                    if let Some(i) = tabs(ui, open as usize, &labels) {
+                        p.tab.store(i as u32, Ordering::Relaxed);
+                    }
                 });
             });
-            // The one stage in the suite with no plugin of its own, so the Lab is where it
-            // is set or it is set nowhere.
-            section(ui, "Gate", None, |ui| {
-                knob_row(ui, |ui| {
-                    knob(ui, "Threshold", &p.gate.gate_threshold, setter);
-                    knob(ui, "Range", &p.gate.gate_range, setter);
-                    knob(ui, "Ratio", &p.gate.gate_ratio, setter);
-                    knob(ui, "Attack", &p.gate.gate_attack, setter);
-                    knob(ui, "Hold", &p.gate.gate_hold, setter);
-                    knob(ui, "Release", &p.gate.gate_release, setter);
-                    // Its reduction reads to the meter floor, Range reaching 80 dB
-                    // (`crate::meters`).
-                    meter_pair(
-                        ui,
-                        &Detector {
-                            label: "Gate",
-                            key_db: p.meters.gate.level_db(),
-                            key_window: (METER_FLOOR_DB, METER_CEILING_DB),
-                            threshold_db: p.gate.gate_threshold.value(),
-                            reduction_db: p.meters.gate.reduction_db(),
-                            gr_window: (METER_FLOOR_DB, 0.0),
-                        },
-                    );
-                });
-            });
-            // No wet stage, and here for its height: the band is as tall as it is, and it
-            // stands over the early sweep.
-            engine_medium(ui, &p.medium, setter);
         });
         ui.add_space(PANEL_GAP);
 
         // Still a scroll area, though the window opens big enough to need none: it is
         // what keeps a window dragged smaller than that honest.
         egui::ScrollArea::both().show(ui, |ui| {
-            // Four columns cut to one height, because a screen is wider than it is tall and
-            // `headless::MAX_HEIGHT` is what one can show. Each oscillator is next to what
-            // it moves.
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    section(ui, "Signal path", Some(MATRIX_WIDTH), |ui| {
-                        let grid = ui.scope(|ui| feed_matrix(ui, p, setter)).response.rect;
-                        // How much of what the early stage is given is the mono sum. In the
-                        // corner the triangle leaves, and half a row off it so it reads
-                        // as no feed: it shapes the Early row.
-                        let corner = egui::Rect::from_min_size(
-                            egui::pos2(
-                                grid.right() - KNOB_WIDTH,
-                                grid.top() + KNOB_CELL_HEIGHT * 0.5,
-                            ),
-                            egui::vec2(KNOB_WIDTH, KNOB_CELL_HEIGHT),
-                        );
-                        let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(corner));
-                        knob(
-                            &mut corner,
-                            "Early Input",
-                            &p.early.delay_input_focus,
-                            setter,
-                        );
-                    });
-                    section(ui, "Late LFO", Some(MATRIX_WIDTH), |ui| {
-                        late_lfo(ui, &p.tail, &p.late, setter);
-                    });
-                });
+            // Every tab is laid out each frame and only the open one is seen, so the area
+            // is the largest of them and the window never moves when a tab is chosen.
+            // The rest are disabled as well as hidden, so none can take a click.
+            let at = ui.available_rect_before_wrap();
+            let mut area = egui::Vec2::ZERO;
+            for tab in LabTab::ALL {
+                let mut builder = egui::UiBuilder::new()
+                    .max_rect(at)
+                    .id_salt(("lab-tab", tab as usize));
+                if tab != open {
+                    builder = builder.invisible();
+                }
+                let mut child = ui.new_child(builder);
+                tab_body(&mut child, tab, p, setter, bpm);
+                area = area.max(child.min_rect().size());
+            }
+            ui.allocate_rect(
+                egui::Rect::from_min_size(at.min, area),
+                egui::Sense::hover(),
+            );
+        });
+    })
+}
 
-                // The early reflections, which are the Mega's two tap engines drawn as the
-                // Mega draws them, over the reverb they can feed.
+/// The Lab's tabs: the routing, then each stage with its own oscillator, in the order the
+/// signal meets them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabTab {
+    Routing,
+    Pitch,
+    Early,
+    Late,
+    Tremolo,
+    Dynamics,
+}
+
+impl LabTab {
+    /// Every tab, in the order the bar draws them.
+    pub const ALL: [LabTab; 6] = [
+        LabTab::Routing,
+        LabTab::Pitch,
+        LabTab::Early,
+        LabTab::Late,
+        LabTab::Tremolo,
+        LabTab::Dynamics,
+    ];
+
+    /// What the bar calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            LabTab::Routing => "Routing",
+            LabTab::Pitch => "Pitch",
+            LabTab::Early => "Early",
+            LabTab::Late => "Late",
+            LabTab::Tremolo => "Tremolo",
+            LabTab::Dynamics => "Dynamics",
+        }
+    }
+
+    /// The tab a saved index names, the first where it names none.
+    pub(crate) fn from_index(i: u32) -> Self {
+        Self::ALL
+            .get(i as usize)
+            .copied()
+            .unwrap_or(LabTab::Routing)
+    }
+
+    /// Which of `stages_in_path` lights it. The routing is not a stage, and the dynamics
+    /// act on the summed wet, which is always in the path.
+    fn stage(self) -> Option<usize> {
+        match self {
+            LabTab::Pitch => Some(0),
+            LabTab::Early => Some(1),
+            LabTab::Late => Some(2),
+            LabTab::Tremolo => Some(3),
+            LabTab::Routing | LabTab::Dynamics => None,
+        }
+    }
+}
+
+/// Which stages are heard: Pitch, Early, Late and Trem.
+///
+/// A stage is heard when a run of feeds above zero reaches it from the input and another
+/// leaves it for the output. Fed and heard nowhere is silent, and so is heard and fed
+/// nothing, so neither lights its tab. Read off the same `feed` the grid turns, so the
+/// lights and the matrix cannot disagree.
+pub(crate) fn stages_in_path(p: &LabParams) -> [bool; 4] {
+    let on = |to: usize, from: usize| feed(p, to, from).is_some_and(|f| f.value() > 0.0);
+    // Sources are In and the four stages, 0..5. Destinations are the four stages and Out,
+    // so stage `s` (1..5 as a source) is destination `s - 1`, and Out is destination 4.
+    let mut reached = [true, false, false, false, false];
+    for s in 1..5 {
+        reached[s] = (0..s).any(|from| reached[from] && on(s - 1, from));
+    }
+    let mut heard = [false; 5];
+    for s in (1..5).rev() {
+        heard[s] = on(4, s) || (s + 1..5).any(|to| heard[to] && on(to - 1, s));
+    }
+    std::array::from_fn(|i| reached[i + 1] && heard[i + 1])
+}
+
+/// One tab's controls. Each stage keeps its own oscillator beside it, as the columns did.
+fn tab_body(ui: &mut egui::Ui, tab: LabTab, p: &LabParams, setter: &ParamSetter, bpm: f32) {
+    match tab {
+        LabTab::Routing => {
+            section(ui, "Signal path", Some(MATRIX_WIDTH), |ui| {
+                let grid = ui.scope(|ui| feed_matrix(ui, p, setter)).response.rect;
+                // How much of what the early stage is given is the mono sum. In the
+                // corner the triangle leaves, and half a row off it so it reads as no
+                // feed: it shapes the Early row.
+                let corner = egui::Rect::from_min_size(
+                    egui::pos2(
+                        grid.right() - KNOB_WIDTH,
+                        grid.top() + KNOB_CELL_HEIGHT * 0.5,
+                    ),
+                    egui::vec2(KNOB_WIDTH, KNOB_CELL_HEIGHT),
+                );
+                let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(corner));
+                knob(
+                    &mut corner,
+                    "Early Input",
+                    &p.early.delay_input_focus,
+                    setter,
+                );
+            });
+        }
+        LabTab::Pitch => {
+            ui.horizontal_top(|ui| {
+                section(ui, "Micropitch", Some(PANEL_WIDTH), |ui| {
+                    pitch_voices(ui, &p.pitch, setter);
+                });
+                section(ui, "Pitch LFO", Some(PANEL_WIDTH), |ui| {
+                    pitch_lfo(ui, &p.pitch, setter, cells(4, 2));
+                });
+            });
+        }
+        // The Mega's two tap engines, one over the other, and
+        // never one behind a tab of its own (`../front/DEAD-ENDS.md`).
+        LabTab::Early => {
+            ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     for (label, e, level, near, far, cross) in [
                         (
@@ -303,34 +377,90 @@ pub(crate) fn layout(
                     ] {
                         engine_box(ui, label, e, Some(level), Some((near, far, cross)), setter);
                     }
-                    section(ui, "Late Reflections (Reverb)", Some(ENGINE_WIDTH), |ui| {
-                        late_reflections(ui, p, setter);
-                    });
                 });
-
-                column(ui, |ui| {
+                ui.vertical(|ui| {
                     engine_mod(ui, "Early LFO", &p.engine_a, &p.sweep, setter, bpm);
-                    section(ui, "Tremolo LFO", Some(PANEL_WIDTH), |ui| {
-                        trem_lfo(ui, &p.tremolo, setter, bpm, cells(4, 3));
-                    });
-                });
-
-                column(ui, |ui| {
-                    section(ui, "Micropitch", Some(PANEL_WIDTH), |ui| {
-                        pitch_voices(ui, &p.pitch, setter);
-                    });
-                    section(ui, "Pitch LFO", Some(PANEL_WIDTH), |ui| {
-                        pitch_lfo(ui, &p.pitch, setter, cells(4, 2));
-                    });
-                    // No medium of its own, which the Tremolo plugin has: the Medium here
-                    // is the delays'.
-                    section(ui, "Tremolo", Some(PANEL_WIDTH), |ui| {
-                        trem_bands(ui, &p.tremolo, setter);
-                    });
+                    // The engines' medium, so it is theirs and not the band's.
+                    engine_medium(ui, &p.medium, setter);
                 });
             });
+        }
+        LabTab::Late => {
+            ui.horizontal_top(|ui| {
+                section(ui, "Late Reflections (Reverb)", Some(ENGINE_WIDTH), |ui| {
+                    late_reflections(ui, p, setter);
+                });
+                section(ui, "Late LFO", Some(MATRIX_WIDTH), |ui| {
+                    late_lfo(ui, &p.tail, &p.late, setter);
+                });
+            });
+        }
+        LabTab::Tremolo => {
+            ui.horizontal_top(|ui| {
+                // No medium of its own, which the Tremolo plugin has: the Medium here is
+                // the delays'.
+                section(ui, "Tremolo", Some(PANEL_WIDTH), |ui| {
+                    trem_bands(ui, &p.tremolo, setter);
+                });
+                section(ui, "Tremolo LFO", Some(PANEL_WIDTH), |ui| {
+                    trem_lfo(ui, &p.tremolo, setter, bpm, cells(4, 3));
+                });
+            });
+        }
+        LabTab::Dynamics => {
+            ui.horizontal_top(|ui| {
+                dynamics(ui, p, setter);
+            });
+        }
+    }
+}
+
+/// Ducking and the gate, each a row of cells and a pair of meters.
+fn dynamics(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
+    section(ui, "Ducking", None, |ui| {
+        knob_row(ui, |ui| {
+            knob(ui, "Duck", &p.dynamics.duck_amount, setter);
+            knob(ui, "Swell", &p.dynamics.swell, setter);
+            knob(ui, "Threshold", &p.dynamics.duck_threshold, setter);
+            knob(ui, "Release", &p.dynamics.duck_release, setter);
+            meter_pair(
+                ui,
+                &Detector {
+                    label: "Duck",
+                    key_db: p.meters.duck.level_db(),
+                    key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                    threshold_db: p.dynamics.duck_threshold.value(),
+                    reduction_db: p.meters.duck.reduction_db(),
+                    gr_window: (GR_FLOOR_DB, 0.0),
+                },
+            );
         });
-    })
+    });
+    // The one stage in the suite with no plugin of its own, so the Lab is where it
+    // is set or it is set nowhere.
+    section(ui, "Gate", None, |ui| {
+        knob_row(ui, |ui| {
+            knob(ui, "Threshold", &p.gate.gate_threshold, setter);
+            knob(ui, "Range", &p.gate.gate_range, setter);
+            knob(ui, "Ratio", &p.gate.gate_ratio, setter);
+            knob(ui, "Attack", &p.gate.gate_attack, setter);
+            knob(ui, "Hold", &p.gate.gate_hold, setter);
+            knob(ui, "Release", &p.gate.gate_release, setter);
+            // Its reduction reads to the meter floor, Range reaching 80 dB
+            // (`crate::meters`).
+            meter_pair(
+                ui,
+                &Detector {
+                    label: "Gate",
+                    key_db: p.meters.gate.level_db(),
+                    key_window: (METER_FLOOR_DB, METER_CEILING_DB),
+                    threshold_db: p.gate.gate_threshold.value(),
+                    reduction_db: p.meters.gate.reduction_db(),
+                    gr_window: (METER_FLOOR_DB, 0.0),
+                },
+            );
+        });
+    });
 }
 
 /// How wide the Signal path box is inside: its grid, a gutter and five cells.

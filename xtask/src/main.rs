@@ -151,6 +151,17 @@ fn render() -> nice_plug_xtask::Result<()> {
         path.display(),
         png.len() / 1024
     );
+    // The Lab opens on its first tab, so the others are drawn beside it, each at the
+    // window the Lab opens at.
+    if fe == FrontEnd::Lab {
+        for tab in dsp_plugins::editor::LabTab::ALL {
+            let (w, h, png) = dsp_plugins::headless::render_lab_tab_png(tab, size)
+                .map_err(|e| anyhow::anyhow!("rendering the Lab's {tab:?} tab failed: {e}"))?;
+            let path = out.join(format!("lab-{}.png", tab.label().to_lowercase()));
+            std::fs::write(&path, &png)?;
+            println!("{} - {w}x{h}, {} KiB", path.display(), png.len() / 1024);
+        }
+    }
     if let Some(warning) = fe.tall_warning() {
         println!("{warning}");
     }

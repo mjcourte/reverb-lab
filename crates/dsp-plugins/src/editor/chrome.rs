@@ -148,20 +148,6 @@ pub(super) fn panel() -> egui::Frame {
         })
 }
 
-/// A column one panel wide.
-///
-/// The layout scan in `metrics.rs` counts one `column(` per column, so a column drawn
-/// conditionally wants the condition inside the body rather than around the call.
-pub(super) fn column(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
-    ui.vertical(|ui| {
-        // Both bounds: the maximum stops a wrapped paragraph pushing a column wider than
-        // its share and clipping a neighbour.
-        ui.set_min_width(COLUMN_WIDTH);
-        ui.set_max_width(COLUMN_WIDTH);
-        body(ui);
-    });
-}
-
 thread_local! {
     /// Set while a panel is being laid out only so that it can be measured.
     ///
