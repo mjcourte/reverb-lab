@@ -539,7 +539,8 @@ fn dial<P: DialParam>(
     // The parameter as it now stands, snapped, and not where the turn has got to: a
     // stepped knob points at the step it is on.
     let shown = param.modulated_normalized_value();
-    paint_knob(ui, rect, shown, origin, &response, look.track);
+    let steps = step_centres(ui, response.id, param);
+    paint_knob(ui, rect, shown, origin, &response, look.track, &steps);
     explain(response, param.name());
 }
 
@@ -807,6 +808,47 @@ fn turn(last: Option<Turn>, now: f32, delta: f32, travel: f32, snap: impl Fn(f32
     }
 }
 
+/// The least distance along the track between two step marks, in points. Closer than
+/// this they read as a ring and not as stops, and are left out.
+const MIN_TICK_GAP: f32 = 4.0;
+
+/// More stops than this and a parameter is drawn as continuous whatever its step.
+const MOST_STEPS: usize = 64;
+
+/// Where a stepped parameter's steps sit along the travel, and nothing for a continuous one.
+///
+/// Read off the parameter's own snapping rather than its type, so an enum, an integer and
+/// a float with a step size are all found, skewed ranges included. Once per knob: kept in
+/// egui memory under the parameter's name as well as the knob's id, because a switched
+/// cell shows two parameters in one place.
+fn step_centres<P: Param>(ui: &egui::Ui, id: egui::Id, param: &P) -> std::sync::Arc<[f32]> {
+    let id = id.with(("steps", param.name()));
+    if let Some(steps) = ui.ctx().data(|d| d.get_temp::<std::sync::Arc<[f32]>>(id)) {
+        return steps;
+    }
+    let steps: std::sync::Arc<[f32]> =
+        steps_of(|n| param.preview_normalized(param.preview_plain(n))).into();
+    ui.ctx().data_mut(|d| d.insert_temp(id, steps.clone()));
+    steps
+}
+
+/// Every distinct value `snap` lands on across the travel, in order, or nothing if there
+/// are more than [`MOST_STEPS`] of them.
+fn steps_of(snap: impl Fn(f32) -> f32) -> Vec<f32> {
+    const PROBES: usize = 1024;
+    let mut steps: Vec<f32> = Vec::new();
+    for i in 0..=PROBES {
+        let v = snap(i as f32 / PROBES as f32);
+        if steps.last().is_none_or(|last| (v - last).abs() > 1e-6) {
+            if steps.len() == MOST_STEPS {
+                return Vec::new();
+            }
+            steps.push(v);
+        }
+    }
+    steps
+}
+
 /// Where one knob's entry buffer lives in egui memory.
 ///
 /// The scope id alone is not enough: sibling knobs drawn in one row can land on the same
@@ -897,10 +939,11 @@ fn paint_knob(
     origin_at: ArcOrigin,
     response: &egui::Response,
     track: f32,
+    steps: &[f32],
 ) {
     use std::f32::consts::TAU;
 
-    let painter = ui.painter_at(rect.expand(2.0));
+    let painter = ui.painter_at(rect.expand(3.0));
     let visuals = ui.style().interact(response);
     let centre = rect.center();
     let radius = rect.width() * 0.5 - 2.0;
@@ -921,6 +964,21 @@ fn paint_knob(
         painter.add(egui::Shape::line(points, egui::Stroke::new(width, colour)));
     };
 
+    // A stepped control marks the centre of every step just outside the track, so the
+    // stops can be seen before the knob is turned. Only where they stay apart: Voicing's
+    // forty-nine semitones on a quad would be a solid ring rather than marks.
+    if steps.len() > 1 && sweep * radius / (steps.len() - 1) as f32 >= MIN_TICK_GAP {
+        let colour = visuals.fg_stroke.color.gamma_multiply(0.6);
+        let (inner, outer) = (radius + track * 0.5 + 0.5, radius + track * 0.5 + 2.5);
+        for &at in steps {
+            let a = start + sweep * at;
+            let out = egui::vec2(a.cos(), a.sin());
+            painter.line_segment(
+                [centre + out * inner, centre + out * outer],
+                egui::Stroke::new(1.0, colour),
+            );
+        }
+    }
     let filled = normalized.clamp(0.0, 1.0);
     let end = start + sweep * filled;
     let from = origin_at.from();
@@ -1089,6 +1147,40 @@ mod tests {
         assert_eq!(turn(Some(t), 0.6, 0.0, COARSE_DRAG, snap).at, 0.55);
         assert_eq!(turn(Some(t), 0.2, 0.0, COARSE_DRAG, snap).at, 0.2);
         assert_eq!(turn(None, 0.2, 0.0, COARSE_DRAG, snap).at, 0.2);
+    }
+
+    /// A stepped parameter's marks are its steps, and a continuous one has none.
+    #[test]
+    fn a_stepped_knob_is_marked_at_each_step_and_a_continuous_one_is_not() {
+        let six = FloatParam::new("Six", 0.0, FloatRange::Linear { min: 0.0, max: 5.0 })
+            .with_step_size(1.0);
+        let steps = steps_of(|n| six.preview_normalized(six.preview_plain(n)));
+        let want: Vec<f32> = (0..6).map(|k| k as f32 / 5.0).collect();
+        assert_eq!(steps.len(), 6, "{steps:?}");
+        for (got, want) in steps.iter().zip(&want) {
+            assert!((got - want).abs() < 1e-6, "{steps:?}");
+        }
+
+        let divisions = EnumParam::new("Division", crate::units::TempoDivision::Eighth);
+        let n = crate::units::TempoDivision::variants().len();
+        assert_eq!(
+            steps_of(|v| divisions.preview_normalized(divisions.preview_plain(v))).len(),
+            n
+        );
+
+        let smooth = FloatParam::new("Smooth", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 });
+        assert!(steps_of(|n| smooth.preview_normalized(smooth.preview_plain(n))).is_empty());
+        // A step so fine it is a continuous control in all but name.
+        let fine = FloatParam::new(
+            "Fine",
+            0.0,
+            FloatRange::Linear {
+                min: -60.0,
+                max: 0.0,
+            },
+        )
+        .with_step_size(0.1);
+        assert!(steps_of(|n| fine.preview_normalized(fine.preview_plain(n))).is_empty());
     }
 
     /// The lift is the arc's own geometry, not a number that looked right.
