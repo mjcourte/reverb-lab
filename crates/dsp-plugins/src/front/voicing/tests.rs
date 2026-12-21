@@ -6,16 +6,18 @@ use super::params::*;
 use super::*;
 use crate::headless::Rig;
 use crate::presets::Recorder;
+use crate::units::InputMode;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
 
-/// Four intervals of two controls each, the source's level and a trim, and nothing else.
+/// Four intervals of three controls each, what the voices hear, the source's level and a
+/// trim, and nothing else.
 ///
 /// The detector's own dials are deliberately not here (`params.rs` says why), so one
 /// arriving later has to answer for itself in this list before it reaches the panel.
 #[test]
-fn the_voicing_front_end_owns_four_intervals_a_source_and_a_trim() {
+fn the_voicing_front_end_owns_four_intervals_an_input_a_source_and_a_trim() {
     let params = VoicingParams::default();
     let mut got: Vec<String> = params
         .param_map()
@@ -24,8 +26,14 @@ fn the_voicing_front_end_owns_four_intervals_a_source_and_a_trim() {
         .collect();
     got.sort_unstable();
     let mut expected: Vec<String> = (1..=4)
-        .flat_map(|n| [format!("vc{n}_st"), format!("vc{n}_lvl")])
-        .chain(["vcsrc".to_string(), "outgain".to_string()])
+        .flat_map(|n| {
+            [
+                format!("vc{n}_st"),
+                format!("vc{n}_lvl"),
+                format!("vc{n}_pan"),
+            ]
+        })
+        .chain(["input", "vcsrc", "outgain"].map(String::from))
         .collect();
     expected.sort_unstable();
     assert_eq!(got, expected, "the voicing front end's parameters");
@@ -112,6 +120,57 @@ fn an_octave_up_sounds_an_octave_up() {
     );
 }
 
+/// The octave of a note played on the left alone, through `set`, as (left, right) levels
+/// over the second half, with the source off so only the voices are measured.
+fn octave_of_a_note_on_the_left(set: &[(&str, f32)]) -> (f32, f32) {
+    let mut rig = Rig::<BitShopVoicing>::new(RATE, BLOCK);
+    for (id, plain) in [("vcsrc", 0.0), ("vc1_st", 12.0), ("vc1_lvl", 1.0)]
+        .iter()
+        .chain(set)
+    {
+        rig.set(id, *plain);
+    }
+    let silence = [0.0; BLOCK];
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    for start in (0..RATE as usize).step_by(BLOCK) {
+        let x: [f32; BLOCK] = std::array::from_fn(|k| {
+            let t = (start + k) as f32 / RATE;
+            0.3 * (std::f32::consts::TAU * 440.0 * t).sin()
+        });
+        let (l, r) = rig.process(&x, &silence);
+        left.extend_from_slice(l);
+        right.extend_from_slice(r);
+    }
+    let half = left.len() / 2;
+    (
+        level_at(&left[half..], 880.0),
+        level_at(&right[half..], 880.0),
+    )
+}
+
+/// On Mono the voices hear the sum, so a note on the left is voiced in the centre at the
+/// sum's level, and a pan moves it; on Stereo the voice follows its note to the left, at
+/// the level the note has there.
+#[test]
+fn the_input_decides_whether_a_voice_follows_its_note_across_the_image() {
+    let stereo = InputMode::Stereo as usize as f32;
+    let (l, r) = octave_of_a_note_on_the_left(&[]);
+    assert!(
+        (l / 0.15 - 1.0).abs() < 0.1 && (r / l - 1.0).abs() < 0.01,
+        "Mono voiced it at {l} and {r}"
+    );
+    let (l, r) = octave_of_a_note_on_the_left(&[("vc1_pan", 1.0)]);
+    assert!(
+        l < 0.01 * r && (r / (0.15 * std::f32::consts::SQRT_2) - 1.0).abs() < 0.1,
+        "Mono panned right voiced it at {l} and {r}"
+    );
+    let (l, r) = octave_of_a_note_on_the_left(&[("input", stereo)]);
+    assert!(
+        (l / 0.3 - 1.0).abs() < 0.1 && r < 0.02 * l,
+        "Stereo voiced it at {l} and {r}"
+    );
+}
+
 /// The source is a level of its own: at zero the input is gone and the voices remain.
 #[test]
 fn the_source_level_takes_the_input_away_and_leaves_the_voices() {
@@ -145,17 +204,19 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
         v >= param.preview_plain(0.0) - 1e-3 && v <= param.preview_plain(1.0) + 1e-3
     };
     for preset in PRESETS {
-        for (row, &(semitones, level)) in p.intervals().into_iter().zip(&preset.intervals) {
+        for (row, &(semitones, level, pan)) in p.intervals().into_iter().zip(&preset.intervals) {
             assert!(
-                inside(&row.semitones, semitones) && inside(&row.level, level),
-                "{}: {semitones} st at {level}",
+                inside(&row.semitones, semitones)
+                    && inside(&row.level, level)
+                    && inside(&row.pan, pan),
+                "{}: {semitones} st at {level}, pan {pan}",
                 preset.name
             );
             assert_eq!(semitones.fract(), 0.0, "{}: {semitones} st", preset.name);
         }
         assert!(inside(&p.source, preset.source), "{}", preset.name);
         assert!(
-            preset.intervals.iter().any(|&(_, level)| level > 0.0),
+            preset.intervals.iter().any(|&(_, level, _)| level > 0.0),
             "{}: every interval is off, so it is a wire",
             preset.name
         );
@@ -183,10 +244,11 @@ fn a_preset_written_out_reads_back_as_itself() {
 }
 
 /// Every control is written by a preset or declared exempt. Out Gain is the standing
-/// exception across the suite: it is where the player set their level.
+/// exception across the suite: it is where the player set their level. Input says whether
+/// the source is stereo, which the player knows and a preset cannot.
 #[test]
 fn every_control_is_either_a_presets_business_or_declared_exempt() {
-    const EXEMPT: [&str; 1] = ["Out Gain"];
+    const EXEMPT: [&str; 2] = ["Out Gain", "Input"];
 
     let p = VoicingParams::default();
     let recorder = Recorder::default();

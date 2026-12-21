@@ -1,13 +1,14 @@
 //! The panel, and the editor that opens it.
 
-use super::params::VoicingParams;
+use super::params::{IntervalParams, VoicingParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, group, knob, knob_row, knobs, meter, preset_menu, section_row, title, user_bank_row,
-    MeterOrigin, UserBank, PRESET_MENU_NARROW,
+    chrome, knob, knob_row, knobs, meter, picker, preset_menu, quad, section_row, title,
+    user_bank_row, MeterOrigin, QuadDial, QuadFit, Tint, UserBank, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
+use dsp_core::MAX_INTERVALS;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -17,11 +18,14 @@ use nice_plug_egui::{
 };
 use std::sync::Arc;
 
+/// What a quad's readout calls each of its dials: the interval the dial belongs to.
+const VOICE_NAMES: [&str; MAX_INTERVALS] = ["1", "2", "3", "4"];
+
 /// How small the window may be dragged. Below this the knobs start to clip.
 ///
 /// It has to stay under what the layout actually measures, which
 /// `no_front_end_asks_for_a_minimum_bigger_than_it_opens_at` is what enforces.
-pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(460.0, 300.0);
+pub(crate) const MIN_SIZE: egui::Vec2 = egui::Vec2::new(460.0, 200.0);
 
 /// The window this front end opens at, which `cargo xtask render` and the glyph test need
 /// without building one to ask.
@@ -95,19 +99,33 @@ pub fn panel(
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
             user_bank_row(ui, bank, &[p as &dyn Params], &[], &[], setter);
+            picker(ui, "Input", &p.input, setter);
         });
 
         section_row(ui, "voicing-top", |row| {
-            // One group an interval, so each pitch sits over the level that goes with it
-            // and the four wrap two to a row rather than splitting a pair.
-            row.section("Intervals", |ui| {
-                knobs(ui, |ui| {
-                    for (n, interval) in p.intervals().into_iter().enumerate() {
-                        group(ui, &format!("Interval {}", n + 1), 2, |ui| {
-                            knob(ui, "Pitch", &interval.semitones, setter);
-                            knob(ui, "Level", &interval.level, setter);
+            // One control over four voices in one cell, as the multitap's taps are: each
+            // quad names the control once and the tint says which voice an arc belongs to.
+            row.section("Voices", |ui| {
+                let rows = p.intervals();
+                let quads = |ui: &mut egui::Ui,
+                             label: &str,
+                             gated: bool,
+                             pick: fn(&IntervalParams) -> &FloatParam| {
+                    let dials: [QuadDial<'_, FloatParam>; MAX_INTERVALS] =
+                        std::array::from_fn(|i| QuadDial {
+                            name: VOICE_NAMES[i],
+                            tint: Tint::voice(i),
+                            param: pick(rows[i]),
+                            enabled: !gated || rows[i].level.value() > 0.0,
                         });
-                    }
+                    quad(ui, label, &dials, setter, QuadFit::Roomy);
+                };
+                knobs(ui, |ui| {
+                    // Level is how a voice is brought in, so it always turns; the pitch and
+                    // pan of a silent voice are drawn dead and still read.
+                    quads(ui, "Level", false, |i| &i.level);
+                    quads(ui, "Pitch", true, |i| &i.semitones);
+                    quads(ui, "Pan", true, |i| &i.pan);
                 });
             });
 
@@ -115,7 +133,7 @@ pub fn panel(
                 knob_row(ui, |ui| {
                     knob(ui, "Source", &p.source, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
-                    // The voices sit in the centre, so a reading off it is the source.
+                    // The source and wherever the pans and the image put the voices.
                     meter(
                         ui,
                         "Balance",

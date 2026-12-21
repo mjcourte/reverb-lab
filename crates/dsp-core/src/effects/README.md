@@ -206,3 +206,15 @@ A voice is in tune past what any single block's reading is, because the reading'
 **The timing is the detector's**, and a voice can be no quicker than the decision that names its partial. Onset is the persistence that keeps a drum hit from arming a partial, plus the 30 ms glide; release is the detector's hold, which is slow to let go for the reasons in `../dynamics/resonance/README.md`. Upper harmonics the bank cannot resolve get no voice rather than a wrong one, which the stray row is the measure of.
 
 Cost, from `cargo bench -p dsp-bench --no-default-features --bench core -- resynth`, one run on an x86-64 host: 29 ns a sample for eight voices at unison, 116 for thirty-two, 172 for thirty-two at four intervals. A voice is about 3.6 ns and each further interval about 1.3 ns a voice.
+
+### A voice starts from where its partial sits, read against its own oscillator
+
+Each interval has a pan. Played to one output, `Resynth::process`, a pan has nowhere to go and is ignored. Played to two, `Resynth::process_stereo`, each interval is placed at constant power from an angle, and the pan moves it a quarter turn either way from there: from the centre, -1 and 1 are hard left and hard right.
+
+The angle is the centre unless the caller passes the two sides the partials were read from. Then **each voice reads where its own partial sits**, with one more rotation at the partial's frequency multiplied into each side and smoothed over 50 ms. That is a lock-in amplifier: it reports the partial's level on the left and on the right, and the angle between them is where the voice starts. The gains are scaled so each side matches what the partial carries there, because the partial's level was read off the mean of the two sides. A partial hard left comes back hard left at its own level, and a centred one at one on each side, which is the mono path.
+
+**The alternative was a second detector**, one a side, so that each side had partials of its own. That is twice the analysis, and the detector is the costliest stage in the chain: its bank is about 450 ns a sample. It would also answer a different question. Two detectors find two sets of partials that then have to be paired up, and a partial on both sides is one note and not two. The lock-in asks one question per voice, how much of this voice's partial is on each side, and it can only be asked because the voice already knows the frequency to the cent.
+
+What the reading hears besides its partial is its neighbours. A one-pole over 50 ms lets a partial 100 Hz away through at about 3 % of its level and one 20 Hz away at about a sixth. Two partials 100 Hz apart, one hard left and one two thirds right, are each placed within 0.02 of their own level on each side (`a_voice_sits_where_its_partial_does_in_the_image`). Shorter would follow a partial crossing the image sooner and hear its neighbours more.
+
+Cost, from the same bench at thirty-two voices and four intervals: 167 ns a sample to one output, 259 to two from the centre, and 359 to two from the image. Reading the image is about 3 ns a voice, where a second detector would be about 450 ns whatever the voices.

@@ -551,15 +551,25 @@ fn partials(c: &mut Criterion) {
     group.finish();
 }
 
-/// An oscillator bank sounding a fixed set of partials, and the block it writes into.
+/// An oscillator bank sounding a fixed set of partials, and the blocks it writes into.
 struct Voicing {
     resynth: Resynth,
     tones: Vec<Voiced>,
-    out: Vec<f32>,
+    out: (Vec<f32>, Vec<f32>),
+    sides: Sides,
+}
+
+/// What a voicing writes: one sum, two sides placed from the centre, or two sides placed
+/// from where each partial sits in an input it reads.
+#[derive(Clone, Copy)]
+enum Sides {
+    One,
+    Centre,
+    Image,
 }
 
 impl Voicing {
-    fn new(voices: usize, intervals: &[(f32, f32)]) -> Self {
+    fn new(voices: usize, intervals: &[(f32, f32)], sides: Sides) -> Self {
         let mut resynth = Resynth::new(SAMPLE_RATE);
         resynth.set_intervals(intervals);
         let tones = (0..voices as u32)
@@ -572,13 +582,19 @@ impl Voicing {
         Self {
             resynth,
             tones,
-            out: vec![0.0; BLOCK],
+            out: (vec![0.0; BLOCK], vec![0.0; BLOCK]),
+            sides,
         }
     }
 
-    fn step(&mut self) {
+    fn step(&mut self, l: &[f32], r: &[f32]) {
         self.resynth.set_tones(self.tones.iter().copied());
-        self.resynth.process(&mut self.out);
+        let (a, b) = (&mut self.out.0, &mut self.out.1);
+        match self.sides {
+            Sides::One => self.resynth.process(a),
+            Sides::Centre => self.resynth.process_stereo(None, a, b),
+            Sides::Image => self.resynth.process_stereo(Some((l, r)), a, b),
+        }
     }
 }
 
@@ -586,22 +602,38 @@ impl Voicing {
 ///
 /// Each oscillator is a complex rotation and a gain glide a sample, with one `sin_cos`
 /// per oscillator per block, so the rows should scale with the product and nothing else.
+/// Two sides add a second glide and product an oscillator. Reading the image adds a
+/// rotation and four one-poles a voice, which is what Stereo costs in place of a second
+/// detector.
 fn resynth(c: &mut Criterion) {
     let mut group = c.benchmark_group("resynth");
     let octaves = [(0.0f32, 1.0f32), (12.0, 0.5), (-12.0, 0.5), (19.0, 0.25)];
-    for (name, voices, intervals) in [
-        ("8 voices, unison", 8usize, &octaves[..1]),
-        ("32 voices, unison", MAX_VOICES, &octaves[..1]),
-        ("32 voices, 4 intervals", MAX_VOICES, &octaves[..]),
+    let all = MAX_VOICES;
+    for (name, voices, intervals, sides) in [
+        ("8 voices, unison", 8usize, &octaves[..1], Sides::One),
+        ("32 voices, unison", all, &octaves[..1], Sides::One),
+        ("32 voices, 4 intervals", all, &octaves[..], Sides::One),
+        (
+            "32 voices, 4 intervals, two sides",
+            all,
+            &octaves[..],
+            Sides::Centre,
+        ),
+        (
+            "32 voices, 4 intervals, from the image",
+            all,
+            &octaves[..],
+            Sides::Image,
+        ),
     ] {
         row(
             &mut group,
             name,
             BLOCK,
             Signal::Noise,
-            move || Voicing::new(voices, intervals),
-            |v, _, _| {
-                v.step();
+            move || Voicing::new(voices, intervals, sides),
+            |v, l, r| {
+                v.step(l, r);
                 black_box(&v.out);
             },
         );

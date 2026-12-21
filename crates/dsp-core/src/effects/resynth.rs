@@ -11,8 +11,15 @@
 //! a new `w` at the block edge with the phase carried straight through it, so a glide has
 //! no seam. Rounding walks `|z|` off one by a part in a million a block at most, and
 //! renormalising once a block keeps it there.
+//!
+//! Each interval has a pan. Played in stereo against the input it came from, each voice
+//! also reads where its own partial sits: one more rotation at the partial's frequency,
+//! multiplied into each side and smoothed, is a lock-in amplifier that reports the
+//! partial's level on the left and on the right. That costs a few multiplies a voice a
+//! sample and needs no second analysis, so the detector goes on listening to the sum. The
+//! voice starts from that angle and its pan moves it from there.
 
-use core::f32::consts::{SQRT_2, TAU};
+use core::f32::consts::{FRAC_PI_2, FRAC_PI_4, SQRT_2, TAU};
 
 use crate::primitives::envelope::coefficient;
 
@@ -36,6 +43,18 @@ const CEILING: f32 = 0.45;
 /// A level below which a releasing voice is silent and may be reused, linear.
 const SILENT: f32 = 1e-5;
 
+/// How long a voice's reading of where its partial sits looks back, in seconds.
+///
+/// A one-pole this long passes the partial's own line and lets a neighbour 20 Hz away
+/// through at a sixth of its level, which pulls the reading only part way towards the
+/// neighbour's side. Shorter would follow a partial moving across the image sooner and
+/// hear its neighbours more.
+pub const IMAGE_SECS: f32 = 0.05;
+
+/// Added to both sides of a reading before its angle is taken, so a voice with nothing
+/// read yet sits in the centre rather than hard left.
+const UNREAD: f32 = 1e-9;
+
 /// One partial, as the caller hands it over for a block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Voiced {
@@ -57,13 +76,43 @@ struct Voice {
     /// Peak amplitude, now and wanted.
     amp: f32,
     target: f32,
-    /// Oscillator state and step per interval, as (cos, sin), and each interval's gain, now
-    /// and wanted. The gain glides like the amplitude does, so an interval crossing the
-    /// ceiling fades out rather than stopping.
+    /// Oscillator state and step per interval, as (cos, sin), and each interval's gain on
+    /// the left and right with its pan folded in, now, and its gain wanted. The gains glide
+    /// like the amplitude does, so an interval crossing the ceiling fades out rather than
+    /// stopping, and a pan moves rather than jumps.
     z: [(f32, f32); MAX_INTERVALS],
     w: [(f32, f32); MAX_INTERVALS],
-    gain: [f32; MAX_INTERVALS],
+    gain: [(f32, f32); MAX_INTERVALS],
     wanted: [f32; MAX_INTERVALS],
+    /// The lock-in: a rotation at the partial's own frequency, its step, and the partial's
+    /// smoothed (cos, sin) components on the left and on the right.
+    q: (f32, f32),
+    u: (f32, f32),
+    left: (f32, f32),
+    right: (f32, f32),
+}
+
+impl Voice {
+    /// Where the partial sits, from hard left at zero to hard right at a quarter turn.
+    fn angle(&self) -> f32 {
+        let l = self.left.0.hypot(self.left.1) + UNREAD;
+        let r = self.right.0.hypot(self.right.1) + UNREAD;
+        r.atan2(l)
+    }
+}
+
+/// The left and right gains for a voice whose partial sits at `angle`, moved by `pan`.
+///
+/// Constant power as the pan moves, and scaled so each side matches what the partial
+/// itself carries there: the partial's level is read off the mean of the two sides, which
+/// is half of a partial that is all on one. A centred partial left in the centre comes out
+/// at one on each side, which is what the mono path gives.
+fn pan_gains(angle: f32, pan: f32) -> (f32, f32) {
+    let to = (angle + pan * FRAC_PI_4).clamp(0.0, FRAC_PI_2);
+    let (sin, cos) = to.sin_cos();
+    let (s0, c0) = angle.sin_cos();
+    let scale = 2.0 / (c0 + s0);
+    (scale * cos, scale * sin)
 }
 
 /// A bank of sine voices, one per partial, each at the same set of intervals.
@@ -73,8 +122,10 @@ pub struct Resynth {
     voices: [Voice; MAX_VOICES],
     ratios: [f32; MAX_INTERVALS],
     gains: [f32; MAX_INTERVALS],
+    pans: [f32; MAX_INTERVALS],
     intervals: usize,
     glide: f32,
+    image: f32,
 }
 
 impl Resynth {
@@ -85,8 +136,10 @@ impl Resynth {
             voices: [Voice::default(); MAX_VOICES],
             ratios: [1.0; MAX_INTERVALS],
             gains: [0.0; MAX_INTERVALS],
+            pans: [0.0; MAX_INTERVALS],
             intervals: 0,
             glide: 0.0,
+            image: 0.0,
         };
         r.set_intervals(&[(0.0, 1.0)]);
         r.prepare(sample_rate);
@@ -96,6 +149,7 @@ impl Resynth {
     pub fn prepare(&mut self, sample_rate: f32) {
         self.sample_rate = sample_rate.max(1.0);
         self.glide = coefficient(GLIDE_SECS, self.sample_rate);
+        self.image = coefficient(IMAGE_SECS, self.sample_rate);
         self.reset();
     }
 
@@ -116,6 +170,17 @@ impl Resynth {
         }
     }
 
+    /// Each interval's pan, in the order [`Resynth::set_intervals`] took them: -1 moves it
+    /// a quarter turn left of where its partial sits, 1 a quarter turn right.
+    ///
+    /// From the centre, -1 and 1 are hard left and hard right. Past [`MAX_INTERVALS`] the
+    /// rest are ignored. Heard only by [`Resynth::process_stereo`], gliding.
+    pub fn set_pans(&mut self, pans: &[f32]) {
+        for (slot, &pan) in self.pans.iter_mut().zip(pans) {
+            *slot = pan.clamp(-1.0, 1.0);
+        }
+    }
+
     /// The partials for the next block.
     ///
     /// A voice already holding a partial's id follows it to its new frequency and level. An
@@ -130,15 +195,21 @@ impl Resynth {
             let slot = match self.voices.iter().position(|v| v.busy && v.id == t.id) {
                 Some(i) => Some(i),
                 None => self.voices.iter().position(|v| !v.busy).inspect(|&i| {
-                    let v = &mut self.voices[i];
-                    *v = Voice {
+                    // The amplitude does the fading in, so the intervals start where they
+                    // are wanted rather than gliding in on top of it, placed as if the
+                    // partial were in the centre until a reading says otherwise.
+                    let gain = core::array::from_fn(|k| {
+                        let (l, r) = pan_gains(FRAC_PI_4, self.pans[k]);
+                        (self.gains[k] * l, self.gains[k] * r)
+                    });
+                    self.voices[i] = Voice {
                         id: t.id,
                         busy: true,
                         z: [(1.0, 0.0); MAX_INTERVALS],
                         w: [(1.0, 0.0); MAX_INTERVALS],
-                        // The amplitude does the fading in, so the intervals start where
-                        // they are wanted rather than gliding in on top of it.
-                        gain: self.gains,
+                        gain,
+                        q: (1.0, 0.0),
+                        u: (1.0, 0.0),
                         ..Voice::default()
                     };
                 }),
@@ -157,6 +228,11 @@ impl Resynth {
             if !v.held {
                 v.target = 0.0;
             }
+            let (s, c) = (TAU * v.hz.min(ceiling) / self.sample_rate).sin_cos();
+            v.u = (c, s);
+            let (qr, qi) = v.q;
+            let m = (qr * qr + qi * qi).sqrt().max(f32::MIN_POSITIVE);
+            v.q = (qr / m, qi / m);
             for i in 0..self.intervals {
                 let hz = v.hz * self.ratios[i];
                 // Past the ceiling an interval fades out at the last frequency it could
@@ -177,6 +253,8 @@ impl Resynth {
     }
 
     /// Write one block of the voices, summed, into `out`.
+    ///
+    /// One side has nowhere to pan to, so every interval is heard at its gain alone.
     pub fn process(&mut self, out: &mut [f32]) {
         out.fill(0.0);
         for v in &mut self.voices {
@@ -190,10 +268,79 @@ impl Resynth {
                     let (zr, zi) = v.z[i];
                     let (wr, wi) = v.w[i];
                     v.z[i] = (zr * wr - zi * wi, zr * wi + zi * wr);
-                    v.gain[i] += (v.wanted[i] - v.gain[i]) * self.glide;
-                    sum += v.gain[i] * v.z[i].1;
+                    let g = &mut v.gain[i].0;
+                    *g += (v.wanted[i] - *g) * self.glide;
+                    sum += *g * v.z[i].1;
                 }
                 *y += v.amp * sum;
+            }
+            for g in &mut v.gain {
+                g.1 = g.0;
+            }
+            if !v.held && v.amp < SILENT {
+                v.busy = false;
+            }
+        }
+    }
+
+    /// Write one block of the voices into `left` and `right`, each interval at its pan.
+    ///
+    /// With `image`, the two sides of the signal the partials were read from over the same
+    /// block, each voice starts from where its own partial sits in it. Without, every voice
+    /// starts from the centre. As long as the shorter of `left` and `right`.
+    pub fn process_stereo(
+        &mut self,
+        image: Option<(&[f32], &[f32])>,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        let n = left.len().min(right.len());
+        let (left, right) = (&mut left[..n], &mut right[..n]);
+        left.fill(0.0);
+        right.fill(0.0);
+        for v in &mut self.voices {
+            if !v.busy {
+                continue;
+            }
+            // Read before this block is heard, so it is a block late, which against a
+            // reading that looks back fifty milliseconds is nothing.
+            let angle = if image.is_some() {
+                v.angle()
+            } else {
+                FRAC_PI_4
+            };
+            let mut target = [(0.0, 0.0); MAX_INTERVALS];
+            for (i, t) in target.iter_mut().enumerate().take(self.intervals) {
+                let (l, r) = pan_gains(angle, self.pans[i]);
+                *t = (v.wanted[i] * l, v.wanted[i] * r);
+            }
+            for (yl, yr) in left.iter_mut().zip(right.iter_mut()) {
+                v.amp += (v.target - v.amp) * self.glide;
+                let (mut sl, mut sr) = (0.0, 0.0);
+                for i in 0..self.intervals {
+                    let (zr, zi) = v.z[i];
+                    let (wr, wi) = v.w[i];
+                    v.z[i] = (zr * wr - zi * wi, zr * wi + zi * wr);
+                    let (gl, gr) = &mut v.gain[i];
+                    *gl += (target[i].0 - *gl) * self.glide;
+                    *gr += (target[i].1 - *gr) * self.glide;
+                    sl += *gl * v.z[i].1;
+                    sr += *gr * v.z[i].1;
+                }
+                *yl += v.amp * sl;
+                *yr += v.amp * sr;
+            }
+            if let Some((l, r)) = image {
+                let k = self.image;
+                for (&xl, &xr) in l.iter().zip(r).take(n) {
+                    let (qr, qi) = v.q;
+                    let (ur, ui) = v.u;
+                    v.q = (qr * ur - qi * ui, qr * ui + qi * ur);
+                    v.left.0 += (xl * v.q.0 - v.left.0) * k;
+                    v.left.1 += (xl * v.q.1 - v.left.1) * k;
+                    v.right.0 += (xr * v.q.0 - v.right.0) * k;
+                    v.right.1 += (xr * v.q.1 - v.right.1) * k;
+                }
             }
             if !v.held && v.amp < SILENT {
                 v.busy = false;
@@ -396,6 +543,136 @@ mod tests {
             tail.iter().all(|x| x.abs() < 1e-4),
             "still sounding past the top"
         );
+    }
+
+    /// Render in stereo against `image`, a function of the sample index giving both sides.
+    fn render_stereo(
+        r: &mut Resynth,
+        secs: f32,
+        tones: &[Voiced],
+        image: Option<&dyn Fn(usize) -> (f32, f32)>,
+    ) -> (Vec<f32>, Vec<f32>) {
+        let n = (secs * SR) as usize;
+        let (mut left, mut right) = (vec![0.0; n], vec![0.0; n]);
+        let (mut il, mut ir) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
+        let mut start = 0;
+        for (l, rt) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)) {
+            r.set_tones(tones.iter().copied());
+            let m = l.len();
+            let sides = image.map(|f| {
+                for k in 0..m {
+                    (il[k], ir[k]) = f(start + k);
+                }
+                (&il[..m], &ir[..m])
+            });
+            r.process_stereo(sides, l, rt);
+            start += m;
+        }
+        (left, right)
+    }
+
+    fn sine(hz: f32, peak: f32) -> impl Fn(usize) -> f32 {
+        move |n| peak * (TAU * hz * n as f32 / SR).sin()
+    }
+
+    /// With no image, a centred interval is the mono path on each side, and a pan of one
+    /// puts it all on that side at the power of both.
+    #[test]
+    fn a_pan_moves_an_interval_from_the_centre_at_constant_power() {
+        let partial = [tone(1, 700.0, -12.0)];
+        let mut mono = Resynth::new(SR);
+        let reference = rms_db(&render(&mut mono, 1.0, &partial)[SR as usize / 2..]);
+        for (pan, want_l, want_r) in [
+            (0.0, reference, reference),
+            (-1.0, reference + 3.01, f32::NEG_INFINITY),
+            (1.0, f32::NEG_INFINITY, reference + 3.01),
+            (
+                0.5,
+                reference + 20.0 * (SQRT_2 * 0.382_683).log10(),
+                reference + 20.0 * (SQRT_2 * 0.923_88).log10(),
+            ),
+        ] {
+            let mut r = Resynth::new(SR);
+            r.set_pans(&[pan]);
+            let (l, rt) = render_stereo(&mut r, 1.0, &partial, None);
+            let half = SR as usize / 2;
+            for (side, got, want) in [
+                ("left", rms_db(&l[half..]), want_l),
+                ("right", rms_db(&rt[half..]), want_r),
+            ] {
+                let ok = if want.is_finite() {
+                    (got - want).abs() < 0.05
+                } else {
+                    got < reference - 100.0
+                };
+                assert!(ok, "pan {pan}: {side} read {got} dB, not {want}");
+            }
+        }
+    }
+
+    /// In stereo, each voice sits where its own partial does, read against its neighbour.
+    ///
+    /// Two partials 100 Hz apart, one hard left and one at two thirds right, each handed
+    /// over at the level of the mean of the sides, as a detector listening to the sum
+    /// reads it. Each voice comes out on each side at the level its partial has there.
+    #[test]
+    fn a_voice_sits_where_its_partial_does_in_the_image() {
+        let (a, b) = (sine(1_000.0, 0.5), sine(1_100.0, 0.5));
+        let (gl, gr) = (1.0f32 / 3.0, 2.0f32 / 3.0);
+        let image = |n: usize| (a(n) + gl * b(n), gr * b(n));
+        // The mean of the sides, in dB RMS, for a sine of 0.5 peak and the given shares.
+        let mean = |share: f32| 20.0 * (0.5 * share * 0.5 / SQRT_2).log10();
+        let tones = [tone(1, 1_000.0, mean(1.0)), tone(2, 1_100.0, mean(1.0))];
+        let mut r = Resynth::new(SR);
+        let (l, rt) = render_stereo(&mut r, 2.0, &tones, Some(&image));
+        let tail = SR as usize;
+        // Separate the two voices on each side by correlating against each frequency.
+        let level = |x: &[f32], hz: f32| {
+            let (mut c, mut s) = (0.0f64, 0.0f64);
+            for (k, &y) in x.iter().enumerate() {
+                let p = f64::from(TAU) * f64::from(hz) * (tail + k) as f64 / f64::from(SR);
+                c += f64::from(y) * p.cos();
+                s += f64::from(y) * p.sin();
+            }
+            (2.0 * c.hypot(s) / x.len() as f64) as f32
+        };
+        for (side, x, want_a, want_b) in [
+            ("left", &l[tail..], 0.5, 0.5 * gl),
+            ("right", &rt[tail..], 0.0, 0.5 * gr),
+        ] {
+            let (got_a, got_b) = (level(x, 1_000.0), level(x, 1_100.0));
+            assert!(
+                (got_a - want_a).abs() < 0.02,
+                "{side}: the hard-left voice read {got_a}, not {want_a}"
+            );
+            assert!(
+                (got_b - want_b).abs() < 0.02,
+                "{side}: the right voice read {got_b}, not {want_b}"
+            );
+        }
+    }
+
+    /// The same partials played with no image are both in the centre.
+    #[test]
+    fn without_an_image_every_voice_is_in_the_centre() {
+        let a = sine(1_000.0, 0.5);
+        let image = |n: usize| (a(n), 0.0);
+        let tones = [tone(1, 1_000.0, -20.0)];
+        let mut r = Resynth::new(SR);
+        let (l, rt) = render_stereo(&mut r, 1.0, &tones, Some(&image));
+        let half = SR as usize / 2;
+        assert!(
+            rms_db(&rt[half..]) < -100.0,
+            "read as hard left with the image"
+        );
+        let mut r = Resynth::new(SR);
+        let (l2, r2) = render_stereo(&mut r, 1.0, &tones, None);
+        let (dl, dr) = (rms_db(&l2[half..]), rms_db(&r2[half..]));
+        assert!(
+            (dl - dr).abs() < 0.01 && (dl + 20.0).abs() < 0.05,
+            "{dl} and {dr} dB"
+        );
+        assert!(rms_db(&l[half..]) > dl + 5.0);
     }
 
     /// Turning an interval up under a held note brings it in without a step.
