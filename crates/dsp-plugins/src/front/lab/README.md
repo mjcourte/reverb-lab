@@ -48,13 +48,15 @@ They fall in three groups. **The tremolo's synced time**, its Sync and Division,
 
 Four are exempt rather than missing, and are a decision: the **channel menu** says what arrives, which is the host's question and not the patch's; the **two mutes** are monitoring, and `../../presets.rs` is why a preset that cleared them would break auditioning; and **Freeze** holds whatever is in the tank, so a preset recalled into an empty one would arrive silent.
 
-## The Reverb's and the Mega's presets are on this menu too
+## The other plugins' presets are on this menu too
 
 After the Lab's own, each run under a heading that names its home. A preset still belongs to one list, where it is written and measured, and the Lab only offers the others' (mjcourte/reverb-lab#143). The condition is that the Lab plays every one of them exactly as its home does: `every_reverb_preset_plays_the_same_in_the_lab` and `every_mega_preset_plays_the_same_in_the_lab` load each into both real plugins and require the outputs to agree to the bit, tail included.
 
 For the Reverb's that holds because the Reverb hides no setting its presets change, which `no_reverb_preset_needs_a_group_the_panel_hides` keeps true from the other side, and because a preset closes every stage it does not use.
 
 The Mega's are not core presets but a table of the Mega's own controls, and the Mega is a chain over components rather than a view of the engine, so for them it is two implementations agreeing. A Mega preset closes what the Mega lacks, the reverb and the inserts, then writes its two engines, the medium and the sweep through the Mega's own writer, because the early stage is the same groups. Two things had to agree first. **Mono sums what the stages hear and nothing else**, so the dry at the output and the key for the gate and the ducker stay stereo, as the Mega's always did (`dsp_core`'s `instrument/README.md`). And **Out Gain is left where the player put it**, because the Mega's presets never write it, and writing 1.0 would not even keep 1.0: the gain range is skewed, and the host's trip through the normalized value lands one step under.
+
+The run from the Mega is its whole menu, not only its own list: the Multitap's presets and the Mono Delay's come with it, each under its own home's heading. The Mega plays those exactly as their homes do (`front::mega::tests`), and `every_mega_preset_plays_the_same_in_the_lab` holds the Lab to the Mega for every entry on that menu, so the chain closes without a test per pair.
 
 Promotion runs one way. Neither home can play what the Lab adds, so neither offers the Lab's.
 

@@ -468,6 +468,48 @@ pub const PRESETS: &[Preset] = &[
         mix: 0.35,
         ..PLAIN
     },
+    Preset {
+        name: "Scanner",
+        note: "Four eighths that sweep from hard left to hard right and start again from \
+               the left, locked to the host. Circular Delays on a beat: the lap is the \
+               whole scan, so every pass arrives in the same order.",
+        // The loop is the whole figure, as in Circular Delays: a half note with the base
+        // read at its end on the right, and the three earlier arrivals at the first three
+        // eighths as shorter reads on the same line. Only the base read feeds the loop, so
+        // the next lap starts an eighth after it, on the left again.
+        sync: true,
+        div: TempoDivision::Half,
+        feedback: 0.5,
+        damping_hz: 8_000.0,
+        tap_spread: 1.0,
+        taps: [
+            // The first eighth, hard left.
+            TapFigures {
+                spacing: -0.75,
+                pan: -1.0,
+                ..BASE_TAP
+            },
+            // The second, a third of the way left.
+            TapFigures {
+                spacing: -0.5,
+                pan: -0.33,
+                ..BASE_TAP
+            },
+            // The third, a third of the way right.
+            TapFigures {
+                spacing: -0.25,
+                pan: 0.33,
+                ..BASE_TAP
+            },
+            // The fourth, hard right, and the one the loop is written from.
+            TapFigures {
+                pan: 1.0,
+                ..BASE_TAP
+            },
+        ],
+        mix: 0.4,
+        ..PLAIN
+    },
 ];
 
 /// A Mono Delay preset as this plugin plays it: the grid at its degenerate case, the base

@@ -1316,6 +1316,48 @@ pub fn lab() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        Preset {
+            name: "Jungle 2",
+            note: "A rack unit's other starting point: the clean repeat of the Mono Delay's \
+                   Jungle 1 at a longer time, with a bright plate under the note and its \
+                   repeats, the two halves even with the dry.",
+            settings: Settings {
+                // The Reverb's Plate, so the plate here is the one a player already knows.
+                decay_secs: 2.2,
+                density: 0.97,
+                predelay_ms: 4.0,
+                size: 0.7,
+                tone: 0.8,
+                post_hp_hz: 80.0,
+                // One clean line at a fixed time with a barely moving read, on engine A
+                // alone. The sweep is two hundredths of what the panel allows at this time.
+                early: [
+                    DelaySetting {
+                        time_ms: (425.0, 425.0),
+                        feedback: (0.3, 0.3),
+                        damping_hz: 10_000.0,
+                        mod_depth_ms: 1.2,
+                        mod_rate_hz: 0.6,
+                        mod_stereo_phase_turns: 0.0,
+                        ..DelaySetting::default()
+                    },
+                    DelaySetting::default(),
+                ],
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    send: 0.5,
+                    early_a: 1.0,
+                    early_b: 0.0,
+                    delay_level: 1.0,
+                    late_level: 0.7,
+                    mix: 0.5,
+                    output_gain: db_to_lin(1.8),
+                    ..Levels::default()
+                },
+                ..Settings::base()
+            },
+        },
     ]
 }
 

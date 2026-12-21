@@ -279,4 +279,18 @@ pub const PRESETS: &[Preset] = &[
         mix: 0.38,
         ..PLAIN
     },
+    Preset {
+        name: "Jungle 1",
+        note: "A rack unit's starting point for a picked figure: one clean repeat at a fixed \
+               time, a little feedback, the barest sweep so the repeats are not quite the \
+               note, and the delay even with the dry.",
+        time_ms: 318.0,
+        feedback: 0.3,
+        damping_hz: 10_000.0,
+        device: Medium::Clean,
+        mod_depth: 0.02,
+        mod_rate_hz: 0.6,
+        mix: 0.5,
+        ..PLAIN
+    },
 ];

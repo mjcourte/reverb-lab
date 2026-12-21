@@ -44,6 +44,8 @@ Negative spacings are what make the PCM70 figure reachable: the loop is the whol
 
 `Circulating` is the other half of the same idea and the figure the Lab used to reach through an eight-line ring: four taps around the field, **every one of them feeding the loop**, so what goes round is a different mixture on each pass and is re-placed rather than decaying where it is. `dsp-core/src/instrument/README.md` is why it lives here and not in the core's list.
 
+`Scanner` is `Circular Delays` on a beat: a half note locked to the host, with the base read at the end of it on the right and three earlier reads at the first three eighths, hard left, a third left and a third right. Only the base read feeds the loop, so each lap starts again on the left an eighth after the last one ended on the right, and the figure scans across the field in the same order every pass.
+
 **Send** is a share of the feedback rather than an addition to it, so a tap that feeds the loop cannot push it past where the Feedback control already put it. Raising sends makes each lap arrive at more places than the last without making it louder.
 
 The line is allocated for the furthest read the grid can ask for, the time, plus a whole time of offset, plus three times of spacing, plus the sweep. The delay clamps a read it cannot serve rather than failing, so getting this wrong is silent: the last tap would collapse onto the end of the line and sound like a tap that had stopped moving.
@@ -66,6 +68,6 @@ Post high-pass and post low-pass on the wet path, a dry/wet mix, and Out Gain. O
 
 ## The Mono Delay's presets are on this menu too
 
-After this plugin's own, under a heading that names their home. One line read once is the grid at its degenerate case, the base read alone with Spread at zero, so this panel plays every one of them exactly as the Mono Delay does: `every_mono_preset_plays_the_same_in_the_multitap` loads each into both real plugins and requires the outputs to agree to the bit (ADR-0077). That holds because the two Time controls are one range, `params::taps::time_range`; the Mono Delay gave up its two seconds for it.
+After this plugin's own, under a heading that names their home, and the Mega and the Lab offer them in turn. One line read once is the grid at its degenerate case, the base read alone with Spread at zero, so this panel plays every one of them exactly as the Mono Delay does: `every_mono_preset_plays_the_same_in_the_multitap` loads each into both real plugins and requires the outputs to agree to the bit (ADR-0077). That holds because the two Time controls are one range, `params::taps::time_range`; the Mono Delay gave up its two seconds for it.
 
 Five of them, Slapback, Tape Echo, Bucket Brigade, Lo-Fi Digital and Dotted 8th, used to be copied into this list as well, figure for figure. A sound has one home, and those are one line read once, so they live on the Mono Delay and are offered here.
