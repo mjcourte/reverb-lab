@@ -11,6 +11,7 @@
 //! tier below, and a front end that wants a control another one has reaches down for the
 //! group rather than across for the front end.
 
+pub mod cascade;
 pub mod delay;
 pub mod flutter;
 pub mod lab;

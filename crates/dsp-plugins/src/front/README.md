@@ -23,6 +23,7 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 | [Ring](ring/README.md) | One carrier, from slow tremolo to hard ring modulation | components |
 | [Settle](settle/README.md) | A bell cascade cutting the bands a detector says are ringing | components |
 | [Voicing](voicing/README.md) | Sines at intervals of the partials a detector reads, added to the input | components |
+| [Cascade](cascade/README.md) | A network whose own resonances, read off its tail, ring longer than the rest of it | components |
 
 ## What goes where
 

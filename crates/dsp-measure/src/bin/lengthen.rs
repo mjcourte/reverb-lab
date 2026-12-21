@@ -58,8 +58,6 @@ fn network(size: f32) -> Fdn {
     fdn.set_size(size);
     fdn.set_t60(T60);
     fdn.set_diffusion(0.6);
-    // The size moves the delay lengths only once the network recomputes them, which a
-    // prepare does.
     fdn.prepare(SR, BLOCK);
     fdn
 }
