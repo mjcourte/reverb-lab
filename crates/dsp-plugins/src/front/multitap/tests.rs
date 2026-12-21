@@ -190,7 +190,7 @@ fn every_preset_sets_values_its_own_controls_can_reach() {
         );
     };
 
-    for preset in PRESETS {
+    for preset in &menu() {
         let n = preset.name;
         within("Time", n, &p.engine.time, preset.time_ms);
         within("Offset", n, &p.engine.offset, preset.offset);
@@ -226,7 +226,8 @@ fn every_preset_sets_values_its_own_controls_can_reach() {
 /// A preset written out reads back as itself, and as nothing else.
 #[test]
 fn a_preset_written_out_reads_back_as_itself() {
-    for (i, preset) in PRESETS.iter().enumerate() {
+    let menu = menu();
+    for (i, preset) in menu.iter().enumerate() {
         let p = MultitapParams::default();
         let recorder = Recorder::default();
         preset.apply(&p, &ParamSetter::new(&recorder));
@@ -236,7 +237,7 @@ fn a_preset_written_out_reads_back_as_itself() {
             "{} does not read back as itself",
             preset.name
         );
-        for (j, other) in PRESETS.iter().enumerate() {
+        for (j, other) in menu.iter().enumerate() {
             if i != j {
                 assert!(
                     !other.still_applies(&p),
@@ -271,10 +272,11 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 /// Every preset has a name and a note of its own, and no note quotes a figure.
 #[test]
 fn every_preset_has_a_name_and_a_note_of_its_own() {
-    for (i, preset) in PRESETS.iter().enumerate() {
+    let menu = menu();
+    for (i, preset) in menu.iter().enumerate() {
         assert!(!preset.name.is_empty(), "a preset has no name");
         assert!(!preset.note.is_empty(), "{} has no note", preset.name);
-        for (j, other) in PRESETS.iter().enumerate() {
+        for (j, other) in menu.iter().enumerate() {
             if i != j {
                 assert_ne!(preset.name, other.name, "two presets share a name");
                 assert_ne!(preset.note, other.note, "two presets share a note");
@@ -640,7 +642,7 @@ fn in_send_a_preset_leaves_mix_and_gain_alone() {
         gain: &p.output_gain,
         dry: None,
     };
-    for preset in PRESETS.iter() {
+    for preset in menu().iter() {
         let written =
             crate::presets::sent_and_written(&p.output_mode, &send, |s| preset.apply(&p, s));
         assert!(
@@ -654,4 +656,67 @@ fn in_send_a_preset_leaves_mix_and_gain_alone() {
             preset.name
         );
     }
+}
+
+/// The Multitap offers its own presets, then the Mono Delay's, each in its home's order,
+/// and no name twice.
+///
+/// A name twice is how a sound with two homes shows up here: five of the Mono Delay's used
+/// to be copied into this list, figure for figure, and are now offered from it instead.
+#[test]
+fn the_multitap_offers_its_own_presets_then_the_monos() {
+    use crate::front::mono;
+    let want: Vec<(&str, Option<&str>)> = PRESETS
+        .iter()
+        .map(|p| (p.name, None))
+        .chain(
+            mono::PRESETS
+                .iter()
+                .map(|p| (p.name, Some("From the Mono Delay"))),
+        )
+        .collect();
+    let offered = &*super::presets::OFFERED;
+    let got: Vec<(&str, Option<&str>)> =
+        offered.iter().map(|o| (o.preset.name, o.heading)).collect();
+    assert_eq!(
+        got, want,
+        "each home's presets, in its order, under its name"
+    );
+    for (i, a) in offered.iter().enumerate() {
+        assert!(
+            !offered[..i].iter().any(|b| b.preset.name == a.preset.name),
+            "{} is twice on the Multitap's menu",
+            a.preset.name
+        );
+    }
+}
+
+/// Every Mono Delay preset plays in the Multitap exactly as it plays in the Mono Delay.
+///
+/// One line read once is the grid's base read alone with Spread at zero (ADR-0077). It
+/// holds because the two Time controls are one range, `params::taps::time_range`, so a time
+/// written to either comes back as the same float.
+#[test]
+fn every_mono_preset_plays_the_same_in_the_multitap() {
+    use crate::front::mono::{BitShopMono, PRESETS as MONO};
+    use crate::presets::{loaded, plays_the_same};
+    let wrong: Vec<String> = MONO
+        .iter()
+        .filter_map(|preset| {
+            let there = super::presets::OFFERED
+                .iter()
+                .find(|o| o.heading == Some("From the Mono Delay") && o.preset.name == preset.name)
+                .map(|o| o.preset)
+                .unwrap_or_else(|| panic!("{} is not on the menu", preset.name));
+            let home = loaded(|h: &mut BitShopMono, s| preset.apply(&h.params, s));
+            let multitap = loaded(|m: &mut super::BitShopMultitap, s| there.apply(&m.params, s));
+            plays_the_same(preset.name, home, multitap)
+        })
+        .collect();
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// Every preset on the menu, this plugin's own and those it offers from elsewhere.
+fn menu() -> Vec<super::presets::Preset> {
+    super::presets::OFFERED.iter().map(|o| o.preset).collect()
 }

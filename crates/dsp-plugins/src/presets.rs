@@ -471,3 +471,72 @@ pub(crate) fn controls_no_preset_moves<P: Params>(
         .map(|((_, ptr, _), _)| unsafe { ptr.name() }.to_owned())
         .collect()
 }
+
+/// Samples a block in the comparison below. Any size would do; one size is what lets the
+/// two plugins be handed the same blocks.
+#[cfg(test)]
+pub(crate) const COMPARE_BLOCK: usize = 256;
+
+/// A rig of `P` with a preset loaded through `load` and every smoother arrived.
+#[cfg(test)]
+pub(crate) fn loaded<P: Plugin + Default>(
+    load: impl FnOnce(&mut P, &ParamSetter),
+) -> crate::headless::Rig<P> {
+    let mut rig = crate::headless::Rig::<P>::new(48_000.0, COMPARE_BLOCK);
+    load(rig.plugin(), &ParamSetter::new(&Recorder::default()));
+    rig.arrive();
+    rig
+}
+
+/// Two seconds of one burst through a preset's home and through a plugin that contains it,
+/// and what is wrong.
+///
+/// The condition for a promotion (ADR-0077): the preset is loaded into both real plugins
+/// through their own writers, the same signal is played through both, and the outputs
+/// have to agree to the bit, tail included. The containing plugin as it opens plays beside
+/// them, so a load that wrote nothing cannot pass as a match.
+#[cfg(test)]
+pub(crate) fn plays_the_same<H: Plugin + Default, C: Plugin + Default>(
+    name: &str,
+    mut home: crate::headless::Rig<H>,
+    mut there: crate::headless::Rig<C>,
+) -> Option<String> {
+    let mut untouched = crate::headless::Rig::<C>::new(48_000.0, COMPARE_BLOCK);
+    let (mut worst, mut peak, mut moved) = (0.0f32, 0.0f32, 0.0f32);
+    let mut seed = 0x2545_f491u32;
+    // A quarter second of signal, then the tail.
+    for block in 0..(96_000 / COMPARE_BLOCK) {
+        let (mut l, mut r) = ([0.0f32; COMPARE_BLOCK], [0.0f32; COMPARE_BLOCK]);
+        for k in 0..COMPARE_BLOCK {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
+            let t = (block * COMPARE_BLOCK + k) as f32 / 48_000.0;
+            let on = if t < 0.25 { 1.0 } else { 0.0 };
+            l[k] = on * (0.3 * (std::f32::consts::TAU * 330.0 * t).sin() + 0.1 * noise);
+            r[k] = on * (0.3 * (std::f32::consts::TAU * 440.0 * t).sin() - 0.1 * noise);
+        }
+        let (hl, hr) = home.process(&l, &r);
+        let theirs: Vec<f32> = hl.iter().chain(hr).copied().collect();
+        let (ul, ur) = untouched.process(&l, &r);
+        let opened: Vec<f32> = ul.iter().chain(ur).copied().collect();
+        let (cl, cr) = there.process(&l, &r);
+        for ((a, b), o) in theirs.iter().zip(cl.iter().chain(cr)).zip(&opened) {
+            worst = worst.max((a - b).abs());
+            peak = peak.max(a.abs());
+            moved = moved.max((b - o).abs());
+        }
+    }
+    if peak < 1e-3 {
+        Some(format!("{name}: silent at home, so nothing was compared"))
+    } else if moved < 1e-3 {
+        Some(format!(
+            "{name}: plays as the plugin opens, so the load wrote nothing"
+        ))
+    } else if worst > 0.0 {
+        Some(format!(
+            "{name}: differs by {worst:.3e} against a peak of {peak:.3}"
+        ))
+    } else {
+        None
+    }
+}

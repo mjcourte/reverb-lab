@@ -63,3 +63,9 @@ The display draws one trace a tap, as deviation from the base time, which is how
 ## Output
 
 Post high-pass and post low-pass on the wet path, a dry/wet mix, and Out Gain. Out Gain is the one control no preset writes.
+
+## The Mono Delay's presets are on this menu too
+
+After this plugin's own, under a heading that names their home. One line read once is the grid at its degenerate case, the base read alone with Spread at zero, so this panel plays every one of them exactly as the Mono Delay does: `every_mono_preset_plays_the_same_in_the_multitap` loads each into both real plugins and requires the outputs to agree to the bit (ADR-0077). That holds because the two Time controls are one range, `params::taps::time_range`; the Mono Delay gave up its two seconds for it.
+
+Five of them, Slapback, Tape Echo, Bucket Brigade, Lo-Fi Digital and Dotted 8th, used to be copied into this list as well, figure for figure. A sound has one home, and those are one line read once, so they live on the Mono Delay and are offered here.

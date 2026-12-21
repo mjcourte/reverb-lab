@@ -26,7 +26,8 @@ pub(crate) use knob::{
 #[cfg(test)]
 pub(crate) use knob::KNOBS_PER_ROW;
 pub(crate) use select::{
-    choice, choice_row, dropdown, dropdown_compact, output_mode, picker, pills, preset_menu, steps,
+    choice, choice_row, dropdown, dropdown_compact, output_mode, picker, pills, preset_menu,
+    preset_menu_headed, steps,
 };
 pub(crate) use switch::toggle;
 pub(crate) use text::{secondary, tertiary};

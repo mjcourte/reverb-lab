@@ -259,13 +259,36 @@ pub(crate) fn preset_menu<T>(
     picked: Option<usize>,
     describe: impl Fn(&T) -> (&'static str, &'static str),
 ) -> Option<usize> {
+    preset_menu_headed(ui, id, width, presets, picked, describe, |_| None)
+}
+
+/// [`preset_menu`] for a front end that also offers presets from the plugins it contains
+/// (ADR-0077): `heading` names the home of each entry, `None` for the plugin's own, and a
+/// heading is drawn wherever the home changes, so the menu says where each run lives.
+pub(crate) fn preset_menu_headed<T>(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    presets: &[T],
+    picked: Option<usize>,
+    describe: impl Fn(&T) -> (&'static str, &'static str),
+    heading: impl Fn(&T) -> Option<&'static str>,
+) -> Option<usize> {
     let mut clicked = None;
     ui.label("Presets");
     egui::ComboBox::from_id_salt(id)
         .selected_text(picked.map_or("", |i| describe(&presets[i]).0))
         .width(width)
         .show_ui(ui, |ui| {
+            let mut home = None;
             for (i, preset) in presets.iter().enumerate() {
+                if heading(preset) != home {
+                    home = heading(preset);
+                    if let Some(name) = home {
+                        ui.separator();
+                        ui.label(secondary(ui, name));
+                    }
+                }
                 let (name, note) = describe(preset);
                 if ui
                     .selectable_label(picked == Some(i), name)

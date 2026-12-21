@@ -408,7 +408,9 @@ impl FrontEnd {
             }
             FrontEnd::Mega => {
                 out.extend(param_text(&crate::front::mega::MegaParams::default()));
-                for preset in crate::front::mega::PRESETS {
+                for o in crate::front::mega::OFFERED.iter() {
+                    let preset = o.preset;
+                    out.extend(o.heading.map(str::to_string));
                     out.push(preset.name.to_string());
                     out.push(preset.note.to_string());
                 }
@@ -424,7 +426,9 @@ impl FrontEnd {
                 out.extend(param_text(
                     &crate::front::multitap::MultitapParams::default(),
                 ));
-                for preset in crate::front::multitap::PRESETS {
+                for o in crate::front::multitap::OFFERED.iter() {
+                    let preset = o.preset;
+                    out.extend(o.heading.map(str::to_string));
                     out.push(preset.name.to_string());
                     out.push(preset.note.to_string());
                 }

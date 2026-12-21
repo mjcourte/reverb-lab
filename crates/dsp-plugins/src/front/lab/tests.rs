@@ -4,7 +4,7 @@ use nice_plug::prelude::*;
 
 use super::*;
 use crate::headless::Rig;
-use crate::presets::Recorder;
+use crate::presets::{loaded, plays_the_same, Recorder};
 use crate::LabParams;
 
 /// The Lab offers its own presets, then the Reverb's, then the Mega's, and neither of
@@ -49,67 +49,6 @@ fn core_offered() -> Vec<presets::Preset> {
     list
 }
 
-/// Two seconds of one burst through a preset's home and through the Lab, and what is wrong.
-///
-/// The condition for a promotion (ADR-0077): the preset is loaded into both real plugins
-/// through their own writers, the same signal is played through both, and the outputs
-/// have to agree to the bit, tail included. The Lab as it opens plays beside them, so a
-/// load that wrote nothing cannot pass as a match.
-fn against_the_lab<H: Plugin + Default>(
-    name: &str,
-    mut home: Rig<H>,
-    mut lab: Rig<BitShopLab>,
-) -> Option<String> {
-    let mut untouched = Rig::<BitShopLab>::new(48_000.0, COMPARE_BLOCK);
-    let (mut worst, mut peak, mut moved) = (0.0f32, 0.0f32, 0.0f32);
-    let mut seed = 0x2545_f491u32;
-    // A quarter second of signal, then the tail.
-    for block in 0..(96_000 / COMPARE_BLOCK) {
-        let (mut l, mut r) = ([0.0f32; COMPARE_BLOCK], [0.0f32; COMPARE_BLOCK]);
-        for k in 0..COMPARE_BLOCK {
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let noise = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
-            let t = (block * COMPARE_BLOCK + k) as f32 / 48_000.0;
-            let on = if t < 0.25 { 1.0 } else { 0.0 };
-            l[k] = on * (0.3 * (std::f32::consts::TAU * 330.0 * t).sin() + 0.1 * noise);
-            r[k] = on * (0.3 * (std::f32::consts::TAU * 440.0 * t).sin() - 0.1 * noise);
-        }
-        let (hl, hr) = home.process(&l, &r);
-        let theirs: Vec<f32> = hl.iter().chain(hr).copied().collect();
-        let (ul, ur) = untouched.process(&l, &r);
-        let opened: Vec<f32> = ul.iter().chain(ur).copied().collect();
-        let (ll, lr) = lab.process(&l, &r);
-        for ((a, b), o) in theirs.iter().zip(ll.iter().chain(lr)).zip(&opened) {
-            worst = worst.max((a - b).abs());
-            peak = peak.max(a.abs());
-            moved = moved.max((b - o).abs());
-        }
-    }
-    if peak < 1e-3 {
-        Some(format!("{name}: silent at home, so nothing was compared"))
-    } else if moved < 1e-3 {
-        Some(format!(
-            "{name}: plays as the Lab opens, so the load wrote nothing"
-        ))
-    } else if worst > 0.0 {
-        Some(format!(
-            "{name}: differs by {worst:.3e} against a peak of {peak:.3}"
-        ))
-    } else {
-        None
-    }
-}
-
-const COMPARE_BLOCK: usize = 256;
-
-/// A rig of `P` with a preset loaded through `load` and every smoother arrived.
-fn loaded<P: Plugin + Default>(load: impl FnOnce(&mut P, &ParamSetter)) -> Rig<P> {
-    let mut rig = Rig::<P>::new(48_000.0, COMPARE_BLOCK);
-    load(rig.plugin(), &ParamSetter::new(&Recorder::default()));
-    rig.arrive();
-    rig
-}
-
 /// Every Reverb preset plays in the Lab exactly as it plays in the Reverb.
 ///
 /// The Reverb holds the groups it hides at the values the Lab is written to, which is
@@ -123,7 +62,7 @@ fn every_reverb_preset_plays_the_same_in_the_lab() {
             let home =
                 loaded(|h: &mut BitShopReverb, s| reverb::presets::apply(preset, &h.params, s));
             let lab = loaded(|l: &mut BitShopLab, s| presets::apply(preset, &l.params, s));
-            against_the_lab(preset.name, home, lab)
+            plays_the_same(preset.name, home, lab)
         })
         .collect();
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
@@ -141,7 +80,7 @@ fn every_mega_preset_plays_the_same_in_the_lab() {
         .filter_map(|preset| {
             let home = loaded(|h: &mut BitShopMega, s| preset.apply(&h.params, s));
             let lab = loaded(|l: &mut BitShopLab, s| presets::apply_mega(preset, &l.params, s));
-            against_the_lab(preset.name, home, lab)
+            plays_the_same(preset.name, home, lab)
         })
         .collect();
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));

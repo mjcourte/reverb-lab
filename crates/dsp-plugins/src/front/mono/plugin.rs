@@ -19,7 +19,8 @@ use std::sync::Arc;
 pub(super) const TITLE: &str = "BitShop Mono Delay";
 
 pub struct BitShopMono {
-    params: Arc<MonoParams>,
+    /// Crate-visible for the reason the Lab's is: a preset loaded into the running plugin.
+    pub(crate) params: Arc<MonoParams>,
     fault: Fault,
     balance: Balance,
     delay: StereoDelay,

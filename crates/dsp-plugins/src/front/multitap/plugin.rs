@@ -20,7 +20,8 @@ use std::sync::Arc;
 pub(super) const TITLE: &str = "BitShop Multitap Delay";
 
 pub struct BitShopMultitap {
-    params: Arc<MultitapParams>,
+    /// Crate-visible for the reason the Lab's is: a preset loaded into the running plugin.
+    pub(crate) params: Arc<MultitapParams>,
     fault: Fault,
     balance: Balance,
     delay: StereoDelay,
