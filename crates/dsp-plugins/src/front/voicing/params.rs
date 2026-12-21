@@ -1,5 +1,5 @@
-//! The controls: four intervals, each a pitch and a level, the source's own level, and a
-//! trim.
+//! The controls: four intervals, each a pitch, a level and a pan, what the voices hear,
+//! the source's own level, and a trim.
 //!
 //! No detector controls. The detector's thresholds and hold are measured defaults in
 //! `dsp-core/src/dynamics/resonance/README.md`, and a demo that exposed them would be
@@ -8,6 +8,7 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::{output_gain_param, GAIN_SMOOTH_MS};
+use crate::units::InputMode;
 use dsp_core::MAX_INTERVALS;
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -28,6 +29,12 @@ pub struct VoicingParams {
     pub third: IntervalParams,
     #[nested(id_prefix = "vc4", group = "Interval 4")]
     pub fourth: IntervalParams,
+
+    /// What the voices hear. In Mono each starts from the centre; in Stereo each starts
+    /// from where its own partial sits in the input. The source is never summed: as in the
+    /// Delay, this is a choice about what is added and not about what was already there.
+    #[id = "input"]
+    pub input: EnumParam<InputMode>,
 
     /// The input as it arrived. A level and not a Mix, because the voices are added to the
     /// source rather than traded against it, and at zero the plugin plays the voices alone.
@@ -50,7 +57,7 @@ impl VoicingParams {
     }
 }
 
-/// One interval: how far from each partial, and how loud against it.
+/// One interval: how far from each partial, how loud against it, and where.
 #[derive(Params)]
 pub struct IntervalParams {
     #[id = "st"]
@@ -59,10 +66,14 @@ pub struct IntervalParams {
     /// partial at the level it was read. Zero is off.
     #[id = "lvl"]
     pub level: FloatParam,
+    /// From where its partial sits, a quarter turn either way, so from the centre the ends
+    /// are hard left and hard right.
+    #[id = "pan"]
+    pub pan: FloatParam,
 }
 
 impl IntervalParams {
-    fn new(n: usize, semitones: f32, level: f32) -> Self {
+    fn new(n: usize, semitones: f32, level: f32, pan: f32) -> Self {
         Self {
             semitones: FloatParam::new(
                 format!("Interval {n}"),
@@ -86,11 +97,21 @@ impl IntervalParams {
             .with_unit(" %")
             .with_value_to_string(formatters::v2s_f32_percentage(0))
             .with_string_to_value(formatters::s2v_f32_percentage()),
+            pan: FloatParam::new(
+                format!("Interval {n} Pan"),
+                pan,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
         }
     }
 
     /// What [`dsp_core::Resynth::set_intervals`] takes for this row: semitones, and a
-    /// linear gain. No smoother here, because the component glides every gain itself.
+    /// linear gain. No smoother here, or on the pan, because the component glides every
+    /// gain itself.
     pub fn resolve(&self) -> (f32, f32) {
         (self.semitones.value(), self.level.value())
     }
@@ -103,10 +124,11 @@ impl Default for VoicingParams {
 
             // An octave up at half, and the rest silent with somewhere useful to be
             // raised from: a fifth over that, a unison, and an octave down.
-            first: IntervalParams::new(1, 12.0, 0.5),
-            second: IntervalParams::new(2, 19.0, 0.0),
-            third: IntervalParams::new(3, 0.0, 0.0),
-            fourth: IntervalParams::new(4, -12.0, 0.0),
+            first: IntervalParams::new(1, 12.0, 0.5, 0.0),
+            second: IntervalParams::new(2, 19.0, 0.0, 0.0),
+            third: IntervalParams::new(3, 0.0, 0.0, 0.0),
+            fourth: IntervalParams::new(4, -12.0, 0.0, 0.0),
+            input: EnumParam::new("Input", InputMode::Mono),
 
             source: FloatParam::new("Source", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))

@@ -4,6 +4,7 @@ use super::panel::{create, VoicingApp};
 use super::params::VoicingParams;
 use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
+use crate::units::InputMode;
 use crate::VENDOR_NAME;
 use dsp_core::{
     Analysis, DenormalGuard, Partials, ResonanceDetector, Resynth, Sensitivity, Voiced,
@@ -35,7 +36,7 @@ pub struct BitShopVoicing {
     detector: ResonanceDetector,
     partials: Partials,
     resynth: Resynth,
-    voices: [f32; STRIDE],
+    voices: ([f32; STRIDE], [f32; STRIDE]),
 }
 
 impl Default for BitShopVoicing {
@@ -49,7 +50,7 @@ impl Default for BitShopVoicing {
             detector: ResonanceDetector::new(Analysis::default(), Sensitivity::default(), rate),
             partials: Partials::new(rate),
             resynth: Resynth::new(rate),
-            voices: [0.0; STRIDE],
+            voices: ([0.0; STRIDE], [0.0; STRIDE]),
         }
     }
 }
@@ -135,6 +136,8 @@ impl Contained for BitShopVoicing {
         // All four every time, the silent ones included: the component glides a gain to
         // zero, and dropping a row from the list would cut it instead.
         self.resynth.set_intervals(&intervals);
+        self.resynth.set_pans(&p.intervals().map(|i| i.pan.value()));
+        let stereo = p.input.value() == InputMode::Stereo;
 
         let n = buffer.samples();
         let channels = buffer.as_slice();
@@ -156,15 +159,19 @@ impl Contained for BitShopVoicing {
                     hz: q.hz,
                     level_db: q.level_db,
                 }));
-            let voices = &mut self.voices[..m];
-            self.resynth.process(voices);
+            // One detector on the sum either way. In Stereo each voice also reads where its
+            // own partial sits in the two sides, which is a few multiplies a voice and not a
+            // second analysis.
+            let (vl, vr) = (&mut self.voices.0[..m], &mut self.voices.1[..m]);
+            let image = stereo.then_some((&*l, &*r));
+            self.resynth.process_stereo(image, vl, vr);
 
-            // The voices are one sum, placed in the centre. The source keeps its own image.
+            // The source keeps its own image whatever the voices hear.
             for k in 0..m {
                 let source = p.source.smoothed.next();
                 let gain = p.output_gain.smoothed.next();
-                l[k] = (source * l[k] + voices[k]) * gain;
-                r[k] = (source * r[k] + voices[k]) * gain;
+                l[k] = (source * l[k] + vl[k]) * gain;
+                r[k] = (source * r[k] + vr[k]) * gain;
             }
         }
 
