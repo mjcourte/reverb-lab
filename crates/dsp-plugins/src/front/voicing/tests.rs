@@ -12,12 +12,12 @@ const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
 
 /// Four intervals of three controls each, what the voices hear, the rooms they are heard
-/// through, the source's level and a trim, and nothing else.
+/// through, and the send's two levels, and nothing else.
 ///
 /// The detector's own dials are deliberately not here (`params.rs` says why), so one
 /// arriving later has to answer for itself in this list before it reaches the panel.
 #[test]
-fn the_voicing_front_end_owns_four_intervals_an_input_a_source_and_a_trim() {
+fn the_voicing_front_end_owns_four_intervals_an_input_its_rooms_and_two_levels() {
     let params = VoicingParams::default();
     let mut got: Vec<String> = params
         .param_map()
@@ -33,7 +33,7 @@ fn the_voicing_front_end_owns_four_intervals_an_input_a_source_and_a_trim() {
                 format!("vc{n}_pan"),
             ]
         })
-        .chain(["input", "vcdecay", "vcdamp", "vcsrc", "outgain"].map(String::from))
+        .chain(["input", "vcdecay", "vcdamp", "vcmix", "outgain"].map(String::from))
         .collect();
     expected.sort_unstable();
     assert_eq!(got, expected, "the voicing front end's parameters");
@@ -82,31 +82,44 @@ fn level_at(x: &[f32], hz: f32) -> f32 {
     (2.0 * (re * re + im * im).sqrt() / x.len() as f64) as f32
 }
 
-/// With every interval at zero, what leaves is what arrived, to the sample.
+/// With Mix at nothing, what leaves is what arrived, to the sample.
 ///
-/// The voices are added and never traded against the source, so a plugin with nothing to
-/// add has to be a wire. Anything else here would be the analysis leaking into the path it
-/// only listens to.
+/// Anything else would be the analysis or the rooms leaking into the path they are kept
+/// beside.
 #[test]
-fn with_every_interval_off_it_is_a_wire() {
-    let off: Vec<(String, f32)> = (1..=4).map(|n| (format!("vc{n}_lvl"), 0.0)).collect();
-    let set: Vec<(&str, f32)> = off.iter().map(|(id, v)| (id.as_str(), *v)).collect();
-    let (input, output) = played(440.0, 1.0, &set);
+fn at_no_mix_it_is_a_wire() {
+    let (input, output) = played(440.0, 1.0, &[("vcmix", 0.0)]);
     assert_eq!(input, output);
+}
+
+/// With every interval at zero, what leaves is the input at its share of the mix, to the
+/// sample: the rooms hear nothing, so they add nothing.
+#[test]
+fn with_every_interval_off_only_the_dry_is_heard() {
+    let mut set: Vec<(String, f32)> = (1..=4).map(|n| (format!("vc{n}_lvl"), 0.0)).collect();
+    set.push(("vcmix".to_string(), 0.25));
+    let set: Vec<(&str, f32)> = set.iter().map(|(id, v)| (id.as_str(), *v)).collect();
+    let (input, output) = played(440.0, 1.0, &set);
+    // The mix is smoothed, so it is judged once it has arrived.
+    let settled = input.len() / 2;
+    for (x, y) in input[settled..].iter().zip(&output[settled..]) {
+        assert_eq!(*y, x * 0.75);
+    }
 }
 
 /// An octave up, alone, puts its energy an octave up and leaves the note it came from.
 ///
-/// Measured over the second half, once the detector has committed to the tone. The source
-/// is off, so anything at the fundamental is the voices playing the wrong pitch. Judged
-/// against the input, 0.3, rather than the octave: the rooms ring a held note at a level
-/// that depends on its pitch, and their modulation leaves a trace of everything 65 dB down.
+/// Measured over the second half, once the detector has committed to the tone. Mix is at
+/// full, so the input is gone and anything at the fundamental is the voices playing the
+/// wrong pitch. Judged against the input, 0.3, rather than the octave: the rooms ring a
+/// held note at a level that depends on its pitch, and their modulation leaves a trace of
+/// everything 65 dB down.
 #[test]
 fn an_octave_up_sounds_an_octave_up() {
     let (_, output) = played(
         440.0,
         1.0,
-        &[("vcsrc", 0.0), ("vc1_st", 12.0), ("vc1_lvl", 1.0)],
+        &[("vcmix", 1.0), ("vc1_st", 12.0), ("vc1_lvl", 1.0)],
     );
     let settled = &output[output.len() / 2..];
     let octave = level_at(settled, 880.0);
@@ -129,7 +142,7 @@ fn the_voices_are_heard_only_through_the_rooms() {
     let after = |decay: f32| {
         let mut rig = Rig::<BitShopVoicing>::new(RATE, BLOCK);
         for (id, plain) in [
-            ("vcsrc", 0.0),
+            ("vcmix", 1.0),
             ("vc1_st", 12.0),
             ("vc1_lvl", 1.0),
             ("vcdecay", decay),
@@ -161,10 +174,10 @@ fn the_voices_are_heard_only_through_the_rooms() {
 }
 
 /// The octave of a note played on the left alone, through `set`, as (left, right) levels
-/// over the second half, with the source off so only the voices are measured.
+/// over the second half, all wet so only the voices are measured.
 fn octave_of_a_note_on_the_left(set: &[(&str, f32)]) -> (f32, f32) {
     let mut rig = Rig::<BitShopVoicing>::new(RATE, BLOCK);
-    for (id, plain) in [("vcsrc", 0.0), ("vc1_st", 12.0), ("vc1_lvl", 1.0)]
+    for (id, plain) in [("vcmix", 1.0), ("vc1_st", 12.0), ("vc1_lvl", 1.0)]
         .iter()
         .chain(set)
     {
@@ -211,26 +224,54 @@ fn the_input_decides_whether_a_voice_follows_its_note_across_the_image() {
     assert!(r < 0.2 * l, "Stereo voiced it at {l} and {r}");
 }
 
-/// The source is a level of its own: at zero the input is gone and the voices remain.
+/// Mix trades the input against the rooms: halfway, each is heard at half of what it is
+/// alone.
 #[test]
-fn the_source_level_takes_the_input_away_and_leaves_the_voices() {
-    let (_, with) = played(440.0, 1.0, &[("vc1_st", 12.0), ("vc1_lvl", 1.0)]);
-    let (_, without) = played(
-        440.0,
-        1.0,
-        &[("vcsrc", 0.0), ("vc1_st", 12.0), ("vc1_lvl", 1.0)],
-    );
-    let half = with.len() / 2;
-    assert!(level_at(&with[half..], 440.0) > 0.25);
-    assert!(level_at(&without[half..], 440.0) < 0.01);
-    let (a, b) = (
-        level_at(&with[half..], 880.0),
-        level_at(&without[half..], 880.0),
+fn mix_trades_the_input_against_the_voices() {
+    let at = |mix: f32| {
+        let (_, out) = played(
+            440.0,
+            1.0,
+            &[("vcmix", mix), ("vc1_st", 12.0), ("vc1_lvl", 1.0)],
+        );
+        let half = out.len() / 2;
+        (level_at(&out[half..], 440.0), level_at(&out[half..], 880.0))
+    };
+    let ((dry, _), (_, wet), (dry_half, wet_half)) = (at(0.0), at(1.0), at(0.5));
+    assert!(
+        (dry_half / dry - 0.5).abs() < 0.02,
+        "the note at {dry_half} halfway against {dry} dry"
     );
     assert!(
-        (a - b).abs() < 0.01,
-        "the octave is {a} with the source and {b} without"
+        (wet_half / wet - 0.5).abs() < 0.02,
+        "the octave at {wet_half} halfway against {wet} wet"
     );
+}
+
+/// On a send the levels are the send's: a preset neither writes Mix nor loses its name for
+/// leaving it where the send put it.
+#[test]
+fn in_send_a_preset_leaves_mix_and_gain_alone() {
+    let p = VoicingParams::default();
+    let send = crate::params::SendTargets {
+        mix: Some(&p.mix),
+        gain: &p.output_gain,
+        dry: None,
+    };
+    for preset in PRESETS {
+        let written =
+            crate::presets::sent_and_written(&p.output_mode, &send, |s| preset.apply(&p, s));
+        assert!(
+            written.is_empty(),
+            "{} wrote {written:?} on a send",
+            preset.name
+        );
+        assert!(
+            preset.still_applies(&p),
+            "{} lost its name on a send",
+            preset.name
+        );
+    }
 }
 
 /// Every preset sits inside the ranges the panel offers.
@@ -257,7 +298,7 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
         for (param, v) in [
             (&p.decay, preset.decay),
             (&p.damping, preset.damping),
-            (&p.source, preset.source),
+            (&p.mix, preset.mix),
         ] {
             assert!(inside(param, v), "{}: {} at {v}", preset.name, param.name());
         }

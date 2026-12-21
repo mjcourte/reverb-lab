@@ -16,13 +16,13 @@ pub struct Preset {
     /// The rooms the voices are heard through.
     pub decay: f32,
     pub damping: f32,
-    pub source: f32,
+    pub mix: f32,
 }
 
 impl Preset {
-    /// Write this out over the controls. Out Gain is left alone: it is where the player
-    /// set their level and no preset here is about loudness. Input is left alone too: it
-    /// says whether the source is stereo, which the player knows and a preset cannot.
+    /// Write this out over the controls. Out Gain is left alone, and on a send so is Mix,
+    /// as on the reverbs. Input is left alone too: it says whether the source is stereo,
+    /// which the player knows and a preset cannot.
     pub fn apply(&self, p: &VoicingParams, setter: &ParamSetter) {
         let set = |param: &FloatParam, v: f32| {
             setter.begin_set_parameter(param);
@@ -36,7 +36,9 @@ impl Preset {
         }
         set(&p.decay, self.decay);
         set(&p.damping, self.damping);
-        set(&p.source, self.source);
+        if !p.output_mode.is_send() {
+            set(&p.mix, self.mix);
+        }
     }
 
     /// Whether the controls still stand where this put them.
@@ -52,7 +54,7 @@ impl Preset {
             })
             && same(p.decay.value(), self.decay)
             && same(p.damping.value(), self.damping)
-            && same(p.source.value(), self.source)
+            && (p.output_mode.is_send() || same(p.mix.value(), self.mix))
     }
 }
 
@@ -73,7 +75,7 @@ pub const PRESETS: &[Preset] = &[
         intervals: [(12.0, 0.5, 0.0), OFF[1], OFF[2], OFF[3]],
         decay: 3.0,
         damping: 8_000.0,
-        source: 1.0,
+        mix: 0.35,
     },
     Preset {
         name: "Fifth and Octave",
@@ -82,7 +84,7 @@ pub const PRESETS: &[Preset] = &[
         intervals: [(7.0, 0.35, -0.4), (12.0, 0.35, 0.4), OFF[2], OFF[3]],
         decay: 4.0,
         damping: 7_000.0,
-        source: 1.0,
+        mix: 0.35,
     },
     Preset {
         name: "Sub",
@@ -91,7 +93,7 @@ pub const PRESETS: &[Preset] = &[
         intervals: [OFF[0], OFF[1], OFF[2], (-12.0, 0.6, 0.0)],
         decay: 2.5,
         damping: 5_000.0,
-        source: 1.0,
+        mix: 0.35,
     },
     Preset {
         name: "Major",
@@ -101,7 +103,7 @@ pub const PRESETS: &[Preset] = &[
         intervals: [(4.0, 0.3, -0.6), (7.0, 0.3, 0.6), (12.0, 0.3, 0.0), OFF[3]],
         decay: 3.0,
         damping: 9_000.0,
-        source: 1.0,
+        mix: 0.35,
     },
     Preset {
         name: "Octaves Apart",
@@ -110,7 +112,7 @@ pub const PRESETS: &[Preset] = &[
         intervals: [(12.0, 0.4, -1.0), OFF[1], OFF[2], (-12.0, 0.4, 1.0)],
         decay: 5.0,
         damping: 8_000.0,
-        source: 1.0,
+        mix: 0.35,
     },
     Preset {
         name: "Voices Only",
@@ -120,6 +122,6 @@ pub const PRESETS: &[Preset] = &[
         intervals: [OFF[0], OFF[1], (0.0, 1.0, 0.0), OFF[3]],
         decay: 0.3,
         damping: 20_000.0,
-        source: 0.0,
+        mix: 1.0,
     },
 ];

@@ -4,10 +4,11 @@ use super::params::{IntervalParams, VoicingParams};
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_row, knobs, meter, picker, preset_menu, quad, section_row, title,
-    user_bank_row, MeterOrigin, QuadDial, QuadFit, Tint, UserBank, PRESET_MENU_NARROW,
+    chrome, knob, knob_row, knobs, meter, output_mode, picker, preset_menu, quad, section_row,
+    title, user_bank_row, MeterOrigin, QuadDial, QuadFit, Tint, UserBank, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
+use crate::params::SendTargets;
 use dsp_core::MAX_INTERVALS;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -98,8 +99,19 @@ pub fn panel(
     chrome(ui, "bitshop-voicing", MIN_SIZE, |ui| {
         title(ui, TITLE, |ui| {
             preset_row(ui, p, setter, preset);
-            user_bank_row(ui, bank, &[p as &dyn Params], &[], &[], setter);
+            let send = SendTargets {
+                mix: Some(&p.mix),
+                gain: &p.output_gain,
+                dry: None,
+            };
+            let locked = if p.output_mode.is_send() {
+                send.ptrs()
+            } else {
+                Vec::new()
+            };
+            user_bank_row(ui, bank, &[p as &dyn Params], &[], &locked, setter);
             picker(ui, "Input", &p.input, setter);
+            output_mode(ui, &p.output_mode, &send, setter);
         });
 
         section_row(ui, "voicing-top", |row| {
@@ -139,7 +151,7 @@ pub fn panel(
 
             row.compact("Output", |ui| {
                 knob_row(ui, |ui| {
-                    knob(ui, "Source", &p.source, setter);
+                    knob(ui, "Mix", &p.mix, setter);
                     knob(ui, "Out Gain", &p.output_gain, setter);
                     // The source and wherever the pans and the image put the voices.
                     meter(

@@ -1,6 +1,5 @@
 //! The controls: four intervals, each a pitch, a level and a pan, what the voices hear,
-//! the decay and damping of the network they are heard through, the source's own level,
-//! and a trim.
+//! the decay and damping of the rooms they are heard through, and the send's two levels.
 //!
 //! No detector controls. The detector's thresholds and hold are measured defaults in
 //! `dsp-core/src/dynamics/resonance/README.md`, and a demo that exposed them would be
@@ -9,7 +8,7 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::{
-    network_damping_param, network_decay_param, output_gain_param, GAIN_SMOOTH_MS,
+    network_damping_param, network_decay_param, output_gain_param, OutputMode, GAIN_SMOOTH_MS,
 };
 use crate::units::InputMode;
 use dsp_core::MAX_INTERVALS;
@@ -47,10 +46,11 @@ pub struct VoicingParams {
     #[id = "vcdamp"]
     pub damping: FloatParam,
 
-    /// The input as it arrived. A level and not a Mix, because the voices are added to the
-    /// source rather than traded against it, and at zero the plugin plays the voices alone.
-    #[id = "vcsrc"]
-    pub source: FloatParam,
+    /// The rooms against the input, as on the reverbs: the voices are heard only through
+    /// the rooms, so the rooms are the wet and the input is the dry. At zero the plugin is
+    /// a wire, and at full the voices are heard alone.
+    #[id = "vcmix"]
+    pub mix: FloatParam,
 
     #[id = "outgain"]
     pub output_gain: FloatParam,
@@ -58,6 +58,10 @@ pub struct VoicingParams {
     /// What the audio thread is seeing, for the balance bar. Not a parameter:
     /// `crate::meters` says why a reading does not travel as one.
     pub meters: Arc<Meters>,
+
+    /// Insert or Send: `crate::params::OutputMode`.
+    #[nested]
+    pub output_mode: OutputMode,
 }
 
 impl VoicingParams {
@@ -143,7 +147,8 @@ impl Default for VoicingParams {
             decay: network_decay_param(),
             damping: network_damping_param(),
 
-            source: FloatParam::new("Source", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+            // The Cascade's and the Reverb's own default, so the three sit alike on insert.
+            mix: FloatParam::new("Mix", 0.35, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(0))
@@ -151,6 +156,7 @@ impl Default for VoicingParams {
 
             output_gain: output_gain_param("Out Gain"),
             meters: Arc::new(Meters::new()),
+            output_mode: OutputMode::default(),
         }
     }
 }
