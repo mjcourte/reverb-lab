@@ -112,6 +112,8 @@ Three things follow from the knob being small, and each is a rule rather than a 
 
 **A target is named once.** Six knobs reading Delay Depth, Delay Rate, Reverb Depth, Reverb Rate, Matrix Depth and Matrix Rate repeat the target three times and the quantity twice, and at 78 points it is the repeated half that survives truncation. Captioned, they read Depth and Rate under a heading that says what they modulate. A caption costs a line and saves more, because a group wraps as a unit: three pairs fit two per row where six loose knobs wrapped four-and-two.
 
+**A set of choices is never a knob.** A knob spreads its values over the whole travel, so six intervals sit a fifth of a turn apart, and turning one sticks and then jumps; the Cascade's Interval was that knob, and is pills now. `DialParam` has no blanket impl for `EnumParam`, so a knob on an enum does not compile. The one exception is `TempoDivision`, and only as the synced half of `knob_switched`: there the dial reads milliseconds or a division as Sync says, as a delay's time knob does on hardware, and a cell that changed widget with Sync would move under the pointer.
+
 ### A control is one cell, and each dial in it is a voice
 
 A tap grid is a cell per control, each holding a dial per tap. The four dials are one range, so the cell names the control once, the tint says which tap each arc belongs to, the scale is drawn once because the four agree on their ends, and the readout names the dial it is reporting. A knob each costs a row each, and a cell each costs one row: the Multitap opens at 982 by 651 where it stood at 932 by 1079, and the Mega at 1032 by 879 where it stood at 1428 by 1181, two engines being two of everything saved.

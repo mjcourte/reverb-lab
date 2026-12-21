@@ -154,8 +154,12 @@ impl DialParam for FloatParam {
             .flatten()
     }
 }
-
-impl<T: Enum + PartialEq> DialParam for EnumParam<T> {}
+/// A note division, which is the one set of choices a knob turns, and only as the synced
+/// half of a time knob (`knob_switched`): the same dial reads milliseconds or a division,
+/// as a delay's time knob does on hardware. Every other enum is a row of pills (`choice`),
+/// because a knob spreads a few values over its whole travel and turning one sticks.
+/// With no blanket impl, a knob on any other enum does not compile.
+impl DialParam for EnumParam<crate::units::TempoDivision> {}
 
 /// A run of knobs, flowing into as many rows as they need.
 ///
