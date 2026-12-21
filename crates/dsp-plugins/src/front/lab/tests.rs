@@ -536,3 +536,59 @@ fn an_insert_plays_its_own_controls_and_only_when_fed() {
     assert!(cents(1.0) > 0.1, "V1 Cents");
     assert_eq!(cents(0.0), 0.0, "unfed voices are heard");
 }
+
+/// A tab is lit while its stage is heard: reached from the input and passed on to the
+/// output, directly or through stages that are themselves heard.
+#[test]
+fn a_tab_is_lit_while_its_stage_is_in_the_path() {
+    use crate::editor::stages_in_path;
+    let p = LabParams::default();
+    let recorder = Recorder::default();
+    let s = ParamSetter::new(&recorder);
+    let set = |param: &FloatParam, v: f32| {
+        s.begin_set_parameter(param);
+        s.set_parameter(param, v);
+        s.end_set_parameter(param);
+    };
+    // Pitch, Early, Late, Trem. The default feeds the input to Early and Late, and only
+    // Late on to the output.
+    assert_eq!(stages_in_path(&p), [false, false, true, false]);
+    // Early is fed already, and heard once its level is up.
+    set(&p.early_mix.delay_level, 1.0);
+    assert_eq!(stages_in_path(&p), [false, true, true, false]);
+    // Pitch fed and passed on nowhere is silent,
+    set(&p.feeds.input_to_pitch, 1.0);
+    assert_eq!(stages_in_path(&p), [false, true, true, false]);
+    // and heard once it reaches a stage that is.
+    set(&p.feeds.pitch_to_delay, 1.0);
+    assert_eq!(stages_in_path(&p), [true, true, true, false]);
+    // Trem passed on and fed nothing is silent too, until a heard stage feeds it.
+    set(&p.feeds.trem_level, 1.0);
+    assert_eq!(stages_in_path(&p), [true, true, true, false]);
+    set(&p.feeds.late_to_trem, 1.0);
+    assert_eq!(stages_in_path(&p), [true, true, true, true]);
+}
+
+/// The open tab comes back with the session, is no parameter the host could automate, and
+/// a saved tab this build does not have opens the first.
+#[test]
+fn the_open_tab_is_saved_with_the_session_and_is_not_a_parameter() {
+    use crate::editor::LabTab;
+    use std::sync::atomic::Ordering;
+    let p = LabParams::default();
+    p.tab.store(LabTab::Late as u32, Ordering::Relaxed);
+    let saved = p.serialize_fields();
+    assert!(saved.contains_key("labtab"), "the tab is not saved");
+
+    let q = LabParams::default();
+    q.deserialize_fields(&saved);
+    assert_eq!(q.tab.load(Ordering::Relaxed), LabTab::Late as u32);
+    assert!(
+        !q.param_map().iter().any(|(id, ..)| id == "labtab"),
+        "the tab is a parameter"
+    );
+    assert_eq!(
+        LabTab::from_index(LabTab::ALL.len() as u32),
+        LabTab::Routing
+    );
+}

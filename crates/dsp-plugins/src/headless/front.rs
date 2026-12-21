@@ -392,20 +392,43 @@ impl FrontEnd {
 
     /// This front end's panel as a PNG, at `size` in points, one pixel per point.
     pub fn render_png(self, size: (u32, u32)) -> Result<(u32, u32, Vec<u8>), String> {
-        let (width, height) = size;
-        let (ctx, output, _) = self.frame((width as f32, height as f32));
-        let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
-        let rgba = raster::rasterise(width, height, &primitives, &output.textures_delta);
-
-        // The delta has been consumed into the picture, so say so: epaint panics on a
-        // dropped delta it believes was never applied.
-        let mut textures = output.textures_delta;
-        textures.clear();
-
-        let png = raster::encode_png(width, height, &rgba).map_err(|e| e.to_string())?;
-        Ok((width, height, png))
+        let (ctx, output, _) = self.frame((size.0 as f32, size.1 as f32));
+        picture(&ctx, output, size)
     }
+}
 
+/// One of the Lab's tabs as a PNG, as `FrontEnd::render_png` draws the one it opens on.
+pub fn render_lab_tab_png(
+    tab: crate::editor::LabTab,
+    size: (u32, u32),
+) -> Result<(u32, u32, Vec<u8>), String> {
+    let params = crate::LabParams::default();
+    params
+        .tab
+        .store(tab as u32, std::sync::atomic::Ordering::Relaxed);
+    let (ctx, output, _) = super::lab::frame(&params, (size.0 as f32, size.1 as f32));
+    picture(&ctx, output, size)
+}
+
+/// A frame rasterised and encoded.
+fn picture(
+    ctx: &egui::Context,
+    output: egui::FullOutput,
+    (width, height): (u32, u32),
+) -> Result<(u32, u32, Vec<u8>), String> {
+    let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
+    let rgba = raster::rasterise(width, height, &primitives, &output.textures_delta);
+
+    // The delta has been consumed into the picture, so say so: epaint panics on a
+    // dropped delta it believes was never applied.
+    let mut textures = output.textures_delta;
+    textures.clear();
+
+    let png = raster::encode_png(width, height, &rgba).map_err(|e| e.to_string())?;
+    Ok((width, height, png))
+}
+
+impl FrontEnd {
     /// Every string this front end's panel can draw, harvested the same way the Lab's is:
     /// from its parameters and from the string literals in its own source.
     pub fn drawable_text(self) -> Vec<String> {

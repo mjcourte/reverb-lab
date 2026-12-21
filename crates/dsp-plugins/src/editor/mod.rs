@@ -44,12 +44,14 @@ mod userbank;
 mod widgets;
 
 pub(crate) use lab::MIN_SIZE as LAB_MIN_SIZE;
-pub use lab::{create, default_state, LabApp};
+pub use lab::{create, default_state, LabApp, LabTab};
 pub use userbank::UserBank;
 
 pub(crate) use bands::{band_meters, BandMeters};
 pub(crate) use chrome::{chrome, measuring, section, title, while_measuring};
 pub(crate) use diagram::{delay_line, Axis, Diagram, Line, Mark};
+#[cfg(test)]
+pub(crate) use lab::stages_in_path;
 pub(crate) use lab::{late_lfo, layout};
 pub(crate) use layout::{centred, section_row};
 pub(crate) use layout::{grid_row, knob_grid, Edge, Grid};

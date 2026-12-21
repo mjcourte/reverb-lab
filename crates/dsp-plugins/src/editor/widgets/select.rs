@@ -325,6 +325,36 @@ fn value_of(index: usize, lo: i32) -> i32 {
     lo + index as i32
 }
 
+/// A row of tabs, reporting which was clicked.
+///
+/// Each is a pill, so a tab reads as one choice of a set like any other here. A tab whose
+/// second value is `Some(true)` carries a dot under it in the accent: what it opens onto is
+/// working while it is shut. `None` is a tab that has no such state to say.
+pub(crate) fn tabs(ui: &mut egui::Ui, open: usize, tabs: &[(&str, Option<bool>)]) -> Option<usize> {
+    let mut clicked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = PILL_GAP;
+        for (i, &(label, live)) in tabs.iter().enumerate() {
+            let tab = ui.selectable_label(open == i, label);
+            if live == Some(true) {
+                let r = tab.rect;
+                ui.painter().circle_filled(
+                    egui::pos2(r.center().x, r.bottom() + TAB_DOT_RADIUS + 1.0),
+                    TAB_DOT_RADIUS,
+                    ui.visuals().selection.bg_fill,
+                );
+            }
+            if tab.clicked() {
+                clicked = Some(i);
+            }
+        }
+    });
+    clicked
+}
+
+/// The dot under a tab whose stage is working.
+const TAB_DOT_RADIUS: f32 = 2.0;
+
 #[cfg(test)]
 mod tests {
     use super::*;

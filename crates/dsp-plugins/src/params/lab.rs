@@ -106,6 +106,12 @@ pub struct LabParams {
     /// The host's tempo, shared back so the panel reads the same one `process` played.
     #[persist = "tempo"]
     pub tempo: Arc<AtomicU32>,
+
+    /// Which tab the panel has open, an index into `editor::LabTab::ALL`. A view and not
+    /// a parameter, so the host cannot automate it, saved with the session as
+    /// `TapEngine::unit_state` is.
+    #[persist = "labtab"]
+    pub tab: Arc<AtomicU32>,
 }
 
 impl Default for LabParams {
@@ -154,6 +160,7 @@ impl LabParams {
             dynamics: DynamicsGroup::default(),
 
             tempo: Arc::new(AtomicU32::new(DEFAULT_TEMPO.to_bits())),
+            tab: Arc::new(AtomicU32::new(0)),
         }
     }
 }
