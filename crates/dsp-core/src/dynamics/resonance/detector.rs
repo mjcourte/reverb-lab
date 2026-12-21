@@ -205,6 +205,12 @@ impl ResonanceDetector {
         self.bank.len()
     }
 
+    /// The bank the figures are read from, for a reader that wants the levels themselves
+    /// or a bin's own reading of the sinusoid in it.
+    pub fn bank(&self) -> &BinBank {
+        &self.bank
+    }
+
     pub fn is_empty(&self) -> bool {
         self.bank.is_empty()
     }

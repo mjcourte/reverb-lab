@@ -105,6 +105,13 @@ pub struct BinBank {
     /// Windowed mean square per bin.
     power: Vec<f32>,
     levels_db: Vec<f32>,
+    /// Each bin's centre on the bilinear transform's warped axis, `tan(pi f / fs)`, and its
+    /// sections' Q, both as the stored coefficients realise them rather than as asked. What
+    /// [`BinBank::sinusoid_hz`] inverts the response through, so it has to be the response
+    /// the levels came from.
+    warped: Vec<f64>,
+    section_q: Vec<f64>,
+    sample_rate: f32,
 }
 
 impl BinBank {
@@ -176,6 +183,10 @@ impl BinBank {
             .collect();
 
         let n = centres.len();
+        let (warped, section_q) = sections
+            .chunks(order)
+            .map(|bin| bin[0].realised_bandpass())
+            .unzip();
         Self {
             centres,
             q,
@@ -184,6 +195,9 @@ impl BinBank {
             window,
             power: vec![0.0; n],
             levels_db: vec![f32::NEG_INFINITY; n],
+            warped,
+            section_q,
+            sample_rate,
         }
     }
 
@@ -252,12 +266,94 @@ impl BinBank {
         &self.levels_db
     }
 
+    /// The frequency of the one sinusoid that would make bin `k` and its louder neighbour
+    /// read the levels they read, in hertz.
+    ///
+    /// Each section is the cookbook bandpass, the bilinear image of an analog prototype
+    /// whose centre was prewarped, so a bin's power response is exactly
+    ///
+    /// ```text
+    ///     |H_k|^2 = (1 + Q^2 (t / t_k - t_k / t)^2)^-n,      t = tan(pi f / fs)
+    /// ```
+    ///
+    /// for `n` sections of Q `Q`. Two bins' level difference fixes the ratio of two such
+    /// terms, and clearing the denominators leaves a quadratic in `t^2`, so there is no
+    /// search. The sinusoid lies between `k` and its louder neighbour, which picks the root.
+    /// The quieter neighbour is not used: it is the one the next partial up or down lifts,
+    /// and `../dynamics/resonance/DEAD-ENDS.md` has what blending it in cost.
+    ///
+    /// Two partials closer than a few bins read as one sinusoid between them, and the
+    /// levels cannot say otherwise (`../dynamics/resonance/README.md`).
+    ///
+    /// `None` at either end of the bank, where `k` has one neighbour, and before a level
+    /// has been read.
+    pub fn sinusoid_hz(&self, k: usize) -> Option<f32> {
+        let below = k.checked_sub(1)?;
+        let above = k + 1;
+        let levels = &self.levels_db;
+        let (l_k, l_lo, l_hi) = (*levels.get(k)?, levels[below], *levels.get(above)?);
+        if !(l_k.is_finite() && l_lo.is_finite() && l_hi.is_finite()) {
+            return None;
+        }
+        let near = if l_lo > l_hi { below } else { above };
+        let (lo, hi) = ordered(self.warped[k], self.warped[near]);
+        let t = nearer(self.roots(k, near), 0.5 * (lo + hi)).clamp(lo, hi);
+        Some((t.atan() * f64::from(self.sample_rate) / core::f64::consts::PI) as f32)
+    }
+
+    /// The level a sinusoid at `hz` stands at for bin `k` to read what it reads, in
+    /// decibels root mean square.
+    ///
+    /// A bin reads a sinusoid off its centre lower by its own response there, so this is
+    /// the bin's level with that response taken back out. At `hz` from
+    /// [`BinBank::sinusoid_hz`] it is the partial's own level.
+    pub fn sinusoid_level_db(&self, k: usize, hz: f32) -> f32 {
+        let Some(&level) = self.levels_db.get(k) else {
+            return f32::NEG_INFINITY;
+        };
+        let t = warp(hz, self.sample_rate);
+        let u = self.section_q[k] * (t / self.warped[k] - self.warped[k] / t);
+        level + (10.0 * self.order as f64 * (1.0 + u * u).log10()) as f32
+    }
+
+    /// The two candidate `t` at which one sinusoid gives bins `k` and `j` the level
+    /// difference they read, from `(1 + u_j^2) = r (1 + u_k^2)` in `s = t^2`.
+    fn roots(&self, k: usize, j: usize) -> [f64; 2] {
+        let (tk, tj) = (self.warped[k], self.warped[j]);
+        let (qk, qj) = (self.section_q[k], self.section_q[j]);
+        let difference = f64::from(self.levels_db[k] - self.levels_db[j]);
+        let r = 10f64.powf(difference / (10.0 * self.order as f64));
+        let a = qj * qj / (tj * tj) - r * qk * qk / (tk * tk);
+        let b = 1.0 - 2.0 * qj * qj - r + 2.0 * r * qk * qk;
+        let c = qj * qj * tj * tj - r * qk * qk * tk * tk;
+        let disc = (b * b - 4.0 * a * c).max(0.0).sqrt();
+        [(-b + disc) / (2.0 * a), (-b - disc) / (2.0 * a)].map(|s| s.max(0.0).sqrt())
+    }
+
     pub fn reset(&mut self) {
         for s in &mut self.sections {
             s.reset();
         }
         self.power.fill(0.0);
         self.levels_db.fill(f32::NEG_INFINITY);
+    }
+}
+
+/// A frequency on the bilinear transform's warped axis.
+fn warp(hz: f32, sample_rate: f32) -> f64 {
+    (core::f64::consts::PI * f64::from(hz) / f64::from(sample_rate.max(1.0))).tan()
+}
+
+fn ordered(a: f64, b: f64) -> (f64, f64) {
+    (a.min(b), a.max(b))
+}
+
+/// Whichever of two candidates is nearer `to`.
+fn nearer(candidates: [f64; 2], to: f64) -> f64 {
+    if (candidates[0] - to).abs() <= (candidates[1] - to).abs() {
+        candidates[0]
+    } else {
+        candidates[1]
     }
 }
 
@@ -450,6 +546,117 @@ mod tests {
         bank.refresh_levels();
         for (k, &db) in bank.levels_db().iter().enumerate() {
             assert!(db < -200.0, "bin {k} reads {db} dB after a reset");
+        }
+    }
+
+    /// The detector's own analysis, which is the bank the readings below were measured on.
+    fn detector_bank() -> BinBank {
+        BinBank::new((40.0, 16_000.0), 3.0, 2, 0.02, SR)
+    }
+
+    /// The loudest bin, away from the ends.
+    fn peak(bank: &BinBank) -> usize {
+        let levels = bank.levels_db();
+        (1..levels.len() - 1)
+            .max_by(|&a, &b| levels[a].total_cmp(&levels[b]))
+            .unwrap_or(1)
+    }
+
+    /// A sinusoid between two bins is read at its own frequency, to well inside a cent.
+    ///
+    /// The point of the reading. A bin's centre is up to half a bin from the tone, which is
+    /// tens of cents; the closed form inverts the known responses and does not care where
+    /// between the centres the tone lands. Placed in eighths of an octave so every
+    /// position against the grid is visited.
+    #[test]
+    fn a_sinusoid_between_two_bins_is_read_at_its_own_frequency() {
+        let mut bank = detector_bank();
+        for octave in [125.0f32, 500.0, 2_000.0, 8_000.0] {
+            for p in 0..8 {
+                let hz = octave * 2f32.powf(p as f32 / 8.0);
+                bank.reset();
+                bank.process(&tone(hz, SR as usize));
+                let k = peak(&bank);
+                let found = bank.sinusoid_hz(k).expect("a peak away from the ends");
+                let cents = 1_200.0 * (found / hz).log2();
+                let centre = 1_200.0 * (bank.centres()[k] / hz).log2();
+                assert!(
+                    cents.abs() < 1.5,
+                    "a tone at {hz} Hz read at {found} Hz, {cents:+.2} cents \
+                     (the bin's own centre was {centre:+.1})"
+                );
+            }
+        }
+    }
+
+    /// A sinusoid off a bin's centre reads its own level once that bin's response at its
+    /// frequency is taken back out.
+    #[test]
+    fn a_sinusoid_off_centre_reads_its_own_level() {
+        let mut bank = detector_bank();
+        for hz in [180.0f32, 733.0, 3_100.0, 9_400.0] {
+            bank.reset();
+            bank.process(&tone(hz, SR as usize));
+            let k = peak(&bank);
+            let raw = bank.levels_db()[k];
+            let found = bank.sinusoid_hz(k).expect("a peak away from the ends");
+            let level = bank.sinusoid_level_db(k, found);
+            assert!(
+                (level - UNIT_SINE_RMS_DB).abs() < 0.2,
+                "a unit tone at {hz} Hz read {level} dB, not {UNIT_SINE_RMS_DB} (raw {raw})"
+            );
+        }
+    }
+
+    /// A bin with one neighbour cannot be read, and neither can a bank that has heard
+    /// nothing.
+    #[test]
+    fn a_reading_needs_two_neighbours_and_a_level() {
+        let mut bank = detector_bank();
+        assert_eq!(bank.sinusoid_hz(5), None, "nothing heard yet");
+        bank.process(&tone(1_000.0, SR as usize / 4));
+        assert_eq!(bank.sinusoid_hz(0), None, "the lowest bin");
+        assert_eq!(bank.sinusoid_hz(bank.len() - 1), None, "the highest bin");
+        assert_eq!(bank.sinusoid_hz(bank.len()), None, "past the end");
+    }
+
+    /// The partials of a harmonic tone are each read at their own frequency, as far up as
+    /// the bank resolves them.
+    ///
+    /// The case the reading is for, and the one a careless reading gets wrong: each
+    /// partial's neighbours are lit by the partials either side, so a bin pair that is not
+    /// the partial's own picks up the next harmonic. At 220 Hz and 440 Hz the first eight
+    /// harmonics are at least three bins apart, which is what the bank can tell apart.
+    #[test]
+    fn a_harmonic_tones_resolved_partials_are_each_read_at_their_own_frequency() {
+        let mut bank = detector_bank();
+        let n = SR as usize;
+        for f0 in [220.0f32, 440.0] {
+            for p in 0..8 {
+                let f = f0 * 2f32.powf(p as f32 / 96.0);
+                let mut signal = vec![0.0f32; n];
+                for h in 1..=20 {
+                    for (s, t) in signal.iter_mut().zip(tone(f * h as f32, n)) {
+                        *s += 0.3 * t / h as f32;
+                    }
+                }
+                bank.reset();
+                bank.process(&signal);
+                let levels = bank.levels_db();
+                for h in 1..=8 {
+                    let hz = f * h as f32;
+                    let k = (1..levels.len() - 1)
+                        .filter(|&k| (bank.centres()[k] / hz).log2().abs() < 1.0 / 12.0)
+                        .max_by(|&a, &b| levels[a].total_cmp(&levels[b]))
+                        .expect("a bin near the harmonic");
+                    let found = bank.sinusoid_hz(k).expect("a peak away from the ends");
+                    let cents = 1_200.0 * (found / hz).log2();
+                    assert!(
+                        cents.abs() < 3.0,
+                        "harmonic {h} of {f} Hz read at {found} Hz, {cents:+.2} cents"
+                    );
+                }
+            }
         }
     }
 }

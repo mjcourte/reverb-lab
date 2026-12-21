@@ -1,6 +1,6 @@
 # resonance
 
-Finding the bands that ring, and pulling them down. Both halves live here: `ResonanceDetector` decides and moves no gain, `Suppressor` is a cascade of bells over what it decided and is the only part a signal passes through.
+Finding the bands that ring, and pulling them down. Both halves live here: `ResonanceDetector` decides and moves no gain, `Suppressor` is a cascade of bells over what it decided and is the only part a signal passes through. `Partials` is a third reader of the deciding half, naming the tonal partials among what it flagged, placing each to a fraction of a cent and following it from block to block.
 
 The question the deciding half asks is not "what is loud here" but "what is loud here *for here*", so every figure given out is a **prominence**: decibels above the local spectral envelope, never a level. A spectrum's broad shape is a mix decision. A narrow peak standing proud of that shape, and still there when the music has moved on, is a resonance.
 
@@ -94,6 +94,20 @@ A gain driven by the sharp bank would be floored three times slower, 19.7 ms at 
 ### The release is asymmetric, and this is where the asymmetry belongs
 
 The detector's hold is symmetric and `DEAD-ENDS.md` is why: an asymmetric hold biases every figure low, and worst where the detector is working hardest. Nothing is lost by a detector being slow to let go, because a suppressor wanting to come off faster owns its own release. This is that release. It is the longer of the two time constants at both ends of the Amount dial, 120 ms down to 8 ms against an attack of 80 ms down to 2 ms, because a suppressor that lets go as fast as it takes hold chatters on a note that is merely loud. Both fast ends sit under every band's ring-time floor, so at the top of the dial the floor is what binds and the asymmetry there is the one the floor has.
+
+### A sinusoid's frequency is a closed form in two bins' levels
+
+A bin's centre places a cut and does not place an oscillator: it is up to half a bin from what is in it, which is 25 to 115 cents at the defaults. But each section is the cookbook bandpass, the bilinear image of an analog prototype with its centre prewarped, so a bin of `n` sections has exactly
+
+```text
+    |H_k|^2 = (1 + Q^2 (t / t_k - t_k / t)^2)^-n,      t = tan(pi f / fs)
+```
+
+and for one sinusoid the level difference between bin `k` and a neighbour `j` fixes `(1 + u_j^2) / (1 + u_k^2)`. Clearing the denominators leaves a quadratic in `t^2`, and the sinusoid lies between `k` and its louder neighbour, which picks the root. One `powf`, one square root and one arctangent a partial, with no search and no assumption about the response's shape beyond what the coefficients say.
+
+Two things make it exact rather than nearly so. The prewarp is in the formula, so the 20 % narrowing at 8 kHz noted above costs nothing here. And `t_k` and `Q` are read back from the **stored** coefficients, not the design values: with `a1` near -2, single precision moves a 60 Hz centre by a part in a thousand, a cent and a half, and an inversion has to invert the filter that ran.
+
+This is not the bottom-octave bound below arriving at a different answer. That bound is about resolving a narrow band of *noise* from its neighbours, which takes a long look; a sinusoid in a known filter is a fit of one parameter, and two levels are enough.
 
 ## Decisions
 
@@ -320,6 +334,60 @@ The honest result, and the limit of what this half can do alone. From `--bin sup
 The deepest cut falls short of the ceiling, and that is the sustain law: the loudest resonance on this take is partly a held note, so part of the depth is deliberately withheld from it. Eleven and a half decibels of cut buys 1.59 dB of flatness, spread evenly: 0.33, 0.39, 0.39, 0.26 and 0.22 dB across the five steps. The band does not go flat because what is prominent in 150 to 350 Hz on this material is largely the notes: they move, and the suppressor arrives late at a band that has changed. The bells live a block *falls* as Amount rises, which is the loop closing on itself, a deeper cut removing the prominence that was keeping the band flagged.
 
 Sweeping the detector's persistence at Amount 0.5 barely moves the result, which is the split in `drive` showing up as a measurement: −0.10 dB of mean flattening at 0.05 s, −0.09 at 0.15, −0.08 at 0.30, −0.07 at 0.50, −0.06 at 1.00. Before the amount came off the instantaneous excess this dial dominated the figure, which was the symptom of a hold reaching the gain when it should only have been reaching the verdict. It still has the sign it had, because a short persistence does chase the notes, and **a flatter band is not the goal on this material**. The detector's own table already said no analyser can tell a held note from a mode, and the sustain law above is the suppressor's answer to that: it cannot tell them apart either, so it treats what is held more gently than what is not, whichever one it turns out to be.
+
+### A partial is read to a fraction of a cent, and the bar was five
+
+`Partials` takes a flagged bin that is louder than both its neighbours, so a tone's skirts count once, and reads it with `BinBank::sinusoid_hz`. Five cents above 500 Hz was the bar, the point below which an oscillator against its own source is heard as a chorus rather than a beat. From `--bin partials`, worst cents over eight placements an octave, a sine alone:
+
+| Band | Bin centre | Parabola | Closed form |
+| --- | --- | --- | --- |
+| 63 Hz | 115.8 | 51.1 | 2.5 |
+| 125 Hz | 61.1 | 6.8 | 0.6 |
+| 250 Hz | 42.7 | 11.6 | 0.6 |
+| 500 Hz | 38.1 | 7.0 | 0.2 |
+| 1 kHz | 33.4 | 5.5 | 0.2 |
+| 2 kHz | 32.0 | 5.2 | 0.0 |
+| 4 kHz | 25.9 | 5.4 | 0.0 |
+| 8 kHz | 27.1 | 6.8 | 0.0 |
+
+The same under noise 14 dB above it reads 4.5 to 8.1 cents from 250 Hz to 1 kHz and 16 to 33 above, the noise inside a bin growing with its bandwidth. A *resonance* in noise reads 18 to 150 cents by every method, because a band of noise has no frequency to that precision; that is the suppressor's case and not a partial's. A reading settles inside five cents 43 ms after a tone starts at 1 kHz, 101 ms at 250 Hz and 256 ms at 63 Hz, which is two to four of the bin's ring times, and is the detector's persistence or less from 250 Hz up.
+
+`DEAD-ENDS.md` has the parabola and the reading that blended in the quieter neighbour, which is also closed.
+
+### Two partials closer than three bins read as one between them
+
+The model is one sinusoid, and three levels cannot tell one from two that are close. At 1 kHz, two equal tones a semitone apart read 88 cents out and two semitones apart 200; three semitones and wider read within 0.6. A harmonic tone crowds the same way from above, since its partials are `f0` apart and bins widen with frequency: the closed form holds within 4 cents through the 6th harmonic of 82 and 110 Hz and through the 8th of 220 and 440 Hz, and is 120 to 210 cents out past that. It is where the ear stops resolving harmonics too, which is the ERB law agreeing with itself rather than a design result.
+
+**Nothing in the levels says when this has happened**, and `DEAD-ENDS.md` has the two figures that were tried. Sharpness is the dial that moves the line, at the price of time that sharpening always costs.
+
+### A reverb tail below a kilohertz has no steady pitch on the time a bin looks
+
+A second of sine into the network at density 0.8 and T60 3 s, read in the tail. Two figures per reading, because the error against the source is two things: the reading against a reference sharing nothing with the bank, the power centroid near the partial under the bin's own window from a long transform, and that reference against the source, which is where the tail actually is. Worst cents over eight placements, modulation on:
+
+| Band | Reading, 0.3 s | Reading, 1.0 s | Tail itself, 0.3 s | Tail itself, 1.0 s |
+| --- | --- | --- | --- | --- |
+| 125 Hz | 41.3 | 35.1 | 12.3 | 16.2 |
+| 250 Hz | 21.2 | 12.6 | 7.6 | 8.5 |
+| 500 Hz | 7.9 | 14.7 | 7.9 | 16.6 |
+| 1 kHz | 4.6 | 4.0 | 7.9 | 8.3 |
+| 2 kHz | 1.9 | 5.0 | 9.5 | 3.9 |
+| 4 kHz | 1.4 | 9.1 | 3.8 | 3.0 |
+
+From a kilohertz up the reading follows the tail to a few cents, and the tail is what has moved. Below it neither is steady: once the source stops the network rings at its modes, several of them inside one bin, beating, and a partial made of beating modes has a frequency that wanders on the 20 to 60 ms a bin looks over. Modulation off roughly halves both columns below 500 Hz. The reading column is one capture of one network and moved by more than the difference it would be used to rank between two variants of the reading, so it says what the tail is like and not which reading is better (ADR-0012).
+
+The follower sees the same thing. Over a held four-note chord and a 110 Hz harmonic tone it holds every note with no re-acquisition, and a glide of eight semitones a second stays one partial; the same chord's tail holds 60 % of its notes and re-acquires 2.6 partials a second. **Anything driving an oscillator from a tail has to smooth over longer than a bin looks**, and that is the consumer's decision, not this reader's.
+
+### What following costs
+
+From `cargo bench -p dsp-bench --no-default-features --bench core -- resonance/(sharpness/3|partials)`, one run on an x86-64 host:
+
+| | ns/sample |
+| --- | --- |
+| the detector alone | 451 |
+| and the follower, nothing flagged | 460 |
+| and the follower, every summit a partial | 540 |
+
+Resting is inside the bench's run-to-run noise, so free. The worst case fills the follower to `MAX_PARTIALS` every block and costs a fifth of the detector, because the reading and the matching run once a block over the partials and never per sample.
 
 ## References
 

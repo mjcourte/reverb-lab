@@ -12,8 +12,10 @@
 //! band of noise that rings.
 
 use super::detector::{Analysis, ResonanceDetector, Sensitivity};
+use super::partials::{Partial, Partials};
 use super::suppressor::{Suppressor, DEPTH_MAX_DB, SUSTAINED_DEPTH};
 use crate::primitives::magnitude::Biquad;
+use core::f32::consts::TAU;
 
 const SR: f32 = 48_000.0;
 const BLOCK: usize = 128;
@@ -876,4 +878,164 @@ fn the_cut_lets_go_before_the_detector_does() {
         cut_at < 280.0,
         "the cut took {cut_at} ms to let go, against a bank that needs about 200"
     );
+}
+
+// The partials. Tones here rather than resonances in noise, because a partial is what a
+// tone is: the readings are judged against the frequency that was put there.
+
+/// A sum of unit-ish sines, with a little noise under them so nothing is exactly silent.
+fn tones(hz: &[f32], secs: f32) -> Vec<f32> {
+    let floor = noise(secs, 0x2545_f491);
+    floor
+        .iter()
+        .enumerate()
+        .map(|(n, &x)| {
+            let t = n as f32 / SR;
+            0.05 * x + hz.iter().map(|&f| 0.3 * (TAU * f * t).sin()).sum::<f32>()
+        })
+        .collect()
+}
+
+/// Run `signal` through a detector and a follower, block by block, handing each block's
+/// partials to `each` with the time at the block's end.
+fn follow(signal: &[f32], mut each: impl FnMut(f32, &[Partial])) {
+    let mut d = ResonanceDetector::new(Analysis::default(), Sensitivity::default(), SR);
+    let mut p = Partials::new(SR);
+    for (b, block) in signal.chunks(BLOCK).enumerate() {
+        d.process_mono(block);
+        p.update(&d, block.len());
+        each(((b + 1) * BLOCK) as f32 / SR, p.partials());
+    }
+}
+
+fn cents(found: f32, wanted: f32) -> f32 {
+    1_200.0 * (found / wanted).log2()
+}
+
+/// A held tone is one partial at its own frequency, followed as one thing throughout.
+///
+/// Its skirts are flagged too, the detector judging bins and not peaks, so this is also
+/// the test that a tone counts once.
+#[test]
+fn a_held_tone_is_one_partial_at_its_own_frequency_throughout() {
+    for hz in [233.0f32, 733.0, 2_903.0] {
+        let mut ids = Vec::new();
+        follow(&tones(&[hz], 1.5), |t, now| {
+            if t > 0.5 {
+                assert_eq!(now.len(), 1, "{hz} Hz at {t:.2} s read as {now:?}");
+                let c = cents(now[0].hz, hz);
+                assert!(
+                    c.abs() < 2.0,
+                    "{hz} Hz read at {} Hz, {c:+.2} cents",
+                    now[0].hz
+                );
+                ids.push(now[0].id);
+            }
+        });
+        assert!(
+            ids.windows(2).all(|w| w[0] == w[1]),
+            "{hz} Hz changed identity"
+        );
+    }
+}
+
+/// A partial's level is the tone's, not what the bin it fell in happened to catch.
+#[test]
+fn a_partials_level_is_the_level_of_its_tone() {
+    // 0.3 peak is -13.47 dB root mean square.
+    let rms_db = 20.0 * (0.3f32 / 2f32.sqrt()).log10();
+    for hz in [233.0f32, 1_210.0, 5_150.0] {
+        let mut last = None;
+        follow(&tones(&[hz], 1.0), |_, now| last = now.first().copied());
+        let p = last.expect("a partial");
+        assert!(
+            (p.level_db - rms_db).abs() < 0.5,
+            "{hz} Hz read {} dB, not {rms_db}",
+            p.level_db
+        );
+    }
+}
+
+/// A chord is as many partials as it has notes, each at its own frequency.
+///
+/// A major triad, whose closest notes are four semitones apart, which the bank resolves.
+#[test]
+fn a_chord_is_as_many_partials_as_it_has_notes() {
+    let chord = [440.0f32, 554.37, 659.26];
+    let mut last = Vec::new();
+    follow(&tones(&chord, 1.5), |_, now| last = now.to_vec());
+    assert_eq!(last.len(), chord.len(), "{last:?}");
+    for (p, &hz) in last.iter().zip(&chord) {
+        let c = cents(p.hz, hz);
+        assert!(c.abs() < 2.0, "{hz} Hz read at {} Hz, {c:+.2} cents", p.hz);
+    }
+}
+
+/// A tone that glides keeps its identity, and a new note is a new partial.
+///
+/// The glide moves a semitone over a second, crossing several bins, so what carries it
+/// is the follower and not one bin staying lit. The jump is an octave and a fifth,
+/// further than any bin bandwidth.
+#[test]
+fn a_glide_is_one_partial_and_a_new_note_is_another() {
+    let secs = 2.0;
+    let n = (secs * SR) as usize;
+    let floor = noise(secs, 0x2545_f491);
+    let mut phase = 0.0f32;
+    let signal: Vec<f32> = (0..n)
+        .map(|k| {
+            let t = k as f32 / SR;
+            let hz = if t < 1.5 {
+                500.0 * 2f32.powf((t - 0.5).max(0.0) / 12.0)
+            } else {
+                1_600.0
+            };
+            phase = (phase + hz / SR).fract();
+            0.05 * floor[k] + 0.3 * (TAU * phase).sin()
+        })
+        .collect();
+    let (mut glide, mut after) = (Vec::new(), Vec::new());
+    follow(&signal, |t, now| {
+        let ids = now.iter().map(|p| p.id);
+        if (0.4..1.5).contains(&t) {
+            glide.extend(ids);
+        } else if t > 1.8 {
+            after.extend(now.iter().filter(|p| p.hz > 1_000.0).map(|p| p.id));
+        }
+    });
+    assert!(!glide.is_empty() && !after.is_empty());
+    assert!(
+        glide.windows(2).all(|w| w[0] == w[1]),
+        "the glide was followed as {glide:?}"
+    );
+    assert!(
+        after.iter().all(|&id| id != glide[0]),
+        "the new note took the glide's identity"
+    );
+}
+
+/// A tone that stops stops being a partial, and a reset follower holds none.
+#[test]
+fn a_tone_that_stops_is_let_go() {
+    let mut signal = tones(&[880.0], 1.0);
+    signal.extend(noise(1.0, 0x1234_5678).iter().map(|x| 0.5 * x));
+    let mut last = vec![Partial {
+        id: 0,
+        hz: 0.0,
+        level_db: 0.0,
+        prominence_db: 0.0,
+        age_secs: 0.0,
+    }];
+    follow(&signal, |_, now| last = now.to_vec());
+    assert!(last.is_empty(), "a second after the tone: {last:?}");
+
+    let mut d = ResonanceDetector::new(Analysis::default(), Sensitivity::default(), SR);
+    let mut p = Partials::new(SR);
+    for block in tones(&[880.0], 1.0).chunks(BLOCK) {
+        d.process_mono(block);
+        p.update(&d, block.len());
+    }
+    assert!(!p.partials().is_empty());
+    p.reset();
+    assert!(p.partials().is_empty());
 }

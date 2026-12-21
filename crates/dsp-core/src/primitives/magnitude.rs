@@ -278,6 +278,22 @@ impl Biquad {
         y
     }
 
+    /// The centre, as `tan(w0 / 2)`, and the Q that this section's stored coefficients
+    /// realise, read back as a cookbook bandpass.
+    ///
+    /// What the section is, which near DC is not quite what it was asked to be: with `a1`
+    /// near -2, rounding it to single precision moves the centre by a part in a thousand at
+    /// 60 Hz, which is a cent and a half.
+    pub(crate) fn realised_bandpass(&self) -> (f64, f64) {
+        let (a1, a2) = (f64::from(self.a1), f64::from(self.a2));
+        let alpha = (1.0 - a2) / (1.0 + a2);
+        let w0 = (-0.5 * a1 * (1.0 + alpha)).clamp(-1.0, 1.0).acos();
+        (
+            (0.5 * w0).tan(),
+            w0.sin() / (2.0 * alpha.max(f64::MIN_POSITIVE)),
+        )
+    }
+
     /// Steady-state magnitude at one frequency, evaluated on the unit circle.
     ///
     /// `|H(e^jw)| = |b0 + b1 z + b2 z^2| / |1 + a1 z + a2 z^2|` at `z = e^(-jw)`. Read off
@@ -467,6 +483,49 @@ mod tests {
                 assert!(db(far).abs() < 0.2, "not flat at {far} Hz: {}", db(far));
             }
         }
+    }
+
+    /// The centre and Q read back from a bandpass's coefficients describe the filter those
+    /// coefficients are, to a thousandth of a decibel, where the values it was designed
+    /// from do not.
+    ///
+    /// Near DC `a1` sits near -2 and single precision rounds it to a slightly different
+    /// filter. Anything inverting the response, as the bank's sinusoid reading does, has to
+    /// invert the filter that ran. Both descriptions are taken relative to their own value
+    /// at the centre, so a gain error from rounding `b0` is not mistaken for agreement.
+    #[test]
+    fn a_bandpass_read_back_from_its_coefficients_is_the_filter_that_runs() {
+        let fs = 48_000.0;
+        let shape = |t0: f64, q: f64, hz: f32| {
+            let t = (core::f64::consts::PI * f64::from(hz) / f64::from(fs)).tan();
+            let u = q * (t / t0 - t0 / t);
+            -10.0 * (1.0 + u * u).log10()
+        };
+        let mut design_off = 0.0f64;
+        for centre in [40.0f32, 63.0, 100.0, 1_000.0, 10_000.0] {
+            for q in [2.0f32, 4.0, 8.0] {
+                let f = Biquad::bandpass(centre, q, fs);
+                let (t0, q_read) = f.realised_bandpass();
+                let t_design = (core::f64::consts::PI * f64::from(centre) / f64::from(fs)).tan();
+                let at_centre = 20.0 * f64::from(f.magnitude_at(centre, fs)).log10();
+                for ratio in [0.7f32, 0.9, 1.1, 1.4] {
+                    let hz = centre * ratio;
+                    let truth = 20.0 * f64::from(f.magnitude_at(hz, fs)).log10() - at_centre;
+                    let read = shape(t0, q_read, hz) - shape(t0, q_read, centre);
+                    assert!(
+                        (read - truth).abs() < 1e-3,
+                        "{centre} Hz, Q {q}, at {hz} Hz: read back {read:.5} dB, runs {truth:.5}"
+                    );
+                    let design =
+                        shape(t_design, f64::from(q), hz) - shape(t_design, f64::from(q), centre);
+                    design_off = design_off.max((design - truth).abs());
+                }
+            }
+        }
+        assert!(
+            design_off > 1e-3,
+            "the design values were as good, {design_off:.5} dB"
+        );
     }
 }
 

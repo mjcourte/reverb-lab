@@ -116,3 +116,39 @@ the troughs of a figure, so later bursts are caught in 27 ms. The persistence is
 a lag to be hidden. It is the thing that keeps a drum hit from arming a bell, so delaying
 the signal to act on it sooner is paying latency to act on a judgement that has not been
 made yet.
+
+### A parabola through three levels to place a partial
+
+**The idea.** The usual spectral-peak interpolation: a parabola through the peak bin and its neighbours, in decibels against log frequency, and its vertex is the partial. It needs nothing but the levels and is what every analyser does.
+
+**Why it is closed.** It assumes a response shape the bins do not have. Measured on a sine alone it reads 5 to 7 cents out at every band from 500 Hz up, 11.6 at 250 Hz and 51 at 63 Hz, against a bar of 5. The bins' responses are known exactly from their coefficients, so inverting them is no more expensive than fitting a guess, and reads within 0.6 cents from 125 Hz up.
+
+**Re-run it with** `--bin partials`, the first table.
+
+### Blending in the quieter neighbour's reading
+
+**The idea.** One sinusoid gives the same root against either neighbour, so take both and blend them by the neighbours' powers, the quieter one being the one noise has moved further. A grid search over all three levels at once is the same idea done expensively.
+
+**Why it is closed.** It trusts the far neighbour most exactly when the next partial has lifted it, and a tail of anything tonal is harmonic. Worst cents, blended against the louder neighbour alone:
+
+| | blended | louder neighbour alone |
+| --- | --- | --- |
+| harmonic 6 of 82 Hz | 5.3 | 2.8 |
+| harmonic 8 of 220 Hz | 5.4 | 1.9 |
+| harmonic 8 of 440 Hz | 3.9 | 1.0 |
+| a sine 14 dB under noise, 2, 4 and 8 kHz | 9.6, 12.0, 24.9 | 15.7, 19.7, 32.7 |
+| settled inside 5 cents at 1 kHz | 10.7 ms | 42.7 ms |
+
+The blend was better under broadband noise and quicker to settle, and both of those are real. Neither reaches the bar in that much noise, and the harmonic rows are the material the reading is for, so the simpler reading ships. `a_harmonic_tones_resolved_partials_are_each_read_at_their_own_frequency` fails under the blend.
+
+**Re-open if** a reading is wanted for partials in heavy noise, where the blend's worst case was half the single neighbour's.
+
+**Re-run it with** `--bin partials`, with the blend put back in `BinBank::sinusoid_hz`.
+
+### A confidence figure from the levels, to say when two partials have read as one
+
+**The idea.** Two partials inside one bin's skirts break the one-sinusoid model, and the reading is then 90 to 200 cents out with nothing to say so. A partial that fits badly should show it: the two neighbours' roots should disagree, or the far neighbour's level should miss where one sinusoid at the reading would put it.
+
+**Why it is closed.** Neither separates good readings from bad. Pooled over a sine alone, a weak sine in noise, pairs of sines and a harmonic tone, the roots' spread reached 55.7 cents on readings within 5 cents of the truth and fell to 4.5 on readings more than 20 out; the level residual reached 14.9 dB on good readings and fell to 0.5 on bad. The bad readings with the smallest residuals are the instructive ones: two partials placed symmetrically about a bin give it and its neighbours exactly the levels one sinusoid between them would, so **no figure computed from three levels can tell the two cases apart**. The guard is the resolution itself, about three bins apart, which `README.md` states as a limit rather than a detection.
+
+**Re-run it with** `--bin partials`, the confidence table, which reports the residual.
