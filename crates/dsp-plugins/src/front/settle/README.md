@@ -18,6 +18,12 @@ The two dials are independent, so Low can be put above High. That is an empty ba
 
 **High is lit from the top.** Both bounds then draw the part of the spectrum they remove: Low the skirt below it, High the skirt above. Lit from the low end, as every other unsigned dial in the suite is, High would be drawing what it *keeps* while the dial beside it drew what it *drops*, and the pair would read as two different quantities under the same caption. `KnobCell::from_top` exists for that, and `a_dial_lit_from_the_top_is_dark_at_its_maximum` pins the mirror.
 
+## Delta
+
+**Delta** plays `dry - wet`, which is what the bells take away, so a player can hear whether what is being cut is the ring or the note. That difference is exact only because the cut is causal and has no latency: inside a block the cascade is fixed, so `dry - wet` is `(1 - H) x` sample for sample, and a wet path that ran late would make it a comb instead. `delta_and_output_sum_to_the_input` holds the code to that, and at Amount zero the bypass makes the residue true silence.
+
+It is a parameter, so a host can automate it, but no preset writes it, because a preset that played only the residue would sound broken. The switch crosses over on the gain ramp, because flipping between two signals in one sample clicks. It changes nothing the suppressor does, so the bars read the same either way.
+
 ## Reduction
 
 One bar a band, hanging from the top, on a log frequency axis with the acting band shaded behind. The strip runs from the depth ceiling to zero, so it is full scale exactly when the dial is. The suppressor's whole claim is that it moves a few bands and leaves the rest, so a single reduction figure would be the average of exactly the thing the plugin exists to avoid doing: forty bells, one of them cutting hard, reads as a gentle shelf. The strip is a prototype for the spectrum display that belongs here, which is filed as mjcourte/reverb-lab#137.

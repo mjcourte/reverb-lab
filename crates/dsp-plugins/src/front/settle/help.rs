@@ -20,6 +20,10 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              setting can outrun a band's own ring time, so the high bands stay the quick \
              ones."
         }
+        "Delta" => {
+            "Play what is being taken away instead of what is left. The bands you hear \
+             are the ones it is cutting, at the level it is cutting them."
+        }
         _ => return None,
     })
 }
