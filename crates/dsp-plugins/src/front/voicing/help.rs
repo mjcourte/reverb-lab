@@ -15,10 +15,6 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
              the ends are hard left and hard right; on Stereo each starts from where its own \
              partial sits in the input, and the pan moves it from there."
         }
-        "Source" => {
-            "The input, which the voices are added to. At zero only the voices are \
-             heard."
-        }
         _ => return None,
     })
 }

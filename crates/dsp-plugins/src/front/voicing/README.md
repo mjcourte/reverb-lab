@@ -1,6 +1,6 @@
 # Voicing
 
-Sines at up to four intervals from every partial the input holds, heard only through a pair of rooms and added to the input. The detector in `dsp-core/src/dynamics/resonance` finds the partials, `Partials` reads each one's frequency and keeps its identity from block to block, and `dsp_core::Resynth` plays one sine an interval for each. The sines go into the rooms and nowhere else, so a note's octave or fifth arrives as part of a tail and never as a test tone over the source. mjcourte/reverb-lab#152 is the issue.
+Sines at up to four intervals from every partial the input holds, heard only through a pair of rooms and mixed against the input. The detector in `dsp-core/src/dynamics/resonance` finds the partials, `Partials` reads each one's frequency and keeps its identity from block to block, and `dsp_core::Resynth` plays one sine an interval for each. The sines go into the rooms and nowhere else, so a note's octave or fifth arrives as part of a tail and never as a test tone over the source. mjcourte/reverb-lab#152 is the issue.
 
 ## Why it is a plugin of its own, and carries rooms of its own
 
@@ -20,7 +20,7 @@ The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the 
 
 **Decay and Damping** are the rooms', both rooms together, from the same ranges as the Cascade's. The presets set them; Voices Only sets the shortest and brightest room, which is as near to dry as the voices come.
 
-**Source** is the input's own level, and a level rather than a Mix, because the voices are added to the input and not traded against it. At zero the voices are heard alone, which is the way to hear what the detector is following.
+**Mix, Insert and Send** are the reverbs' own, from `crate::params::OutputMode`. Mix trades the input against the rooms: at zero the plugin is a wire, and at full the voices are heard alone, which is the way to hear what the detector is following. Choosing Send sets Mix to full and Out Gain to unity, choosing Insert puts back what they were, and while Send holds the presets leave both alone. The first build had a Source level here instead, on the argument that the voices are added to the input and not traded against it, but with the voices inside rooms the plugin is a reverb in all but name, and a reverb's controls are the ones a player reaches for. The ids changed with it, so a session saved before keeps its intervals and loses its Source.
 
 There are no detector controls. Its thresholds and hold are measured defaults in `dsp-core/src/dynamics/resonance/README.md`, and a player asked to tune the analysis before hearing the result would be doing the measurement's job.
 

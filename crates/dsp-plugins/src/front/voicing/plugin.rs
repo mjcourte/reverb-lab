@@ -212,10 +212,10 @@ impl Contained for BitShopVoicing {
             // The source keeps its own image whatever the voices hear.
             let [wl, wr] = &self.wet;
             for k in 0..m {
-                let source = p.source.smoothed.next();
+                let mix = p.mix.smoothed.next();
                 let gain = p.output_gain.smoothed.next();
-                l[k] = (source * l[k] + wl[k]) * gain;
-                r[k] = (source * r[k] + wr[k]) * gain;
+                l[k] = (l[k] * (1.0 - mix) + wl[k] * mix) * gain;
+                r[k] = (r[k] * (1.0 - mix) + wr[k] * mix) * gain;
             }
         }
 
