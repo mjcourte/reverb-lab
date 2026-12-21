@@ -81,7 +81,7 @@ They are volumes in a continuous space rather than points: a name is only earned
   Nebula             18.00  22.28  19.26  13.99   8.09        -    0.926    1.015   152ms
   Event Horizon      16.00  18.11  16.84  13.60   5.94        -    0.879    0.991   182ms
   Keyhole             1.10   1.26   1.28   1.08   0.73    0.955    0.999    1.008    68ms
-  Gated Plate         1.90      -   0.21      -   0.22    0.933    0.945    0.885    92ms
+  Gated Plate         1.90      -   0.21      -   0.22    0.933    0.949    0.915    92ms
 ```
 
 Regenerate with `cargo run --release -p dsp-measure --bin presets`. A dash is "never crossed", not "not measured".

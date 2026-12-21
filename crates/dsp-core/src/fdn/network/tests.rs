@@ -661,6 +661,25 @@ fn reset_clears_the_tail() {
     assert!(out_l.iter().chain(out_r.iter()).all(|&x| x == 0.0));
 }
 
+/// A hard-panned input fills the side path's diffusers, which a centred one leaves empty.
+/// They recirculate, so one left out of the reset hands back what it held long after,
+/// and an overflow caught there outlived every reset meant to clear it.
+#[test]
+fn reset_clears_the_side_as_well() {
+    let mut rev = Fdn::new(48_000.0);
+    rev.set_lines(16);
+    rev.set_input_diffusion(1.0);
+    rev.set_input_stereo(1.0);
+    let n = 4_800;
+    let (left, right) = (vec![0.5f32; n], vec![0.0f32; n]);
+    let (mut out_l, mut out_r) = (vec![0.0f32; n], vec![0.0f32; n]);
+    rev.process(&left, &right, &mut out_l, &mut out_r);
+    rev.reset();
+    let silence = vec![0.0f32; n];
+    rev.process(&silence, &silence, &mut out_l, &mut out_r);
+    assert!(out_l.iter().chain(out_r.iter()).all(|&x| x == 0.0));
+}
+
 #[test]
 fn more_lines_means_more_total_delay() {
     let total = |n: usize| {

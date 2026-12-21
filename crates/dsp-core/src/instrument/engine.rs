@@ -432,7 +432,11 @@ pub struct Engine {
     post_hp_hz: f32,
     post_lp_hz: f32,
 
+    /// The input as it arrived: the dry at the output, and the key for the gate and the
+    /// ducker.
     dry: [Vec<f32>; 2],
+    /// The input as the stages hear it, summed when the input is mono.
+    fed: [Vec<f32>; 2],
     din: [Vec<f32>; 2],
     /// Delay A's wet, then the stage's balanced sum once both are in.
     del: [Vec<f32>; 2],
@@ -486,6 +490,7 @@ impl Engine {
             post_hp_hz: POST_HP_MIN_HZ,
             post_lp_hz: POST_LP_MAX_HZ,
             dry: buffer(),
+            fed: buffer(),
             din: buffer(),
             del: buffer(),
             del_b: buffer(),
@@ -540,6 +545,7 @@ impl Engine {
         for buffer in self
             .dry
             .iter_mut()
+            .chain(self.fed.iter_mut())
             .chain(self.din.iter_mut())
             .chain(self.del.iter_mut())
             .chain(self.del_b.iter_mut())
@@ -762,12 +768,20 @@ impl Engine {
         let predelay_samples = ((routing.predelay_ms * 1e-3 * self.sample_rate) as usize)
             .clamp(1, self.predelay[0].max_delay() - 1);
 
-        if routing.mono_in {
-            for k in 0..n {
-                let m = 0.5 * (self.dry[0][k] + self.dry[1][k]);
-                self.dry[0][k] = m;
-                self.dry[1][k] = m;
-            }
+        // What the stages hear. A mono input is summed here for the stages only: the dry
+        // that reaches the output and keys the gate and the ducker stays as it arrived, so
+        // Mono says what is fed in and not what the player hears of their own signal
+        // (`README.md`).
+        for k in 0..n {
+            let (l, r) = (self.dry[0][k], self.dry[1][k]);
+            let (l, r) = if routing.mono_in {
+                let m = 0.5 * (l + r);
+                (m, m)
+            } else {
+                (l, r)
+            };
+            self.fed[0][k] = l;
+            self.fed[1][k] = r;
         }
 
         // The voices, first. Stepped over once nothing has fed them for as long as their
@@ -787,7 +801,7 @@ impl Engine {
                 let feed = self.ramps[ramp::INPUT_TO_PITCH][k];
                 let (l, r) = self
                     .pitch
-                    .process_sample(self.dry[0][k] * feed, self.dry[1][k] * feed);
+                    .process_sample(self.fed[0][k] * feed, self.fed[1][k] * feed);
                 self.pit[0][k] = l;
                 self.pit[1][k] = r;
             }
@@ -797,8 +811,8 @@ impl Engine {
         // `delay_input`'s table of routing positions readable one source at a time.
         for k in 0..n {
             let (il, ir) = delay_input(
-                self.dry[0][k],
-                self.dry[1][k],
+                self.fed[0][k],
+                self.fed[1][k],
                 routing.input_focus,
                 self.ramps[ramp::INPUT_TO_DELAY][k],
             );
@@ -853,7 +867,7 @@ impl Engine {
             let feed = self.ramps[ramp::INPUT_TO_REVERB][k];
             let send = self.ramps[ramp::SEND][k];
             for ch in 0..2 {
-                let mut source = reverb_input(self.dry[ch][k], self.del[ch][k], feed, send);
+                let mut source = reverb_input(self.fed[ch][k], self.del[ch][k], feed, send);
                 if pitch_on {
                     source += self.pit[ch][k] * self.ramps[ramp::PITCH_TO_REVERB][k];
                 }
@@ -911,7 +925,7 @@ impl Engine {
             for ch in 0..2 {
                 let into = &mut self.tre[ch][..n];
                 into.fill(0.0);
-                feed_into(into, &self.dry[ch], &self.ramps[ramp::INPUT_TO_TREM]);
+                feed_into(into, &self.fed[ch], &self.ramps[ramp::INPUT_TO_TREM]);
                 if pitch_on {
                     feed_into(into, &self.pit[ch], &self.ramps[ramp::PITCH_TO_TREM]);
                 }

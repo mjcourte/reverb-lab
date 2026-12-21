@@ -7,101 +7,143 @@ use crate::headless::Rig;
 use crate::presets::Recorder;
 use crate::LabParams;
 
-/// The Lab offers the Reverb's presets after its own, and the Reverb offers none of the Lab's.
+/// The Lab offers its own presets, then the Reverb's, then the Mega's, and neither of
+/// those offers the Lab's.
 ///
-/// Promotion runs one way, into the plugin that contains another: the Lab plays the tail,
-/// and the Reverb cannot play the delay or the inserts. Every name on the Lab's menu is its
-/// own, so a preset written into both core lists, which nothing else would notice, fails
+/// Promotion runs one way, into the plugin that contains another: the Lab plays the tail
+/// and the two tap engines, and neither home can play the rest. Every name on the Lab's
+/// menu is its own, so a name used in two homes, which nothing else would notice, fails
 /// here as a name twice on one menu.
 #[test]
-fn the_lab_offers_its_own_presets_then_the_reverbs() {
-    let offered = presets::all();
+fn the_lab_offers_its_own_presets_then_the_reverbs_then_the_megas() {
+    let offered = presets::offered();
+    let own = crate::presets::lab();
     let reverb = crate::front::reverb::presets::all();
-    let (from, _) = presets::promoted();
-    let names = |list: &[presets::Preset]| list.iter().map(|p| p.name).collect::<Vec<_>>();
+    let mega = crate::front::mega::PRESETS;
+    let want: Vec<(&str, Option<&str>)> = own
+        .iter()
+        .map(|p| (p.name, None))
+        .chain(reverb.iter().map(|p| (p.name, Some("From the Reverb"))))
+        .chain(mega.iter().map(|p| (p.name, Some("From the Mega"))))
+        .collect();
+    let got: Vec<(&str, Option<&str>)> = offered.iter().map(|p| (p.name(), p.heading())).collect();
     assert_eq!(
-        names(&offered[from..]),
-        names(&reverb),
-        "the Reverb's presets, in order, after the Lab's own"
+        got, want,
+        "each home's presets, in its order, under its name"
     );
     for (i, a) in offered.iter().enumerate() {
         assert!(
-            !offered[..i].iter().any(|b| b.name == a.name),
+            !offered[..i].iter().any(|b| b.name() == a.name()),
             "{} is twice on the Lab's menu",
-            a.name
+            a.name()
         );
     }
 }
 
+/// The core presets on the menu, for a check that reads `Settings` rather than what a
+/// load writes. The Mega's are not among them, and what they hold is the Mega's own
+/// panel, which `every_mega_preset_plays_the_same_in_the_lab` holds them to.
+fn core_offered() -> Vec<presets::Preset> {
+    let mut list = crate::presets::lab();
+    list.extend(crate::presets::reverb());
+    list
+}
+
+/// Two seconds of one burst through a preset's home and through the Lab, and what is wrong.
+///
+/// The condition for a promotion (ADR-0077): the preset is loaded into both real plugins
+/// through their own writers, the same signal is played through both, and the outputs
+/// have to agree to the bit, tail included. The Lab as it opens plays beside them, so a
+/// load that wrote nothing cannot pass as a match.
+fn against_the_lab<H: Plugin + Default>(
+    name: &str,
+    mut home: Rig<H>,
+    mut lab: Rig<BitShopLab>,
+) -> Option<String> {
+    let mut untouched = Rig::<BitShopLab>::new(48_000.0, COMPARE_BLOCK);
+    let (mut worst, mut peak, mut moved) = (0.0f32, 0.0f32, 0.0f32);
+    let mut seed = 0x2545_f491u32;
+    // A quarter second of signal, then the tail.
+    for block in 0..(96_000 / COMPARE_BLOCK) {
+        let (mut l, mut r) = ([0.0f32; COMPARE_BLOCK], [0.0f32; COMPARE_BLOCK]);
+        for k in 0..COMPARE_BLOCK {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
+            let t = (block * COMPARE_BLOCK + k) as f32 / 48_000.0;
+            let on = if t < 0.25 { 1.0 } else { 0.0 };
+            l[k] = on * (0.3 * (std::f32::consts::TAU * 330.0 * t).sin() + 0.1 * noise);
+            r[k] = on * (0.3 * (std::f32::consts::TAU * 440.0 * t).sin() - 0.1 * noise);
+        }
+        let (hl, hr) = home.process(&l, &r);
+        let theirs: Vec<f32> = hl.iter().chain(hr).copied().collect();
+        let (ul, ur) = untouched.process(&l, &r);
+        let opened: Vec<f32> = ul.iter().chain(ur).copied().collect();
+        let (ll, lr) = lab.process(&l, &r);
+        for ((a, b), o) in theirs.iter().zip(ll.iter().chain(lr)).zip(&opened) {
+            worst = worst.max((a - b).abs());
+            peak = peak.max(a.abs());
+            moved = moved.max((b - o).abs());
+        }
+    }
+    if peak < 1e-3 {
+        Some(format!("{name}: silent at home, so nothing was compared"))
+    } else if moved < 1e-3 {
+        Some(format!(
+            "{name}: plays as the Lab opens, so the load wrote nothing"
+        ))
+    } else if worst > 0.0 {
+        Some(format!(
+            "{name}: differs by {worst:.3e} against a peak of {peak:.3}"
+        ))
+    } else {
+        None
+    }
+}
+
+const COMPARE_BLOCK: usize = 256;
+
+/// A rig of `P` with a preset loaded through `load` and every smoother arrived.
+fn loaded<P: Plugin + Default>(load: impl FnOnce(&mut P, &ParamSetter)) -> Rig<P> {
+    let mut rig = Rig::<P>::new(48_000.0, COMPARE_BLOCK);
+    load(rig.plugin(), &ParamSetter::new(&Recorder::default()));
+    rig.arrive();
+    rig
+}
+
 /// Every Reverb preset plays in the Lab exactly as it plays in the Reverb.
 ///
-/// The condition for the Lab offering them at all (mjcourte/reverb-lab#143): a preset is
-/// promoted into a plugin only where that plugin plays it the same. Each preset is loaded
-/// into both real plugins through their own writers, the same burst is played through
-/// both, and the outputs have to agree to the bit, tail included. The Reverb holds the
-/// groups it hides at the values the Lab is written to, which is what
-/// `no_reverb_preset_needs_a_group_the_panel_hides` keeps true from the other side.
+/// The Reverb holds the groups it hides at the values the Lab is written to, which is
+/// what `no_reverb_preset_needs_a_group_the_panel_hides` keeps true from the other side.
 #[test]
 fn every_reverb_preset_plays_the_same_in_the_lab() {
     use crate::front::reverb::{self, BitShopReverb};
-    use std::sync::Arc;
-    const BLOCK: usize = 256;
+    let wrong: Vec<String> = reverb::presets::all()
+        .iter()
+        .filter_map(|preset| {
+            let home =
+                loaded(|h: &mut BitShopReverb, s| reverb::presets::apply(preset, &h.params, s));
+            let lab = loaded(|l: &mut BitShopLab, s| presets::apply(preset, &l.params, s));
+            against_the_lab(preset.name, home, lab)
+        })
+        .collect();
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
 
-    let mut wrong = Vec::new();
-    for preset in reverb::presets::all() {
-        let mut home = Rig::<BitShopReverb>::new(48_000.0, BLOCK);
-        let params = Arc::clone(&home.plugin().params);
-        reverb::presets::apply(&preset, &params, &ParamSetter::new(&Recorder::default()));
-        home.arrive();
-
-        let mut lab = Rig::<BitShopLab>::new(48_000.0, BLOCK);
-        let params = Arc::clone(&lab.plugin().params);
-        presets::apply(&preset, &params, &ParamSetter::new(&Recorder::default()));
-        lab.arrive();
-        // The Lab as it opens, so a load that wrote nothing cannot pass as a match.
-        let mut untouched = Rig::<BitShopLab>::new(48_000.0, BLOCK);
-
-        let (mut worst, mut peak, mut moved) = (0.0f32, 0.0f32, 0.0f32);
-        let mut seed = 0x2545_f491u32;
-        // A quarter second of signal, then the tail to the end of the second.
-        for block in 0..(48_000 / BLOCK) {
-            let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
-            for k in 0..BLOCK {
-                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                let noise = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
-                let t = (block * BLOCK + k) as f32 / 48_000.0;
-                let on = if t < 0.25 { 1.0 } else { 0.0 };
-                l[k] = on * (0.3 * (std::f32::consts::TAU * 330.0 * t).sin() + 0.1 * noise);
-                r[k] = on * (0.3 * (std::f32::consts::TAU * 440.0 * t).sin() - 0.1 * noise);
-            }
-            let (hl, hr) = home.process(&l, &r);
-            let theirs: Vec<f32> = hl.iter().chain(hr).copied().collect();
-            let (ul, ur) = untouched.process(&l, &r);
-            let opened: Vec<f32> = ul.iter().chain(ur).copied().collect();
-            let (ll, lr) = lab.process(&l, &r);
-            for ((a, b), o) in theirs.iter().zip(ll.iter().chain(lr)).zip(&opened) {
-                worst = worst.max((a - b).abs());
-                peak = peak.max(a.abs());
-                moved = moved.max((b - o).abs());
-            }
-        }
-        if peak < 1e-3 {
-            wrong.push(format!(
-                "{}: silent in the Reverb, so nothing was compared",
-                preset.name
-            ));
-        } else if moved < 1e-3 {
-            wrong.push(format!(
-                "{}: plays as the Lab opens, so the load wrote nothing",
-                preset.name
-            ));
-        } else if worst > 0.0 {
-            wrong.push(format!(
-                "{}: differs by {worst:.3e} against a peak of {peak:.3}",
-                preset.name
-            ));
-        }
-    }
+/// Every Mega preset plays in the Lab exactly as it plays in the Mega.
+///
+/// The Mega is a chain over components and the Lab is a view of `Engine`, so unlike the
+/// Reverb's this is two implementations agreeing, not one plugin hiding part of another.
+#[test]
+fn every_mega_preset_plays_the_same_in_the_lab() {
+    use crate::front::mega::{BitShopMega, PRESETS};
+    let wrong: Vec<String> = PRESETS
+        .iter()
+        .filter_map(|preset| {
+            let home = loaded(|h: &mut BitShopMega, s| preset.apply(&h.params, s));
+            let lab = loaded(|l: &mut BitShopLab, s| presets::apply_mega(preset, &l.params, s));
+            against_the_lab(preset.name, home, lab)
+        })
+        .collect();
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
@@ -113,8 +155,9 @@ fn every_reverb_preset_plays_the_same_in_the_lab() {
 /// real `apply` runs through [`Recorder`], which records the gesture rather than looking
 /// the parameter up, so the list is the writes themselves and not a table written here.
 ///
-/// One preset is enough. `apply` calls the same writers whatever it is given, and which
-/// writers those are is the whole of what this checks.
+/// One preset of each kind is enough: a core preset goes through the same writers whichever
+/// it is, and a Mega one through those and the Mega's own, and which writers those are is
+/// the whole of what this checks.
 #[test]
 fn every_control_a_preset_writes_is_one_the_host_can_see() {
     let p = LabParams::default();
@@ -126,7 +169,9 @@ fn every_control_a_preset_writes_is_one_the_host_can_see() {
         .collect();
 
     let recorder = Recorder::default();
-    presets::apply(&presets::all()[0], &p, &ParamSetter::new(&recorder));
+    let setter = ParamSetter::new(&recorder);
+    presets::apply(&crate::presets::lab()[0], &p, &setter);
+    presets::apply_mega(&crate::front::mega::PRESETS[0], &p, &setter);
 
     let unseen: Vec<String> = recorder
         .touched()
@@ -154,7 +199,7 @@ fn no_lab_preset_asks_for_a_setting_no_parameter_carries() {
     let base = dsp_core::Settings::base();
     let mut wrong: Vec<String> = Vec::new();
 
-    for preset in presets::all() {
+    for preset in core_offered() {
         let s = &preset.settings;
         let name = preset.name;
         if s.early
@@ -200,9 +245,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and the
     /// reason it is longer here than on any other panel.
-    const UNDEMONSTRATED: [&str; 14] = [
-        "Delay Sync",
-        "Delay Div",
+    const UNDEMONSTRATED: [&str; 12] = [
         "Trem Sync",
         "Trem Div",
         "Delay Offset",
@@ -218,9 +261,9 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
     ];
 
     let p = LabParams::default();
-    let list = presets::all();
+    let list = presets::offered();
     let unmoved = crate::presets::controls_no_preset_moves(&p, list.len(), |index, setter| {
-        presets::apply(&list[index], &p, setter)
+        list[index].apply(&p, setter)
     });
 
     let undeclared: Vec<&str> = unmoved
@@ -378,7 +421,7 @@ fn every_lab_preset_survives_the_trip_through_the_panel() {
     }
 
     let mut wrong: Vec<String> = Vec::new();
-    for preset in presets::all() {
+    for preset in core_offered() {
         let p = LabParams::default();
         let recorder = Recorder::default();
         presets::apply(&preset, &p, &ParamSetter::new(&recorder));
@@ -446,14 +489,13 @@ fn in_send_a_preset_leaves_mix_and_gain_alone() {
         gain: &p.output.output_gain,
         dry: None,
     };
-    for preset in presets::all() {
-        let written = crate::presets::sent_and_written(&p.output_mode, &send, |s| {
-            presets::apply(&preset, &p, s)
-        });
+    for preset in presets::offered() {
+        let written =
+            crate::presets::sent_and_written(&p.output_mode, &send, |s| preset.apply(&p, s));
         assert!(
             written.is_empty(),
             "{} wrote {written:?} on a send",
-            preset.name
+            preset.name()
         );
     }
 }
