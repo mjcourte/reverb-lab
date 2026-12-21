@@ -18,6 +18,7 @@
 
 pub mod micropitch;
 pub mod phaser;
+pub mod resynth;
 pub mod ringmod;
 pub mod spring;
 pub mod stereo_delay;

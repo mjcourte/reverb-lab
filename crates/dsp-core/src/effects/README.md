@@ -1,10 +1,10 @@
 # effects
 
-Components assembled from the primitives: a micropitch pair, a tremolo, a ring modulator, a phaser cascade and a dispersive delay line. The stereo delay is the sixth and is large enough to own a folder, `stereo_delay/README.md`.
+Components assembled from the primitives: a micropitch pair, a tremolo, a ring modulator, a phaser cascade, a dispersive delay line and a bank of sines voiced from partials. The stereo delay is large enough to own a folder, `stereo_delay/README.md`.
 
 **What puts a thing here rather than in `instrument/` is that it would serve a different instrument unchanged, and knows nothing about the order of the stages.** Not how complete it is: `instrument/`'s two tanks are as self-contained as anything here, and they are up there because each is an arrangement that names a particular amplifier. `spring.rs` is the case to watch, because `Spring` is one operator and `instrument::spring_tank::SpringTank` is three of them inside a pair of amplifier stages, and both get called a spring tank.
 
-Three of these exist because something in the network could not reach them, and each of those is the structural obstruction ADR-0029 demands before a second signal path is allowed. "The network cannot do it" is exactly the claim that gets asserted rather than shown, so each obstruction is stated below as arithmetic and measured in a bin.
+Several of these exist because something in the network could not reach them, and each of those is the structural obstruction ADR-0029 demands before a second signal path is allowed. "The network cannot do it" is exactly the claim that gets asserted rather than shown, so each obstruction is stated below as arithmetic and measured in a bin.
 
 Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.
 
@@ -72,6 +72,18 @@ One pass through the cascade, arrival of each band's energy in ms (`--bin spring
 | 100 | 0.85 | 2.4 | 2.5 | 3.0 | 4.6 | 23.2 | 2.7 |
 
 Every row climbs to the transition and drops past it, and chirp length, the latest band minus the earliest, grows 4.9 ms at 25 sections to 25.2 ms at 100 at the tuned coefficient.
+
+### A new pitch is what no linear network can make, and a rotation makes it for four multiplies
+
+Every stage of the network is linear and time-invariant but for its modulation, so what comes out holds the frequencies that went in, moved by at most the modulation's few cents. An octave above a partial is energy at a frequency the input never had, which is the obstruction ADR-0029 asks for, and no setting reaches it.
+
+Each oscillator is a rotation read as its imaginary part:
+
+```text
+    z[n+1] = z[n] w,      w = exp(i 2 pi f / fs),      y = A Im z
+```
+
+Four multiplies and two adds a sample. A new frequency is a new `w` at the block edge with `z` carried through, so a glide keeps its phase and has no seam. Rounding walks `|z|` off one a little every sample, which over a held minute is an audible drift, so `|z|` is put back to one once a block. An interval that would sound past 0.45 of the rate fades out at the last step it could sound, so it neither folds back to a wrong pitch nor freezes into a constant.
 
 ## References
 
@@ -172,3 +184,25 @@ Decay per trip is near-constant, which is the loop gain and the filter behaving;
 The shipped 0.55 cuts the imbalance from 36 to 11 dB/s for 14 % of the chirp length, and the bump goes with it: 4.8 kHz measured +1.9 dB above the band average and a local peak, and measures −9.4 dB on a curve that falls monotonically. Flattening the cascade costs drips and feedback buys them back, 0.78 to 0.86 taking 15 back to 20, a spend that was not available before: feedback multiplies whatever per-trip difference is left, so under a sharp cascade it bought a louder ring rather than a longer drip.
 
 Section count is the length and the cost; the coefficient is the shape.
+
+### Sines voiced from partials are in tune, and a tenth of a second late
+
+`Resynth` sounds each partial a caller hands it at a few intervals, one voice a partial, keyed by the identity the caller follows it by. It takes plain figures and not a `Partial`, because the follower is in `dynamics/` and this tier knows only the primitives; whatever owns both does the handing over.
+
+From `--bin resynth`, a source through the resonance detector at its defaults, the follower and the voices, nothing else:
+
+| | |
+| --- | --- |
+| a sine's voice against the sine, 125 Hz to 4 kHz | within 0.04 cents |
+| the same at 63 Hz | 1.6 cents |
+| a harmonic tone's voices, the resolved harmonics of 110 to 440 Hz | within 4 cents, most under 1 |
+| voices near no harmonic, the wrong notes | 47 to 54 dB under the rest |
+| a voice's level against its source | within 0.01 dB |
+| onset to half level | 59 ms at 8 kHz to 101 ms at 125 Hz |
+| release to 40 dB down | 229 ms at 2 kHz and up, 512 ms at 125 Hz |
+
+A voice is in tune past what any single block's reading is, because the reading's scatter is around the true frequency and the voice's glide averages it. A unison voice a hundredth of a cent off beats once in minutes, so it is a second voice on the note rather than a beating one.
+
+**The timing is the detector's**, and a voice can be no quicker than the decision that names its partial. Onset is the persistence that keeps a drum hit from arming a partial, plus the 30 ms glide; release is the detector's hold, which is slow to let go for the reasons in `../dynamics/resonance/README.md`. Upper harmonics the bank cannot resolve get no voice rather than a wrong one, which the stray row is the measure of.
+
+Cost, from `cargo bench -p dsp-bench --no-default-features --bench core -- resynth`, one run on an x86-64 host: 29 ns a sample for eight voices at unison, 116 for thirty-two, 172 for thirty-two at four intervals. A voice is about 3.6 ns and each further interval about 1.3 ns a voice.
