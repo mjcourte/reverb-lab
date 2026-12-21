@@ -13,6 +13,9 @@ pub struct Preset {
     pub note: &'static str,
     /// Each interval as (semitones, level, pan).
     pub intervals: [(f32, f32, f32); MAX_INTERVALS],
+    /// The rooms the voices are heard through.
+    pub decay: f32,
+    pub damping: f32,
     pub source: f32,
 }
 
@@ -31,6 +34,8 @@ impl Preset {
             set(&row.level, level);
             set(&row.pan, pan);
         }
+        set(&p.decay, self.decay);
+        set(&p.damping, self.damping);
         set(&p.source, self.source);
     }
 
@@ -45,6 +50,8 @@ impl Preset {
                     && same(row.level.value(), level)
                     && same(row.pan.value(), pan)
             })
+            && same(p.decay.value(), self.decay)
+            && same(p.damping.value(), self.damping)
             && same(p.source.value(), self.source)
     }
 }
@@ -64,6 +71,8 @@ pub const PRESETS: &[Preset] = &[
         note: "Every partial an octave higher at half its level. Ahead of a reverb this is \
                the brightness a shimmer adds, without the shimmer's loop",
         intervals: [(12.0, 0.5, 0.0), OFF[1], OFF[2], OFF[3]],
+        decay: 3.0,
+        damping: 8_000.0,
         source: 1.0,
     },
     Preset {
@@ -71,6 +80,8 @@ pub const PRESETS: &[Preset] = &[
         note: "An open fifth over each partial and the octave over that, as a pipe organ's \
                mixture stacks them, the two a little apart",
         intervals: [(7.0, 0.35, -0.4), (12.0, 0.35, 0.4), OFF[2], OFF[3]],
+        decay: 4.0,
+        damping: 7_000.0,
         source: 1.0,
     },
     Preset {
@@ -78,6 +89,8 @@ pub const PRESETS: &[Preset] = &[
         note: "An octave down. The bottom two octaves read worst, so this follows the \
                middle of a sound more faithfully than its bass",
         intervals: [OFF[0], OFF[1], OFF[2], (-12.0, 0.6, 0.0)],
+        decay: 2.5,
+        damping: 5_000.0,
         source: 1.0,
     },
     Preset {
@@ -86,6 +99,8 @@ pub const PRESETS: &[Preset] = &[
                image. On a single note it is a chord; on a chord it is a cluster, which is \
                worth hearing once",
         intervals: [(4.0, 0.3, -0.6), (7.0, 0.3, 0.6), (12.0, 0.3, 0.0), OFF[3]],
+        decay: 3.0,
+        damping: 9_000.0,
         source: 1.0,
     },
     Preset {
@@ -93,13 +108,18 @@ pub const PRESETS: &[Preset] = &[
         note: "An octave up on the left and an octave down on the right, so a centred note \
                spreads into a wide one, and in Stereo each pair leans from where its note was",
         intervals: [(12.0, 0.4, -1.0), OFF[1], OFF[2], (-12.0, 0.4, 1.0)],
+        decay: 5.0,
+        damping: 8_000.0,
         source: 1.0,
     },
     Preset {
         name: "Voices Only",
-        note: "The partials as sines at their own pitch and level, with the input gone. \
-               What the detector hears, and a tenth of a second after it hears it",
+        note: "The partials as sines at their own pitch and level, with the input gone, \
+               through the shortest and brightest room: as near to what the detector \
+               hears as the voices come, a tenth of a second after it hears it",
         intervals: [OFF[0], OFF[1], (0.0, 1.0, 0.0), OFF[3]],
+        decay: 0.3,
+        damping: 20_000.0,
         source: 0.0,
     },
 ];

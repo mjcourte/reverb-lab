@@ -1,10 +1,14 @@
 # Voicing
 
-Sines at up to four intervals from every partial the input holds, each placed in the image, added to the input. The detector in `dsp-core/src/dynamics/resonance` finds the partials, `Partials` reads each one's frequency and keeps its identity from block to block, and `dsp_core::Resynth` plays one sine an interval for each. It exists to be heard ahead of a reverb, so a tail can carry a note's octave or fifth without a shimmer's loop. mjcourte/reverb-lab#152 is the issue.
+Sines at up to four intervals from every partial the input holds, heard only through a pair of rooms and added to the input. The detector in `dsp-core/src/dynamics/resonance` finds the partials, `Partials` reads each one's frequency and keeps its identity from block to block, and `dsp_core::Resynth` plays one sine an interval for each. The sines go into the rooms and nowhere else, so a note's octave or fifth arrives as part of a tail and never as a test tone over the source. mjcourte/reverb-lab#152 is the issue.
 
-## Why it is a plugin of its own, and has no network
+## Why it is a plugin of its own, and carries rooms of its own
 
-The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the network reverberates them. Built as an insert that goes before the Reverb or the Lab, it does that already, and it can be heard on any material before anything is decided about a panel in the Lab. Whether it later becomes a stage of the engine is a question that a panel drawing it would answer, and not before.
+The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the network reverberates them. Built as an insert, it can be heard on any material before anything is decided about a panel in the Lab. Whether it later becomes a stage of the engine is a question that a panel drawing it would answer, and not before.
+
+**The voices are heard only through rooms.** A sine played dry over its source is a test tone however well it is tuned, and an insert ahead of a reverb still sends it dry to whatever comes after. So the voices feed a network and only the network is heard, and the source passes beside it. The rooms are the dense end of the axis with Decay and Damping on the panel and nothing else: a stub, enough to put the voices in a space.
+
+**Two rooms, one a side, and not one stereo network.** One network's feedback matrix decides where a held sine comes out by its frequency, not by where it went in. A voice panned hard right into one network, even with its stereo input fully on, came out 9.7 dB louder on the left at 880 Hz and 14 dB louder on the right at 622 Hz: which side it lands on is the note's, and the same scatter held at every note tried. So each side of the voices feeds a room of its own, mono, and each room is heard on its own side alone. A voice panned to one side is then in that room and nowhere else, at least 145 dB down on the other. The right room is 13 % larger, so a centred voice reaches the two sides through two different rooms and is heard wide; the price is that a centred held note leans a few dB one way or the other with its pitch, up to 8 dB at the notes tried. Two rooms cost twice one.
 
 **It listens to the input and never to its output**, so the voices are fed forward and there is no loop to keep stable. Listening to a tail is the feedback variant, which the Cascade carries as Voice Feedback, under the bound in `dsp-core/src/effects/README.md`.
 
@@ -13,6 +17,8 @@ The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the 
 **Interval, Level and Pan, four times.** Each row is a pitch in whole semitones, two octaves either way, a level against the partial it follows, and a pan. At 100 % a sine matches its partial's own level, and zero is off. The pan moves a voice a quarter turn either way from where it starts, so from the centre its ends are hard left and hard right. All four rows are always handed to the component, the silent ones included, because the component glides a gain to zero and dropping a row would cut it.
 
 **Input** is what the voices hear, and it is never applied to the source, as in the Delay. On Mono every voice starts from the centre, which is what a mono source needs. On Stereo each voice starts from where its own partial sits in the input and the pan moves it from there, so a stereo source is voiced in its own image. Both use one detector on the sum: Stereo adds a lock-in reading to each voice, a few multiplies a sample, rather than a second detector, for the reasons in `dsp-core/src/effects/README.md`. It is left out of the presets with Out Gain, because whether a source is stereo is something the player knows and a preset cannot.
+
+**Decay and Damping** are the rooms', both rooms together, from the same ranges as the Cascade's. The presets set them; Voices Only sets the shortest and brightest room, which is as near to dry as the voices come.
 
 **Source** is the input's own level, and a level rather than a Mix, because the voices are added to the input and not traded against it. At zero the voices are heard alone, which is the way to hear what the detector is following.
 
@@ -24,6 +30,7 @@ The figures are in `dsp-core/src/effects/README.md`. In short, every voice is in
 
 The voices are processed in strides of 64 samples whatever the host's block, so a glide is followed in steps of about a millisecond rather than one host block.
 
+It costs about 2.0 µs a sample on noise (`cargo bench -p dsp-bench --bench plugin -- suite/`), most of it the two rooms; the Cascade, with one network and the same detector, is about 1.3.
 ## What it is still missing
 
 - A picture of the partials it is following, which a panel in the Lab would need before this could become a stage of the engine.

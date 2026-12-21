@@ -11,8 +11,8 @@ use crate::units::InputMode;
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
 
-/// Four intervals of three controls each, what the voices hear, the source's level and a
-/// trim, and nothing else.
+/// Four intervals of three controls each, what the voices hear, the rooms they are heard
+/// through, the source's level and a trim, and nothing else.
 ///
 /// The detector's own dials are deliberately not here (`params.rs` says why), so one
 /// arriving later has to answer for itself in this list before it reaches the panel.
@@ -33,7 +33,7 @@ fn the_voicing_front_end_owns_four_intervals_an_input_a_source_and_a_trim() {
                 format!("vc{n}_pan"),
             ]
         })
-        .chain(["input", "vcsrc", "outgain"].map(String::from))
+        .chain(["input", "vcdecay", "vcdamp", "vcsrc", "outgain"].map(String::from))
         .collect();
     expected.sort_unstable();
     assert_eq!(got, expected, "the voicing front end's parameters");
@@ -98,7 +98,9 @@ fn with_every_interval_off_it_is_a_wire() {
 /// An octave up, alone, puts its energy an octave up and leaves the note it came from.
 ///
 /// Measured over the second half, once the detector has committed to the tone. The source
-/// is off, so anything at the fundamental is the voices playing the wrong pitch.
+/// is off, so anything at the fundamental is the voices playing the wrong pitch. Judged
+/// against the input, 0.3, rather than the octave: the rooms ring a held note at a level
+/// that depends on its pitch, and their modulation leaves a trace of everything 65 dB down.
 #[test]
 fn an_octave_up_sounds_an_octave_up() {
     let (_, output) = played(
@@ -109,14 +111,52 @@ fn an_octave_up_sounds_an_octave_up() {
     let settled = &output[output.len() / 2..];
     let octave = level_at(settled, 880.0);
     let note = level_at(settled, 440.0);
-    // At 100 % the voice is the partial's own level, which for a lone sine is the input.
+    assert!(octave > 0.01, "the octave sounds at {octave}");
     assert!(
-        (octave / 0.3 - 1.0).abs() < 0.1,
-        "the octave sounds at {octave} for a note at 0.3"
-    );
-    assert!(
-        note < 0.01 * octave,
+        note < 1e-3,
         "the note itself is left at {note} against {octave}"
+    );
+}
+
+/// The voices are heard through the rooms and never dry, so after the note stops and the
+/// voices have let go, the octave rings on for as long as the rooms' decay says.
+///
+/// The voices let go a detector's hold after the note, well under a second. Two seconds
+/// on, a dry voice would be gone at either decay; through a ten-second room the octave is
+/// still there, and through a third of a second it is not.
+#[test]
+fn the_voices_are_heard_only_through_the_rooms() {
+    let after = |decay: f32| {
+        let mut rig = Rig::<BitShopVoicing>::new(RATE, BLOCK);
+        for (id, plain) in [
+            ("vcsrc", 0.0),
+            ("vc1_st", 12.0),
+            ("vc1_lvl", 1.0),
+            ("vcdecay", decay),
+        ] {
+            rig.set(id, plain);
+        }
+        let (on, total) = (RATE as usize, 4 * RATE as usize);
+        let mut out = Vec::new();
+        for start in (0..total).step_by(BLOCK) {
+            let x: [f32; BLOCK] = std::array::from_fn(|k| {
+                let n = start + k;
+                if n < on {
+                    0.3 * (std::f32::consts::TAU * 440.0 * n as f32 / RATE).sin()
+                } else {
+                    0.0
+                }
+            });
+            out.extend_from_slice(rig.process(&x, &x).0);
+        }
+        let from = 3 * RATE as usize;
+        level_at(&out[from..from + RATE as usize / 2], 880.0)
+    };
+    let (short, long) = (after(0.3), after(10.0));
+    assert!(
+        long > 1e-3 && long > 100.0 * short,
+        "two seconds after the note, the octave at {long} through a long room and {short} \
+         through a short one"
     );
 }
 
@@ -148,27 +188,27 @@ fn octave_of_a_note_on_the_left(set: &[(&str, f32)]) -> (f32, f32) {
     )
 }
 
-/// On Mono the voices hear the sum, so a note on the left is voiced in the centre at the
-/// sum's level, and a pan moves it; on Stereo the voice follows its note to the left, at
-/// the level the note has there.
+/// On Mono the voices hear the sum, so a note on the left is voiced in the centre and
+/// heard in both rooms, and a pan puts it in one room alone; on Stereo the voice follows
+/// its note to the left.
+///
+/// The two rooms ring a held note differently, so a centred voice leans by a few dB one
+/// way or the other with its pitch, and here by 8. A voice placed on one side is in that
+/// room and not the other, which is what one room for both could not do.
 #[test]
 fn the_input_decides_whether_a_voice_follows_its_note_across_the_image() {
     let stereo = InputMode::Stereo as usize as f32;
     let (l, r) = octave_of_a_note_on_the_left(&[]);
     assert!(
-        (l / 0.15 - 1.0).abs() < 0.1 && (r / l - 1.0).abs() < 0.01,
+        l > 0.25 * r && r > 0.25 * l,
         "Mono voiced it at {l} and {r}"
     );
     let (l, r) = octave_of_a_note_on_the_left(&[("vc1_pan", 1.0)]);
-    assert!(
-        l < 0.01 * r && (r / (0.15 * std::f32::consts::SQRT_2) - 1.0).abs() < 0.1,
-        "Mono panned right voiced it at {l} and {r}"
-    );
+    assert!(l < 1e-3 * r, "Mono panned right voiced it at {l} and {r}");
+    let (l, r) = octave_of_a_note_on_the_left(&[("vc1_pan", -1.0)]);
+    assert!(r < 1e-3 * l, "Mono panned left voiced it at {l} and {r}");
     let (l, r) = octave_of_a_note_on_the_left(&[("input", stereo)]);
-    assert!(
-        (l / 0.3 - 1.0).abs() < 0.1 && r < 0.02 * l,
-        "Stereo voiced it at {l} and {r}"
-    );
+    assert!(r < 0.2 * l, "Stereo voiced it at {l} and {r}");
 }
 
 /// The source is a level of its own: at zero the input is gone and the voices remain.
@@ -214,7 +254,13 @@ fn every_preset_sits_inside_the_controls_own_ranges() {
             );
             assert_eq!(semitones.fract(), 0.0, "{}: {semitones} st", preset.name);
         }
-        assert!(inside(&p.source, preset.source), "{}", preset.name);
+        for (param, v) in [
+            (&p.decay, preset.decay),
+            (&p.damping, preset.damping),
+            (&p.source, preset.source),
+        ] {
+            assert!(inside(param, v), "{}: {} at {v}", preset.name, param.name());
+        }
         assert!(
             preset.intervals.iter().any(|&(_, level, _)| level > 0.0),
             "{}: every interval is off, so it is a wire",

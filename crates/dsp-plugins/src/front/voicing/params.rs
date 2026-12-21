@@ -1,5 +1,6 @@
 //! The controls: four intervals, each a pitch, a level and a pan, what the voices hear,
-//! the source's own level, and a trim.
+//! the decay and damping of the network they are heard through, the source's own level,
+//! and a trim.
 //!
 //! No detector controls. The detector's thresholds and hold are measured defaults in
 //! `dsp-core/src/dynamics/resonance/README.md`, and a demo that exposed them would be
@@ -7,7 +8,9 @@
 
 use super::panel::default_state;
 use crate::meters::Meters;
-use crate::params::{output_gain_param, GAIN_SMOOTH_MS};
+use crate::params::{
+    network_damping_param, network_decay_param, output_gain_param, GAIN_SMOOTH_MS,
+};
 use crate::units::InputMode;
 use dsp_core::MAX_INTERVALS;
 use nice_plug::prelude::*;
@@ -35,6 +38,14 @@ pub struct VoicingParams {
     /// Delay, this is a choice about what is added and not about what was already there.
     #[id = "input"]
     pub input: EnumParam<InputMode>,
+
+    /// The network the voices are heard through, and only through: a sine played dry is a
+    /// test tone over the source, and through a tail it is part of the room. Decay and
+    /// Damping only, the rest of it the dense end of the axis as the Cascade's is.
+    #[id = "vcdecay"]
+    pub decay: FloatParam,
+    #[id = "vcdamp"]
+    pub damping: FloatParam,
 
     /// The input as it arrived. A level and not a Mix, because the voices are added to the
     /// source rather than traded against it, and at zero the plugin plays the voices alone.
@@ -129,6 +140,8 @@ impl Default for VoicingParams {
             third: IntervalParams::new(3, 0.0, 0.0, 0.0),
             fourth: IntervalParams::new(4, -12.0, 0.0, 0.0),
             input: EnumParam::new("Input", InputMode::Mono),
+            decay: network_decay_param(),
+            damping: network_damping_param(),
 
             source: FloatParam::new("Source", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_smoother(SmoothingStyle::Linear(GAIN_SMOOTH_MS))

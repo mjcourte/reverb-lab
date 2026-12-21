@@ -39,7 +39,7 @@ pub use dynamics::{DynamicsGroup, GateGroup, LimiterGroup};
 pub use early::{EarlyGroup, EarlyMixGroup, RoutingGroup};
 pub use feeds::InsertFeedGroup;
 pub use lab::LabParams;
-pub(crate) use late::wave_shape;
+pub(crate) use late::{network_damping_param, network_decay_param, wave_shape};
 pub use late::{
     ContinuumGroup, LateGroup, LateMixGroup, MonitorGroup, NetworkShapeGroup, TailGroup,
 };

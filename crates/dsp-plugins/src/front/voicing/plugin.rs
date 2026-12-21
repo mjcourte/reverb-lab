@@ -7,8 +7,8 @@ use crate::meters::Balance;
 use crate::units::InputMode;
 use crate::VENDOR_NAME;
 use dsp_core::{
-    Analysis, DenormalGuard, Partials, ResonanceDetector, Resynth, Sensitivity, Voiced,
-    MAX_INTERVALS,
+    Analysis, DenormalGuard, DensitySpine, Fdn, Partials, ResonanceDetector, Resynth, Sensitivity,
+    StereoProcessor, Voiced, MAX_INTERVALS,
 };
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditor;
@@ -27,6 +27,10 @@ pub(super) const TITLE: &str = "BitShop Voicing";
 /// here is allocated on the audio thread.
 const STRIDE: usize = 64;
 
+/// The two rooms' sizes, left and right. Unequal, so a voice in the centre reaches the two
+/// sides through different rooms and is heard wide rather than as one signal twice.
+const ROOM_SIZES: [f32; 2] = [1.0, 1.13];
+
 pub struct BitShopVoicing {
     params: Arc<VoicingParams>,
     fault: Fault,
@@ -37,6 +41,16 @@ pub struct BitShopVoicing {
     partials: Partials,
     resynth: Resynth,
     voices: ([f32; STRIDE], [f32; STRIDE]),
+    /// What the voices are heard through, and the only way they are heard: a room for the
+    /// left and a room for the right, each fed that side of the voices and heard on that
+    /// side alone. Two and not one, because one network's feedback matrix places a held
+    /// sine by its frequency and not by where it went in (`README.md`), so a pan into it
+    /// means nothing. Fed the voices alone: the source passes beside them, so these are the
+    /// voices' rooms and not a reverb on the input.
+    rooms: [Fdn; 2],
+    wet: [[f32; STRIDE]; 2],
+    /// Each room's two outputs, before they are summed to its one side.
+    room_out: [[f32; STRIDE]; 2],
 }
 
 impl Default for BitShopVoicing {
@@ -51,6 +65,9 @@ impl Default for BitShopVoicing {
             partials: Partials::new(rate),
             resynth: Resynth::new(rate),
             voices: ([0.0; STRIDE], [0.0; STRIDE]),
+            rooms: [Fdn::new(rate), Fdn::new(rate)],
+            wet: [[0.0; STRIDE]; 2],
+            room_out: [[0.0; STRIDE]; 2],
         }
     }
 }
@@ -93,6 +110,14 @@ impl Plugin for BitShopVoicing {
         self.detector = ResonanceDetector::new(Analysis::default(), Sensitivity::default(), rate);
         self.partials = Partials::new(rate);
         self.resynth.prepare(rate);
+        self.rooms = ROOM_SIZES.map(|size| {
+            let mut room = Fdn::new(rate);
+            // The dense end of the axis, as the Cascade's and the Reverb's networks sit.
+            DensitySpine::new(1.0).apply_to(&mut room);
+            room.prepare(rate, buffer_config.max_buffer_size as usize);
+            room.set_size(size);
+            room
+        });
         self.params.meters.reset();
         self.balance.prepare(rate);
         true
@@ -104,6 +129,9 @@ impl Plugin for BitShopVoicing {
         self.detector.reset();
         self.partials.reset();
         self.resynth.reset();
+        for room in &mut self.rooms {
+            room.reset();
+        }
     }
 
     fn process(
@@ -138,6 +166,10 @@ impl Contained for BitShopVoicing {
         self.resynth.set_intervals(&intervals);
         self.resynth.set_pans(&p.intervals().map(|i| i.pan.value()));
         let stereo = p.input.value() == InputMode::Stereo;
+        for room in &mut self.rooms {
+            room.set_t60(p.decay.value());
+            room.set_damping_hz(p.damping.value());
+        }
 
         let n = buffer.samples();
         let channels = buffer.as_slice();
@@ -167,13 +199,23 @@ impl Contained for BitShopVoicing {
                 self.resynth.listen(l, r);
             }
             self.resynth.process_stereo(stereo, vl, vr);
+            // Heard only through the rooms, never dry: each side of the voices into its own
+            // room, mono, and that room's two outputs summed to its own side.
+            for ((room, wet), side) in self.rooms.iter_mut().zip(&mut self.wet).zip([&*vl, &*vr]) {
+                let [a, b] = &mut self.room_out;
+                room.process(side, side, &mut a[..m], &mut b[..m]);
+                for k in 0..m {
+                    wet[k] = 0.5 * (a[k] + b[k]);
+                }
+            }
 
             // The source keeps its own image whatever the voices hear.
+            let [wl, wr] = &self.wet;
             for k in 0..m {
                 let source = p.source.smoothed.next();
                 let gain = p.output_gain.smoothed.next();
-                l[k] = (source * l[k] + vl[k]) * gain;
-                r[k] = (source * r[k] + vr[k]) * gain;
+                l[k] = (source * l[k] + wl[k]) * gain;
+                r[k] = (source * r[k] + wr[k]) * gain;
             }
         }
 
