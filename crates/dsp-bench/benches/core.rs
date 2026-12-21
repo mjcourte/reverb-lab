@@ -8,8 +8,8 @@ use dsp_core::controls::delay::DelaySetting;
 use dsp_core::instrument::engine::BUTTERWORTH_Q;
 use dsp_core::{
     Analysis, Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics, Engine, Fdn,
-    Gate, GateSettings, Levels, Limiter, Loudness, ResonanceDetector, Sensitivity, Settings,
-    StereoDelay, StereoProcessor, Suppressor, TankAmps, Tap, MAX_TAPS,
+    Gate, GateSettings, Levels, Limiter, Loudness, Partials, ResonanceDetector, Sensitivity,
+    Settings, StereoDelay, StereoProcessor, Suppressor, TankAmps, Tap, MAX_TAPS,
 };
 use std::hint::black_box;
 
@@ -462,6 +462,57 @@ fn suppress(c: &mut Criterion) {
     group.finish();
 }
 
+/// A detector and the partials read off it, block by block.
+struct Following {
+    detector: ResonanceDetector,
+    partials: Partials,
+}
+
+impl Following {
+    fn new(threshold_db: f32) -> Self {
+        let dials = Sensitivity {
+            threshold_db,
+            ..Sensitivity::default()
+        };
+        Self {
+            detector: ResonanceDetector::new(Analysis::default(), dials, SAMPLE_RATE),
+            partials: Partials::new(SAMPLE_RATE),
+        }
+    }
+
+    fn step(&mut self, l: &[f32], r: &[f32]) {
+        self.detector.process(l, r);
+        self.partials.update(&self.detector, l.len());
+    }
+}
+
+/// What following partials costs on top of looking.
+///
+/// The reading and the follower run once a block, over the flagged summits, so their cost
+/// is per partial and not per sample. Flat noise flags nothing at the default threshold,
+/// which is the resting price; a threshold far below anything makes every summit in noise
+/// a partial and fills the follower to its bound, which is the worst case.
+fn partials(c: &mut Criterion) {
+    let mut group = c.benchmark_group("resonance/partials");
+    for (name, threshold) in [
+        ("resting, nothing found", 6.0f32),
+        ("every summit a partial", -60.0),
+    ] {
+        row(
+            &mut group,
+            name,
+            BLOCK,
+            Signal::Noise,
+            move || Following::new(threshold),
+            |p, l, r| {
+                p.step(l, r);
+                black_box(p.partials.partials());
+            },
+        );
+    }
+    group.finish();
+}
+
 fn main() {
     // The caller's job at the boundary, which here is this function.
     let _denormals = DenormalGuard::new();
@@ -472,5 +523,6 @@ fn main() {
     engine(&mut c);
     resonance(&mut c);
     suppress(&mut c);
+    partials(&mut c);
     c.final_summary();
 }
