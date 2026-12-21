@@ -28,6 +28,7 @@ pub enum FrontEnd {
     Ring,
     Settle,
     Voicing,
+    Cascade,
 }
 
 /// The tallest a panel may open, in points: what a 1080-line screen has.
@@ -37,7 +38,7 @@ pub const MAX_HEIGHT: u32 = 1080;
 pub const TALL: u32 = 720;
 
 impl FrontEnd {
-    pub const ALL: [FrontEnd; 15] = [
+    pub const ALL: [FrontEnd; 16] = [
         FrontEnd::Lab,
         FrontEnd::Delay,
         FrontEnd::Reverb,
@@ -53,6 +54,7 @@ impl FrontEnd {
         FrontEnd::Ring,
         FrontEnd::Settle,
         FrontEnd::Voicing,
+        FrontEnd::Cascade,
     ];
 
     /// What to type on the command line, and what the test calls it when it fails.
@@ -73,6 +75,7 @@ impl FrontEnd {
             FrontEnd::Ring => "ring",
             FrontEnd::Settle => "settle",
             FrontEnd::Voicing => "voicing",
+            FrontEnd::Cascade => "cascade",
         }
     }
 
@@ -115,6 +118,7 @@ impl FrontEnd {
             FrontEnd::Ring => crate::front::ring::MIN_SIZE,
             FrontEnd::Settle => crate::front::settle::MIN_SIZE,
             FrontEnd::Voicing => crate::front::voicing::MIN_SIZE,
+            FrontEnd::Cascade => crate::front::cascade::MIN_SIZE,
         };
         (v.x as u32, v.y as u32)
     }
@@ -140,6 +144,7 @@ impl FrontEnd {
             FrontEnd::Ring => crate::front::ring::default_state(),
             FrontEnd::Settle => crate::front::settle::default_state(),
             FrontEnd::Voicing => crate::front::voicing::default_state(),
+            FrontEnd::Cascade => crate::front::cascade::default_state(),
         }
     }
 
@@ -368,6 +373,18 @@ impl FrontEnd {
                     ));
                 })
             }
+            FrontEnd::Cascade => {
+                let params = crate::front::cascade::CascadeParams::default();
+                frame_with(size, |ui, setter| {
+                    content.set(crate::front::cascade::panel(
+                        ui,
+                        &params,
+                        setter,
+                        &mut None,
+                        &mut crate::editor::UserBank::detached(),
+                    ));
+                })
+            }
         };
 
         (ctx, output, content.get())
@@ -472,6 +489,9 @@ impl FrontEnd {
             }
             FrontEnd::Voicing => {
                 out.extend(param_text(&crate::front::voicing::VoicingParams::default()));
+            }
+            FrontEnd::Cascade => {
+                out.extend(param_text(&crate::front::cascade::CascadeParams::default()));
             }
         }
         // This panel's own source, then the shared helpers: every panel is built from the
