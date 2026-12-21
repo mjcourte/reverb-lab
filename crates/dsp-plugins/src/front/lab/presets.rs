@@ -21,7 +21,7 @@ use nice_plug::prelude::*;
 
 pub(crate) use crate::presets::Preset;
 
-use crate::front::mega::{Preset as MegaPreset, PRESETS as MEGA};
+use crate::front::mega::{Preset as MegaPreset, OFFERED as MEGA};
 use crate::presets as core_presets;
 use crate::LabParams;
 use dsp_core::{DuckSettings, Levels, Settings};
@@ -32,22 +32,24 @@ pub(crate) enum Offered {
     /// The Lab's own, or the Reverb's, which are the same kind of preset and are written
     /// whole. The heading is `None` for the Lab's own.
     Core(Box<Preset>, Option<&'static str>),
-    /// The Mega's, which is a table of its own panel's controls and not a `Settings`.
-    Mega(&'static MegaPreset),
+    /// What the Mega's menu offers, a table of its own panel's controls and not a
+    /// `Settings`, with the heading of its home: the Mega, or the plugin the Mega offers it
+    /// from.
+    Mega(&'static MegaPreset, &'static str),
 }
 
 impl Offered {
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Core(p, _) => p.name,
-            Self::Mega(p) => p.name,
+            Self::Mega(p, _) => p.name,
         }
     }
 
     pub(crate) fn note(&self) -> &'static str {
         match self {
             Self::Core(p, _) => p.note,
-            Self::Mega(p) => p.note,
+            Self::Mega(p, _) => p.note,
         }
     }
 
@@ -56,7 +58,7 @@ impl Offered {
     pub(crate) fn heading(&self) -> Option<&'static str> {
         match self {
             Self::Core(_, heading) => *heading,
-            Self::Mega(_) => Some("From the Mega"),
+            Self::Mega(_, heading) => Some(heading),
         }
     }
 
@@ -64,13 +66,13 @@ impl Offered {
     pub(crate) fn apply(&self, p: &LabParams, setter: &ParamSetter) {
         match self {
             Self::Core(preset, _) => apply(preset, p, setter),
-            Self::Mega(preset) => apply_mega(preset, p, setter),
+            Self::Mega(preset, _) => apply_mega(preset, p, setter),
         }
     }
 }
 
-/// The presets this front end offers: its own, then the Reverb's, then the Mega's, each in
-/// its home's order.
+/// The presets this front end offers: its own, then the Reverb's, then everything the Mega's
+/// menu offers, each in its home's order and under its home's name.
 pub(crate) fn offered() -> Vec<Offered> {
     let own = core_presets::lab()
         .into_iter()
@@ -78,7 +80,9 @@ pub(crate) fn offered() -> Vec<Offered> {
     let reverb = core_presets::reverb()
         .into_iter()
         .map(|p| Offered::Core(Box::new(p), Some("From the Reverb")));
-    let mega = MEGA.iter().map(Offered::Mega);
+    let mega = MEGA
+        .iter()
+        .map(|o| Offered::Mega(&o.preset, o.heading.unwrap_or("From the Mega")));
     own.chain(reverb).chain(mega).collect()
 }
 

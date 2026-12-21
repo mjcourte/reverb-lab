@@ -30,7 +30,7 @@ A plugin's menu grows by every preset of every plugin it contains, so the menu h
 
 ## Evidence
 
-`every_reverb_preset_plays_the_same_in_the_lab` and `every_mega_preset_plays_the_same_in_the_lab` in `dsp-plugins/src/front/lab/tests.rs`, which also require each preset to move the Lab off its opening sound, so that a load that wrote nothing cannot pass. `the_lab_offers_its_own_presets_then_the_reverbs_then_the_megas` holds the order, the headings and the uniqueness of names.
+`every_reverb_preset_plays_the_same_in_the_lab` and `every_mega_preset_plays_the_same_in_the_lab` in `dsp-plugins/src/front/lab/tests.rs`, which also require each preset to move the Lab off its opening sound, so that a load that wrote nothing cannot pass. `the_lab_offers_its_own_presets_then_the_reverbs_then_the_megas_menu` holds the order, the headings and the uniqueness of names.
 
 ## Addendum, 2026-12-20: the Mega into the Lab
 
@@ -45,6 +45,8 @@ The second hop passes, and it is the first between two implementations rather th
 Two more hops pass: the Mono Delay into the Multitap, and the Multitap into the Mega. The Mega offers what the Multitap's menu offers, so the Mono Delay's presets reach it through the Multitap, each headed with its home rather than with the plugin it passed through. The Dual Delay is not among them: its two lines are the two channels at two times, and a Mega engine holds one time across both.
 
 **Two ranges for one control round a value two ways.** The Mono Delay's Time ran to two seconds and the tap engines' to 1.2, so a time written to each came back from the host as a different float, 280 ms as 280.00006 on one. The Mono Delay now takes the tap engines' range from one function, and gave up the time past 1.2 seconds for it. A control a preset carries between plugins has one range, not two that agree.
+
+The Lab offers the Mega's whole menu in turn, so all three lists reach it, and its null test against the Mega covers every entry.
 
 **A sound with two homes is one with a home and an offer.** Five Mono Delay presets were also copied, figure for figure, into the Multitap's own list, from before a plugin could offer another's. They left that list and are offered there instead.
 

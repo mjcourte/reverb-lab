@@ -7,24 +7,27 @@ use crate::headless::Rig;
 use crate::presets::{loaded, plays_the_same, Recorder};
 use crate::LabParams;
 
-/// The Lab offers its own presets, then the Reverb's, then the Mega's, and neither of
-/// those offers the Lab's.
+/// The Lab offers its own presets, then the Reverb's, then everything the Mega's menu offers,
+/// each under its home's name, and none of those homes offers the Lab's.
 ///
 /// Promotion runs one way, into the plugin that contains another: the Lab plays the tail
 /// and the two tap engines, and neither home can play the rest. Every name on the Lab's
 /// menu is its own, so a name used in two homes, which nothing else would notice, fails
 /// here as a name twice on one menu.
 #[test]
-fn the_lab_offers_its_own_presets_then_the_reverbs_then_the_megas() {
+fn the_lab_offers_its_own_presets_then_the_reverbs_then_the_megas_menu() {
     let offered = presets::offered();
     let own = crate::presets::lab();
     let reverb = crate::front::reverb::presets::all();
-    let mega = crate::front::mega::PRESETS;
+    let mega = &*crate::front::mega::OFFERED;
     let want: Vec<(&str, Option<&str>)> = own
         .iter()
         .map(|p| (p.name, None))
         .chain(reverb.iter().map(|p| (p.name, Some("From the Reverb"))))
-        .chain(mega.iter().map(|p| (p.name, Some("From the Mega"))))
+        .chain(
+            mega.iter()
+                .map(|o| (o.preset.name, Some(o.heading.unwrap_or("From the Mega")))),
+        )
         .collect();
     let got: Vec<(&str, Option<&str>)> = offered.iter().map(|p| (p.name(), p.heading())).collect();
     assert_eq!(
@@ -68,16 +71,19 @@ fn every_reverb_preset_plays_the_same_in_the_lab() {
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
-/// Every Mega preset plays in the Lab exactly as it plays in the Mega.
+/// Everything the Mega's menu offers plays in the Lab exactly as it plays in the Mega.
 ///
 /// The Mega is a chain over components and the Lab is a view of `Engine`, so unlike the
 /// Reverb's this is two implementations agreeing, not one plugin hiding part of another.
+/// The Multitap's and the Mono Delay's come with it: the Mega plays those as their homes
+/// do (`front::mega::tests`), so the Lab playing them as the Mega does closes the chain.
 #[test]
 fn every_mega_preset_plays_the_same_in_the_lab() {
-    use crate::front::mega::{BitShopMega, PRESETS};
-    let wrong: Vec<String> = PRESETS
+    use crate::front::mega::{BitShopMega, OFFERED};
+    let wrong: Vec<String> = OFFERED
         .iter()
-        .filter_map(|preset| {
+        .filter_map(|o| {
+            let preset = &o.preset;
             let home = loaded(|h: &mut BitShopMega, s| preset.apply(&h.params, s));
             let lab = loaded(|l: &mut BitShopLab, s| presets::apply_mega(preset, &l.params, s));
             plays_the_same(preset.name, home, lab)

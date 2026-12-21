@@ -34,7 +34,7 @@ The filters are **wet only**, the dry path never reaches them, which is what the
 
 ## Presets
 
-Seven, all of them one line read once:
+All of them one line read once:
 
 | Name | What it is |
 | --- | --- |
@@ -44,8 +44,10 @@ Seven, all of them one line read once:
 | Tape Echo | Darker repeats with a transport's wobble |
 | Bucket Brigade | An analog register, brightness following the time |
 | Lo-Fi Digital | Eight bits inside the loop, so the grain accumulates |
+| Diffused Quarter | Each lap smeared softer than the last, still on the beat |
 | Ducked Eighth | A long feedback that steps aside for the part |
+| Jungle 1 | A rack unit's starting point: one clean repeat at a fixed time, barely swept, even with the dry |
 
 Out Gain is the one control no preset writes: a preset is a sound, and the output level belongs to the track.
 
-The [Multitap](../multitap/README.md) and the [Mega](../mega/README.md) offer every one of these as well, under a heading naming this plugin, because both play them exactly as this one does (ADR-0077). That is why the line stops at 1.2 seconds rather than the Dual Delay's two: it is the tap engines' range, `params::taps::time_range`, and a range that differed in any figure would also round a time written to it differently.
+The [Multitap](../multitap/README.md), the [Mega](../mega/README.md) and the [Lab](../lab/README.md) offer every one of these as well, under a heading naming this plugin, because each plays them exactly as this one does (ADR-0077). That is why the line stops at 1.2 seconds rather than the Dual Delay's two: it is the tap engines' range, `params::taps::time_range`, and a range that differed in any figure would also round a time written to it differently.
