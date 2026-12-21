@@ -8,7 +8,9 @@
 
 use super::panel::default_state;
 use crate::meters::Meters;
-use crate::params::{output_gain_param, OutputMode, GAIN_SMOOTH_MS};
+use crate::params::{
+    network_damping_param, network_decay_param, output_gain_param, OutputMode, GAIN_SMOOTH_MS,
+};
 use dsp_core::MAX_LENGTHENING;
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
@@ -95,19 +97,7 @@ impl Default for CascadeParams {
         Self {
             editor_state: default_state(),
 
-            // Skewed, because the difference between half a second and one is a room and
-            // the difference between fifteen and sixteen is nothing.
-            decay: FloatParam::new(
-                "Decay (T60)",
-                3.0,
-                FloatRange::Skewed {
-                    min: 0.3,
-                    max: 20.0,
-                    factor: FloatRange::skew_factor(-2.0),
-                },
-            )
-            .with_unit(" s")
-            .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            decay: network_decay_param(),
 
             size: FloatParam::new(
                 "Size",
@@ -119,17 +109,7 @@ impl Default for CascadeParams {
             )
             .with_value_to_string(formatters::v2s_f32_rounded(2)),
 
-            damping: FloatParam::new(
-                "Damping",
-                8_000.0,
-                FloatRange::Skewed {
-                    min: 1_000.0,
-                    max: 20_000.0,
-                    factor: FloatRange::skew_factor(-1.5),
-                },
-            )
-            .with_unit(" Hz")
-            .with_value_to_string(formatters::v2s_f32_rounded(0)),
+            damping: network_damping_param(),
 
             // Three, which `dsp-core/src/fdn/README.md` measured: the harmonics ring two
             // and a half to three times longer and the bands between them do not move.

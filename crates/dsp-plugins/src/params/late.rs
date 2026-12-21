@@ -457,3 +457,35 @@ impl Default for LateGroup {
         }
     }
 }
+
+/// A stand-alone network's decay, for a front end that carries one of its own: the Cascade
+/// and the Voicing. Skewed, because the difference between half a second and one is a
+/// room and the difference between fifteen and sixteen is nothing.
+pub(crate) fn network_decay_param() -> FloatParam {
+    FloatParam::new(
+        "Decay (T60)",
+        3.0,
+        FloatRange::Skewed {
+            min: 0.3,
+            max: 20.0,
+            factor: FloatRange::skew_factor(-2.0),
+        },
+    )
+    .with_unit(" s")
+    .with_value_to_string(formatters::v2s_f32_rounded(2))
+}
+
+/// A stand-alone network's damping, the frequency above which it loses its top faster.
+pub(crate) fn network_damping_param() -> FloatParam {
+    FloatParam::new(
+        "Damping",
+        8_000.0,
+        FloatRange::Skewed {
+            min: 1_000.0,
+            max: 20_000.0,
+            factor: FloatRange::skew_factor(-1.5),
+        },
+    )
+    .with_unit(" Hz")
+    .with_value_to_string(formatters::v2s_f32_rounded(0))
+}

@@ -129,6 +129,14 @@ pub fn panel(
                 });
             });
 
+            // What the voices are heard through, and the only way they are heard.
+            row.compact("Rooms", |ui| {
+                knob_row(ui, |ui| {
+                    knob(ui, "Decay", &p.decay, setter);
+                    knob(ui, "Damping", &p.damping, setter);
+                });
+            });
+
             row.compact("Output", |ui| {
                 knob_row(ui, |ui| {
                     knob(ui, "Source", &p.source, setter);
