@@ -1,7 +1,7 @@
 //! The controls, and what they set on the detector and the suppressor.
 //!
-//! Four, which is the whole point of the plugin: two bounds, a macro and a trim. There is
-//! no resolve struct, because a chain over components sets its parts directly, and no
+//! Four, which is the whole point of the plugin: two bounds, a macro and a trim, and a
+//! switch that changes what is heard rather than what is done. There is no resolve struct, because a chain over components sets its parts directly, and no
 //! threshold or persistence control, because `README.md` says why those stay inside.
 
 use super::panel::default_state;
@@ -32,6 +32,11 @@ pub struct SettleParams {
     pub amount: FloatParam,
     #[id = "resspd"]
     pub speed: FloatParam,
+    /// Play what the cut takes away instead of what it leaves. A way of listening and not
+    /// a setting, so no preset writes it: a preset that played only the residue would
+    /// sound broken.
+    #[id = "resdelta"]
+    pub delta: BoolParam,
     #[id = "outgain"]
     pub output_gain: FloatParam,
 
@@ -102,6 +107,8 @@ impl Default for SettleParams {
                     .ok()?;
                 (factor > 0.0).then(|| -factor.ln() / SPEED_RANGE.ln())
             })),
+
+            delta: BoolParam::new("Delta", false),
 
             meters: Arc::new(Meters::new()),
             output_gain: output_gain_param("Out Gain"),

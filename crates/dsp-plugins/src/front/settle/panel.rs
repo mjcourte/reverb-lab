@@ -5,7 +5,8 @@ use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
     band_meters, chrome, group, knob, knob_from_top, knob_row, knobs, meter, preset_menu,
-    section_row, title, user_bank_row, BandMeters, MeterOrigin, UserBank, PRESET_MENU_NARROW,
+    section_row, title, toggle, user_bank_row, BandMeters, MeterOrigin, UserBank,
+    PRESET_MENU_NARROW,
 };
 use crate::meters::{BALANCE_RANGE_DB, MAX_CUT_BANDS};
 use dsp_core::DEPTH_MAX_DB;
@@ -142,6 +143,9 @@ pub fn panel(
                         MeterOrigin::Centre,
                     );
                 });
+                // On the output, because it changes what leaves and nothing of what is
+                // done: the bars below read the same either way.
+                toggle(ui, "Delta", &p.delta, setter);
             });
         });
 
