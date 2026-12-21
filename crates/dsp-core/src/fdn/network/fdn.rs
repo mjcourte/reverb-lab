@@ -1057,7 +1057,11 @@ impl StereoProcessor for Fdn {
         for line in &mut self.lines {
             line.clear();
         }
-        for ap in &mut self.input_diffusers {
+        for ap in self
+            .input_diffusers
+            .iter_mut()
+            .chain(self.input_diffusers_side.iter_mut())
+        {
             ap.reset();
         }
         for dc in &mut self.dc {

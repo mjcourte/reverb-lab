@@ -20,7 +20,7 @@ pub fn frame(
     params: &LabParams,
     size: (f32, f32),
 ) -> (egui::Context, egui::FullOutput, egui::Vec2) {
-    let presets = crate::front::lab::presets::all();
+    let presets = crate::front::lab::presets::offered();
     let mut last_preset = None;
 
     // What the panel came to, which is what the window is sized from. A cell because the

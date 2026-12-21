@@ -19,7 +19,8 @@ use std::sync::Arc;
 pub(super) const TITLE: &str = "BitShop Mega Delay";
 
 pub struct BitShopMega {
-    params: Arc<MegaParams>,
+    /// Crate-visible for the reason the Lab's is: a preset loaded into the running plugin.
+    pub(crate) params: Arc<MegaParams>,
     fault: Fault,
     balance: Balance,
     delays: DelayPair,

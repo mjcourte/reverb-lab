@@ -32,7 +32,7 @@ use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR
 use crate::params::taps::publish_engine_time;
 use crate::params::{LateGroup, SendTargets, TailGroup};
 use crate::units::host_tempo;
-use crate::{presets, LabParams};
+use crate::LabParams;
 use dsp_core::Lfo;
 
 /// How small the window may be dragged, a floor rather than the size it opens at.
@@ -61,7 +61,7 @@ pub struct LabApp {
     /// on their own. `editor/repaint.rs` is why it cannot be asked for later.
     repaint: RepaintNotifier,
     params: Arc<LabParams>,
-    presets: Vec<presets::Preset>,
+    presets: Vec<lab::presets::Offered>,
     /// Index of the preset last applied, for the dropdown's label only.
     last_preset: Option<usize>,
     /// The player's own presets, as files rather than a table. Editor state, as
@@ -80,7 +80,7 @@ pub struct LabApp {
 pub(crate) fn layout(
     ui: &mut egui::Ui,
     params: &LabParams,
-    presets: &[presets::Preset],
+    presets: &[lab::presets::Offered],
     last_preset: &mut Option<usize>,
     bank: &mut UserBank,
     setter: &ParamSetter,
@@ -111,23 +111,26 @@ pub(crate) fn layout(
                 // until one is chosen, reopening included, because the plugin's
                 // state holds parameter values and not where they came from.
                 egui::ComboBox::from_id_salt("preset")
-                    .selected_text(last_preset.map_or("", |i| presets[i].name))
+                    .selected_text(last_preset.map_or("", |i| presets[i].name()))
                     .width(SLIDER_WIDTH)
                     .show_ui(ui, |ui| {
-                        let (promoted_from, heading) = lab::presets::promoted();
+                        let mut heading = None;
                         for (i, preset) in presets.iter().enumerate() {
                             // The presets this plugin plays and another one owns, under
                             // the name of their home, so the menu says where they live.
-                            if i == promoted_from {
-                                ui.separator();
-                                ui.label(secondary(ui, heading));
+                            if preset.heading() != heading {
+                                heading = preset.heading();
+                                if let Some(home) = heading {
+                                    ui.separator();
+                                    ui.label(secondary(ui, home));
+                                }
                             }
                             if ui
-                                .selectable_label(*last_preset == Some(i), preset.name)
-                                .on_hover_text(preset.note)
+                                .selectable_label(*last_preset == Some(i), preset.name())
+                                .on_hover_text(preset.note())
                                 .clicked()
                             {
-                                lab::presets::apply(preset, p, setter);
+                                preset.apply(p, setter);
                                 *last_preset = Some(i);
                             }
                         }
@@ -576,7 +579,7 @@ pub fn create(params: Arc<LabParams>) -> Option<EguiEditor<LabApp>> {
         LabApp {
             repaint,
             params,
-            presets: lab::presets::all(),
+            presets: lab::presets::offered(),
             bank: UserBank::new("lab"),
             last_preset: None,
             gui: None,

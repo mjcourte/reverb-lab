@@ -103,9 +103,9 @@ pub fn drawable_text(params: &LabParams) -> Vec<String> {
 
     out.extend(param_text(params));
 
-    for preset in crate::front::lab::presets::all() {
-        out.push(preset.name.to_string());
-        out.push(preset.note.to_string());
+    for preset in crate::front::lab::presets::offered() {
+        out.push(preset.name().to_string());
+        out.push(preset.note().to_string());
     }
 
     // Section headings, row labels and the notes paragraph, taken from the layout's own

@@ -230,13 +230,23 @@ impl Preset {
     ///
     /// On a send, Mix and the level are the send's and are left alone (`OutputMode`).
     pub fn apply_output(&self, g: &OutputGroup, mode: &OutputMode, setter: &ParamSetter) {
+        self.apply_output_but_gain(g, mode, setter);
+        if !mode.is_send() {
+            set!(setter, &g.output_gain, self.settings.levels.output_gain);
+        }
+    }
+
+    /// The output stage short of Out Gain, for a preset whose home leaves the player's level
+    /// where the player put it, as the Mega's do. Written as 1.0 it would not stay 1.0:
+    /// the gain range is skewed, so the host's trip through the normalized value lands one
+    /// step under, and the preset would no longer play as it does at home (ADR-0077).
+    pub fn apply_output_but_gain(&self, g: &OutputGroup, mode: &OutputMode, setter: &ParamSetter) {
         let s = &self.settings;
         set!(setter, &g.channel_mode, InputMode::from_core(s.channels));
         set!(setter, &g.post_highpass, s.post_hp_hz);
         set!(setter, &g.post_lowpass, s.post_lp_hz);
         if !mode.is_send() {
             set!(setter, &g.mix, s.levels.mix);
-            set!(setter, &g.output_gain, s.levels.output_gain);
         }
     }
 

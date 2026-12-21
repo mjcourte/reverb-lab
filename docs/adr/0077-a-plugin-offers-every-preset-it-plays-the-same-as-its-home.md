@@ -1,6 +1,6 @@
 # ADR-0077: A plugin offers every preset it plays the same as the plugin that owns it
 
-**Status** Accepted · **Date** 2026-12-20 · **Supersedes** the clause of ADR-0053 that a preset is offered by one front end only. The rest of ADR-0053 stands, including that a preset belongs to one.
+**Status** Accepted · **Date** 2026-12-20 · **Amended** 2026-12-20 (the Mega into the Lab passes, after two changes it found; see the Addendum) · **Supersedes** the clause of ADR-0053 that a preset is offered by one front end only. The rest of ADR-0053 stands, including that a preset belongs to one.
 
 ## Context
 
@@ -30,4 +30,12 @@ A plugin's menu grows by every preset of every plugin it contains, so the menu h
 
 ## Evidence
 
-`every_reverb_preset_plays_the_same_in_the_lab` in `dsp-plugins/src/front/lab/tests.rs`, which also requires each preset to move the Lab off its opening sound, so that a load that wrote nothing cannot pass. `the_lab_offers_its_own_presets_then_the_reverbs` holds the order and the uniqueness of names.
+`every_reverb_preset_plays_the_same_in_the_lab` and `every_mega_preset_plays_the_same_in_the_lab` in `dsp-plugins/src/front/lab/tests.rs`, which also require each preset to move the Lab off its opening sound, so that a load that wrote nothing cannot pass. `the_lab_offers_its_own_presets_then_the_reverbs_then_the_megas` holds the order, the headings and the uniqueness of names.
+
+## Addendum, 2026-12-20: the Mega into the Lab
+
+The second hop passes, and it is the first between two implementations rather than one plugin hiding part of another: the Mega is a chain over components and the Lab a view of `Engine`. Its presets are a table of the Mega's own controls, not a core list, which the decision's "one core list" did not foresee; the home is still one place. The test found two differences, and both were settled toward the home.
+
+**Mono meant two things.** The Mega summed only what its engines hear; the engine summed the input in place, so its dry came out mono as well. The engine now has the Mega's meaning, because nothing chose the other (`dsp-core/src/instrument/README.md`). That changes the dry of every Lab and Reverb patch on a stereo source with Mono in.
+
+**A control the home leaves to the player is left alone, not closed.** The Mega's presets never write Out Gain. Writing the Lab's 1.0 instead would not even be 1.0, since the host's trip through a skewed range lands one step under, so a promoted Mega preset writes every output control but that one.

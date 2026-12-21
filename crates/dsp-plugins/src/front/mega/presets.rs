@@ -13,7 +13,7 @@
 use nice_plug::prelude::*;
 
 use super::MegaParams;
-use crate::params::{TapCross, TapEngine};
+use crate::params::{TapCross, TapEngine, TapMedium, TapSweep};
 use crate::units::{InputMode, Medium, TempoDivision};
 use dsp_core::primitives::multitap::MAX_TAPS;
 
@@ -204,20 +204,12 @@ impl Preset {
             setter.end_set_parameter(param);
         };
 
-        write_engine(&p.a, &p.a_cross, &self.a, setter);
-        write_engine(&p.b, &p.b_cross, &self.b, setter);
-
-        // Shared across the two engines, so written once.
-        set(&p.medium.character, self.character);
-        set(&p.sweep.mod_depth, self.mod_depth);
-        set(&p.sweep.mod_rate, self.mod_rate_hz);
-        set(&p.sweep.mod_shape, self.mod_shape);
-        set(&p.sweep.mod_skew, self.mod_skew);
-        set(&p.sweep.mod_bias, self.mod_bias);
-        set(&p.sweep.mod_jitter, self.mod_jitter);
-        setter.begin_set_parameter(&p.medium.device);
-        setter.set_parameter(&p.medium.device, self.device);
-        setter.end_set_parameter(&p.medium.device);
+        self.write_engines(
+            [(&p.a, &p.a_cross), (&p.b, &p.b_cross)],
+            &p.medium,
+            &p.sweep,
+            setter,
+        );
 
         set(&p.level_a, self.level_a);
         set(&p.level_b, self.level_b);
@@ -233,6 +225,40 @@ impl Preset {
         setter.begin_set_parameter(&p.input);
         setter.set_parameter(&p.input, self.input);
         setter.end_set_parameter(&p.input);
+    }
+
+    /// The two engines, the medium and the sweep, into whichever plugin holds the groups.
+    ///
+    /// The Lab's early stage is the same groups, so it writes a Mega preset through this
+    /// rather than through a copy of it (ADR-0077).
+    pub(crate) fn write_engines(
+        &self,
+        engines: [(&TapEngine, &TapCross); 2],
+        medium: &TapMedium,
+        sweep: &TapSweep,
+        setter: &ParamSetter,
+    ) {
+        let set = |param: &FloatParam, v: f32| {
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, v);
+            setter.end_set_parameter(param);
+        };
+
+        for ((engine, cross), figures) in engines.into_iter().zip([&self.a, &self.b]) {
+            write_engine(engine, cross, figures, setter);
+        }
+
+        // Shared across the two engines, so written once.
+        set(&medium.character, self.character);
+        set(&sweep.mod_depth, self.mod_depth);
+        set(&sweep.mod_rate, self.mod_rate_hz);
+        set(&sweep.mod_shape, self.mod_shape);
+        set(&sweep.mod_skew, self.mod_skew);
+        set(&sweep.mod_bias, self.mod_bias);
+        set(&sweep.mod_jitter, self.mod_jitter);
+        setter.begin_set_parameter(&medium.device);
+        setter.set_parameter(&medium.device, self.device);
+        setter.end_set_parameter(&medium.device);
     }
 
     /// Whether the patch on the panel is still this preset, control for control.
