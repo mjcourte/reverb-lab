@@ -1080,6 +1080,241 @@ pub fn lab() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // Below, one each for the pairs and triples of the four modules that nothing
+        // above uses on its own, so every combination has somewhere to start
+        // (`every_combination_of_modules_has_a_preset`). Those without the reverb leave
+        // its settings at base, since nothing of it is heard.
+        Preset {
+            name: "Doubletrack",
+            note: "A second take behind the first. The note is detuned a little either way \
+                   before it reaches the delay, so each side's slap is a slightly different \
+                   performance rather than an echo of this one.",
+            settings: Settings {
+                early: sides(DelaySetting {
+                    time_ms: (95.0, 130.0),
+                    feedback: (0.15, 0.15),
+                    damping_hz: 6000.0,
+                    ..DelaySetting::default()
+                }),
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    input_to_reverb: 0.0,
+                    delay_level: 1.0,
+                    late_level: 0.0,
+                    mix: 0.4,
+                    output_gain: db_to_lin(3.9),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
+                    input_to_pitch: 1.0,
+                    pitch_to_delay: 1.0,
+                    ..Levels::default()
+                },
+                pitch: PitchSetting {
+                    cents: [-7.0, 7.0],
+                    ..PitchSetting::default()
+                },
+                post_hp_hz: 90.0,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Pulse Train",
+            note: "The repeats stutter and the note does not. Only the delay goes through \
+                   the tremolo, a near-square chop with its sides in opposition, so the \
+                   echoes flicker left and right behind a steady dry.",
+            settings: Settings {
+                early: sides(DelaySetting {
+                    time_ms: (375.0, 500.0),
+                    feedback: (0.4, 0.38),
+                    damping_hz: 5000.0,
+                    ..DelaySetting::default()
+                }),
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 0.0,
+                    delay_level: 0.0,
+                    late_level: 0.0,
+                    mix: 0.4,
+                    output_gain: db_to_lin(3.6),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
+                    delay_to_trem: 1.0,
+                    trem_level: 1.0,
+                    ..Levels::default()
+                },
+                tremolo: TremoloSetting {
+                    rate_hz: 6.0,
+                    depth: 0.9,
+                    shape: 0.8,
+                    stereo_turns: 0.5,
+                    ..TremoloSetting::default()
+                },
+                post_hp_hz: 90.0,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Rotor",
+            note: "A turning speaker, roughly. Two voices drift in pitch while the tremolo \
+                   moves their low and high halves against each other and around the \
+                   sides, and the dry stays as it was.",
+            settings: Settings {
+                levels: Levels {
+                    input_to_reverb: 0.0,
+                    late_level: 0.0,
+                    mix: 0.5,
+                    output_gain: db_to_lin(5.0),
+                    early_a: 0.0,
+                    input_to_pitch: 1.0,
+                    pitch_to_trem: 1.0,
+                    trem_level: 1.0,
+                    ..Settings::base().levels
+                },
+                pitch: PitchSetting {
+                    cents: [-6.0, 6.0],
+                    delay_ms: [4.0, 7.0],
+                    mod_depth: 6.0,
+                    mod_rate_hz: 0.8,
+                    ..PitchSetting::default()
+                },
+                tremolo: TremoloSetting {
+                    rate_hz: 0.8,
+                    depth: 0.5,
+                    stereo_turns: 0.25,
+                    band_turns: 0.5,
+                    ..TremoloSetting::default()
+                },
+                post_hp_hz: 70.0,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Mirage",
+            note: "Echoes that are slightly wrong. Only the detuned voices reach the delay \
+                   and the delay is all the tail hears, so the repeats and the wash behind \
+                   them both sit a few cents either side of what you played.",
+            settings: Settings {
+                decay_secs: 5.0,
+                density: 0.9,
+                early: sides(DelaySetting {
+                    time_ms: (420.0, 560.0),
+                    feedback: (0.35, 0.35),
+                    damping_hz: 4500.0,
+                    ..DelaySetting::default()
+                }),
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    input_to_reverb: 0.0,
+                    send: 0.8,
+                    delay_level: 0.5,
+                    late_level: 0.8,
+                    mix: 0.45,
+                    output_gain: db_to_lin(4.7),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
+                    input_to_pitch: 1.0,
+                    pitch_to_delay: 1.0,
+                    ..Levels::default()
+                },
+                pitch: PitchSetting {
+                    cents: [-12.0, 10.0],
+                    delay_ms: [15.0, 25.0],
+                    pan: [-0.8, 0.8],
+                    ..PitchSetting::default()
+                },
+                post_hp_hz: 120.0,
+                post_lp_hz: 8000.0,
+                size: 1.5,
+                tone: 0.45,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Harbour",
+            note: "Repeats over a tail that rises and falls like water against a wall. The \
+                   delay and the reverb hear the note side by side, and only the tail goes \
+                   through the slow tremolo, so the echoes hold steady over a moving wash.",
+            settings: Settings {
+                decay_secs: 4.5,
+                density: 0.88,
+                early: sides(DelaySetting {
+                    time_ms: (300.0, 450.0),
+                    feedback: (0.3, 0.3),
+                    damping_hz: 4000.0,
+                    ..DelaySetting::default()
+                }),
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    input_to_reverb: 1.0,
+                    delay_level: 0.5,
+                    late_level: 0.2,
+                    mix: 0.45,
+                    output_gain: db_to_lin(2.9),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
+                    late_to_trem: 1.0,
+                    trem_level: 1.0,
+                    ..Levels::default()
+                },
+                tremolo: TremoloSetting {
+                    rate_hz: 0.25,
+                    depth: 0.8,
+                    stereo_turns: 0.25,
+                    ..TremoloSetting::default()
+                },
+                post_hp_hz: 110.0,
+                post_lp_hz: 8500.0,
+                size: 1.4,
+                tone: 0.5,
+                ..Settings::base()
+            },
+        },
+        Preset {
+            name: "Shortwave",
+            note: "A signal through weather. Voices pulled off pitch and wandering feed a \
+                   dark delay, and a fast, uneven tremolo flutters the repeats as if the \
+                   station were drifting.",
+            settings: Settings {
+                early: sides(DelaySetting {
+                    time_ms: (160.0, 240.0),
+                    feedback: (0.5, 0.5),
+                    damping_hz: 3000.0,
+                    ..DelaySetting::default()
+                }),
+                levels: Levels {
+                    input_to_delay: 0.0,
+                    input_to_reverb: 0.0,
+                    delay_level: 0.0,
+                    late_level: 0.0,
+                    mix: 0.45,
+                    output_gain: db_to_lin(4.9),
+                    early_a: SIDE_LEVEL,
+                    early_b: SIDE_LEVEL,
+                    input_to_pitch: 1.0,
+                    pitch_to_delay: 1.0,
+                    delay_to_trem: 1.0,
+                    trem_level: 1.0,
+                    ..Levels::default()
+                },
+                pitch: PitchSetting {
+                    cents: [-18.0, 15.0],
+                    mod_depth: 8.0,
+                    mod_rate_hz: 3.5,
+                    mod_jitter: 0.5,
+                    ..PitchSetting::default()
+                },
+                tremolo: TremoloSetting {
+                    rate_hz: 11.0,
+                    depth: 0.5,
+                    shape: -0.2,
+                    jitter: 0.4,
+                    ..TremoloSetting::default()
+                },
+                post_hp_hz: 250.0,
+                post_lp_hz: 5000.0,
+                ..Settings::base()
+            },
+        },
     ]
 }
 
@@ -1297,6 +1532,45 @@ mod tests {
         assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
     }
 
+    /// Every combination of two or more of the four modules is some Lab preset's sound.
+    ///
+    /// The Lab's whole claim is that the modules combine, and a pairing no preset uses is
+    /// one a player meets only by building it from the grid. A preset counts for the set
+    /// of stages it has in circuit, exactly, so the routing rule above is what makes this
+    /// reading honest.
+    #[test]
+    fn every_combination_of_modules_has_a_preset() {
+        const MODULES: [(Stage, &str); 4] = [
+            (Stage::Early, "delay"),
+            (Stage::Late, "reverb"),
+            (Stage::Pitch, "pitch"),
+            (Stage::Trem, "tremolo"),
+        ];
+        let used: Vec<u8> = lab()
+            .iter()
+            .map(|p| {
+                (0..MODULES.len())
+                    .filter(|&k| p.settings.levels.stage_live(MODULES[k].0))
+                    .fold(0u8, |set, k| set | 1 << k)
+            })
+            .collect();
+        let missing: Vec<String> = (0u8..1 << MODULES.len())
+            .filter(|set| set.count_ones() >= 2 && !used.contains(set))
+            .map(|set| {
+                (0..MODULES.len())
+                    .filter(|k| set & 1 << k != 0)
+                    .map(|k| MODULES[k].1)
+                    .collect::<Vec<_>>()
+                    .join("+")
+            })
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "no Lab preset uses {}",
+            missing.join(", ")
+        );
+    }
+
     /// No preset shapes a modulator that moves nothing.
     ///
     /// An LFO at no depth has no target, so its rate and shape change no sample, and a
@@ -1423,13 +1697,15 @@ mod tests {
             reverb().len() + lab().len(),
             "a preset is in one list, the other, or neither"
         );
-        // Every preset is audible from one half or the other, which is the only thing the
-        // levels can be asked.
+        // Every preset has some stage in circuit, through whichever exit: the tremolo
+        // carries the delay's repeats alone in one of them.
         for p in all() {
             let levels = p.settings.levels;
             assert!(
-                levels.delay_level > 0.0 || levels.late_level > 0.0,
-                "{}: nothing is audible",
+                [Stage::Pitch, Stage::Early, Stage::Late, Stage::Trem]
+                    .iter()
+                    .any(|&s| levels.stage_live(s)),
+                "{}: nothing but the dry is audible",
                 p.name
             );
         }
