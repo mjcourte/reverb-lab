@@ -25,3 +25,4 @@ pub mod ring;
 pub mod settle;
 pub mod spring;
 pub mod tremolo;
+pub mod voicing;

@@ -4,7 +4,7 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 
 **Nothing in here is shared.** A front end that wants a control another one has reaches *down* for the parameter group rather than across for the front end, so these are a listing of what the suite exports rather than a hierarchy to read.
 
-**Two kinds, and the words for them are worth having.** A **view of the assembly** composes parameter groups and resolves through `dsp_core::Engine`, which is one particular chain; the Lab and the Reverb are the two. A **chain over components** assembles the pieces it needs from `dsp-core` and holds no engine at all; the other eleven are those. Which a front end is decides almost everything else about it: what its presets are made of, whether `dsp-measure` can play them, and whether it has to hold groups its panel does not draw. The Delay moved from the first kind to the second and `DEAD-ENDS.md` is why.
+**Two kinds, and the words for them are worth having.** A **view of the assembly** composes parameter groups and resolves through `dsp_core::Engine`, which is one particular chain; the Lab and the Reverb are the two. A **chain over components** assembles the pieces it needs from `dsp-core` and holds no engine at all; every other front end is one of those. Which a front end is decides almost everything else about it: what its presets are made of, whether `dsp-measure` can play them, and whether it has to hold groups its panel does not draw. The Delay moved from the first kind to the second and `DEAD-ENDS.md` is why.
 
 | Front end | What it is | Backed by |
 | --- | --- | --- |
@@ -22,6 +22,7 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 | [Flutter](flutter/README.md) | A compressor with an oscillator inside its detector | components |
 | [Ring](ring/README.md) | One carrier, from slow tremolo to hard ring modulation | components |
 | [Settle](settle/README.md) | A bell cascade cutting the bands a detector says are ringing | components |
+| [Voicing](voicing/README.md) | Sines at intervals of the partials a detector reads, added to the input | components |
 
 ## What goes where
 

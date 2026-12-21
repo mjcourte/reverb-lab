@@ -96,7 +96,8 @@ nice_export_clap!(
     front::phaser::BitShopPhaser,
     front::spring::BitShopSpring,
     front::ring::BitShopRing,
-    front::settle::BitShopSettle
+    front::settle::BitShopSettle,
+    front::voicing::BitShopVoicing
 );
 nice_export_vst3!(
     front::lab::BitShopLab,
@@ -112,7 +113,8 @@ nice_export_vst3!(
     front::phaser::BitShopPhaser,
     front::spring::BitShopSpring,
     front::ring::BitShopRing,
-    front::settle::BitShopSettle
+    front::settle::BitShopSettle,
+    front::voicing::BitShopVoicing
 );
 
 #[cfg(test)]
