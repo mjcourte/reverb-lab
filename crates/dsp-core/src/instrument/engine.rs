@@ -105,8 +105,9 @@ impl Default for Routing {
 /// Series and parallel are positions on these rather than a routing mode (ADR-0029):
 /// in→Reverb at zero with Send up is series, both input feeds up with Send at zero is
 /// parallel. Late Level at zero is a pure stereo delay; Delay Level and Send at zero is a
-/// plain reverb with the delay running but inaudible. Every point between is reachable and
-/// there is no switch.
+/// plain reverb, and in→Delay belongs at zero with them so the delay is not fed for
+/// nothing ([`Levels::live_feed`]). Every point between is reachable and there is no
+/// switch.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Levels {
     pub input_to_delay: f32,
@@ -173,6 +174,113 @@ impl Default for Levels {
             mix: 1.0,
             output_gain: 1.0,
         }
+    }
+}
+
+/// A place a feed leaves or arrives at, in chain order: the input, the four stages, and
+/// the output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    In,
+    Pitch,
+    Early,
+    Late,
+    Trem,
+    Out,
+}
+
+impl Stage {
+    pub const ALL: [Stage; 6] = [
+        Stage::In,
+        Stage::Pitch,
+        Stage::Early,
+        Stage::Late,
+        Stage::Trem,
+        Stage::Out,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::In => "In",
+            Stage::Pitch => "Pitch",
+            Stage::Early => "Early",
+            Stage::Late => "Late",
+            Stage::Trem => "Trem",
+            Stage::Out => "Out",
+        }
+    }
+}
+
+/// The triangle above as a graph, and which parts of it carry anything to the output.
+///
+/// A feed is **live** when it is up, something reaches its source from the input, and its
+/// destination reaches the output. One that is up and not live does nothing audible and
+/// still reads as routing on a panel, which is why no preset may hold one
+/// (`no_preset_routes_signal_where_it_is_not_heard`).
+impl Levels {
+    /// The feed from `from` to `to`, or `None` where the triangle has no cell.
+    pub fn feed(&self, from: Stage, to: Stage) -> Option<f32> {
+        let mut copy = *self;
+        copy.feed_mut(from, to).map(|level| *level)
+    }
+
+    pub fn feed_mut(&mut self, from: Stage, to: Stage) -> Option<&mut f32> {
+        use Stage::*;
+        Some(match (from, to) {
+            (In, Pitch) => &mut self.input_to_pitch,
+            (In, Early) => &mut self.input_to_delay,
+            (In, Late) => &mut self.input_to_reverb,
+            (In, Trem) => &mut self.input_to_trem,
+            (In, Out) => &mut self.input_to_out,
+            (Pitch, Early) => &mut self.pitch_to_delay,
+            (Pitch, Late) => &mut self.pitch_to_reverb,
+            (Pitch, Trem) => &mut self.pitch_to_trem,
+            (Pitch, Out) => &mut self.pitch_level,
+            (Early, Late) => &mut self.send,
+            (Early, Trem) => &mut self.delay_to_trem,
+            (Early, Out) => &mut self.delay_level,
+            (Late, Trem) => &mut self.late_to_trem,
+            (Late, Out) => &mut self.late_level,
+            (Trem, Out) => &mut self.trem_level,
+            _ => return None,
+        })
+    }
+
+    /// Whether the cell passes anything at all. Into the output that also takes the
+    /// blend: the dry is gone at a mix of 1 and every wet route at a mix of 0.
+    fn carries(&self, from: Stage, to: Stage) -> bool {
+        let up = self.feed(from, to).is_some_and(|level| level != 0.0);
+        up && match (from, to) {
+            (Stage::In, Stage::Out) => self.mix < 1.0,
+            (_, Stage::Out) => self.mix > 0.0,
+            _ => true,
+        }
+    }
+
+    /// Whether anything from the input arrives at `stage`.
+    pub fn fed(&self, stage: Stage) -> bool {
+        stage == Stage::In
+            || Stage::ALL
+                .iter()
+                .any(|&from| self.carries(from, stage) && self.fed(from))
+    }
+
+    /// Whether anything `stage` makes arrives at the output.
+    pub fn heard(&self, stage: Stage) -> bool {
+        stage == Stage::Out
+            || Stage::ALL
+                .iter()
+                .any(|&to| self.carries(stage, to) && self.heard(to))
+    }
+
+    /// Whether the feed from `from` to `to` is on a path from the input to the output.
+    pub fn live_feed(&self, from: Stage, to: Stage) -> bool {
+        self.carries(from, to) && self.fed(from) && self.heard(to)
+    }
+
+    /// Whether `stage` is in circuit: fed, and heard.
+    pub fn stage_live(&self, stage: Stage) -> bool {
+        self.fed(stage) && self.heard(stage)
     }
 }
 
@@ -1476,14 +1584,13 @@ mod tests {
     }
 
     /// The stages in chain order, with the input ahead of them and the output after.
-    const IN: usize = 0;
-    const PITCH: usize = 1;
-    const EARLY: usize = 2;
-    const LATE: usize = 3;
-    const TREM: usize = 4;
-    const OUT: usize = 5;
+    const IN: usize = Stage::In as usize;
+    const PITCH: usize = Stage::Pitch as usize;
+    const EARLY: usize = Stage::Early as usize;
+    const LATE: usize = Stage::Late as usize;
+    const TREM: usize = Stage::Trem as usize;
+    const OUT: usize = Stage::Out as usize;
     const STAGES: [usize; 4] = [PITCH, EARLY, LATE, TREM];
-    const NAMES: [&str; 6] = ["In", "Pitch", "Early", "Late", "Trem", "Out"];
 
     /// Every cell there is, as source and destination. The triangle, written once.
     fn cells() -> Vec<(usize, usize)> {
@@ -1493,24 +1600,61 @@ mod tests {
     }
 
     fn cell(levels: &mut Levels, from: usize, to: usize) -> &mut f32 {
-        match (from, to) {
-            (IN, PITCH) => &mut levels.input_to_pitch,
-            (IN, EARLY) => &mut levels.input_to_delay,
-            (IN, LATE) => &mut levels.input_to_reverb,
-            (IN, TREM) => &mut levels.input_to_trem,
-            (IN, OUT) => &mut levels.input_to_out,
-            (PITCH, EARLY) => &mut levels.pitch_to_delay,
-            (PITCH, LATE) => &mut levels.pitch_to_reverb,
-            (PITCH, TREM) => &mut levels.pitch_to_trem,
-            (PITCH, OUT) => &mut levels.pitch_level,
-            (EARLY, LATE) => &mut levels.send,
-            (EARLY, TREM) => &mut levels.delay_to_trem,
-            (EARLY, OUT) => &mut levels.delay_level,
-            (LATE, TREM) => &mut levels.late_to_trem,
-            (LATE, OUT) => &mut levels.late_level,
-            (TREM, OUT) => &mut levels.trem_level,
-            _ => panic!("no cell runs from {} to {}", NAMES[from], NAMES[to]),
-        }
+        levels
+            .feed_mut(Stage::ALL[from], Stage::ALL[to])
+            .unwrap_or_else(|| {
+                panic!(
+                    "no cell runs from {} to {}",
+                    Stage::ALL[from].name(),
+                    Stage::ALL[to].name()
+                )
+            })
+    }
+
+    /// A feed is live only on a path from the input to the output, and the blend counts.
+    #[test]
+    fn a_feed_is_live_only_on_a_path_from_in_to_out() {
+        use Stage::*;
+        // The delay fed, and heard nowhere.
+        let fed_only = Levels {
+            input_to_delay: 1.0,
+            send: 0.0,
+            delay_level: 0.0,
+            mix: 0.5,
+            ..Levels::default()
+        };
+        assert!(fed_only.fed(Early) && !fed_only.heard(Early));
+        assert!(!fed_only.live_feed(In, Early));
+        assert!(fed_only.live_feed(In, Late) && fed_only.live_feed(Late, Out));
+
+        // Heard through the reverb, two cells from the output.
+        let through_send = Levels {
+            send: 0.5,
+            ..fed_only
+        };
+        assert!(through_send.live_feed(In, Early) && through_send.stage_live(Early));
+
+        // An exit up from a stage nothing feeds is just as dead.
+        let unfed = Levels {
+            input_to_delay: 0.0,
+            delay_level: 1.0,
+            ..fed_only
+        };
+        assert!(!unfed.live_feed(Early, Out) && !unfed.stage_live(Early));
+
+        // The dry is gone at a mix of 1, and every wet route at 0.
+        let all_wet = Levels {
+            mix: 1.0,
+            ..fed_only
+        };
+        assert!(!all_wet.live_feed(In, Out) && all_wet.live_feed(Late, Out));
+        let all_dry = Levels {
+            mix: 0.0,
+            ..fed_only
+        };
+        assert!(all_dry.live_feed(In, Out) && !all_dry.stage_live(Late));
+
+        assert_eq!(fed_only.feed(Late, Early), None, "a cell running backwards");
     }
 
     /// Every cell at `level`. Mix sits at a half, so the dry's cell is heard too.
@@ -1556,7 +1700,7 @@ mod tests {
     #[test]
     fn every_cell_carries_its_source_to_its_destination() {
         for (from, to) in cells() {
-            let name = format!("{} -> {}", NAMES[from], NAMES[to]);
+            let name = format!("{} -> {}", Stage::ALL[from].name(), Stage::ALL[to].name());
             let mut levels = matrix(0.0);
             if from != IN {
                 *cell(&mut levels, IN, from) = 1.0;
@@ -1579,9 +1723,10 @@ mod tests {
                 let moved = through(levels, Some(stage)) != heard;
                 let on_the_path = stage == from || stage == to;
                 assert_eq!(
-                    moved, on_the_path,
+                    moved,
+                    on_the_path,
                     "{name}: {} on the path is {on_the_path}, heard is {moved}",
-                    NAMES[stage]
+                    Stage::ALL[stage].name()
                 );
             }
         }
@@ -1599,7 +1744,7 @@ mod tests {
                 through(open, None),
                 through(open, Some(stage)),
                 "{} was not in circuit, so shutting its outputs shows nothing",
-                NAMES[stage]
+                Stage::ALL[stage].name()
             );
             let mut shut = open;
             for to in stage + 1..=OUT {
@@ -1609,7 +1754,7 @@ mod tests {
                 through(shut, None),
                 through(shut, Some(stage)),
                 "{} was heard with every one of its outputs shut",
-                NAMES[stage]
+                Stage::ALL[stage].name()
             );
         }
     }
@@ -1634,7 +1779,12 @@ mod tests {
         };
         let reference = through(plain, None);
         for stage in [PITCH, TREM] {
-            assert_eq!(reference, through(plain, Some(stage)), "{}", NAMES[stage]);
+            assert_eq!(
+                reference,
+                through(plain, Some(stage)),
+                "{}",
+                Stage::ALL[stage].name()
+            );
         }
         assert_eq!(
             reference,
