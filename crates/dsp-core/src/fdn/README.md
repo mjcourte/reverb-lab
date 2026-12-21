@@ -74,6 +74,16 @@ T60 here is a mean and the tail is longer than it. That is a property of allpass
 
 Jot's criterion: total delay should be at least about `0.15 * T60` or the tail is heard as discrete modes rather than a wash (`util::min_total_delay_secs`). It is a statement about total delay, not about line count, so very long decays want longer lines rather than more of them.
 
+### Lengthening one band without unsettling the loop
+
+A line loses `L(f)` dB a pass, from its decay gain, its damping pole and its bass shelf. A bell of `L (1 - 1/m)` dB at `f` leaves `L / m`, so that band decays `m` times slower. It is the bass shelf's `g^(1/m - 1)` narrowed to one band, and it keeps the shelf's property: `L / m` is above zero for every finite `m`, so the band can come as near a freeze as `m` allows and never reach one.
+
+That is a statement about a bell's centre, and the loop has to be below unity everywhere. With the mixer orthogonal and the allpasses lossless, a sufficient condition is that every line's own per-pass magnitude is below one at every frequency, and a bell can break it two ways: its skirt can reach a frequency where the loop loses less than at its centre, and two bells' skirts can add.
+
+A bell is `x + (G - 1) bp(x)` over a unity-peak bandpass, whose power is exactly `(G^2 + v^2) / (1 + v^2)` at the bandpass's warped offset `v = Q (W - 1/W)`, `W = tan(w/2) / tan(w0/2)`. So what a neighbour adds at a centre has a closed form, and `ln(1 + x) <= x` bounds it from above without a logarithm. Each bell is lowered by that bound over its neighbours, taken from their lone heights, which are at least what they will be. No two live bells may sit closer than three bandwidths, the factor is capped at 8, and the loss is read at the centre: the cap leaves `L / 8` of margin, and the damping pole and the shelf are too gentle to spend it across a bell.
+
+`a_lengthened_loop_stays_below_unity_at_every_frequency` sweeps a row of eight bells packed as close as they may be, at the cap, over three decays, three dampings, three bass settings and four placements, on every line and at a hundredth of a bandwidth: the largest per-pass gain anywhere is 0.99973. Without the neighbour bound it is 1.0024, at 91 Hz.
+
 ## References
 
 - Schroeder, "Natural Sounding Artificial Reverberation", JAES 1962. The allpass section used for diffusion.
@@ -177,6 +187,27 @@ The mean pan is the wrong statistic to judge any of it by. The mean is zero for 
 ```
 
 Four rings over eight lines is not fixable here and is not a pan problem: two members a ring means two positions opposite each other, one of them holds line 0, and input focus sends everything to line 0.
+
+### Chosen resonances ring longer inside the loop, and a bell follows its partial
+
+`Fdn::set_resonances` takes resonances keyed by an id, each a frequency, a bandwidth and a factor on its decay time, and puts a bell in every line's loop for each, under the ceiling above. It is the network's half of mjcourte/reverb-lab#151: what already rings, rings longer, and nothing outside the network can do that, because a boost on the output makes a band louder and leaves its decay where it was. Who decides which resonances is the caller's business. The network cannot reach the detector, which sits beside it in the tiers rather than below it.
+
+**A bell follows a tracked partial, not a fixed grid.** #151 was filed with a grid, for the reason `../dynamics/resonance/DEAD-ENDS.md` closes bells that chase peaks. That reason is about a cut sliding under a held signal and the rules for which bell owns which peak. A tracked partial already has an identity, so a bell keyed by it moves only as far as the partial does, and a bell a third of an ERB wide fits the partial where a grid's has to span the gap between centres. `--bin lengthen`, a 220 Hz note of eight harmonics into sixteen lines at 2 s, bells at 3x, the same bells replayed over a noise burst so every band has a decay of its own, mean over three sizes:
+
+| Bells | At the harmonics | Between them |
+| --- | --- | --- |
+| following the tail's partials | 2.6 to 3.0x, short where the detector let a harmonic go | 1.00 to 1.14x, one band 1.23x |
+| on a grid one ERB apart, one ERB wide | 1.3 to 2.9x | 1.1 to 1.8x |
+| following the input's partials | 1.6 to 2.2x, the early decay only | 1.0 to 1.3x |
+| none, a 6 dB bell on the output instead | 0.95 to 1.05x, and 6 dB louder | 1.00x |
+
+The grid loses both ways: a partial that lands between centres is lengthened less, and a bell wide enough to cover the gap lengthens the bands beside the partial as well. The output boost loses as #151 said it would, and is the reason the bells are in the loop.
+
+**Listen to the tail, not the input.** Bells that follow the input's partials let go a hold time after the note does, which is when the tail starts and when lengthening is wanted. Bells that follow the tail stay on what still rings, and let go when it falls under the detector's floor. That is a loop in the control and not in the audio, which the ceiling holds whatever the control asks. A noise burst with no note in it gives the tail's detector about three partials to follow, and no twelfth of an octave from 200 Hz to 4 kHz moves its decay by more than 1 %.
+
+**What it does not do.** A harmonic the detector stops flagging is not lengthened: in the run above the sixth held a bell for 11 % of the tail's first two seconds, under one id, and rang 1.2 times as long. A lengthened band is also louder while the note is held, by up to 6 dB and in neither direction reliably, because the bell moves the loop's modes near the partial as well as its loss.
+
+**Cost.** 681 ns a sample at sixteen lines with no bells, against 679 for the network before them, because a bell at unity is left out of the loop. One live bell adds about 85 ns and eight add 730, which doubles the network. `cargo bench -p dsp-bench --no-default-features --bench core -- fdn/lengthen`.
 
 ## What scatter does, measured
 

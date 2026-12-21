@@ -113,3 +113,29 @@ Admitting three would also cost: `DensitySpine::lines` snaps to a power of two a
 **Why it is half-closed.** It is the right fix and on its own it measures like no fix at all. The input chain went from 14.21 % of output RMS to 2.23 % and the per-line chain did not move, because `recompute_gains` took the per-pass gain from `line.loop_length as usize` and the loop length is fractional precisely once the delays inside it are. The delays stopped snapping and the gain went on snapping, held still across 1337 of 2000 steps of a sweep and then jumping. A quantisation that feeds a calibration is two quantisations. The full record is in `../primitives/allpass/README.md`.
 
 **Re-run it with** `--bin zipper`.
+
+## Lengthening
+
+### A cookbook peaking section for each bell
+
+**The idea.** A lengthening bell is a boost at one frequency, which is what `Biquad::peaking` is.
+
+**Why it is closed.** It failed the stability sweep twice, for two reasons. A boost of a few hundredths of a dB, which is what a long decay at the bottom of the spectrum asks for, is the small difference between two nearly equal single-precision coefficients, and rounding took enough of it that the loop reached 1.000009 at 62.8 Hz with a 20 s decay and the bass at 4x. And a tall cookbook bell is wide in dB, its half-height points moving out as it grows, so at a 0.3 s decay under 1.5 kHz damping a row of them spaced for short bells reached 1.013. Capping the height at 12 dB cured the second and not the first. `x + (G - 1) bp(x)` cures both: a small boost is a small correction, and its skirt has the closed form the neighbour bound is built on. With it the cap does nothing, the sweep reading 0.99973 with the height uncapped, so the cap went too.
+
+**Re-run it with** `a_lengthened_loop_stays_below_unity_at_every_frequency`, against a `Biquad::set_peaking` bell.
+
+### Reading a bell's loss across its skirt
+
+**The idea.** The damping pole loses less below a bell than at it, so size each bell against the smallest loss within a bandwidth of its centre.
+
+**Why it is closed.** The sweep cannot tell it from reading the centre: 0.99973 either way, over the damping and bass settings that move the loss most. The cap on the factor leaves `L / 8` of margin, and neither the pole nor the shelf changes the loss by that much across a bell a third of an ERB wide.
+
+**Re-run it with** `a_lengthened_loop_stays_below_unity_at_every_frequency`.
+
+### A fixed grid of bells, one ERB apart
+
+**The idea.** mjcourte/reverb-lab#151 as filed: the suppressor's grid, raised where partials are flagged, so no bell's centre ever moves.
+
+**Why it is closed.** It lengthens less where it should and more where it should not. A partial between two centres gets the skirt of each, and the spacing rule lets only one of two neighbours be live, so the third harmonic of 220 Hz rang 1.6 times as long against 3.0 from a bell on the partial. A bell a full ERB wide covers the gap and the bands beside the partial with it: 1.5 to 1.8 times as long between harmonics, where a partial's own bell moves them 1.1. The reason the resonance folder gives against chasing bells is a cut sliding under held material, and a bell keyed to a tracked partial moves only as far as the partial does.
+
+**Re-run it with** `--bin lengthen`, the grid arm.

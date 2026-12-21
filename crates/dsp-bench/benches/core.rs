@@ -7,10 +7,10 @@ use dsp_bench::{row, Signal, BLOCK, SAMPLE_RATE};
 use dsp_core::controls::delay::DelaySetting;
 use dsp_core::instrument::engine::BUTTERWORTH_Q;
 use dsp_core::{
-    Analysis, Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics, Engine, Fdn,
-    Gate, GateSettings, Levels, Limiter, Loudness, Partials, ResonanceDetector, Resynth,
-    Sensitivity, Settings, StereoDelay, StereoProcessor, Suppressor, TankAmps, Tap, Voiced,
-    MAX_TAPS, MAX_VOICES,
+    erb_hz, Analysis, Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics,
+    Engine, Fdn, Gate, GateSettings, Levels, Limiter, Loudness, Partials, Resonance,
+    ResonanceDetector, Resynth, Sensitivity, Settings, StereoDelay, StereoProcessor, Suppressor,
+    TankAmps, Tap, Voiced, MAX_BELLS, MAX_TAPS, MAX_VOICES,
 };
 use std::hint::black_box;
 
@@ -37,6 +37,43 @@ fn network(c: &mut Criterion) {
         row(
             &mut group,
             &lines.to_string(),
+            BLOCK,
+            Signal::Noise,
+            setup,
+            |(fdn, (ol, or)), l, r| {
+                fdn.process(l, r, ol, or);
+                black_box((ol, or));
+            },
+        );
+    }
+    group.finish();
+}
+
+/// The network at full density with `bells` resonances lengthened, the bells already
+/// glided in: what lengthening costs on top of the loop, at rest and with every bell live.
+fn lengthening(c: &mut Criterion) {
+    let mut group = c.benchmark_group("fdn/lengthen");
+    for bells in [0, 1, 4, MAX_BELLS] {
+        let setup = move || {
+            let mut fdn = Fdn::new(SAMPLE_RATE);
+            DensitySpine::new(1.0).apply_to(&mut fdn);
+            fdn.set_t60(2.0);
+            fdn.prepare(SAMPLE_RATE, BLOCK);
+            fdn.set_resonances((0..bells).map(|k| Resonance {
+                id: k as u32,
+                hz: 200.0 * 1.5f32.powi(k as i32),
+                bandwidth_hz: erb_hz(200.0 * 1.5f32.powi(k as i32)) / 3.0,
+                factor: 3.0,
+            }));
+            let (mut l, mut r) = pair();
+            for _ in 0..64 {
+                fdn.process(&l.clone(), &r.clone(), &mut l, &mut r);
+            }
+            (fdn, pair())
+        };
+        row(
+            &mut group,
+            &bells.to_string(),
             BLOCK,
             Signal::Noise,
             setup,
@@ -577,6 +614,7 @@ fn main() {
     let _denormals = DenormalGuard::new();
     let mut c = dsp_bench::criterion();
     network(&mut c);
+    lengthening(&mut c);
     delays(&mut c);
     stages(&mut c);
     engine(&mut c);

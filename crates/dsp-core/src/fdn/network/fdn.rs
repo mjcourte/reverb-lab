@@ -3,12 +3,13 @@
 //! The `pub(super)` items are what the checks beside this file read back. The folder is
 //! the whole of their reach: nothing outside it can see a line or a field.
 
+use super::lengthen::{overlap, skirt_db_bound, Lengthening, Resonance, Slot, MAX_BELLS};
 use super::pan::{pan_pattern, ring_members, ring_pan};
 use crate::fdn::mixer::{Mixer, Topology, MAX_LINES};
 use crate::primitives::allpass::SchroederAllpass;
 use crate::primitives::delay::DelayLine;
 use crate::primitives::lfo::Lfo;
-use crate::primitives::magnitude::{DcBlocker, LowShelf, OnePoleLp};
+use crate::primitives::magnitude::{bandwidth_q, Biquad, DcBlocker, LowShelf, OnePoleLp};
 use crate::util::{feedback_gain, is_prime, prime_avoiding};
 use crate::StereoProcessor;
 
@@ -117,6 +118,12 @@ pub(super) struct Line {
     pub(super) gain: f32,
     damp: OnePoleLp,
     lf: LowShelf,
+    /// One section a lengthening slot, designed for this line's own loss. Only the live
+    /// ones are run: `lengthen.rs`.
+    bells: [Biquad; MAX_BELLS],
+    /// What each bell adds on top of a wire at its centre, `G - 1`, so a bell is
+    /// `x + (G - 1) bp(x)`.
+    bell_gain: [f32; MAX_BELLS],
     pub(super) diffusers: [SchroederAllpass; DIFFUSERS_PER_LINE],
     pub(super) base_diffuser: [f32; DIFFUSERS_PER_LINE],
     pan: f32,
@@ -145,6 +152,8 @@ impl Line {
             gain: 0.0,
             damp: OnePoleLp::new(6_000.0, sample_rate),
             lf: LowShelf::new(DEFAULT_LF_CROSSOVER_HZ, 1.0, sample_rate),
+            bells: [Biquad::bandpass(1_000.0, 1.0, sample_rate); MAX_BELLS],
+            bell_gain: [0.0; MAX_BELLS],
             diffusers: std::array::from_fn(|_| {
                 SchroederAllpass::with_capacity(max_diffuser, 2, 0.0)
             }),
@@ -178,6 +187,9 @@ impl Line {
         self.delay.clear();
         self.damp.reset();
         self.lf.reset();
+        for bell in &mut self.bells {
+            bell.reset();
+        }
         for ap in &mut self.diffusers {
             ap.reset();
         }
@@ -247,6 +259,8 @@ pub struct Fdn {
     /// Scratch for the mixing stage; sized at construction, never in `process`.
     feed: [f32; MAX_LINES],
     mixed: [f32; MAX_LINES],
+    /// The resonances being made to ring longer, and where each bell has got to.
+    lengthening: Lengthening,
 }
 
 impl Default for Fdn {
@@ -292,6 +306,7 @@ impl Default for Fdn {
             interior_taps: 0.0,
             feed: [0.0; MAX_LINES],
             mixed: [0.0; MAX_LINES],
+            lengthening: Lengthening::default(),
         };
         fdn.prepare(48_000.0, 512);
         fdn
@@ -631,6 +646,111 @@ impl Fdn {
 
     pub fn freeze(&self) -> bool {
         self.freeze
+    }
+
+    /// The resonances to make ring longer from the next block on, most important first.
+    ///
+    /// Each one gets a bell in every line's loop, sized so that band decays `factor` times
+    /// slower than the rest, which nothing outside the network can do: a boost on the
+    /// output makes a band louder and leaves its decay where it was. An id the network is
+    /// already lengthening is followed to its new frequency; an id left out glides back to
+    /// unity. Real-time safe. `lengthen.rs` has the rules a resonance is refused by, and
+    /// `../README.md` the stability argument.
+    ///
+    /// Bypassed while frozen, with the rest of the loop's losses.
+    pub fn set_resonances(&mut self, wanted: impl IntoIterator<Item = Resonance>) {
+        self.lengthening.set(wanted);
+    }
+
+    /// How many bells are in the loop, held or gliding out. A resonance held at a factor
+    /// of one is not one of them.
+    pub fn resonances_live(&self) -> usize {
+        self.lengthening.live_count
+    }
+
+    /// The live bells' centres, in slot order.
+    pub fn resonance_centres(&self) -> impl Iterator<Item = f32> + '_ {
+        let l = &self.lengthening;
+        l.live[..l.live_count].iter().map(|&i| l.slots[i].hz)
+    }
+
+    /// What line `i` loses on one pass at `hz`, in dB, from its decay gain, its damping
+    /// and its bass shelf, and not counting the bells.
+    fn loss_db(&self, i: usize, hz: f32) -> f32 {
+        let line = &self.lines[i];
+        let sr = self.sample_rate;
+        let kept = line.gain * line.damp.magnitude_at(hz, sr) * line.lf.magnitude_at(hz, sr);
+        -20.0 * kept.max(1e-12).log10()
+    }
+
+    /// Line `i`'s whole per-pass magnitude at `hz`, the bells included: the figure that
+    /// has to stay below one at every frequency for the loop to be stable, since the mixer
+    /// is orthogonal and the allpasses lose nothing.
+    #[cfg(test)]
+    pub(super) fn loop_gain_at(&self, i: usize, hz: f32) -> f32 {
+        let line = &self.lines[i];
+        let sr = self.sample_rate;
+        let bells: f64 = self.lengthening.live[..self.lengthening.live_count]
+            .iter()
+            .map(|&b| {
+                let (re, im) = line.bells[b].response_at(hz, sr);
+                let e = f64::from(line.bell_gain[b]);
+                (1.0 + e * re).hypot(e * im)
+            })
+            .product();
+        line.gain * line.damp.magnitude_at(hz, sr) * line.lf.magnitude_at(hz, sr) * bells as f32
+    }
+
+    /// Glide the bells one block on and redesign every live one for every line's loss.
+    fn update_bells(&mut self, samples: usize) {
+        let sr = self.sample_rate;
+        self.lengthening.advance(samples, sr);
+        let live = self.lengthening.live_count;
+        if live == 0 {
+            return;
+        }
+        let slots: [Slot; MAX_BELLS] =
+            std::array::from_fn(|k| self.lengthening.slots[self.lengthening.live[k.min(live - 1)]]);
+        let q: [f32; MAX_BELLS] =
+            std::array::from_fn(|k| bandwidth_q(slots[k].hz, slots[k].bandwidth_hz, sr));
+        // How far bell `k`'s centre sits down bell `j`'s skirt, which no line changes.
+        let mut reach = [[0.0f32; MAX_BELLS]; MAX_BELLS];
+        for k in 0..live {
+            for j in 0..live {
+                if j != k {
+                    reach[k][j] = overlap(slots[j].hz, q[j], slots[k].hz, sr);
+                }
+            }
+        }
+        for i in 0..self.n {
+            // Each bell's peak as if it stood alone: the share of the loss at its centre
+            // that a factor of `m` hands back. Read at the centre only; `../README.md` has
+            // why the loss changing across a bell does not need reading.
+            let mut alone = [0.0f32; MAX_BELLS];
+            for k in 0..live {
+                let loss = self.loss_db(i, slots[k].hz).max(0.0);
+                alone[k] = loss * (1.0 - (-slots[k].log_factor).exp());
+            }
+            for k in 0..live {
+                // Less whatever the neighbours already add here, from their lone peaks,
+                // which are at least what they will be, through a bound on the skirt that
+                // is never below it: this can only err low.
+                let crowd: f32 = (0..live)
+                    .map(|j| skirt_db_bound(alone[j], reach[k][j]))
+                    .sum();
+                let peak_db = (alone[k] - crowd).max(0.0);
+                let b = self.lengthening.live[k];
+                let line = &mut self.lines[i];
+                if slots[k].fresh {
+                    line.bells[b].reset();
+                }
+                line.bells[b].set_bandpass(slots[k].hz, q[k], sr);
+                line.bell_gain[b] = 10f32.powf(peak_db / 20.0) - 1.0;
+            }
+        }
+        for k in 0..live {
+            self.lengthening.slots[self.lengthening.live[k]].fresh = false;
+        }
     }
 
     /// Modulate the mixing matrix instead of the delay lengths.
@@ -1057,6 +1177,7 @@ impl StereoProcessor for Fdn {
         for line in &mut self.lines {
             line.clear();
         }
+        self.lengthening.clear();
         for ap in self
             .input_diffusers
             .iter_mut()
@@ -1080,6 +1201,9 @@ impl StereoProcessor for Fdn {
         // floor, and it keeps n transcendentals out of the inner loop.
         self.apply_matrix_modulation(count);
         self.apply_distribution_modulation(count);
+        self.update_bells(count);
+        let bells = self.lengthening.live;
+        let bells = &bells[..self.lengthening.live_count];
         let frozen = self.freeze;
         let voices = if self.mod_voices > 0 {
             self.mod_voices
@@ -1165,7 +1289,13 @@ impl StereoProcessor for Fdn {
                     // All three losses bypassed, not set to unity: see set_freeze.
                     v
                 } else {
-                    line.lf.process(line.damp.process(v)) * line.gain
+                    let mut w = line.lf.process(line.damp.process(v));
+                    // The lengthened bands, each handing back part of what the line
+                    // above loses there: `lengthen.rs`.
+                    for &b in bells {
+                        w += line.bell_gain[b] * line.bells[b].process(w);
+                    }
+                    w * line.gain
                 };
             }
 
