@@ -19,4 +19,7 @@ xtask = "run --package xtask --profile xtask --"
 # Every test lives in a lib, so this is the whole suite. Plain `cargo test --workspace`
 # runs the same tests and additionally builds a libtest harness for each of the measure
 # crate's bins, none of which holds one.
-t = "test --workspace --lib"
+#
+# `dsp-bench` holds no tests, and including it compiles `dsp-plugins` a second time, as the
+# library it links. `cargo xtask check` still builds it.
+t = "test --workspace --exclude dsp-bench --lib"

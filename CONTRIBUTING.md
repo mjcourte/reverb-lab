@@ -26,14 +26,14 @@ Worth knowing before changing anything in the core: `fdn/network/` is the networ
 
 ```sh
 cargo test -p dsp-core            # the cheap loop
-cargo t                           # the whole suite: test --workspace --lib
+cargo t                           # the whole suite: every lib but dsp-bench, which holds no tests
 cargo test -p dsp-core mixer      # one module, filtered by name substring
 cargo fmt --all                   # rustfmt.toml sets max_width = 100
 cargo clippy --workspace --all-targets
 cargo doc --workspace --no-deps   # intra-doc links are part of the bar
 ```
 
-Scope by package while iterating. `dsp-core` has no dependencies and the plugin's GUI brings in about three hundred, so the first line is seconds and a full run is not. Every test lives in a lib, so `--lib` is the whole suite rather than a subset; plain `cargo test --workspace` differs only by building a libtest harness for each of the measure crate's bins, none of which holds a test. Tests build at `opt-level = 2` with the checks still on, and `[profile.test]` says why.
+Scope by package while iterating. `dsp-core` has no dependencies and the plugin's GUI brings in about three hundred, so the first line is seconds and a full run is not. Every test lives in a lib, so `--lib` is the whole suite rather than a subset, and `cargo t` leaves out `dsp-bench`, which holds no tests and would compile the plugin crate a second time; plain `cargo test --workspace` differs only by building a libtest harness for each of the measure crate's bins, none of which holds a test. Tests build at `opt-level = 2` with the checks still on, and `[profile.test]` says why.
 
 Bundling and rendering:
 
