@@ -569,6 +569,38 @@ fn a_tab_is_lit_while_its_stage_is_in_the_path() {
     assert_eq!(stages_in_path(&p), [true, true, true, true]);
 }
 
+/// The Dynamics tab is lit while the gate or the ducker touches the signal, and dark at
+/// every off position the core bypasses at.
+#[test]
+fn the_dynamics_tab_is_lit_while_the_gate_or_the_ducker_is_engaged() {
+    use crate::editor::dynamics_engaged;
+    let p = LabParams::default();
+    let recorder = Recorder::default();
+    let s = ParamSetter::new(&recorder);
+    let set = |param: &FloatParam, v: f32| {
+        s.begin_set_parameter(param);
+        s.set_parameter(param, v);
+        s.end_set_parameter(param);
+    };
+    assert!(!dynamics_engaged(&p), "the default is lit");
+
+    // The gate: up from 1:1 is engaged, unless it has no range to cut.
+    set(&p.gate.gate_ratio, 4.0);
+    assert!(dynamics_engaged(&p), "a gate at 4:1 is dark");
+    set(&p.gate.gate_range, 0.0);
+    assert!(!dynamics_engaged(&p), "a gate with no range is lit");
+    set(&p.gate.gate_ratio, 1.0);
+
+    // The ducker: either of its two destinations is enough.
+    set(&p.dynamics.duck_amount, 6.0);
+    assert!(dynamics_engaged(&p), "ducking is dark");
+    set(&p.dynamics.duck_amount, 0.0);
+    set(&p.dynamics.swell, 0.5);
+    assert!(dynamics_engaged(&p), "swell alone is dark");
+    set(&p.dynamics.swell, 0.0);
+    assert!(!dynamics_engaged(&p), "everything off is lit");
+}
+
 /// The open tab comes back with the session, is no parameter the host could automate, and
 /// a saved tab this build does not have opens the first.
 #[test]
