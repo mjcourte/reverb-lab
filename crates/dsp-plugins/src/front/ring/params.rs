@@ -1,4 +1,4 @@
-//! The controls, and what they resolve to.
+//! What the controls resolve to.
 //!
 //! [`RingParams`] is every control the panel and the host see. [`configure`] applies them to
 //! a [`RingMod`], [`carrier_hz`] is where the carrier actually sits once Sync has had its

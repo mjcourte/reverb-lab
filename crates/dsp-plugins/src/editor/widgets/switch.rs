@@ -9,7 +9,7 @@ use nice_plug::prelude::*;
 use super::super::metrics::*;
 use super::text::{explain, secondary};
 
-/// The corner switch, and how far left of the dial it sits.
+/// The corner switch's size and how far left of the dial it sits.
 ///
 /// Small on purpose: it is a state marker that happens to be clickable, not a control
 /// competing with the dial it sits on. The lift puts most of it in the cell margin beside

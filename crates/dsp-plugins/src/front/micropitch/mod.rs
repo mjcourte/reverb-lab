@@ -4,10 +4,10 @@
 //! | --- | --- |
 //! | `help` | hover text for the controls this plugin alone shows |
 //! | `panel` | the panel, and the editor that opens it |
-//! | `params` | the controls, and what they resolve to |
-//! | `plugin` | what the host loads, and what it does to a block |
+//! | `params` | what the controls resolve to |
+//! | `plugin` | what the host loads |
 //! | `presets` | the named starting points |
-//! | `voices` | the detune voices, and what each resolves to |
+//! | `voices` | what the detune voices resolve to |
 //!
 //! `README.md`.
 

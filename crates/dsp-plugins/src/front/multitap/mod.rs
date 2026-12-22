@@ -3,8 +3,8 @@
 //! | file | what |
 //! | --- | --- |
 //! | `panel` | the panel, and the editor that opens it |
-//! | `params` | the controls, and what they resolve to |
-//! | `plugin` | what the host loads, and what it does to a block |
+//! | `params` | what the controls resolve to |
+//! | `plugin` | what the host loads |
 //! | `presets` | the named starting points |
 //!
 //! `README.md`.

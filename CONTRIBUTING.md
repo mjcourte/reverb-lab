@@ -121,7 +121,7 @@ One copy of each fact, in the narrowest place that can hold it.
 
 **Documentation should not outweigh code.** Scope a module, class or function docstring to what that thing is, do not say the same thing on a class and on its method, and resist inflating the doc volume in every pull request. The tendency to over-index on internal documentation and internal unit tests is the specific failure to watch for. This rule keeps a record proportionate to the code it describes, so it does not reach `docs/experiments/`, which describes no code.
 
-## Layout, and what lives where
+## Layout
 
 **A crate root routes, and carries the crate's contract.** `lib.rs` holds the module header stating the rules for everything in the crate, the `pub mod` declarations, and a flat set of `pub use` re-exports. No logic. The flat re-export is what lets `dsp_core::Fdn` and `dsp_core::fdn::network::Fdn` both reach, so the tiers cost call sites nothing.
 

@@ -1,4 +1,4 @@
-//! How close the existing network gets to a plate, and where it falls short.
+//! How close the existing network gets to a plate and where it falls short.
 //!
 //! Two delay lines cross-coupled by the ring, with heavy in-loop diffusion, is the
 //! figure-eight's own shape expressed in this structure. Measuring it says what a

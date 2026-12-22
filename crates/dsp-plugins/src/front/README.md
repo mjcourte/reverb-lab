@@ -38,7 +38,7 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 
 Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.
 
-## What is the panel's own, and what is not
+## What is the panel's own
 
 The arithmetic a panel decision rests on usually belongs to the component. Two of these do: why two line times and a tap grid cannot share a panel, and when two delay lines hold identical samples, are both in `dsp-core/src/effects/stereo_delay/README.md` and are cited rather than restated here. What is this folder's own is the one rule below.
 

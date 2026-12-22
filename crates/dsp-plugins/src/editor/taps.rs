@@ -18,7 +18,7 @@ use dsp_core::primitives::multitap::MAX_TAPS;
 use nice_plug::prelude::*;
 use std::sync::atomic::Ordering;
 
-/// How wide the sweep picture is drawn, and how tall.
+/// How wide and how tall the sweep picture is drawn.
 const SCOPE_SIZE: egui::Vec2 = cells(4, 2);
 
 /// What a quad's readout calls each of its dials: the tap the dial belongs to.

@@ -28,7 +28,7 @@ pub(crate) struct Mark<'a> {
     pub label: &'a str,
 }
 
-/// One line's arrivals, and what its loop does with them.
+/// One line's arrivals and what its loop does with them.
 pub(crate) struct Line<'a> {
     /// What the legend calls it: `D1`.
     pub name: &'a str,
@@ -151,7 +151,7 @@ pub(crate) fn delay_line(ui: &mut egui::Ui, lines: &[Line<'_>], spec: &Diagram) 
 
     let weak = visuals.weak_text_color();
     let x_at = |ms: f32| rect.left() + INSET + ms / spec.span_ms * (rect.width() - 2.0 * INSET);
-    // Where a mark is measured from, and how far it travels at the end of its range. The
+    // Where a mark is measured from and how far it travels at the end of its range. The
     // level's reach is negative because its axis runs up from the floor, where the image's
     // runs down from the centre, and one sign is the whole of the difference in the
     // arithmetic below.

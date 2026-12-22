@@ -1,4 +1,4 @@
-//! Is a true single-line slapback reachable, and which controls break it?
+//! Is a true single-line slapback reachable? Which controls break it?
 //!
 //! `MonoToMono` sums the input and collapses the output at the very end, deliberately, so
 //! the wet path can develop a field before it is folded down. The consequence reported
@@ -118,7 +118,7 @@ fn row(name: &str, settings: &Settings) {
 }
 
 fn main() {
-    println!("Is a single-line slapback reachable, and what breaks it?\n");
+    println!("Is a single-line slapback reachable? What breaks it?\n");
     println!(
         "  {:<42} {:>3}  {:>7}  arrivals (ms)",
         "setting", "n", "sides"

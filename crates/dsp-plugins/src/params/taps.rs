@@ -172,7 +172,7 @@ pub struct TapEngine {
     pub unit_state: Arc<AtomicU32>,
 }
 
-/// The medium an engine runs through: which device, and how much of it.
+/// The medium an engine runs through: which device and how much of it.
 ///
 /// Its own group rather than part of [`TapEngine`] because the Mega Delay has **one** of
 /// these across its two engines. The obstruction that splits the engines is about tap

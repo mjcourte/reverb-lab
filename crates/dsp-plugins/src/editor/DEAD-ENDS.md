@@ -66,7 +66,7 @@ The version question is not fatal alone. What settles it is that the bar is `Par
 
 **The idea.** Real metering wants real history.
 
-**Why it is closed.** A real option, and what a full metering section would want, but more mechanism than two bars justify: a lock-free queue, a size that trades latency against memory, and a drawing budget per frame, against two atomics that cost one store a block.
+**Why it is closed.** A real option and what a full metering section would want, but more mechanism than two bars justify: a lock-free queue, a size that trades latency against memory, and a drawing budget per frame, against two atomics that cost one store a block.
 
 ## Retracted
 

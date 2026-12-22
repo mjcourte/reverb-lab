@@ -8,7 +8,7 @@ use nice_plug::prelude::*;
 
 use super::smoothing::GAIN_SMOOTH_MS;
 
-/// What the early stage has one of: whether it is heard, and what its delays are fed.
+/// What the early stage has one of: whether it is heard and what its delays are fed.
 ///
 /// The lines, the grids, the medium and the sweep are the two `TapEngine`s and the groups
 /// they share, which the Lab nests beside this rather than inside it, as the Mega does.

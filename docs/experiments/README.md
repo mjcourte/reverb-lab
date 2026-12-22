@@ -14,7 +14,7 @@ Everywhere else in this repository answers "what was decided and why": a module'
 
 **Arguing from data, not from pictures.** A note names the command that produced its figures and commits the data behind any figure it argues from, in `data/` beside it. A picture is disposable and belongs in `out/`, which is gitignored: a committed picture of a take nobody else has cannot be checked against anything, where a three-kilobyte CSV reproduces the whole argument with the audio absent.
 
-**Saying what it could not settle.** The question left open, and what would answer it. This is what stops the next person running the same comparison expecting a different answer.
+**Saying what it could not settle.** The question left open and what would answer it. This is what stops the next person running the same comparison expecting a different answer.
 
 ## What a note is not
 
@@ -38,4 +38,4 @@ docs/experiments/
 
 | Topic | What is being looked at |
 | --- | --- |
-| [`resonance/`](resonance/) | what the detector finds in real material, and what that says about suppressing it |
+| [`resonance/`](resonance/) | what the detector finds in real material and what that says about suppressing it |

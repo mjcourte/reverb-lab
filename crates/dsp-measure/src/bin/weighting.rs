@@ -1,5 +1,5 @@
-//! Is the A-weighting curve the plugins measure with the published one, and how long does
-//! a reading take to arrive?
+//! Is the A-weighting curve the plugins measure with the published one? How long does a
+//! reading take to arrive?
 //!
 //! The curve is three biquads derived at the sample rate, so it is a different filter at
 //! every rate a host offers and the question has to be asked at each of them. Method: the

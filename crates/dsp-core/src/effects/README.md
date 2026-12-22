@@ -10,7 +10,7 @@ Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.
 
 ## The mathematics
 
-### Detune, and why it is not a pitch shifter
+### Detune
 
 Both read a delay line at a rate different from the write. A real shifter's read pointer drifts and must be spliced back, at
 

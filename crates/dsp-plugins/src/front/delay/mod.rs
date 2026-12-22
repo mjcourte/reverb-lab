@@ -3,7 +3,7 @@
 //! | file | what |
 //! | --- | --- |
 //! | `params` | the controls, and the one setting they resolve to |
-//! | `plugin` | what the host loads, and what it does to a block |
+//! | `plugin` | what the host loads |
 //! | `panel` | the panel, and the editor that opens it |
 //! | `presets` | the named starting points |
 //!

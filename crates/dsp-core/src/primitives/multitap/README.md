@@ -8,7 +8,7 @@ Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.
 
 ## The mathematics
 
-### One budget, and why the loop gain cannot be oversubscribed
+### One budget
 
 The base read is pinned at one, each sending tap is weighed against it, and the lot is divided by the total:
 
@@ -20,7 +20,7 @@ So a round trip sums to the Feedback value however many taps send and however ha
 
 That is what separates a normalised bus from a general tap matrix. Not the number of taps in it, but that it cannot be oversubscribed. An unnormalised send, each tap with its own gain into the bus, is a multi-line feedback network with a different criterion, and a scalar added on top of two engines' own feedback is element-wise control of a 2×2 matrix, which `../../fdn/README.md` refuses to expose.
 
-### Equal power, and what it costs a mono source
+### Equal power
 
 `pan_gains` is `cos`/`sin` of a quarter turn, so the two sides sum to constant power and a hard-panned tap reaches one side at unity and the other not at all. Spread crossfades between the channel's own side and the tap's own pan. At one, every tap sits where its `pan` says, **in the same place for both channels**, which is asymmetric on purpose: a law that mirrored the two sides would sum back to the centre for exactly the input that needs the effect most, a mono source. The consequence is that at full spread the left channel's train stays put and the right channel's crosses over it.
 

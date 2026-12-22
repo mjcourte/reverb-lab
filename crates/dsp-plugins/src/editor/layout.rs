@@ -97,7 +97,7 @@ pub(crate) fn grid_row(ui: &mut egui::Ui, lead: f32, body: impl FnOnce(&mut egui
     });
 }
 
-/// One end of a grid's axis: what the row or column is called, and what it carries.
+/// One end of a grid's axis: what the row or column is called and what it carries.
 ///
 /// A tint belongs to the axis rather than to a cell, which is what makes a grid safe to
 /// turn over: the voices move from the top edge to the left edge with nothing at the call

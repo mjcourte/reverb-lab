@@ -32,7 +32,7 @@ That was the argument before it was a measurement, and it is now both. Two lines
 
 The full early section, with its own times, belongs to the Lab, which is the front end that shows the whole parameter set rather than a view of part of it. A tap layout is neither panel's: it is the Multitap's and the Mega's, written in the grid each draws (`../README.md`).
 
-### What a conventional early section offers, and where each part lands here
+### What a conventional early section offers
 
 The argument above says why there is no early stage. It does not answer the question a player arriving from a reverb that configures its early reflections explicitly is asking, which is for a pattern, and the answer differs part by part.
 

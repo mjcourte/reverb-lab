@@ -1,4 +1,4 @@
-//! The plugin: what the host loads, and what it does to a block.
+//! The plugin the host loads.
 //!
 //! [`BitShopDelay`] is the chain, a [`StereoDelay`] with a ducker keyed on the input and an
 //! output stage after it. `process` resolves the controls through

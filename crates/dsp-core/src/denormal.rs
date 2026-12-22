@@ -40,7 +40,7 @@ mod imp {
     /// Treat a subnormal operand as zero.
     const DAZ: Control = 1 << 6; // 1 * 2 ** 6
 
-    /// What the guard sets, and what [`super::DenormalGuard::is_active`] looks for.
+    /// What the guard sets and what [`super::DenormalGuard::is_active`] looks for.
     pub const FLUSH: Control = FTZ | DAZ;
 
     #[inline]
@@ -83,7 +83,7 @@ mod imp {
     /// The same for half precision, which is a distinct bit and off by default.
     const FZ16: Control = 1 << 19; // 1 * 2 ** 19
 
-    /// What the guard sets, and what [`super::DenormalGuard::is_active`] looks for.
+    /// What the guard sets and what [`super::DenormalGuard::is_active`] looks for.
     pub const FLUSH: Control = FZ | FZ16;
 
     #[inline]

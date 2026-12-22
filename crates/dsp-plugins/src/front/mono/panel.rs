@@ -29,7 +29,7 @@ pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Mono.measured_size()
 }
 
-/// How wide the sweep picture is drawn, and how tall.
+/// How wide and how tall the sweep picture is drawn.
 const SCOPE_SIZE: egui::Vec2 = cells(4, 2);
 
 pub fn default_state() -> Arc<EguiEditorState> {

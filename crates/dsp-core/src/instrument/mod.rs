@@ -1,4 +1,4 @@
-//! Chains: one assembled instrument, and what it can be set to.
+//! Chains: one assembled instrument.
 //!
 //! This tier and [`effects`](crate::effects) divide on one question. **A component below
 //! would serve a different instrument unchanged; everything here names this one, or knows

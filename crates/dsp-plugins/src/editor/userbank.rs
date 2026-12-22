@@ -24,7 +24,7 @@ pub struct UserBank {
     /// The folder's contents as last read. Re-read after every change this row makes, and
     /// not every frame: listing a directory is a system call and this draws at frame rate.
     names: Vec<String>,
-    /// The preset showing, and what it held when it was loaded.
+    /// The preset showing and what it held when it was loaded.
     ///
     /// The values are kept so the name can clear itself when a knob moves, the same claim
     /// the factory picker makes. Comparing against the file rather than against a snapshot

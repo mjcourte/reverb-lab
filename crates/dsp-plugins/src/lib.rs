@@ -7,7 +7,7 @@
 //!
 //! | tier | what it holds |
 //! |---|---|
-//! | [`units`] | the host-facing choices, and how a typed value reads back |
+//! | [`units`] | the host-facing choices and how a typed value reads back |
 //! | [`params`] | the parameter groups a front end composes, and the Lab's whole set |
 //! | [`engine`] | the one resolve from parameters to [`dsp_core::Settings`], and the render |
 //! | [`front`] | one module per exported plugin |

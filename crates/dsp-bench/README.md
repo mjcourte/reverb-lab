@@ -1,6 +1,6 @@
 # dsp-bench
 
-What things cost, as [Criterion](https://criterion-rs.github.io/book/) benchmarks. It answers two questions: what a change added, and what a feature costs while nobody is using it.
+What things cost, as [Criterion](https://criterion-rs.github.io/book/) benchmarks. It answers two questions: what a change added and what a feature costs while nobody is using it.
 
 | Target | Drives | Says |
 | --- | --- | --- |

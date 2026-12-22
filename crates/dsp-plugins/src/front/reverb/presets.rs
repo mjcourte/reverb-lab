@@ -1,4 +1,4 @@
-//! Which presets this front end offers, and what loading one writes.
+//! Which presets this front end offers and what loading one writes.
 //!
 //! Unlike the other front ends' preset modules, there is no table here. These presets are
 //! the core's own and a [`Preset`] carries a whole [`Settings`](dsp_core::Settings), so what

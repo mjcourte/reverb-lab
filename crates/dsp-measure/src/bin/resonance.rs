@@ -4,7 +4,7 @@
 //! trusted about a resonance nobody put there if it is right about one somebody did.
 //!
 //! * **Calibration.** A resonance of a stated gain and Q, in noise, at frequencies across
-//!   the span. Is it found where it was put, and what does its prominence read?
+//!   the span. Is it found where it was put? What does its prominence read?
 //! * **Sensitivity.** The same resonance with its gain swept, reporting the gain at which
 //!   it is first flagged. That figure is the detector's floor.
 //! * **Specificity.** Signals holding no resonance at all, reporting what gets flagged
@@ -105,7 +105,7 @@ fn placements(hz: f32) -> impl Iterator<Item = f32> {
     (0..PLACEMENTS).map(move |k| hz * 2f32.powf(k as f32 / PLACEMENTS as f32))
 }
 
-/// Is a resonance found where it was put, and what does it read?
+/// Is a resonance found where it was put? What does it read?
 fn calibration() {
     println!("\n  CALIBRATION. An 18 dB, Q=40 resonance in noise, eight placements an octave.");
     println!("  Prominence under-reads the peak gain, by what the bin's bandwidth averages in.\n");
@@ -202,7 +202,7 @@ fn sensitivity() {
     }
 }
 
-/// A signal with no resonance in it, and what the detector says about it anyway.
+/// Signals with no resonance in them.
 fn decoys(sample_rate: f32) -> Vec<(&'static str, Vec<f32>)> {
     let flat = noise(SECS, 0x1234_5678, sample_rate);
     let mut out = vec![("flat noise", flat.clone())];
@@ -251,7 +251,7 @@ fn decoys(sample_rate: f32) -> Vec<(&'static str, Vec<f32>)> {
 
 /// What gets flagged in material holding no resonance.
 fn specificity() {
-    println!("\n  SPECIFICITY. Signals with no resonance in them, and what is flagged anyway.");
+    println!("\n  SPECIFICITY. What is flagged in signals with no resonance in them.");
     println!("  Flagged bins are counted per block and averaged, so 0.00 is a clean pass.\n");
     println!("                                 flagged bins a block, by persistence");
     println!("    signal                        0.05 s      0.15 s      0.50 s");

@@ -21,7 +21,7 @@ Detector defaults: 40 Hz to 16 kHz, sharpness 3, order 2, span 2.5 erb, threshol
 
 Prominence rather than level is what makes the comparison possible at all: the two recordings are nowhere near the same loudness, and prominence does not move when a signal does.
 
-## What the chain adds, and what it flattens
+## What the chain adds and flattens
 
 | Adds | dB | | Flattens | dB |
 | --- | --- | --- | --- | --- |

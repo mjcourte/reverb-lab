@@ -299,11 +299,11 @@ impl Bands {
 /// does not use and keeps one shape for every plugin in the suite.
 #[derive(Debug)]
 pub struct Meters {
-    /// What the compressor's detector hears, and what it is taking off.
+    /// What the compressor's detector hears and what it is taking off.
     pub comp: Pair,
-    /// What the gate's detector hears, and how far the gate has shut.
+    /// What the gate's detector hears and how far the gate has shut.
     pub gate: Pair,
-    /// What the ducker's detector hears, and how far the wet has stepped back.
+    /// What the ducker's detector hears and how far the wet has stepped back.
     pub duck: Pair,
     /// What a per-band device is taking off, band by band.
     pub bands: Bands,

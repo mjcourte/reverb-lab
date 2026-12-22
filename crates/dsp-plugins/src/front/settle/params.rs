@@ -1,4 +1,4 @@
-//! The controls, and what they set on the detector and the suppressor.
+//! What the controls set on the detector and the suppressor.
 //!
 //! Four, which is the whole point of the plugin: two bounds, a macro and a trim, and a
 //! switch that changes what is heard rather than what is done. There is no resolve struct, because a chain over components sets its parts directly, and no
