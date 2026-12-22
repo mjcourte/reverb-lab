@@ -73,15 +73,21 @@ fn every_parameter_this_panel_does_not_show_is_in_a_group_it_holds() {
     }
     reached.sort();
 
-    // The Lab's set less its early stage and its inserts, which this panel has none of and
-    // the resolve is told so (`EngineParams::early`, `EngineParams::inserts`). Matched on the parameter itself rather than on an
+    // The Lab's set less its early stage, its inserts and its Lengthen and late voices, which
+    // this panel has none of and the resolve is told so (`EngineParams::early`,
+    // `EngineParams::inserts`, `EngineParams::partials`). Matched on the parameter itself rather than on an
     // id, because a nested group's own map does not carry the prefix the Lab gives it.
     let lab = crate::LabParams::default();
-    let (early, inserts) = (lab.early_params(), lab.insert_params());
+    let (early, inserts, partials) = (
+        lab.early_params(),
+        lab.insert_params(),
+        lab.partials_params(),
+    );
     let absent: Vec<ParamPtr> = early
         .groups()
         .into_iter()
         .chain(inserts.groups())
+        .chain(partials.groups())
         .flat_map(|g| g.param_map())
         .map(|(_, ptr, _)| ptr)
         .collect();

@@ -130,6 +130,7 @@ impl ReverbParams {
         EngineParams {
             early: None,
             inserts: None,
+            partials: None,
             continuum: &self.continuum,
             network_shape: &self.network_shape,
             late_mix: &self.late_mix,

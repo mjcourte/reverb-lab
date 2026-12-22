@@ -26,7 +26,7 @@ use super::tremolo::{trem_bands, trem_lfo};
 use super::userbank::{user_bank_row, UserBank};
 use super::widgets::{
     dropdown, dropdown_compact, group, knob, knob_cell, knob_row, output_mode, quad, secondary,
-    tabs, toggle, uncaptioned, KnobCell, QuadDial, KNOB_CELL_HEIGHT, KNOB_WIDTH,
+    tabs, toggle, uncaptioned, voice_quad, KnobCell, QuadDial, KNOB_CELL_HEIGHT, KNOB_WIDTH,
 };
 use crate::front::lab;
 use crate::meters::{BALANCE_RANGE_DB, GR_FLOOR_DB, METER_CEILING_DB, METER_FLOOR_DB};
@@ -412,8 +412,32 @@ fn tab_body(ui: &mut egui::Ui, tab: LabTab, p: &LabParams, setter: &ParamSetter,
         }
         LabTab::Late => {
             ui.horizontal_top(|ui| {
-                section(ui, "Late Reflections (Reverb)", Some(ENGINE_WIDTH), |ui| {
-                    late_reflections(ui, p, setter);
+                ui.vertical(|ui| {
+                    section(ui, "Late Reflections (Reverb)", Some(ENGINE_WIDTH), |ui| {
+                        late_reflections(ui, p, setter);
+                    });
+                    // What the network makes of the partials it holds, under the network:
+                    // the Cascade's loop and the Voicing's voices.
+                    ui.horizontal_top(|ui| {
+                        section(ui, "Lengthen", None, |ui| {
+                            knob_row(ui, |ui| {
+                                knob(ui, "Length", &p.lengthen.length, setter);
+                                knob(ui, "Feedback", &p.lengthen.feedback, setter);
+                                knob(ui, "Interval", &p.lengthen.interval, setter);
+                            });
+                        });
+                        // Heard only through this network, which places them, so no pan.
+                        section(ui, "Voices", None, |ui| {
+                            let rows = p.late_voices.rows();
+                            let levels = rows.map(|r| &r.level);
+                            knob_row(ui, |ui| {
+                                voice_quad(ui, "Level", levels, None, setter);
+                                let pitches = rows.map(|r| &r.semitones);
+                                voice_quad(ui, "Pitch", pitches, Some(levels), setter);
+                                knob(ui, "Shape", &p.late_voices.shape, setter);
+                            });
+                        });
+                    });
                 });
                 section(ui, "Late LFO", Some(MATRIX_WIDTH), |ui| {
                     late_lfo(ui, &p.tail, &p.late, setter);

@@ -12,10 +12,12 @@
 //! | `front` | every panel in the suite, by name, and each one as a PNG |
 //! | `text` | every string a panel can put on screen |
 //! | `host` | one front end playing audio, for a test or a benchmark |
+//! | `fingerprint` | one front end's output as one number, to hold a refactor to |
 //! | `swatch` | every state of one widget, side by side, and the sketches |
 //!
 //! `README.md`.
 
+mod fingerprint;
 mod front;
 mod gui;
 mod host;
@@ -25,6 +27,7 @@ mod swatch;
 mod tests;
 pub(crate) mod text;
 
+pub use fingerprint::fingerprint;
 pub use front::{render_lab_tab_png, FrontEnd, MAX_HEIGHT, TALL};
 #[cfg(test)]
 pub(crate) use gui::OfflineGui;

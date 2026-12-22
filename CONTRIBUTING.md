@@ -45,6 +45,8 @@ cargo xtask render reverb                            # any panel to a PNG, witho
 
 [`scripts/`](scripts/) wraps these `xtask` commands and runs them from any directory, as `.sh` for Unix and `.cmd` for Windows. Arguments pass through, as in `scripts/render.sh reverb 900x600`.
 
+`cargo xtask fingerprint` prints a hash of every front end's output on one fixed signal, so a change that should alter no sound can be shown to alter none: run it before and after and compare. A panel name and `id=value` pairs narrow it, as in `cargo xtask fingerprint cascade cslen=4`.
+
 Putting out a version is [`docs/RELEASING.md`](docs/RELEASING.md).
 
 Measuring. `dsp-measure` has a default run plus single-purpose bins (`throb`, `chorus`, `taps`, `topology`, `presets` and the rest, listed in its README):

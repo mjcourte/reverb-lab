@@ -3,6 +3,7 @@
 //!     cargo xtask bundle dsp-plugins --release   target/bundled/<name>.{vst3,clap}
 //!     cargo xtask render [PANEL] [WIDTHxHEIGHT]  target/render/<panel>.png, the Lab by default
 //!     cargo xtask render swatch[:PAGE]           target/render/swatches/<page>.png
+//!     cargo xtask fingerprint [PANEL] [ID=VALUE] one hash of the output per front end
 //!     cargo xtask check                          the bar in CONTRIBUTING.md, stopping at a failure
 //!     cargo xtask package                        target/package/<release>.zip, docs/RELEASING.md
 //!     cargo xtask bench <core|plugin> [-- ARGS]  crates/dsp-bench/results/<machine>.csv
@@ -21,6 +22,7 @@ use std::process::{Command, Stdio};
 fn main() -> nice_plug_xtask::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("render") => render(),
+        Some("fingerprint") => fingerprint(),
         Some("check") => check(),
         Some("package") => package::package(),
         Some("bench") => bench::bench(),
@@ -172,6 +174,35 @@ fn render() -> nice_plug_xtask::Result<()> {
 }
 
 /// Which panel a name on the command line asks for, if any.
+/// Print each front end's output as one hash, before and after a change that is meant to
+/// leave the sound alone (`dsp_plugins::headless::fingerprint`).
+///
+/// Every front end at its defaults, or one panel, with any parameters set by id in their
+/// own units, so a path the defaults leave off can be held too:
+/// `cargo xtask fingerprint cascade cslen=4 csfb=0.6`. Run in release, since a debug build
+/// plays every front end four seconds at a time very slowly.
+fn fingerprint() -> nice_plug_xtask::Result<()> {
+    let mut front_ends = FrontEnd::ALL.to_vec();
+    let mut set = Vec::new();
+    for arg in std::env::args().skip(2) {
+        if let Some((id, value)) = arg.split_once('=') {
+            let value: f32 = value
+                .parse()
+                .map_err(|_| anyhow::anyhow!("`{arg}`: {value} is not a number"))?;
+            set.push((id.to_owned(), value));
+        } else if let Some(fe) = parse_front_end(&arg) {
+            front_ends = vec![fe];
+        } else {
+            anyhow::bail!("`{arg}` is neither a panel nor an id=value");
+        }
+    }
+    let set: Vec<(&str, f32)> = set.iter().map(|(id, v)| (id.as_str(), *v)).collect();
+    for fe in front_ends {
+        println!("{:<11} {:016x}", fe.label(), fe.fingerprint(&set));
+    }
+    Ok(())
+}
+
 fn parse_front_end(arg: &str) -> Option<FrontEnd> {
     FrontEnd::ALL
         .into_iter()

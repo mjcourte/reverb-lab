@@ -4,7 +4,7 @@ use super::params::CascadeParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    choice, chrome, knob, knob_row, knobs, meter, output_mode, preset_menu, section_row, title,
+    chrome, knob, knob_row, knobs, meter, output_mode, preset_menu, section_row, title,
     user_bank_row, MeterOrigin, UserBank, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
@@ -125,7 +125,7 @@ pub fn panel(
                 knob_row(ui, |ui| {
                     knob(ui, "Length", &p.length, setter);
                     knob(ui, "Feedback", &p.feedback, setter);
-                    choice(ui, "Interval", &p.interval, setter);
+                    knob(ui, "Interval", &p.interval, setter);
                 });
             });
 

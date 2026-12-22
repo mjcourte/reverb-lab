@@ -6,8 +6,7 @@ use crate::containment::{contain, Contained, Fault};
 use crate::meters::Balance;
 use crate::VENDOR_NAME;
 use dsp_core::{
-    erb_hz, Analysis, DenormalGuard, DensitySpine, Fdn, Lineage, Partials, Resonance,
-    ResonanceDetector, Resynth, Sensitivity, StereoProcessor, Voiced, MAX_PARTIALS,
+    DenormalGuard, DensitySpine, Fdn, StereoProcessor, TailLoop, VOICE_STRIDE as STRIDE,
 };
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditor;
@@ -17,44 +16,18 @@ use std::sync::Arc;
 /// The panel's name and the host's listing, which are one fact.
 pub(super) const TITLE: &str = "BitShop Cascade";
 
-/// How often the bells are told what the tail holds, in samples. The Voicing's stride, for
-/// its reason: a host block of 2048 would hold every bell still for 43 ms.
-const STRIDE: usize = 64;
-
-/// A bell's width against the ERB at its partial: a third, which is the detector's own bin
-/// spacing and what `--bin lengthen` measured.
-const BELL_ERBS: f32 = 1.0 / 3.0;
-
-/// How long the voices go on being run once Voice Feedback reaches zero, so they glide out
-/// rather than stop. Ten times the voices' own glide.
-const RELEASE_SECS: f32 = 0.3;
-
 pub struct BitShopCascade {
     params: Arc<CascadeParams>,
     fault: Fault,
     balance: Balance,
     network: Fdn,
     /// Listens to the network's output, so the bells stay on what still rings and let go
-    /// when it falls under the floor. `dsp-core/src/fdn/README.md` has why the tail and
-    /// not the input.
-    detector: ResonanceDetector,
-    partials: Partials,
-    /// The partials as the network is told them, loudest first, so a crowded or full set
-    /// of bells loses the quietest.
-    wanted: [Resonance; MAX_PARTIALS],
-    wet: [[f32; STRIDE]; 2],
-    /// Sines at an interval of what the tail holds, fed back into the network with the
-    /// input, and the bound that keeps each generation of them quieter than the last.
-    resynth: Resynth,
-    lineage: Lineage,
-    tones: [Voiced; MAX_PARTIALS],
+    /// when it falls under the floor, and feeds the voices back. `dsp-core/src/fdn/README.md`
+    /// has why the tail and not the input.
+    tail_loop: TailLoop,
     /// What the network is fed: the input, with the voices added.
     feed: [[f32; STRIDE]; 2],
-    voices: [[f32; STRIDE]; 2],
-    /// Strides left to run the voices for: held full while Voice Feedback is up, and
-    /// counting down from there, so at zero the voices cost nothing.
-    release: usize,
-    release_strides: usize,
+    wet: [[f32; STRIDE]; 2],
     /// The size last handed to the network, because moving it re-chooses every delay
     /// length and is worth doing only when it moves.
     size: f32,
@@ -69,26 +42,9 @@ impl Default for BitShopCascade {
             fault: Fault::default(),
             balance: Balance::new(),
             network: Fdn::new(rate),
-            detector: ResonanceDetector::new(Analysis::default(), Sensitivity::default(), rate),
-            partials: Partials::new(rate),
-            wanted: [Resonance {
-                id: 0,
-                hz: 0.0,
-                bandwidth_hz: 0.0,
-                factor: 1.0,
-            }; MAX_PARTIALS],
-            wet: [[0.0; STRIDE]; 2],
-            resynth: Resynth::new(rate),
-            lineage: Lineage::new(),
-            tones: [Voiced {
-                id: 0,
-                hz: 0.0,
-                level_db: f32::NEG_INFINITY,
-            }; MAX_PARTIALS],
+            tail_loop: TailLoop::new(rate),
             feed: [[0.0; STRIDE]; 2],
-            voices: [[0.0; STRIDE]; 2],
-            release: 0,
-            release_strides: release_strides(rate),
+            wet: [[0.0; STRIDE]; 2],
             size: 0.0,
         }
     }
@@ -135,11 +91,7 @@ impl Plugin for BitShopCascade {
         network.prepare(rate, buffer_config.max_buffer_size as usize);
         self.network = network;
         self.size = 0.0;
-        self.detector = ResonanceDetector::new(Analysis::default(), Sensitivity::default(), rate);
-        self.partials = Partials::new(rate);
-        self.resynth.prepare(rate);
-        self.release_strides = release_strides(rate);
-        self.silence_voices();
+        self.tail_loop.prepare(rate);
         self.params.meters.reset();
         self.balance.prepare(rate);
         true
@@ -148,9 +100,7 @@ impl Plugin for BitShopCascade {
     fn reset(&mut self) {
         self.balance.reset();
         self.network.reset();
-        self.detector.reset();
-        self.partials.reset();
-        self.silence_voices();
+        self.tail_loop.reset();
         self.params.meters.reset();
     }
 
@@ -161,20 +111,6 @@ impl Plugin for BitShopCascade {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         contain(self, buffer, context)
-    }
-}
-
-fn release_strides(rate: f32) -> usize {
-    (RELEASE_SECS * rate / STRIDE as f32).ceil() as usize
-}
-
-impl BitShopCascade {
-    /// No voices, nothing known of their lineage, and nothing left to feed back.
-    fn silence_voices(&mut self) {
-        self.resynth.reset();
-        self.lineage.reset();
-        self.voices = [[0.0; STRIDE]; 2];
-        self.release = 0;
     }
 }
 
@@ -200,12 +136,11 @@ impl Contained for BitShopCascade {
             self.size = p.size.value();
             self.network.set_size(self.size);
         }
-        let factor = p.length.value();
-        let feedback = p.feedback.value();
-        let semitones = p.interval.value().semitones();
-        let ratio = (semitones / 12.0).exp2();
-        // One interval, at the feedback as its gain; the component glides it when it moves.
-        self.resynth.set_intervals(&[(semitones, feedback)]);
+        self.tail_loop.set(
+            p.length.value(),
+            p.feedback.value(),
+            p.interval.value().semitones(),
+        );
 
         let n = buffer.samples();
         let channels = buffer.as_slice();
@@ -215,77 +150,22 @@ impl Contained for BitShopCascade {
         let (left, right) = channels.split_at_mut(1);
         let (left, right) = (&mut left[0][..n], &mut right[0][..n]);
 
+        // A stride a chunk, the last of a block included, so each chunk is committed whole.
         for (l, r) in left.chunks_mut(STRIDE).zip(right.chunks_mut(STRIDE)) {
             let m = l.len();
+            let [feed_l, feed_r] = &mut self.feed;
+            let (feed_l, feed_r) = (&mut feed_l[..m], &mut feed_r[..m]);
+            feed_l.copy_from_slice(l);
+            feed_r.copy_from_slice(r);
+            // The voices the last stride found, fed in with the input.
+            self.tail_loop.voice(feed_l, feed_r);
             let [wet_l, wet_r] = &mut self.wet;
             let (wet_l, wet_r) = (&mut wet_l[..m], &mut wet_r[..m]);
-            if feedback > 0.0 {
-                self.release = self.release_strides;
-            }
-            let voicing = self.release > 0;
-            if voicing {
-                // The voices for this stride, from the partials the last one found, each
-                // placed where its partial sits in the tail. Then fed in with the input.
-                let [vl, vr] = &mut self.voices;
-                let (vl, vr) = (&mut vl[..m], &mut vr[..m]);
-                self.resynth.process_stereo(true, vl, vr);
-                let [fl, fr] = &mut self.feed;
-                for k in 0..m {
-                    fl[k] = l[k] + vl[k];
-                    fr[k] = r[k] + vr[k];
-                }
-                self.network.process(&fl[..m], &fr[..m], wet_l, wet_r);
-            } else {
-                // Off, the network is fed the input itself, so this is the Cascade as it
-                // was to the sample.
-                self.network.process(l, r, wet_l, wet_r);
-            }
-
-            // What still rings, read off what the network just played. The bells it asks
-            // for take hold on the next stride.
-            self.detector.process(wet_l, wet_r);
-            self.partials.update(&self.detector, m);
-            let found = self.partials.partials();
-            for (slot, q) in self.wanted.iter_mut().zip(found) {
-                *slot = Resonance {
-                    id: q.id,
-                    hz: q.hz,
-                    bandwidth_hz: erb_hz(q.hz) * BELL_ERBS,
-                    factor,
-                };
-            }
-            let count = found.len();
-            let levels: [f32; MAX_PARTIALS] =
-                std::array::from_fn(|k| found.get(k).map_or(f32::NEG_INFINITY, |q| q.level_db));
-            let mut order: [usize; MAX_PARTIALS] = std::array::from_fn(|k| k);
-            order[..count].sort_unstable_by(|&a, &b| levels[b].total_cmp(&levels[a]));
-            self.network
-                .set_resonances(order[..count].iter().map(|&k| self.wanted[k]));
-
-            if voicing {
-                // The same partials, loudest first, are what the voices sound next stride,
-                // each bounded by what its parent sent if it is a child of one.
-                self.resynth.listen(wet_l, wet_r);
-                for (slot, &k) in self.tones.iter_mut().zip(&order[..count]) {
-                    *slot = Voiced {
-                        id: found[k].id,
-                        hz: found[k].hz,
-                        level_db: found[k].level_db,
-                    };
-                }
-                let tones = &mut self.tones[..count];
-                self.lineage.bound(tones, ratio, feedback);
-                self.resynth.set_tones(tones.iter().copied());
-                if feedback <= 0.0 {
-                    self.release -= 1;
-                    if self.release == 0 {
-                        // Field by field: the wet buffers are still borrowed.
-                        self.resynth.reset();
-                        self.lineage.reset();
-                        self.voices = [[0.0; STRIDE]; 2];
-                    }
-                }
-            }
+            self.network.process(feed_l, feed_r, wet_l, wet_r);
+            // What still rings, read off what the network just played. The bells and the
+            // voices it asks for take hold on the next stride.
+            self.tail_loop.listen(wet_l, wet_r);
+            self.tail_loop.commit(&mut self.network);
 
             for k in 0..m {
                 let mix = p.mix.smoothed.next();

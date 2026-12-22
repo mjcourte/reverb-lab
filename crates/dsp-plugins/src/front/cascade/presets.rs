@@ -6,8 +6,8 @@
 //! (`../README.md`). One of them is the same space with nothing lengthened, so the effect
 //! can be heard against its absence by switching presets.
 
-use super::params::FeedInterval;
 use super::CascadeParams;
+use crate::params::FeedInterval;
 use nice_plug::prelude::*;
 
 pub struct Preset {

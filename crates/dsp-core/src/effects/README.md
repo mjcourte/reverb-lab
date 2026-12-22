@@ -207,6 +207,14 @@ A voice is in tune past what any single block's reading is, because the reading'
 
 Cost, from `cargo bench -p dsp-bench --no-default-features --bench core -- resynth`, one run on an x86-64 host: 29 ns a sample for eight voices at unison, 116 for thirty-two, 172 for thirty-two at four intervals. A voice is about 3.6 ns and each further interval about 1.3 ns a voice.
 
+### A voice's shape is its odd harmonics, and the loop's voices stay sines
+
+A voice can be a triangle, a sine or a square, on the LFOs' axis, so the Voicing and the Lab's late voices offer the shapes the suite already names. The LFO's own waveforms are not used: a voice sits up to 0.45 of the sample rate, where a corner folds back as an inharmonic tone. So a shape is its odd-harmonic series up to the fifteenth, each harmonic left out once it reaches the ceiling, and the square's series is Lanczos-weighted so its edges ring by about a percent rather than the nine of a cut-off series. How the series is built is in `resynth.rs`.
+
+The Cascade's fed-back voices, `TailLoop`'s, stay sines. A shaped voice's harmonics would come back from the network as partials of their own and be voiced in turn, a second chain that `Lineage` does not know is related to the first and so cannot bound against it.
+
+Cost, from `cargo xtask bench core -- resynth/` on an i7-11700: thirty-two voices at four intervals take 594 ns a sample as squares against 174 as sines, about three and a half times, since each oscillator runs up to eight harmonics through the recurrence. At the sine the series is not run, and the sine row is what it was before Shape.
+
 ### A voice starts from where its partial sits, read against its own oscillator
 
 Each interval has a pan. Played to one output, `Resynth::process`, a pan has nowhere to go and is ignored. Played to two, `Resynth::process_stereo`, each interval is placed at constant power from an angle, and the pan moves it a quarter turn either way from there: from the centre, -1 and 1 are hard left and hard right.

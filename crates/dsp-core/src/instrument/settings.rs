@@ -22,7 +22,9 @@
 use crate::controls::character::ValveKind;
 use crate::controls::delay::DelaySetting;
 use crate::instrument::engine::{Engine, Levels, Routing};
-use crate::{DensitySpine, PitchSetting, Tone, Topology, TremoloSetting};
+use crate::{
+    DensitySpine, LengthenSetting, PitchSetting, Tone, Topology, TremoloSetting, VoicesSetting,
+};
 
 /// The gate's own six numbers. Separate because they are one effect's worth of settings
 /// and a flat struct of sixty fields is harder to read than four of fifteen.
@@ -172,6 +174,12 @@ pub struct Settings {
     /// How hard the reverb circuit is run. Drives the stage ahead of the network and the
     /// one behind it together: one gain control raises the whole circuit (`README.md`).
     pub tank_drive: f32,
+    /// The network's tail listened to and handed back: resonances rung longer, and voices at
+    /// an interval of them fed back in. Controls of the network rather than a stage, since
+    /// both act on its loop (`README.md`).
+    pub lengthen: LengthenSetting,
+    /// Voices at intervals of what the network is fed, played into it after the driver.
+    pub voices: VoicesSetting,
 
     // ---- the shared output stage ----
     pub post_hp_hz: f32,
@@ -224,6 +232,8 @@ impl Default for Settings {
             group_separation: 0.0,
             tank_amp: ValveKind::Tube,
             tank_drive: 0.0,
+            lengthen: LengthenSetting::default(),
+            voices: VoicesSetting::default(),
             post_hp_hz: crate::instrument::engine::POST_HP_MIN_HZ,
             post_lp_hz: crate::instrument::engine::POST_LP_MAX_HZ,
             gate: GateSettings::default(),
@@ -349,6 +359,8 @@ impl Settings {
             tank.set_kind(self.tank_amp);
             tank.set_drive(self.tank_drive);
         }
+        self.lengthen.apply_to(engine.tail_loop_mut());
+        self.voices.apply_to(engine.late_voices_mut());
 
         engine.limiter_mut().set_ceiling_db(self.ceiling_db);
         let sample_rate = engine.sample_rate();

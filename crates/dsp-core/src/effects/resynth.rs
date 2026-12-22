@@ -18,8 +18,18 @@
 //! partial's level on the left and on the right. That costs a few multiplies a voice a
 //! sample and needs no second analysis, so the detector goes on listening to the sum. The
 //! voice starts from that angle and its pan moves it from there.
+//!
+//! **Shape is the LFO's axis, built from harmonics.** Triangle, sine and square at -1, 0
+//! and 1, reached by crossfade as [`crate::Lfo`] reaches them, but band-limited: a voice
+//! sits anywhere up to [`CEILING`] of the sample rate, where the LFO's own waveforms would
+//! fold back. So the other two shapes are their odd-harmonic series, each harmonic read off
+//! the rotation by `sin((n + 2) x) = 2 cos(2x) sin(n x) - sin((n - 2) x)`, which is a
+//! multiply and a subtract a harmonic, and every harmonic at or past the ceiling left out.
+//! The square's series carries Lanczos factors, so it rings at its edges by about a
+//! percent rather than by the nine of a cut-off series. Every shape is one at a quarter
+//! turn, as the LFO's are. At the sine the series is not run at all.
 
-use core::f32::consts::{FRAC_PI_2, FRAC_PI_4, SQRT_2, TAU};
+use core::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
 use crate::primitives::envelope::coefficient;
 
@@ -37,8 +47,50 @@ pub const MAX_INTERVALS: usize = 4;
 /// looks at every frequency above 250 Hz and short enough that a note still starts as one.
 pub const GLIDE_SECS: f32 = 0.03;
 
-/// No interval sounds above this share of the sample rate, so nothing folds back.
-const CEILING: f32 = 0.45;
+/// No interval sounds above this share of the sample rate, so nothing folds back. The
+/// harmonics of a shape stop here too.
+pub const CEILING: f32 = 0.45;
+
+/// The most odd harmonics a shaped voice carries: the fundamental to the fifteenth.
+///
+/// A triangle's harmonics fall as the square of their number, so the ninth is already
+/// under a hundredth of the fundamental; a square's fall only as the number, and past the
+/// fifteenth the Lanczos factors have taken most of what is left.
+pub const HARMONICS: usize = 8;
+
+/// Each odd harmonic's weight at one point on the shape axis, the fundamental first.
+///
+/// A crossfade from the sine's single harmonic to the triangle's series below zero and to
+/// the square's above it, each series scaled so the shape reads one at a quarter turn. A
+/// free function so the shapes can be checked without a voice.
+pub fn shape_weights(position: f32) -> [f32; HARMONICS] {
+    let p = position.clamp(-1.0, 1.0);
+    let odd = |k: usize| (2 * k + 1) as f32;
+    // At a quarter turn the n-th harmonic reads (-1)^k, so each series is divided by its
+    // own sum there.
+    let series: [f32; HARMONICS] = if p < 0.0 {
+        core::array::from_fn(|k| {
+            let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
+            sign / (odd(k) * odd(k))
+        })
+    } else {
+        let m = 2.0 * HARMONICS as f32;
+        core::array::from_fn(|k| {
+            let x = PI * odd(k) / m;
+            (x.sin() / x) / odd(k)
+        })
+    };
+    let peak: f32 = series
+        .iter()
+        .enumerate()
+        .map(|(k, w)| if k % 2 == 0 { *w } else { -*w })
+        .sum();
+    let t = p.abs();
+    core::array::from_fn(|k| {
+        let sine = if k == 0 { 1.0 } else { 0.0 };
+        sine + (series[k] / peak - sine) * t
+    })
+}
 
 /// A level below which a releasing voice is silent and may be reused, linear.
 const SILENT: f32 = 1e-5;
@@ -84,6 +136,8 @@ struct Voice {
     w: [(f32, f32); MAX_INTERVALS],
     gain: [(f32, f32); MAX_INTERVALS],
     wanted: [f32; MAX_INTERVALS],
+    /// How many of a shape's odd harmonics each interval sounds under the ceiling.
+    top: [usize; MAX_INTERVALS],
     /// The lock-in: a rotation at the partial's own frequency, its step, and the partial's
     /// smoothed (cos, sin) components on the left and on the right.
     q: (f32, f32),
@@ -93,6 +147,11 @@ struct Voice {
 }
 
 impl Voice {
+    /// Still to be heard: holding a partial, or fading out of one and not yet silent.
+    fn sounding(&self) -> bool {
+        self.busy && (self.held || self.amp >= SILENT)
+    }
+
     /// Where the partial sits, from hard left at zero to hard right at a quarter turn.
     fn angle(&self) -> f32 {
         let l = self.left.0.hypot(self.left.1) + UNREAD;
@@ -115,6 +174,24 @@ fn pan_gains(angle: f32, pan: f32) -> (f32, f32) {
     (scale * cos, scale * sin)
 }
 
+/// One sample of an oscillator at `z`, shaped by `weights` up to its `top` harmonics.
+///
+/// `z` is on the unit circle, so `cos 2x` is `re^2 - im^2` and the series needs nothing
+/// but the rotation it already has.
+#[inline(always)]
+fn shaped(z: (f32, f32), weights: &[f32; HARMONICS], top: usize) -> f32 {
+    let (re, im) = z;
+    let twice = 2.0 * (re * re - im * im);
+    let (mut before, mut now) = (-im, im);
+    let mut y = weights[0] * im;
+    for w in weights.iter().take(top).skip(1) {
+        let next = twice * now - before;
+        y += w * next;
+        (before, now) = (now, next);
+    }
+    y
+}
+
 /// A bank of sine voices, one per partial, each at the same set of intervals.
 #[derive(Clone, Debug)]
 pub struct Resynth {
@@ -126,6 +203,11 @@ pub struct Resynth {
     intervals: usize,
     glide: f32,
     image: f32,
+    /// Where on the shape axis the voices are, and the harmonic weights that puts them at.
+    shape: f32,
+    weights: [f32; HARMONICS],
+    /// The weights are the sine's alone, so the series is not run.
+    plain: bool,
 }
 
 impl Resynth {
@@ -140,6 +222,9 @@ impl Resynth {
             intervals: 0,
             glide: 0.0,
             image: 0.0,
+            shape: 0.0,
+            weights: shape_weights(0.0),
+            plain: true,
         };
         r.set_intervals(&[(0.0, 1.0)]);
         r.prepare(sample_rate);
@@ -181,6 +266,15 @@ impl Resynth {
         }
     }
 
+    /// Where every voice sits on the shape axis: -1 triangle, 0 sine, 1 square.
+    ///
+    /// Takes effect at the next [`Resynth::set_tones`], where each interval's count of
+    /// harmonics under the ceiling is worked out, so it moves once a block, as an
+    /// interval does.
+    pub fn set_shape(&mut self, position: f32) {
+        self.shape = position.clamp(-1.0, 1.0);
+    }
+
     /// The partials for the next block.
     ///
     /// A voice already holding a partial's id follows it to its new frequency and level. An
@@ -188,9 +282,17 @@ impl Resynth {
     /// whose id is absent fades out. Past [`MAX_VOICES`] the extra partials are not sounded,
     /// which a caller handing them over loudest first loses least to.
     pub fn set_tones(&mut self, tones: impl IntoIterator<Item = Voiced>) {
+        // A voice that faded out to silence is freed here rather than at the end of the
+        // block that silenced it, so a block cut in two frees it on the same sample as one
+        // played whole.
         for v in &mut self.voices {
+            if !v.sounding() {
+                v.busy = false;
+            }
             v.held = false;
         }
+        self.weights = shape_weights(self.shape);
+        self.plain = self.shape == 0.0;
         for t in tones {
             let slot = match self.voices.iter().position(|v| v.busy && v.id == t.id) {
                 Some(i) => Some(i),
@@ -241,6 +343,9 @@ impl Resynth {
                     let (s, c) = (TAU * hz / self.sample_rate).sin_cos();
                     v.w[i] = (c, s);
                     v.wanted[i] = self.gains[i];
+                    // The odd harmonics n with n hz under the ceiling, the first included.
+                    let under = ((ceiling / hz - 1.0) * 0.5) as usize + 1;
+                    v.top[i] = under.min(HARMONICS);
                 } else {
                     v.wanted[i] = 0.0;
                 }
@@ -257,6 +362,7 @@ impl Resynth {
     /// One side has nowhere to pan to, so every interval is heard at its gain alone.
     pub fn process(&mut self, out: &mut [f32]) {
         out.fill(0.0);
+        let (plain, weights) = (self.plain, self.weights);
         for v in &mut self.voices {
             if !v.busy {
                 continue;
@@ -270,15 +376,17 @@ impl Resynth {
                     v.z[i] = (zr * wr - zi * wi, zr * wi + zi * wr);
                     let g = &mut v.gain[i].0;
                     *g += (v.wanted[i] - *g) * self.glide;
-                    sum += *g * v.z[i].1;
+                    let wave = if plain {
+                        v.z[i].1
+                    } else {
+                        shaped(v.z[i], &weights, v.top[i])
+                    };
+                    sum += *g * wave;
                 }
                 *y += v.amp * sum;
             }
             for g in &mut v.gain {
                 g.1 = g.0;
-            }
-            if !v.held && v.amp < SILENT {
-                v.busy = false;
             }
         }
     }
@@ -316,6 +424,7 @@ impl Resynth {
         let (left, right) = (&mut left[..n], &mut right[..n]);
         left.fill(0.0);
         right.fill(0.0);
+        let (plain, weights) = (self.plain, self.weights);
         for v in &mut self.voices {
             if !v.busy {
                 continue;
@@ -338,21 +447,23 @@ impl Resynth {
                     let (gl, gr) = &mut v.gain[i];
                     *gl += (target[i].0 - *gl) * self.glide;
                     *gr += (target[i].1 - *gr) * self.glide;
-                    sl += *gl * v.z[i].1;
-                    sr += *gr * v.z[i].1;
+                    let wave = if plain {
+                        v.z[i].1
+                    } else {
+                        shaped(v.z[i], &weights, v.top[i])
+                    };
+                    sl += *gl * wave;
+                    sr += *gr * wave;
                 }
                 *yl += v.amp * sl;
                 *yr += v.amp * sr;
-            }
-            if !v.held && v.amp < SILENT {
-                v.busy = false;
             }
         }
     }
 
     /// How many voices are sounding or fading.
     pub fn voices(&self) -> usize {
-        self.voices.iter().filter(|v| v.busy).count()
+        self.voices.iter().filter(|v| v.sounding()).count()
     }
 }
 
@@ -703,6 +814,113 @@ mod tests {
         assert!(
             at_switch.abs() < steepest(peak, 1_013.0) * 1.1,
             "{at_switch} at the switch"
+        );
+    }
+
+    /// How large the component at `hz` is in `signal`, as a peak amplitude.
+    fn amplitude_at(signal: &[f32], hz: f32) -> f32 {
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        let w = f64::from(TAU * hz / SR);
+        for (n, &x) in signal.iter().enumerate() {
+            let p = w * n as f64;
+            re += f64::from(x) * p.cos();
+            im += f64::from(x) * p.sin();
+        }
+        (2.0 * re.hypot(im) / signal.len() as f64) as f32
+    }
+
+    /// The sine is one harmonic, and every shape reads one at a quarter turn, as the LFO's
+    /// three do, so moving along the axis changes the path and not the peak it is aimed at.
+    #[test]
+    fn every_shape_reads_one_at_a_quarter_turn_and_the_sine_is_one_harmonic() {
+        let sine = shape_weights(0.0);
+        assert_eq!(sine[0], 1.0);
+        assert!(
+            sine[1..].iter().all(|w| *w == 0.0),
+            "the sine has harmonics"
+        );
+        for position in [-1.0, -0.4, 0.3, 1.0] {
+            let w = shape_weights(position);
+            let quarter: f32 = w
+                .iter()
+                .enumerate()
+                .map(|(k, w)| if k % 2 == 0 { *w } else { -*w })
+                .sum();
+            assert!((quarter - 1.0).abs() < 1e-6, "{position} reads {quarter}");
+        }
+        // The triangle's third is a ninth of its fundamental and opposite in sign, and the
+        // square's a little under a third, which is what the Lanczos factor takes.
+        let tri = shape_weights(-1.0);
+        assert!((tri[1] / tri[0] + 1.0 / 9.0).abs() < 1e-6);
+        let square = shape_weights(1.0);
+        let third = square[1] / square[0];
+        assert!(
+            third > 0.3 && third < 1.0 / 3.0,
+            "the square's third is {third}"
+        );
+    }
+
+    /// A shaped voice sounds its odd harmonics at the weights the shape gives them, and no
+    /// even ones: what the recurrence builds is the series the weights describe.
+    #[test]
+    fn a_shaped_voice_sounds_the_odd_harmonics_its_shape_weighs() {
+        for position in [-1.0, 0.5, 1.0] {
+            let mut r = Resynth::new(SR);
+            r.set_shape(position);
+            let out = render(&mut r, 1.5, &[tone(1, 500.0, -12.0)]);
+            let steady = &out[SR as usize / 2..];
+            let w = shape_weights(position);
+            let fundamental = amplitude_at(steady, 500.0);
+            for (k, n) in [(1, 3.0), (2, 5.0), (3, 7.0)] {
+                let got = amplitude_at(steady, 500.0 * n) / fundamental;
+                let want = (w[k] / w[0]).abs();
+                assert!(
+                    (got - want).abs() < 2e-3,
+                    "at {position} harmonic {n} is {got} of the fundamental, not {want}"
+                );
+            }
+            let even = amplitude_at(steady, 1_000.0) / fundamental;
+            assert!(even < 1e-4, "at {position} the second harmonic is {even}");
+        }
+    }
+
+    /// Nothing a shape adds reaches the ceiling, so nothing folds back.
+    ///
+    /// A square on 5 kHz keeps its fifteenth-kilohertz third and leaves out its fifth,
+    /// which at 25 kHz would come back at 23.
+    #[test]
+    fn a_shaped_voice_puts_nothing_past_the_ceiling() {
+        let mut r = Resynth::new(SR);
+        r.set_shape(1.0);
+        let out = render(&mut r, 1.0, &[tone(1, 5_000.0, -12.0)]);
+        let steady = &out[SR as usize / 2..];
+        let fundamental = amplitude_at(steady, 5_000.0);
+        assert!(
+            amplitude_at(steady, 15_000.0) / fundamental > 0.2,
+            "the third is gone"
+        );
+        let folded = amplitude_at(steady, 23_000.0) / fundamental;
+        assert!(
+            folded < 1e-4,
+            "the fifth folded back at {folded} of the fundamental"
+        );
+    }
+
+    /// A square low enough to carry all its harmonics overshoots its peak by about a
+    /// percent, the Lanczos factors' figure, and not by the nine of a cut-off series.
+    #[test]
+    fn a_square_rings_at_its_edges_by_about_a_percent() {
+        let mut r = Resynth::new(SR);
+        r.set_shape(1.0);
+        let out = render(&mut r, 1.0, &[tone(1, 200.0, -12.0)]);
+        let peak = out[SR as usize / 2..]
+            .iter()
+            .fold(0.0f32, |m, x| m.max(x.abs()));
+        let amp = SQRT_2 * 10f32.powf(-12.0 / 20.0);
+        let over = peak / amp;
+        assert!(
+            over > 1.0 && over < 1.03,
+            "the square peaks at {over} of its level"
         );
     }
 }

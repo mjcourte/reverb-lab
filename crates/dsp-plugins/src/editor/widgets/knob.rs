@@ -154,12 +154,13 @@ impl DialParam for FloatParam {
             .flatten()
     }
 }
-/// A note division, which is the one set of choices a knob turns, and only as the synced
-/// half of a time knob (`knob_switched`): the same dial reads milliseconds or a division,
-/// as a delay's time knob does on hardware. Every other enum is a row of pills (`choice`),
-/// because a knob spreads a few values over its whole travel and turning one sticks.
-/// With no blanket impl, a knob on any other enum does not compile.
+/// A note division, as the synced half of a time knob (`knob_switched`): the same dial reads
+/// milliseconds or a division, as a delay's time knob does on hardware.
 impl DialParam for EnumParam<crate::units::TempoDivision> {}
+
+/// The intervals a tail's voices are fed back at, which run in order from one end to the
+/// other, so a turn walks them as it walks a range.
+impl DialParam for EnumParam<crate::params::FeedInterval> {}
 
 /// A run of knobs, flowing into as many rows as they need.
 ///
@@ -713,6 +714,27 @@ pub(crate) fn quad<P: DialParam>(
 /// The one the pointer last crossed, and the first until it has crossed any: a readout
 /// that emptied when the pointer left would be blank most of the time, and one that kept
 /// no memory would jump back to the same dial after every pass across the cell.
+/// One control of four voices in one quad, each dial tinted as its voice and named by its
+/// number. `levels`, given for every control but the level itself, draws a silent voice's
+/// dial dead and still read, since a level is how a voice is brought in and so always turns.
+/// The Voicing's rows and the Lab's late voices, drawn alike.
+pub(crate) fn voice_quad(
+    ui: &mut egui::Ui,
+    label: &str,
+    params: [&FloatParam; 4],
+    levels: Option<[&FloatParam; 4]>,
+    setter: &ParamSetter,
+) {
+    const NAMES: [&str; 4] = ["1", "2", "3", "4"];
+    let dials: [QuadDial<'_, FloatParam>; 4] = std::array::from_fn(|i| QuadDial {
+        name: NAMES[i],
+        tint: theme::Tint::voice(i),
+        param: params[i],
+        enabled: levels.is_none_or(|l| l[i].value() > 0.0),
+    });
+    quad(ui, label, &dials, setter, QuadFit::Roomy);
+}
+
 fn shown_dial(ui: &egui::Ui, scope: egui::Id, label: &str) -> usize {
     ui.memory(|m| m.data.get_temp(hover_id(scope, label)))
         .unwrap_or(0usize)

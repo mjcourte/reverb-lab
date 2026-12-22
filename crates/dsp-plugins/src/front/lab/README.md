@@ -37,6 +37,7 @@ The whole of `dsp_core::Engine`, and every other engine-backed panel is this wit
 - **Mono sums only what the stages hear.** The dry at the output, and the key for the gate and the ducker, stay as they arrived.
 - **An insert nobody feeds is not run.** Pitch and Tremolo are stepped over once their feeds have been at zero long enough for their tails to leave.
 - **The early pair is balanced into one wet** before anything reads it, so the Send to the reverb and Delay Level hear the same thing.
+- **Late carries the Cascade's loop and the Voicing's voices**, in the Lengthen and Voices boxes under Late Reflections. Both are off as the panel opens, and off the network plays as it did before either existed. The voices have no Pan, because the network places a held sine by its pitch; Width and the Spread LFO move them. `dsp-core/src/instrument/README.md` has why they are controls of Late and not stages.
 - `dsp-core/src/instrument/README.md` has the order's reasons and the bound that keeps every feed up at once finite.
 
 ## The early reflections are the Mega's two tap engines

@@ -20,6 +20,7 @@ mod lookup;
 mod medium;
 mod network;
 mod output;
+mod partials;
 mod routing;
 mod sweep;
 mod taps;

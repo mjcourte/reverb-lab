@@ -18,7 +18,7 @@ Sines at up to four intervals from every partial the input holds, heard only thr
 
 ## Why it is a plugin of its own, and carries rooms of its own
 
-The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the network reverberates them. Built as an insert, it can be heard on any material before anything is decided about a panel in the Lab. Whether it later becomes a stage of the engine is a question that a panel drawing it would answer, and not before.
+The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the network reverberates them. The Lab now carries the voices in its Late stage, through the same `dsp_core::PartialVoices`, played into its one network (`dsp-core/src/instrument/README.md`). What stays here is what that network cannot do: the two rooms below, and with them Pan and Input, which a single network would not hold. So do the presets, which the Lab cannot play to the bit (ADR-0077).
 
 **The voices are heard only through rooms.** A sine played dry over its source is a test tone however well it is tuned, and an insert ahead of a reverb still sends it dry to whatever comes after. So the voices feed a network and only the network is heard, and the source passes beside it. The rooms are the dense end of the axis with only Decay and Damping on the panel: a stub, enough to put the voices in a space.
 
@@ -29,6 +29,8 @@ The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the 
 ## The controls
 
 **Interval, Level and Pan, four times.** Each row is a pitch in whole semitones, two octaves either way, a level against the partial it follows, and a pan. At 100 % a sine matches its partial's own level, and zero is off. The pan moves a voice a quarter turn either way from where it starts, so from the centre its ends are hard left and hard right. All four rows are always handed to the component, the silent ones included, because the component glides a gain to zero and dropping a row would cut it.
+
+**Shape** is every voice's waveform, on the LFOs' axis: triangle to the left, sine at the centre, square to the right. Each is a band-limited series of odd harmonics, so a voice near the top loses harmonics rather than folding them back (`dsp-core/src/effects/README.md`). Every preset is a chord of sines, as the Voicing was before it had a shape.
 
 **Input** is what the voices hear, and it is never applied to the source, as in the Delay. On Mono every voice starts from the centre, which is what a mono source needs. On Stereo each voice starts from where its own partial sits in the input and the pan moves it from there, so a stereo source is voiced in its own image. Both use one detector on the sum: Stereo adds a lock-in reading to each voice, a few multiplies a sample, rather than a second detector, for the reasons in `dsp-core/src/effects/README.md`. It is left out of the presets with Out Gain, because whether a source is stereo is something the player knows and a preset cannot.
 
@@ -47,4 +49,4 @@ The voices are processed in strides of 64 samples whatever the host's block, so 
 It costs about 2.0 µs a sample on noise (`cargo bench -p dsp-bench --bench plugin -- suite/`), most of it the two rooms; the Cascade, with one network and the same detector, is about 1.3.
 ## What it is still missing
 
-- A picture of the partials it is following, which a panel in the Lab would need before this could become a stage of the engine.
+- A picture of the partials it is following.

@@ -11,6 +11,7 @@ use super::late::{
 use super::micropitch::MicropitchGroup;
 use super::output::OutputGroup;
 use super::output_mode::OutputMode;
+use super::partials::{LateVoicesGroup, LengthenGroup};
 use super::taps::{TapCross, TapEngine, TapMedium, TapSweep};
 use super::tremolo::TremoloGroup;
 use crate::meters::Meters;
@@ -85,6 +86,13 @@ pub struct LabParams {
     #[nested]
     pub late: LateGroup,
 
+    // What Late makes of the partials it holds: the Cascade's loop and the Voicing's
+    // voices. Unprefixed groups with ids of their own, as the rest of Late is.
+    #[nested]
+    pub lengthen: LengthenGroup,
+    #[nested]
+    pub late_voices: LateVoicesGroup,
+
     #[nested]
     pub monitor: MonitorGroup,
 
@@ -154,6 +162,8 @@ impl LabParams {
             tail: TailGroup::default(),
 
             late: LateGroup::default(),
+            lengthen: LengthenGroup::default(),
+            late_voices: LateVoicesGroup::default(),
 
             gate: GateGroup::default(),
 

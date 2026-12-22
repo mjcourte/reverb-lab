@@ -5,6 +5,7 @@ use nice_plug::prelude::*;
 use super::params::*;
 use super::*;
 use crate::headless::Rig;
+use crate::params::REACH;
 use crate::presets::Recorder;
 use crate::units::InputMode;
 
@@ -17,7 +18,7 @@ const BLOCK: usize = 512;
 /// The detector's own dials are deliberately not here (`params.rs` says why), so one
 /// arriving later has to answer for itself in this list before it reaches the panel.
 #[test]
-fn the_voicing_front_end_owns_four_intervals_an_input_its_rooms_and_two_levels() {
+fn the_voicing_front_end_owns_four_intervals_a_shape_an_input_its_rooms_and_two_levels() {
     let params = VoicingParams::default();
     let mut got: Vec<String> = params
         .param_map()
@@ -33,7 +34,7 @@ fn the_voicing_front_end_owns_four_intervals_an_input_its_rooms_and_two_levels()
                 format!("vc{n}_pan"),
             ]
         })
-        .chain(["input", "vcdecay", "vcdamp", "vcmix", "outgain"].map(String::from))
+        .chain(["input", "vcshape", "vcdecay", "vcdamp", "vcmix", "outgain"].map(String::from))
         .collect();
     expected.sort_unstable();
     assert_eq!(got, expected, "the voicing front end's parameters");

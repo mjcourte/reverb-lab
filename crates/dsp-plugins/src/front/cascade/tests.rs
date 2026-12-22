@@ -5,6 +5,7 @@ use nice_plug::prelude::*;
 use super::params::*;
 use super::*;
 use crate::headless::Rig;
+use crate::params::MAX_FEEDBACK;
 use crate::presets::Recorder;
 
 const RATE: f32 = 48_000.0;
