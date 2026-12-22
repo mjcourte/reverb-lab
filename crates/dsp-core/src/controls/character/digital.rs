@@ -125,6 +125,11 @@ pub struct Decimator {
     /// [`Decimator::set_antialias`].
     antialias: f32,
     hold: [f32; 2],
+    /// The filtered input one sample back, so a latch between two samples can read the
+    /// signal at the instant it falls on rather than at the sample after.
+    prev: [f32; 2],
+    /// The latch before `hold`, the other end of the line the output is drawn along.
+    older: [f32; 2],
     /// Two cascaded biquads per channel: a 4th-order Butterworth anti-alias filter.
     ///
     /// Designed normalised, as the rest of this block is — a biquad depends only on
@@ -161,15 +166,18 @@ impl Decimator {
             factor: 1.0,
             antialias: 1.0,
             hold: [0.0; 2],
+            prev: [0.0; 2],
+            older: [0.0; 2],
             aa: [[Biquad::lowpass(0.25, 0.5412, 1.0); 2]; 2],
             recon: [[Biquad::lowpass(0.25, 0.5412, 1.0); 2]; 2],
             phase: [0.0; 2],
         }
     }
 
-    /// Sample-and-hold factor. `1.0` is bypass; `4.0` holds each sample for four.
-    /// Fractional factors are allowed and give a hold pattern that is not periodic with
-    /// the signal, which avoids a fixed aliasing comb.
+    /// Sample-and-hold factor. `1.0` is bypass; `4.0` keeps one sample in four.
+    /// Fractional factors are allowed: each latch is read at its own instant and the
+    /// output is drawn as a line between latches, because a step there folds its images
+    /// back into the audible band (`README.md`).
     pub fn set_factor(&mut self, factor: f32) {
         let factor = factor.clamp(1.0, MAX_DOWNSAMPLE);
         if factor == self.factor {
@@ -218,6 +226,8 @@ impl Decimator {
 
     pub fn reset(&mut self) {
         self.hold = [0.0; 2];
+        self.prev = [0.0; 2];
+        self.older = [0.0; 2];
         for ch in 0..2 {
             for stage in 0..2 {
                 self.aa[ch][stage].reset();
@@ -240,16 +250,33 @@ impl Decimator {
         // which in normalised terms is 1/(2*factor), so no sample rate is needed.
         let stage0 = self.aa[ch][0].process(x);
         let filtered = self.aa[ch][1].process(stage0);
-        let mut v = x + (filtered - x) * self.antialias;
-        // Counting down and latching at zero, so the very first sample is latched
-        // rather than the initial hold value being emitted ahead of it. Counting up
-        // instead made the first run one sample short.
+        let v = x + (filtered - x) * self.antialias;
+        // `phase` is how far ahead the next latch is, in samples. Counting down and
+        // latching at zero, so the very first sample is latched rather than the initial
+        // hold value being emitted ahead of it.
+        //
+        // Each latch reads the signal at its own instant, `d` samples back, since a
+        // converter at `fs / factor` samples at exact instants and at a fractional factor
+        // most of them fall between two of ours.
         if self.phase[ch] <= 0.0 {
-            self.hold[ch] = v;
+            let d = -self.phase[ch];
+            self.older[ch] = self.hold[ch];
+            self.hold[ch] = v - d * (v - self.prev[ch]);
             self.phase[ch] += self.factor;
         }
+        self.prev[ch] = v;
+        // A line between the last two latches, one reduced sample behind, and not a step
+        // at the last. A step's images sit at every multiple of `fs / factor` weighted by
+        // sinc, and at a fractional factor they fold back past our own Nyquist into the
+        // audible band, some below the reconstruction filter's corner: the second image at
+        // a factor of 1.62 lands near 11 kHz, under a corner at 14.8. That was the hiss,
+        // -48 dB under a held note. A line weights the same images by sinc squared, nulled
+        // at the image centres, which leaves next to nothing of a note's sidebands there.
+        // At a whole factor the images fold onto each other above the corner, which is why
+        // 2 and 4 were always clean.
+        let since = self.factor - self.phase[ch];
+        let v = self.older[ch] + (self.hold[ch] - self.older[ch]) * (since / self.factor);
         self.phase[ch] -= 1.0;
-        v = self.hold[ch];
         // Reconstruction: removes the images the hold just created. Without it the
         // first image sits at the hold rate and, in a feedback loop, accumulates.
         let recon0 = self.recon[ch][0].process(v);
@@ -476,6 +503,39 @@ mod tests {
                     "factor {factor} left the hold-rate image only {db:.1} dB down"
                 );
             }
+        }
+    }
+
+    /// At a factor that is not a whole number the hold's images fold back past the
+    /// output's own Nyquist into the audible band, where reconstruction cannot reach
+    /// them, and that was the hiss on the Digital medium at most of its amounts.
+    ///
+    /// The second image at a factor of 1.62 is the one that landed lowest: a hold rate of
+    /// `1/1.62`, twice over, less the sample rate, is 0.2346, under the reconstruction
+    /// corner at 0.309. A note's sidebands there must be far under the note.
+    #[test]
+    fn a_fractional_factor_folds_no_image_into_the_audible_band() {
+        let factor = 1.62f32;
+        let mut d = Decimator::new();
+        d.set_factor(factor);
+        let tone = 440.0 / 48_000.0;
+        let n = 32_768;
+        let out: Vec<f32> = (0..n)
+            .map(|k| {
+                let phase = (tone as f64 * k as f64).fract();
+                d.process(0, (std::f64::consts::TAU * phase).sin() as f32 * 0.5)
+            })
+            .collect();
+        let settled = &out[4096..];
+        let signal = goertzel(settled, tone);
+        let folded = 2.0 / factor - 1.0;
+        for side in [folded - tone, folded + tone] {
+            let db = 10.0 * ((goertzel(settled, side) + 1e-30) / signal).log10();
+            println!("  folded image at {:.0} Hz: {db:.1} dB", side * 48_000.0);
+            assert!(
+                db < -70.0,
+                "the folded image at {side} is {db:.1} dB under the note"
+            );
         }
     }
 

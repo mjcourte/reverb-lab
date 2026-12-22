@@ -18,6 +18,14 @@ Prandtl-Ishlinskii is the other standard model, and it is what control engineeri
 
 **Re-run it with** `--bin lofi`.
 
+
+### Latching a fractional hold at its own instant, and stepping there
+
+**The idea.** The Digital hiss at fractional hold factors was timing jitter: a hold of 1.62 samples latching on whole samples took every sample up to a sample late, and a jitter that size on a 440 Hz note predicts about -35 dB of noise. So read each latch at its true instant and blend the step into the sample it falls in.
+
+**Why it is closed.** It made the hiss 5 dB worse, -47.9 to -42.9 dB above 4 kHz at 35 %. The noise was never the jitter but the step's own images folding back past Nyquist, and a step taken at the right instant images exactly as a step does. What fixed it was the line between latches (`README.md`), which keeps the exact instants.
+
+**Re-run it with** `--bin hiss`.
 ### Frequency-dependent saturation as a stand-in for hysteresis
 
 **The idea.** The usual shortcut: make the drive curve depend on frequency and call it tape.
