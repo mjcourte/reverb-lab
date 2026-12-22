@@ -239,9 +239,15 @@ impl Compressor {
         }
     }
 
-    /// One sample. For clarity and reference; `process` is the fast path.
+    /// One sample, inside a block that [`Compressor::begin_block`] opened and
+    /// [`Compressor::end_block`] will close.
+    ///
+    /// Private, because on its own it never moves the sweep: the threshold and the release
+    /// are refreshed and the oscillator advanced once a block, at those two edges. A plugin
+    /// once called this sample by sample and its Sweep did nothing in a host while
+    /// `--bin flutter`, driving [`Compressor::process`], measured it working.
     #[inline]
-    pub fn process_sample(&mut self, l: f32, r: f32) -> (f32, f32) {
+    fn process_sample(&mut self, l: f32, r: f32) -> (f32, f32) {
         // One detector for both channels, fed the louder of the two: a compressor with a
         // gain per channel widens or narrows the image whenever it works.
         let key = if l.abs() > r.abs() { l } else { r };
@@ -268,15 +274,39 @@ impl Compressor {
         if n == 0 {
             return;
         }
-        // Once per block: a release coefficient sets a slope, so stepping it cannot put a
-        // step in the gain. See the module header.
-        self.release_coef = coefficient(self.release_now_secs(), self.sample_rate);
-        self.swept_threshold_db = self.threshold_now_db();
+        self.begin_block();
         for k in 0..n {
             let (l, r) = self.process_sample(in_l[k], in_r[k]);
             out_l[k] = l;
             out_r[k] = r;
         }
+        self.end_block(n);
+    }
+
+    /// [`Compressor::process`], writing back over its input.
+    pub fn process_in_place(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let n = left.len().min(right.len());
+        if n == 0 {
+            return;
+        }
+        self.begin_block();
+        for k in 0..n {
+            (left[k], right[k]) = self.process_sample(left[k], right[k]);
+        }
+        self.end_block(n);
+    }
+
+    /// Where the oscillator stands now, read into the threshold and the release.
+    ///
+    /// Once per block: a release coefficient sets a slope, so stepping it cannot put a
+    /// step in the gain. See the module header.
+    fn begin_block(&mut self) {
+        self.release_coef = coefficient(self.release_now_secs(), self.sample_rate);
+        self.swept_threshold_db = self.threshold_now_db();
+    }
+
+    /// The oscillator moved on by the block just played.
+    fn end_block(&mut self, n: usize) {
         self.lfo.advance(n);
     }
 }
