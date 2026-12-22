@@ -45,6 +45,10 @@ fn every_control() -> Vec<(&'static str, String)> {
     named("Settle", &crate::front::settle::SettleParams::default());
     named("Voicing", &crate::front::voicing::VoicingParams::default());
     named("Cascade", &crate::front::cascade::CascadeParams::default());
+    named(
+        "Character",
+        &crate::front::character::CharacterParams::default(),
+    );
 
     let covered: std::collections::BTreeSet<&str> = all.iter().map(|(front, _)| *front).collect();
     assert_eq!(

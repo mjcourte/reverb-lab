@@ -24,6 +24,7 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 | [Settle](settle/README.md) | A bell cascade cutting the bands a detector says are ringing | components |
 | [Voicing](voicing/README.md) | Sines at intervals of the partials a detector reads, heard only through rooms of their own and added to the input | components |
 | [Cascade](cascade/README.md) | A network whose own resonances, read off its tail, ring longer than the rest of it and can be fed back at an interval | components |
+| [Character](character/README.md) | One medium and how hard it is driven, out of any loop | components |
 
 ## What goes where
 

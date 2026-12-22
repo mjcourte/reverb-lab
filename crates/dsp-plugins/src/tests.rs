@@ -22,6 +22,7 @@ use super::*;
 #[test]
 fn every_exported_plugin_has_an_identity_of_its_own() {
     use crate::front::cascade::BitShopCascade;
+    use crate::front::character::BitShopCharacter;
     use crate::front::delay::BitShopDelay;
     use crate::front::flutter::BitShopFlutter;
     use crate::front::mega::BitShopMega;
@@ -54,6 +55,7 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
         <BitShopSettle as ClapPlugin>::CLAP_ID,
         <BitShopVoicing as ClapPlugin>::CLAP_ID,
         <BitShopCascade as ClapPlugin>::CLAP_ID,
+        <BitShopCharacter as ClapPlugin>::CLAP_ID,
     ];
     let class_ids = [
         <BitShopLab as Vst3Plugin>::VST3_CLASS_ID,
@@ -72,6 +74,7 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
         <BitShopSettle as Vst3Plugin>::VST3_CLASS_ID,
         <BitShopVoicing as Vst3Plugin>::VST3_CLASS_ID,
         <BitShopCascade as Vst3Plugin>::VST3_CLASS_ID,
+        <BitShopCharacter as Vst3Plugin>::VST3_CLASS_ID,
     ];
     let names = [
         <BitShopLab as Plugin>::NAME,
@@ -90,6 +93,7 @@ fn every_exported_plugin_has_an_identity_of_its_own() {
         <BitShopSettle as Plugin>::NAME,
         <BitShopVoicing as Plugin>::NAME,
         <BitShopCascade as Plugin>::NAME,
+        <BitShopCharacter as Plugin>::NAME,
     ];
     // This once guarded shrinkage only, against a hardcoded count, and said that
     // nothing could notice a front end exported but missing from these lists because
@@ -141,6 +145,7 @@ macro_rules! for_every_front_end {
             $check::<crate::front::settle::BitShopSettle>,
             $check::<crate::front::voicing::BitShopVoicing>,
             $check::<crate::front::cascade::BitShopCascade>,
+            $check::<crate::front::character::BitShopCharacter>,
         ];
         assert_eq!(
             checks.len(),
@@ -634,6 +639,10 @@ fn suite_params(
         (
             "cascade",
             Box::new(front::cascade::CascadeParams::default()),
+        ),
+        (
+            "character",
+            Box::new(front::character::CharacterParams::default()),
         ),
     ]
 }
