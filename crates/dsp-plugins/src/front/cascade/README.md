@@ -2,6 +2,26 @@
 
 A reverb whose own resonances ring longer than the rest of its tail. A network at the dense end of the axis, a resonance detector listening to what the network plays, and the partials it finds handed back to the network, where `Fdn::set_resonances` puts a bell in every line's loop so each one decays `Length` times slower. mjcourte/reverb-lab#151 is the issue and `dsp-core/src/fdn/README.md` has the ceiling that keeps the loop stable and the measurements.
 
+## Signal path
+
+```text
+                                 ┌────────── bells in every line's loop, Length times slower ◄────────────┐
+                                 ▼                                                                         │
+ in L/R ──┬────►(+)──► FDN: Decay, Size, Damping ──► wet ──┬──► × Mix ──►(+)──► × Out Gain ──► out          │
+          │      ▲                                         │             ▲                                  │
+          │      │                                         ▼             │ × (1 − Mix)                      │
+          └──────┼─────────────────────────────────────── dry ───────────┘                                  │
+                 │                                 detector ──► Partials ──► the loudest, up to the cap ───┘
+                 │                                                                │
+                 └── voices, next stride ◄── Resynth ◄── Lineage bound ◄── × Interval, × Feedback   (Feedback > 0 only)
+```
+
+Both loops start from what the network has just played, not from the input, a stride of 64 samples at a time.
+
+- **Length is a loop in the control, not in the audio.** The partials the detector finds in the tail become bells inside the network's own loop, so those frequencies ring longer while they are still ringing and are let go when they fall under the detector's floor. The network's ceiling keeps each bell's loop gain under one whatever is asked.
+- **Feedback is a loop in the audio.** The same partials are voiced at Interval and played into the network on the next stride, so the network rings them, the detector finds them, and the next generation is one interval further on. `Lineage` holds each generation to Feedback times the one before it, and Feedback stops short of one, so every chain dies away.
+- **At zero Feedback the voice branch is not run** and the Cascade is the network with bells, to the sample. The bells do not need the voices: Length acts with Feedback at zero.
+
 ## Why it is a plugin of its own
 
 It is the way to hear the lengthening before deciding whether the Reverb or the Lab should carry it. Those are views of the engine, and the engine runs no stage a panel does not draw, so a control there would be a change to the engine; a chain of its own is a change to nothing else. It carries its own network for that reason, where the Voicing carries none: the lengthening happens inside a loop, so the loop has to be this plugin's.

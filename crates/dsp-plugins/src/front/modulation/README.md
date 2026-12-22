@@ -4,6 +4,21 @@ Chorus, vibrato and flange over one swept delay.
 
 `crates/dsp-plugins/src/front/modulation/`, exported as `BitShopModulation`.
 
+## Signal path
+
+```text
+ in L/R ─┬────────────────────────────────────────────── × Dry, at Bal ─────────────────────────────────┐
+         │                                                                                              ▼
+         └─►(+)─► line ─┬─► V1…V4, each read swept at its Depth and Phase ─► × Level ─► Pan ─► Σ ─► Character ─► medium loss ─► Wet HP/LP ─►(+)─► × Out Gain ─► out
+             ▲          │
+             │          └─► loop read, swept at the deepest heard voice's depth ─► Damping ─┐
+             └──────────────────────────────── × Feedback ◄─────────────────────────────────┘
+```
+
+- **No Mix.** The dry is one more source with a level and a place, added to the voices, rather than the other end of a crossfade.
+- **The medium is after the voices**, once, because a chorus at zero feedback sends nothing round a loop for an in-loop block to act on. The loss stays in the loop as well, so a flange's repeats still darken lap by lap.
+- **The loop reads once**, so it sweeps at the deepest voice that is heard, and no voice reaches somewhere the loop never went.
+
 ## One structure
 
 Those three effects *are* one structure: a delay a few milliseconds long, swept, heard against the dry. Vibrato is that with the dry turned off, chorus is it with both up, and flange is it with the sweep short and the loop fed back. Nothing switches between them, the knobs walk from one to the next, which is ADR-0029's preferred shape for a control and the same argument ADR-0028 makes one tier down.

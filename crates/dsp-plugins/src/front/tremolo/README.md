@@ -6,6 +6,21 @@ The smallest chain in the suite and the one with the most oscillator: a `dsp_cor
 
 Four named effects come out of it and none of them is a mode. Plain tremolo is the middle of the panel; an auto-pan is the Stereo knob at half a turn; a harmonic tremolo is the Bands knob at half a turn; and an amp tremolo is any of those with a medium chosen. Each is a position, and every one of them passes through plain tremolo on the way.
 
+## Signal path
+
+```text
+ in L/R ─┬─────────────────────────────────────────────────── dry ───────────────────────────┐
+         │                                                                                    │ × (1 − Mix)
+         └─► split at Split ─┬─ low  × g(t)          ─┐                                       │
+             (Bands > 0 only)└─ high × g(t + Bands)  ─┴─(+)─► Character ─► medium loss ──────►(+)─► × Out Gain ─► out
+                                                                                     × Mix
+ g(t): one oscillator through the gain law, Rate, Depth, Shape, Skew, Bias, Jitter
+       the right side reads it at t + Stereo
+```
+
+- **Four reads of one oscillator**: two sides at Stereo apart, and two bands at Bands apart. At zero Bands there is one band and the split is not run at all.
+- **The amplifier is after the oscillator**, so the loud half of each cycle is driven harder than the quiet half, which is what makes Character part of the tremolo rather than a colour behind it.
+
 ## Two offsets on one oscillator
 
 There is one `Lfo`, read at up to four offsets:

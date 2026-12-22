@@ -2,6 +2,20 @@
 
 Sines at up to four intervals from every partial the input holds, heard only through a pair of rooms and mixed against the input. The detector in `dsp-core/src/dynamics/resonance` finds the partials, `Partials` reads each one's frequency and keeps its identity from block to block, and `dsp_core::Resynth` plays one sine an interval for each. The sines go into the rooms and nowhere else, so a note's octave or fifth arrives as part of a tail and never as a test tone over the source. mjcourte/reverb-lab#152 is the issue.
 
+## Signal path
+
+```text
+ in L/R ──┬──────────────────────────────────────────── dry × (1 − Mix) ──────────────────────────────────────┐
+          │                                                                                                    ▼
+          ├──► detector, on L+R ──► Partials ──► Resynth: four rows of Interval, Level, Pan ──┬─► voices L ──► room L ─┐
+          │                                          ▲                                       └─► voices R ──► room R ─┴─► × Mix ──►(+)──► × Out Gain ──► out
+          └── Stereo only: where each partial sits ──┘                                            each room heard on its own side
+```
+
+- **Forward only.** The detector hears the input and never the output, so nothing the voices do comes back to the analysis and there is no loop to keep stable.
+- **The voices are heard only through the rooms.** A sine over its own source is a test tone, so the voices go into the rooms and the source goes beside them.
+- **Two mono rooms, one a side**, because one stereo network sends a held sine to whichever side its pitch lands on, and a Pan would not hold.
+
 ## Why it is a plugin of its own, and carries rooms of its own
 
 The design in mjcourte/reverb-lab#150 puts the voices ahead of a network so the network reverberates them. Built as an insert, it can be heard on any material before anything is decided about a panel in the Lab. Whether it later becomes a stage of the engine is a question that a panel drawing it would answer, and not before.

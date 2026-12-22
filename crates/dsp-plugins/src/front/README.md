@@ -28,6 +28,7 @@ One directory per exported plugin, each with its own `README.md`: what it is, wh
 ## What goes where
 
 - **A front end's own page** is the standing description of that plugin. It is rewritten in place when the plugin changes, because it describes what is true now.
+- **That page opens with its signal path**, a `text` diagram drawn from `play` and the components it calls, and a few lines on what the drawing cannot say: which part is a loop, what listens to what, and what is outside every loop. A change to `play` that the drawing no longer matches is a change to the page as well. A component's own loop is drawn once, on the page of the plugin that shows it most plainly, and cited from the rest: the delay line's is on [Dual Delay](delay/README.md).
 - **A decision about more than one front end** is a section below, in this file.
 - **A control's hover text** is this plugin's `help.rs` when it is the only plugin showing that control, and `src/help/`, beside the component, when more than one shows it.
 - **A decision about a component** is a section in that component's folder, under `crates/dsp-core/src/`. A page here that says "because X" cites the path.

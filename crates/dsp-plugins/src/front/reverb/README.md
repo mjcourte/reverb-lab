@@ -4,6 +4,24 @@ The tail, and nothing in front of it.
 
 One feedback delay network, opened at the dense end of the axis this project is built on. The Delay is the same structure at the other end, identity matrix, lines independent, and walking **Density** is what moves between them (ADR-0028). So this is not "the reverb algorithm" as against "the delay algorithm". It is one algorithm with the knob turned up.
 
+## Signal path
+
+```text
+ in L/R ─┬──────────────────────────────────────────────────── dry ──────────────────────────────────────┐
+         │                                                                                               │ × (1 − Mix)
+         └─► Input (Mono sums L+R) ─► Pre-delay ─► FDN ─► Gate ─► Wet HP ─► Wet LP ─► Ducking ─►(+)─► × Out Gain ─► Limiter ─► out
+                                                    ▲  │   ▲                            ▲       × Mix
+                                                    └──┘   └──────── key: dry ──────────┘
+                                         Density, Size, Decay, Tone, Lines, Width,
+                                         the three modulators, Freeze
+```
+
+`dsp_core::Engine` with its early stage and both inserts closed, so this is the Lab's path with only the network fed.
+
+- **Everything after the network is outside its loop.** The gate, the filters and the ducker shape what is heard and cannot change how long the tail lasts, which is why they are not substitutes for Tone.
+- **The gate and the ducker listen to the dry**, not to the tail they act on. A gate keyed on the tail would only follow its decay and shorten it.
+- **The limiter is last and has no knob here**; it runs at its default so the tail is caught before it clips.
+
 ## No early reflections, on purpose
 
 There is no early-reflection stage here at all, and the Reverb exposes no amount of one.

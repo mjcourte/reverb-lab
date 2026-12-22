@@ -4,6 +4,18 @@
 
 Two voices, each detuned a little, each able to start a little late, and each placed where you want it. A widener first, a doubler at the far end of the delay control, and not a pitch shifter.
 
+## Signal path
+
+```text
+ in L ─► line L ─► V1: two reads crossfaded, walking a window (Detune, Offset, drift) ─► × Level ─► Pan ─┐
+ in R ─► line R ─► V2: the same, its own Detune and Offset ────────────────────────────► × Level ─► Pan ─┴─(+)─► × Mix ─┐
+ in L/R ───────────────────────────────────────────────────────────────────────────────────── × (1 − Mix) ─────────────(+)─► × Out Gain ─► out
+```
+
+- **A voice is a read that drifts through a window.** A read pointer moving steadily behind the write is a pitch shift; the second read, half a window behind, takes over as the first wraps, which is the splice a few cents makes rare.
+- **Each voice reads its own channel and is then placed**, so a stereo source keeps its sides on the way in and Pan decides where each voice is heard.
+- The drift moves each Detune on its own axis, half a cycle apart between the voices.
+
 ## Why this is cheap when pitch shifting is not
 
 The artefact that dominates a pitch shifter, the splice back after the read has drifted, is hundreds of times rarer at a few cents and lands under a second read at full gain (`dsp-core/src/effects/README.md`). That is the whole reason the effect is affordable and the reason the detune control stops where it does: past its ceiling the splice stops being rare enough to hide.

@@ -2,6 +2,24 @@
 
 Two tap engines in parallel, each with its own time and its own four-tap grid.
 
+## Signal path
+
+```text
+ in L/R ─┬──────────────────────────────────────────────────────────── dry ─────────────────────┐
+         │                                                                                      │ × (1 − Mix)
+         └─► Input ─┬─► Engine A ─► × Level A ─┐                                                │
+                    │     ▲ │                  ├─(+)─► Wet HP/LP ─► Ducking ─►(+)─► × Out Gain ─► out
+                    │     │ │ Send B           │                    key: dry  × Mix
+                    │     │ ▼                  │
+                    └─► Engine B ─► × Level B ─┘
+                     Send A into A's loop
+```
+
+Each engine is the Multitap's line and grid, drawn on [Multitap Delay](../multitap/README.md), with one Medium and one sweep shared between the two.
+
+- **Parallel, not a chain.** Both engines read the same feed and neither hears the other's output, so B is a figure against A and not a treatment of it.
+- **The engines meet only in their loops.** A tap's Send A and Send B are its shares of A's and B's feedback buses, weighed in one sum, so what crosses is taken from what stays and the pair cannot run away. What crosses arrives a block late, joining the other engine's feedback rather than its input.
+
 ## Why two engines and not one bigger one
 
 One engine holding two different times makes every tap arrive twice from one place, because a tap's read position is per channel and its image is not (`dsp-core/src/effects/stereo_delay/README.md`). Growing that engine to eight taps gives more positions that are not positions.

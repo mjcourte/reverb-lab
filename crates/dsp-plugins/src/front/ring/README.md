@@ -4,6 +4,19 @@
 
 One carrier on the gain, and the three effects that are positions on it. The shortest signal path in the suite: multiply, then the output level.
 
+## Signal path
+
+```text
+ in L ──► (×) ──► × Out Gain ─► out L
+           ▲
+           └── (1 − Depth) + Depth × c(t)     c: the carrier, Rate, Shape, Skew, Bias, Jitter
+ in R ──► (×) ──► × Out Gain ─► out R
+           ▲
+           └── the same, the carrier read Stereo later
+```
+
+Multiply, then the output level. Depth is where the carrier sits against the dry: slow, it is a tremolo; fast with some dry left, AM; all the way, ring modulation, with no dry at all.
+
 ## Tremolo, AM and ring modulation are one control
 
 All three are the signal times a carrier, and what separates them is where the carrier sits against the dry signal, which is Depth. Both boundaries fall out of the gain law rather than being chosen, and `dsp-core/src/effects/README.md` is where that arithmetic lives, along with why this is a second block over the same oscillator rather than a wider range on the Tremolo.

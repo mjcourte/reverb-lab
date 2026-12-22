@@ -4,6 +4,31 @@ Two delay lines, hard left and hard right, with a medium and a sweep over both.
 
 A chain over `StereoDelay`, not a view of `Engine`: there is no network behind the repeats and no tap grid in front of them. The grid is [Multitap Delay](../multitap/README.md), which holds one time and can therefore give each tap its own sweep depth and phase. This plugin keeps one tap, the base read every delay has. `../DEAD-ENDS.md` carries both closures.
 
+## Signal path
+
+```text
+ in L/R ─┬──────────────────────────────────────────── dry ────────────────────────────────────┐
+         │                                                                                     │ × (1 − Mix)
+         └─► Input (Mono sums L+R) ─► line L, line R ─► Character* ─► Wet HP ─► Wet LP ─► Ducking ─►(+)─► × Out Gain ─► out
+                                      (below)           (In Loop off)                    ▲       × Mix
+                                                                                  key: dry┘
+```
+
+Inside the lines, drawn for the left. The right is the same with L and R swapped, so loop L reaches line R at Cross R:
+
+```text
+ feed L ─►(+)─► line L ─┬─► read at Time L + Offset L, swept ─────────────────────────────────► wet L
+           ▲            └─► read at Time L, swept ─► Diffusion ─► Damping ─► Character* ─► × Feedback ─► loop L
+           ├── loop L × (1 − Cross L)
+           └── loop R × Cross L
+```
+
+`*` Character is in one place or the other: in the loop with In Loop on, so every lap passes through it again, and after the two lines are summed with it off, so every repeat is coloured once and alike.
+
+- **Two reads a line.** The loop reads at Time, so the repeats keep their spacing. The output reads Offset later, so only the first arrival moves.
+- **Diffusion, then Damping, then Character, then Feedback**: what the medium smears, what it loses, the electronics after it, and the level going back on. `dsp-core/src/effects/stereo_delay/README.md` has the order and the loop-length correction that keeps Diffusion from moving the repeats.
+- **The filters and the ducker are on the wet alone**, after the lines and outside every loop, so they shape what is heard without changing how long the repeats last. The ducker listens to the dry.
+
 ## The two lines
 
 | Control | What it is |
