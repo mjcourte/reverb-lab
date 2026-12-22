@@ -85,33 +85,33 @@ They are volumes in a continuous space rather than points: a name is only earned
 
 ```text
   preset              asks  250Hz  500Hz   2kHz   8kHz   30-100  100-300  300-800     mix
-  Ambience            0.30   0.38   0.31   0.30   0.25    0.543    0.867        -   188ms
-  Room                0.80   0.96   0.89   0.79   0.57    0.723    0.918    1.002   218ms
-  Chamber             1.50   1.83   1.71   1.48   1.03    0.763    1.010    1.015   108ms
-  Plate               2.20   2.33   2.30   2.15   1.30    0.962    1.007    0.997    48ms
-  Rich Plate          2.80   2.86   2.98   2.63   1.53    0.933    1.002    0.998    58ms
-  Hall                2.60   3.32   2.95   2.49   1.68    0.630    0.992    1.000   118ms
-  Cathedral           6.00   7.74   6.70   5.44   4.08    0.473    0.950    1.009   162ms
-  Cloud              14.00  17.36  15.36  11.88   7.51        -    0.919    1.014   188ms
-  Undertow            9.00  11.47  10.03   7.75   5.35    0.404    1.001    1.004   138ms
-  Glassworks          4.00   4.07   4.09   3.62   2.02    0.876    1.001    1.027    72ms
-  Driftwood           5.50   6.51   5.93   4.76   2.81    0.725    0.996    1.002   152ms
-  Nebula             18.00  22.28  19.26  13.99   8.09        -    0.926    1.015   152ms
-  Event Horizon      16.00  18.11  16.84  13.60   5.94        -    0.879    0.991   182ms
+  Ambience            0.30   0.38   0.32   0.30   0.25    0.553    0.865        -   172ms
+  Room                0.80   0.98   0.90   0.79   0.56    0.712    0.905    0.993   322ms
+  Chamber             1.50   1.83   1.71   1.52   1.02    0.770    1.008    1.002   122ms
+  Plate               2.20   2.33   2.35   2.15   1.31    0.954    0.991    1.007   128ms
+  Rich Plate          2.80   2.95   2.91   2.62   1.54    0.944    1.001    1.011    58ms
+  Hall                2.60   3.32   2.90   2.49   1.67    0.650    0.997    1.007   108ms
+  Cathedral           6.00   7.62   6.77   5.49   4.10    0.564    0.972    1.001   138ms
+  Cloud              14.00  17.17  15.53  11.86   7.51    0.210    0.938    1.006   148ms
+  Undertow            9.00  11.48   9.92   7.65   5.33    0.493    0.978    0.993   128ms
+  Glassworks          4.00   4.15   4.08   3.59   2.02    0.901    1.008    1.002    72ms
+  Driftwood           5.50   6.49   5.88   4.76   2.82    0.781    0.990    1.004   138ms
+  Nebula             18.00  22.31  19.26  14.01   8.06        -    0.935    0.996   182ms
+  Event Horizon      16.00  17.92  16.75  13.57   6.03        -    0.832    1.003   228ms
   Keyhole             1.10   1.26   1.28   1.08   0.73    0.955    0.999    1.008    68ms
-  Gated Plate         1.90      -   0.21      -   0.22    0.933    0.949    0.915    92ms
+  Gated Plate         1.90      -      -   0.24   0.23    0.953    0.956    0.906    62ms
 ```
 
 Regenerate with `cargo run --release -p dsp-measure --bin presets`. A dash is "never crossed", not "not measured".
 
 Parts of that table are worth reading rather than skimming.
 
-**The decay asked for is not the decay at every band.** Every preset measures longer at 250 Hz than it asks for and shorter at 8 kHz, because the in-loop damping is what makes a tail sound like air rather than like a filter sweep. `Cathedral` asks for 6 s and runs 7.74 s at the bottom against 4.08 s at the top. That spread *is* the space.
+**The decay asked for is not the decay at every band.** Every preset measures longer at 250 Hz than it asks for and shorter at 8 kHz, because the in-loop damping is what makes a tail sound like air rather than like a filter sweep. `Cathedral` asks for 6 s and runs 7.62 s at the bottom against 4.10 s at the top. That spread *is* the space.
 
-**Density early is what separates a plate from a hall.** `Plate` reaches 0.962 in the first hundred milliseconds and mixes in 48 ms: a plate has no discrete early pattern, it is dense immediately, which is what a sheet of metal does. `Cathedral` is at 0.473 over the same window and takes 162 ms to mix, a big room arrives in countable pieces first. The two sit at nearly the same place on the Density knob; the difference is `Size`, and the table is how you can tell the knob is doing what the name says.
+**Density early is what separates a plate from a hall.** `Plate` reaches 0.954 in the first hundred milliseconds: a plate has no discrete early pattern, it is dense immediately, which is what a sheet of metal does. `Cathedral` is at 0.564 over the same window, a big room arrives in countable pieces first. The mixing time is one mode layout a row and moves with the layout, so read it from `--regions`, which averages five: 66 ms against 90. The two sit at nearly the same place on the Density knob; the difference is `Size`, and the table is how you can tell the knob is doing what the name says.
 
-**`Rich Plate` is the PCM70's plate, and the plate is its neighbour on purpose.** It sits on Plate's coordinates and differs in what the hardware's version is known for: a longer tail and a slow chorus on the line lengths, which is the sweep's job here rather than a plate's ring. It stays dense from the start, 0.933 against Plate's 0.962, and mixes ten milliseconds later. The hardware's plate also had two early taps, one a side, and they are left out: the argument above is that an early stage does not tell a plate from a hall, and two taps is less of one.
+**`Rich Plate` is the PCM70's plate, and the plate is its neighbour on purpose.** It sits on Plate's coordinates and differs in what the hardware's version is known for: a longer tail and a slow chorus on the line lengths, which is the sweep's job here rather than a plate's ring. It stays dense from the start, 0.944 against Plate's 0.954. The hardware's plate also had two early taps, one a side, and they are left out: the argument above is that an early stage does not tell a plate from a hall, and two taps is less of one.
 
-`Cloud` never crosses the threshold in the first window at all, which is the dash: at a 14-second decay the first hundred milliseconds are still filling.
+`Nebula` and `Event Horizon` never cross the threshold in the first window at all, which is the dash: at a decay of 16 seconds or more the first hundred milliseconds are still filling.
 
-**`Gated Plate` is the row that does not fit the table, and that is the point of it.** It asks for 1.9 s and measures 0.21 s where a band fits at all, two of the four never fitting a straight line: the gate shuts across the wet output on the whole tail at once, so what is captured is not a decay and no T60 describes it. It is the only patch here whose figures are a statement about the gate rather than about the tank, and it is why the gate is a column on this panel at all. A tail with a gate across it is a named sound, it needs nothing in front of the tank to make it, and this is the panel it belongs on. The soft end of the same knob is the Lab's `Threshold`, so each panel drawing the group has a patch that moves all six of it.
+**`Gated Plate` is the row that does not fit the table, and that is the point of it.** It asks for 1.9 s and measures 0.23 to 0.24 s where a band fits at all, two of the four never fitting a straight line: the gate shuts across the wet output on the whole tail at once, so what is captured is not a decay and no T60 describes it. It is the only patch here whose figures are a statement about the gate rather than about the tank, and it is why the gate is a column on this panel at all. A tail with a gate across it is a named sound, it needs nothing in front of the tank to make it, and this is the panel it belongs on. The soft end of the same knob is the Lab's `Threshold`, so each panel drawing the group has a patch that moves all six of it.

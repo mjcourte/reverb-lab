@@ -611,7 +611,7 @@ impl Fdn {
 
     /// How far each ring collapses onto its own place in the stereo field.
     ///
-    /// At 0 pan alternates by line index, so every ring spans the whole field. At 1 every
+    /// At 0 every ring walks its own circuit of the whole field. At 1 every
     /// line in a ring shares one pan position and the rings are spread evenly left to
     /// right, so two rings put ring 0 hard left and ring 1 hard right.
     ///
@@ -851,7 +851,7 @@ impl Fdn {
         let groups = self.mixer.groups().clamp(1, n.max(1));
         // Under a ring, energy visits one line at a time in a fixed order, so the pans
         // trace that circuit: otherwise the walk is heard as alternation rather than as
-        // movement. `pan_pattern` is built for balance and alternates +/- with shrinking
+        // movement. `pan_pattern` is built for balance and swaps sides with shrinking
         // magnitude, so on a ring it spirals inward instead of going round.
         let ring = !matches!(self.mixer.topology(), Topology::Scatter);
         for (i, line) in self.lines[..n].iter_mut().enumerate() {
