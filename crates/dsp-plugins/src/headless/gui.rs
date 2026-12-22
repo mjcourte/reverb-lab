@@ -9,7 +9,7 @@ use nice_plug::context::gui::GuiContextInner;
 use nice_plug::context::PluginApi;
 use nice_plug::params::internals::ParamPtr;
 use nice_plug::plugin::PluginState;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 /// A `GuiContext` with no host behind it.
 ///
@@ -22,6 +22,8 @@ pub struct OfflineGui {
     pub begins: AtomicUsize,
     pub sets: AtomicUsize,
     pub ends: AtomicUsize,
+    /// The normalized value last set, as `f32` bits, so a test can see where a gesture went.
+    pub last: AtomicU32,
 }
 
 impl GuiContextInner for OfflineGui {
@@ -34,8 +36,9 @@ impl GuiContextInner for OfflineGui {
         self.begins.fetch_add(1, Ordering::Relaxed);
     }
 
-    unsafe fn raw_set_parameter_normalized(&self, _param: ParamPtr, _normalized: f32) {
+    unsafe fn raw_set_parameter_normalized(&self, _param: ParamPtr, normalized: f32) {
         self.sets.fetch_add(1, Ordering::Relaxed);
+        self.last.store(normalized.to_bits(), Ordering::Relaxed);
     }
 
     unsafe fn raw_end_set_parameter(&self, _param: ParamPtr) {
