@@ -26,6 +26,8 @@ mod tests;
 pub(crate) mod text;
 
 pub use front::{render_lab_tab_png, FrontEnd, MAX_HEIGHT, TALL};
+#[cfg(test)]
+pub(crate) use gui::OfflineGui;
 pub use host::{Rig, StereoBlock};
 pub use lab::{frame, frame_with};
 pub use swatch::{render_swatch_png, SwatchPage};

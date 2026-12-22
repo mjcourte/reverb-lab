@@ -301,7 +301,8 @@ impl<'a> KnobCell<'a> {
 /// * **drag** to change, vertically. A circular drag is harder to aim and no more
 ///   expressive at this size.
 /// * **shift-drag** for fine adjustment, at `FINE_DRAG`.
-/// * **double-click or ctrl-click** to reset to the default.
+/// * **double-click or ctrl-click** to reset: to the centre tick on a signed dial, and to
+///   the default on any other.
 /// * **click the value to type one**, which is the expensive one and the reason this is
 ///   not thirty lines. The entry buffer lives in egui memory keyed by the widget's own id
 ///   *and its parameter's name*, so two knobs cannot share one. See [`entry_id`].
@@ -473,6 +474,11 @@ fn dial<P: DialParam>(
     param: &P,
     setter: &ParamSetter,
 ) {
+    let origin = match look.origin {
+        Some(origin) => origin,
+        None => param.zero().map_or(ArcOrigin::Low, ArcOrigin::Marked),
+    };
+
     // Where this knob's turn has got to, kept between frames: a stepped parameter snaps,
     // so reading it back each frame threw away every movement smaller than half a step.
     let turn_id = response.id.with("turn");
@@ -520,8 +526,14 @@ fn dial<P: DialParam>(
         setter.end_set_parameter(param);
     } else if response.double_clicked() || (response.clicked() && ui.input(|i| i.modifiers.command))
     {
+        // A marked dial resets to its mark, not its default: a voice pan defaults to one
+        // side, and the gesture is reached for to put it back in the middle.
+        let home = match origin {
+            ArcOrigin::Marked(at) => at,
+            _ => param.default_normalized_value(),
+        };
         setter.begin_set_parameter(param);
-        setter.set_parameter_normalized(param, param.default_normalized_value());
+        setter.set_parameter_normalized(param, home);
         setter.end_set_parameter(param);
     } else if response.drag_started() {
         setter.begin_set_parameter(param);
@@ -536,10 +548,6 @@ fn dial<P: DialParam>(
         setter.end_set_parameter(param);
     }
 
-    let origin = match look.origin {
-        Some(origin) => origin,
-        None => param.zero().map_or(ArcOrigin::Low, ArcOrigin::Marked),
-    };
     // The parameter as it now stands, snapped, and not where the turn has got to: a
     // stepped knob points at the step it is on.
     let shown = param.modulated_normalized_value();
@@ -1151,6 +1159,103 @@ mod tests {
         assert_eq!(turn(Some(t), 0.6, 0.0, COARSE_DRAG, snap).at, 0.55);
         assert_eq!(turn(Some(t), 0.2, 0.0, COARSE_DRAG, snap).at, 0.2);
         assert_eq!(turn(None, 0.2, 0.0, COARSE_DRAG, snap).at, 0.2);
+    }
+
+    /// Where a double-click on a knob sends its parameter.
+    fn reset(param: &FloatParam) -> f32 {
+        use crate::headless::OfflineGui;
+        use nice_plug::context::gui::GuiContext;
+        use std::sync::atomic::Ordering;
+
+        let host = std::sync::Arc::new(OfflineGui::default());
+        let gui = GuiContext::new(host.clone());
+        let ctx = egui::Context::default();
+        let at = egui::pos2(100.0, 50.0);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let clicks = [
+            vec![egui::Event::PointerMoved(at)],
+            vec![press(true), press(false)],
+            vec![press(true), press(false)],
+        ];
+        for (i, events) in clicks.into_iter().enumerate() {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(200.0, 200.0),
+                )),
+                time: Some(i as f64 * 0.05),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let rect = egui::Rect::from_center_size(at, egui::Vec2::splat(KNOB_DIAMETER));
+                let response = ui.interact(
+                    rect,
+                    egui::Id::NULL.with("dial"),
+                    egui::Sense::click_and_drag(),
+                );
+                let look = DialLook {
+                    track: KNOB_TRACK,
+                    enabled: true,
+                    origin: None,
+                };
+                dial(ui, rect, response, look, param, &gui.param_setter());
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(
+            host.ends.load(Ordering::Relaxed),
+            1,
+            "the double-click did not reset once"
+        );
+        f32::from_bits(host.last.load(Ordering::Relaxed))
+    }
+
+    /// A signed dial resets to its centre tick and any other to its default.
+    ///
+    /// A voice pan defaults to one side, so a reset to the default put it back hard over
+    /// when the gesture was reached for to centre it.
+    #[test]
+    fn a_reset_returns_a_signed_dial_to_its_tick_and_any_other_to_its_default() {
+        let pan = FloatParam::new(
+            "Pan",
+            -1.0,
+            FloatRange::Linear {
+                min: -1.0,
+                max: 1.0,
+            },
+        );
+        assert_eq!(
+            pan.preview_plain(reset(&pan)),
+            0.0,
+            "a pan reset off centre"
+        );
+
+        let makeup = FloatParam::new(
+            "Makeup",
+            6.0,
+            FloatRange::Linear {
+                min: -12.0,
+                max: 24.0,
+            },
+        );
+        assert_eq!(
+            makeup.preview_plain(reset(&makeup)),
+            0.0,
+            "makeup reset off its zero"
+        );
+
+        let mix = FloatParam::new("Mix", 0.3, FloatRange::Linear { min: 0.0, max: 1.0 });
+        assert_eq!(
+            mix.preview_plain(reset(&mix)),
+            0.3,
+            "an unsigned dial left its default"
+        );
     }
 
     /// A stepped parameter's marks are its steps, and a continuous one has none.
