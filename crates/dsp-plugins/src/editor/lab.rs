@@ -13,7 +13,7 @@ use nice_plug_egui::{
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use super::chrome::{chrome, panel, section};
+use super::chrome::{chrome, heading, panel, section, HEADING_GAP};
 use super::layout::{knob_grid, Edge, Grid};
 use super::lfo::{lfo_body, Osc, Wave, LFO_FIT};
 use super::meter::{meter, meter_pair, Detector, MeterOrigin};
@@ -169,7 +169,14 @@ pub(crate) fn layout(
         // controls and never that it sounds. `README.md` has why the cut falls here.
         let open = LabTab::from_index(p.tab.load(Ordering::Relaxed));
         let live = stages_in_path(p);
-        let labels = LabTab::ALL.map(|t| (t.label(), t.stage().map(|s| live[s])));
+        let dynamics = dynamics_engaged(p);
+        let labels = LabTab::ALL.map(|t| {
+            let lit = match t {
+                LabTab::Dynamics => Some(dynamics),
+                _ => t.stage().map(|s| live[s]),
+            };
+            (t.label(), lit)
+        });
 
         // The band above the tabs: what acts on the wet once it is summed, set while
         // listening to the whole plugin rather than to one stage of it, so it is shown
@@ -202,12 +209,18 @@ pub(crate) fn layout(
             // edge without the band reaching for the whole window.
             let band = egui::vec2(ui.available_width(), ui.min_rect().height());
             ui.allocate_ui_with_layout(band, egui::Layout::left_to_right(egui::Align::Max), |ui| {
-                // In a panel of their own, as the title row is, so the bar reads as chrome
-                // and not as a row of stray buttons.
+                // A titled box like the Output beside it, so the bar reads as chrome and
+                // not as a row of stray buttons. Not a `section`, whose column runs top
+                // down and would stand the box the band's full height: stacked from the
+                // bottom, the tabs stay on Output's edge with the title over them.
                 panel().show(ui, |ui| {
-                    if let Some(i) = tabs(ui, open as usize, &labels) {
-                        p.tab.store(i as u32, Ordering::Relaxed);
-                    }
+                    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                        if let Some(i) = tabs(ui, open as usize, &labels) {
+                            p.tab.store(i as u32, Ordering::Relaxed);
+                        }
+                        ui.add_space(HEADING_GAP);
+                        heading(ui, "Stages");
+                    });
                 });
             });
         });
@@ -284,7 +297,8 @@ impl LabTab {
     }
 
     /// Which of `stages_in_path` lights it. The routing is not a stage, and the dynamics
-    /// act on the summed wet, which is always in the path.
+    /// act on the summed wet, which is always in the path, so they are lit by
+    /// [`dynamics_engaged`] instead.
     fn stage(self) -> Option<usize> {
         match self {
             LabTab::Pitch => Some(0),
@@ -315,6 +329,17 @@ pub(crate) fn stages_in_path(p: &LabParams) -> [bool; 4] {
         heard[s] = on(4, s) || (s + 1..5).any(|to| heard[to] && on(to - 1, s));
     }
     std::array::from_fn(|i| reached[i + 1] && heard[i + 1])
+}
+
+/// Whether the gate or the ducker is touching the signal.
+///
+/// At the off positions the core bypasses at: the gate at 1:1, and the ducker with no duck
+/// and no swell. A gate with no range is up but cuts nothing, so it is off here too.
+pub(crate) fn dynamics_engaged(p: &LabParams) -> bool {
+    use dsp_core::dynamics::{follower::BYPASS_AMOUNT_DB, gate::BYPASS_RATIO};
+    let gate = p.gate.gate_ratio.value() > BYPASS_RATIO && p.gate.gate_range.value() > 0.0;
+    let duck = p.dynamics.duck_amount.value() > BYPASS_AMOUNT_DB || p.dynamics.swell.value() > 0.0;
+    gate || duck
 }
 
 /// One tab's controls. Each stage keeps its own oscillator beside it, as the columns did.

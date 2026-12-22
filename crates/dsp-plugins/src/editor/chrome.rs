@@ -71,8 +71,8 @@ pub(super) fn section_sized(
                 ui.set_min_height(height);
             }
 
-            ui.label(egui::RichText::new(title).strong());
-            ui.add_space(2.0);
+            heading(ui, title);
+            ui.add_space(HEADING_GAP);
             body(ui);
             ui.min_rect().height()
         })
@@ -82,6 +82,15 @@ pub(super) fn section_sized(
     ui.add_space(PANEL_GAP);
     drawn.inner
 }
+
+/// A section's title. The gap between it and what it heads is [`HEADING_GAP`], left to the
+/// caller because a box stacked from the bottom puts it on the other side.
+pub(super) fn heading(ui: &mut egui::Ui, title: &str) {
+    ui.label(egui::RichText::new(title).strong());
+}
+
+/// Between a section's title and its first row.
+pub(super) const HEADING_GAP: f32 = 2.0;
 
 /// Remember how wide a section's panel came out, for the test that checks they match.
 /// Compiled out entirely when not testing.
