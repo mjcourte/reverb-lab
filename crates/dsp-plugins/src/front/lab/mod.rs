@@ -3,7 +3,7 @@
 //! | file | what |
 //! | --- | --- |
 //! | `params` | the Lab's view of the parameter set, which is all of it |
-//! | `plugin` | what the host loads, and what it does to a block |
+//! | `plugin` | what the host loads |
 //! | `presets` | the named starting points |
 //!
 //! `README.md`.

@@ -1,4 +1,4 @@
-//! Which presets the Lab's menu offers, and what loading one writes.
+//! Which presets the Lab's menu offers and what loading one writes.
 //!
 //! No table here, as in the Reverb's own preset module and for the same reason: a
 //! [`Preset`] is the core's, carrying a whole [`Settings`](dsp_core::Settings). What the

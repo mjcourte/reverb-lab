@@ -211,7 +211,7 @@ impl Stage {
     }
 }
 
-/// The triangle above as a graph, and which parts of it carry anything to the output.
+/// The triangle above as a graph and which parts of it carry anything to the output.
 ///
 /// A feed is **live** when it is up, something reaches its source from the input, and its
 /// destination reaches the output. One that is up and not live does nothing audible and

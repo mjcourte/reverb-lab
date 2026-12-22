@@ -40,7 +40,7 @@ Two are views of the chain and eleven are chains over core components, and each 
 
 | Tier | Holds |
 | --- | --- |
-| `units.rs` | the host-facing choices, and how a typed value reads back |
+| `units.rs` | the host-facing choices and how a typed value reads back |
 | `params/` | the parameter groups a front end composes, and the Lab's whole set |
 | `engine.rs` | the one resolve from parameters to `Settings`, and the render |
 | `front/` | one module per exported plugin |

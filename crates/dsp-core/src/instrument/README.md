@@ -1,6 +1,6 @@
 # instrument
 
-One instrument assembled from the components, and what it can be set to. `engine` is the chain, `settings` is what that chain is set to, `presets` are named settings, `regions` names volumes in the space those settings span, and `tank/` and `spring_tank` are arrangements of parts around the network.
+One instrument assembled from the components. `engine` is the chain, `settings` is what that chain is set to, `presets` are named settings, `regions` names volumes in the space those settings span, and `tank/` and `spring_tank` are arrangements of parts around the network.
 
 **This is the only tier allowed to name a particular instrument.** Everything below it would serve a different one unchanged, which is the dependency order ADR-0054 states and this folder is the exception that proves.
 

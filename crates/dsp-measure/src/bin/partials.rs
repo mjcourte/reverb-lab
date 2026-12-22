@@ -583,7 +583,7 @@ fn residual_db(bank: &Bank, levels: &[f32], k: usize, hz: f32) -> f32 {
     ((levels[k] - levels[far]) - predicted).abs()
 }
 
-/// The follower's identities over a whole signal: how many partials a block, and how many
+/// The follower's identities over a whole signal: how many partials a block and how many
 /// are born a second once the first half second has settled.
 ///
 /// A held signal should be born once and then hold, so a birth after the settling is a

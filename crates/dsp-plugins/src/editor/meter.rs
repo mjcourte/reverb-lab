@@ -85,7 +85,7 @@ pub(crate) struct Detector<'a> {
     pub gr_window: (f32, f32),
 }
 
-/// A gate or a ducker in one knob cell: what it hears, and what it is doing about it.
+/// A gate or a ducker in one knob cell: what it hears and what it is doing about it.
 ///
 /// Two bars rather than two cells. The readings are one picture, a key crossing a
 /// threshold and the reduction that follows from it, and a detector here is linked anyway,

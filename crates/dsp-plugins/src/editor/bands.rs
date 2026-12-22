@@ -31,7 +31,7 @@ const STRIP_HEIGHT: f32 = 96.0;
 /// a few points wide, and a gap of two would leave more air than bar.
 const BAR_GAP: f32 = 1.0;
 
-/// The frequencies the strip marks, and what each is called.
+/// The frequencies the strip marks and what each is called.
 ///
 /// Decades and their halves, which is as much as fits across a few hundred points without
 /// the labels running together. A mark outside the bands that exist is skipped rather than

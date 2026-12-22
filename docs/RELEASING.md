@@ -12,7 +12,7 @@ The version is the one in [`crates/dsp-plugins/Cargo.toml`](../crates/dsp-plugin
 | A new plugin or control that leaves existing sessions alone | minor |
 | Fixes and drawing only | patch, `0.1.0` to `0.1.1` |
 
-* **The notes name every change that can alter a saved session**, and which plugin it is in.
+* **The notes name every change that can alter a saved session** and which plugin it is in.
 * **A CLAP id or VST3 class id never changes and is never reused**, at any version. A host finds a saved plugin by it.
 * Every 0.x release is marked as a pre-release. `1.0.0` is the version that promises saved sessions keep loading and keep their sound.
 

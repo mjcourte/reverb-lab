@@ -281,7 +281,7 @@ impl Micropitch {
         self.recompute();
     }
 
-    /// How far the detune wanders either side of where it was set, and how fast.
+    /// How far and how fast the detune wanders either side of where it was set.
     ///
     /// A fixed detune against a dry signal is a fixed comb, and the ear finds a fixed
     /// comb and holds on to it (`README.md`). Each side travels in its own direction, so

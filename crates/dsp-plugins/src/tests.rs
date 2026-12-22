@@ -369,7 +369,7 @@ mod export_tests {
     }
 }
 
-/// What a host may do to a front end between two blocks, and what it feeds the next one.
+/// What a host may do to a front end between two blocks and what it feeds the next one.
 #[derive(Clone, Copy, Debug)]
 enum Abuse {
     /// Every parameter at one end of its range or the other, jumping between them.

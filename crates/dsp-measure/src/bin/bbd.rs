@@ -128,7 +128,7 @@ fn measure(mapping: ModMapping, depth_ms: f32, skew: f32, shape: LfoShape) -> Re
 }
 
 fn main() {
-    println!("BBD character: which asymmetry, and how much of it");
+    println!("BBD character: which asymmetry and how much of it");
     println!(
         "centre {CENTRE_MS} ms, rate {RATE_HZ} Hz, carrier {CARRIER} Hz, wet only, no feedback\n"
     );

@@ -1,4 +1,4 @@
-//! Voices fed back into a network: what bounds them, and what they do to a tail.
+//! Voices fed back into a network: what bounds them and what they do to a tail.
 //!
 //! Two questions, for the Cascade's Voice Feedback (`mjcourte/reverb-lab#152`).
 //!

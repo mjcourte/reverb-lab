@@ -6,7 +6,7 @@
 //! | `help` | hover text for the controls this plugin alone shows |
 //! | `panel` | the panel, and the editor that opens it |
 //! | `params` | the controls |
-//! | `plugin` | what the host loads, and what it does to a block |
+//! | `plugin` | what the host loads |
 //! | `presets` | the named starting points |
 //!
 //! `README.md`.

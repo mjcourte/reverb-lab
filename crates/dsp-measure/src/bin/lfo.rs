@@ -256,7 +256,7 @@ fn main() {
 
     // The axis, read off the oscillator alone. No played tone, the first table having
     // established that the played figures track the computed ones.
-    println!("\n\nThe shape axis, and what bias and jitter do to the same sweep");
+    println!("\n\nWhat bias and jitter do to the shape axis's sweep");
     println!(
         "  at {DEPTH_MS} ms and {RATE_HZ} Hz, so every row is the chorus setting with one \
          control moved\n"

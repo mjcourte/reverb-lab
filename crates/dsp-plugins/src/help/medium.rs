@@ -1,4 +1,4 @@
-//! What the repeats are pushed through, and which machine it pretends to be.
+//! What the repeats are pushed through and which machine it pretends to be.
 
 pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {

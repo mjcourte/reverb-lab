@@ -227,7 +227,7 @@ fn the_tank_inherits_the_cascades_shape() {
 fn two_tanks_cost_about_twice_one() {
     use std::time::Instant;
 
-    println!("\n\n  What a stereo frame costs, and what share of a core at 48 kHz.");
+    println!("\n\n  What a stereo frame costs, as a share of a core at 48 kHz.");
     println!("      what                    ns/frame    % of one core");
 
     let n = 200_000;
@@ -459,7 +459,7 @@ fn more_sections_stop_buying_drip_once_the_chirp_fills_the_gap() {
     println!("  was, and moving it was free.");
 }
 
-/// Is the tail building a peak at the transition, and how sharp?
+/// How sharp a peak is the tail building at the transition?
 ///
 /// Play-testing heard harshness around 4.8 kHz, which is the transition and where every
 /// spring's group delay peaks, so the question is whether modal energy piles up there.

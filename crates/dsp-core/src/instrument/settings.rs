@@ -140,7 +140,7 @@ pub struct Settings {
     pub late_mod_rate: f32,
     pub matrix_depth: f32,
     pub matrix_rate: f32,
-    /// How far the injection pattern sweeps toward focused, and how fast.
+    /// How far and how fast the injection pattern sweeps toward focused.
     ///
     /// Separate from `late_input_focus`, which is where it rests. Standing still, focus
     /// under Scatter measures close to a level trade; swept, it is movement the static

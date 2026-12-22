@@ -16,7 +16,7 @@ One delay line read from four places, each placeable in time, level, image and s
 
 - **What is heard and what goes round are separate reads.** A tap's Level is how loud it comes out, and its Send is how much of it joins the loop. Each lap is then a mixture of arrivals rather than one of them.
 - **Send is a share and not an addition.** The bus is normalised so the round trip is Feedback whatever the sends are, and raising them cannot make the loop run away (`dsp-core/src/primitives/multitap/README.md`).
-- The loop's own order, and where `*` Character goes, are the Dual Delay's: [Dual Delay](../delay/README.md).
+- The loop's own order and where `*` Character goes are the Dual Delay's: [Dual Delay](../delay/README.md).
 
 ## Why it is its own plugin
 

@@ -34,7 +34,7 @@ pub fn size() -> (u32, u32) {
     crate::headless::FrontEnd::Delay.measured_size()
 }
 
-/// How wide the sweep picture is drawn, and how tall, in knob cells.
+/// How wide and how tall the sweep picture is drawn, in knob cells.
 ///
 /// Three cells tall is what makes this section's two columns fill the row rather than being
 /// padded out to it: the picture and the shape knobs under it come to four cells and a gap,

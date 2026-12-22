@@ -6,7 +6,7 @@ Diffusion is a column of the continuum's own table (ADR-0028) and not a second s
 
 ## The mathematics
 
-### Cross-feed, and where the stability comes from
+### Cross-feed
 
 Two lines written from each other through a pair of coefficients:
 
@@ -68,7 +68,7 @@ So cross-feed is live only where a tap is not reading the sum, which is spread a
 
 The impulse response begins with `-g` at **zero** delay, so a chain of four passes `g^4` of its input straight through undelayed. With the loop-length correction below, that copy lands a chain-length *ahead* of the repeat, where it is a pre-echo. The network buries it under sixteen lines and a mixing matrix; one delay line has nothing to bury it behind, which is why a delay's diffusion ceiling is a third of the network's.
 
-### The loop-length correction, and where it is taken
+### The loop-length correction
 
 A stable allpass of order `M` has mean group delay `M`, so four in a feedback path lengthen the loop by their summed lengths. The network corrects only its *decay* for that, nobody reading a line length off an FDN; a delay states its time in dotted eighths and has to correct the *timing*.
 

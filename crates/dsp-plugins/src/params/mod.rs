@@ -6,10 +6,10 @@
 //! | `late` | the network, its tail, and what reaches it |
 //! | `dynamics` | the gate, the expander and the limiter |
 //! | `output` | the blend, the channel menu, the post filters and the output level |
-//! | `output_mode` | Insert or Send, and what Insert had before Send |
+//! | `output_mode` | Insert or Send and what Insert had before Send |
 //! | `taps` | a tap engine: a line, its four-tap grid, its medium and its sweep |
 //! | `tremolo` | a tremolo's cycle: its rate, depth, offsets and shape |
-//! | `feeds` | what the pitch voices and the tremolo are fed, and what they feed |
+//! | `feeds` | what the pitch voices and the tremolo are fed and what they feed |
 //! | `micropitch` | a micropitch's voices and the wobble they share |
 //! | `lab` | the whole set, as the Lab registers it |
 //! | `smoothing` | how fast a control is allowed to move |

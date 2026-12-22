@@ -153,7 +153,7 @@ impl Compressor {
         self.recompute_ballistics();
     }
 
-    /// How far the release time sweeps, and how fast.
+    /// How far and how fast the release time sweeps.
     ///
     /// Depth is a share of [`FLUTTER_OCTAVES`] rather than a time, so the same setting is
     /// the same gesture at every release. Zero is off, and off is the ordinary

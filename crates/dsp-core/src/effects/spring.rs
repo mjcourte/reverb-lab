@@ -34,7 +34,7 @@ const BANDWIDTH_ABOVE_FC: f32 = 1.35;
 /// [`Dispersion::new`] rather than marking where the curve stops improving.
 pub const MAX_SECTIONS: usize = 128;
 
-/// Where the cascade's group delay peaks, and how hard.
+/// Where and how hard the cascade's group delay peaks.
 ///
 /// Two numbers because the main chirp has two degrees of freedom. The section count is
 /// the third and is passed separately, because it is also the cost.

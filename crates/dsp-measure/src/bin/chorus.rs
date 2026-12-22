@@ -170,7 +170,7 @@ fn voices(ir: &[f32], ms: f32) -> (usize, f32, f32) {
     (count, first, last)
 }
 
-/// How wide the carrier has become, in cents, and how much energy left its neighbourhood.
+/// How wide the carrier has become in cents and how much energy left its neighbourhood.
 fn spread(tone: &[f32]) -> (f32, f32) {
     let start = tone.len().saturating_sub(WINDOW);
     let mut buf: Vec<f32> = tone[start..].to_vec();

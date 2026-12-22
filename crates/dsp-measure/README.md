@@ -4,7 +4,7 @@ Impulse-response capture and analysis: take the response, integrate it, and chec
 
 This is a tool, not a library anything ships. It depends on `dsp-core` and on nothing in the plugin, which is what lets it drive the instrument the way a host would rather than the way the editor does.
 
-## The default run, and what it prints
+## The default run
 
 ```powershell
 cargo run --release -p dsp-measure -- --t60 2.0 --damping 6000

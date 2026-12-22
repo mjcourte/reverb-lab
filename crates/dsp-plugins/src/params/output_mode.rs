@@ -1,4 +1,4 @@
-//! Whether the plugin sits on a send or in the track, and what Insert had before Send.
+//! Whether the plugin sits on a send or in the track and what Insert had before Send.
 //!
 //! A mode on the controls that decide how much dry gets through, not a second signal path:
 //! Send writes them once, and while it holds a preset leaves them alone. The knobs stay
