@@ -97,6 +97,26 @@ The Lo-Fi Digital preset had an audible whistle in the quiet part of its tail, r
 
 With the matching 4th-order reconstruction filter after the hold, the image drops 20.6 dB and lands in the band where quantisation noise legitimately lives, now 70 to 77 dB down. `--bin lofi` is the measurement.
 
+
+### A fractional hold is a line between latches, not a step
+
+The Digital medium hissed at most of its amounts, reported from playing at about a third of the way up. It made no noise of its own: nothing with nothing played, and nothing left once a tail had died. It was in the signal, and it was gone at 50 %, where the hold factor `4^amount` is exactly 2.
+
+At a factor that is not a whole number the step's images, at every multiple of `fs / factor`, fold back past the output's own Nyquist into the audible band, and some land below the reconstruction filter's corner where nothing removes them. At 1.62 the second image folds to 0.235 of the sample rate, about 11 kHz, under a corner at 14.8. At a whole factor the images fold onto one another above the corner, which is why 2 and 4 were always clean and why the whistle work above, measured at 2, 3.03 and 4, never saw this.
+
+A line between the last two latches weights the same images by sinc squared, which nulls at the image centres, so a note's sidebands there all but vanish. Each latch is also read at its own instant rather than on the sample after it. `--bin hiss`, a 440 Hz note held at -12 dBFS through 35 % feedback, broadband above 4 kHz against the output:
+
+```text
+  amount   factor   step      line
+    20 %    1.32    -43.6 dB  -84.7 dB
+    35 %    1.62    -47.9 dB  -91.7 dB
+    50 %    2.00    -99.1 dB  -99.1 dB
+    70 %    2.64    -47.4 dB  -79.9 dB
+```
+
+`--bin lofi` agrees on the quiet part of a tail: 17 to 39 dB less above 4 kHz at the fractional amounts, unchanged at a factor of 4. What is left at the low levels is the word length, which is meant to be there.
+
+The cost is a reduced sample of delay inside the loop, a fraction of a millisecond, and the line's own droop on top of the step's. The tables in `--bin character` that find what a block adds by subtracting a clean run count both, so Digital's figures there moved without anything having been added: its noise by source, the companding control and its hysteresis area.
 ### Character is a flavour and an amount, not one axis
 
 The project opened by asking whether analog, tape and digital delay could be points on one continuous axis, the way density is one axis over six structural settings. **They cannot.** It is one discrete choice of flavour plus one continuous amount, clean at zero for all of them.
