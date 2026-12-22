@@ -103,7 +103,7 @@ pub fn panel(
         });
 
         section_row(ui, "spring-top", |row| {
-            // The tank, which is one physical property and nothing else.
+            // The tank, which is one physical property.
             row.section("Tank", |ui| {
                 knobs(ui, |ui| {
                     knob(ui, "Size", &p.size, setter);

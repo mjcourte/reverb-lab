@@ -39,7 +39,7 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
         }
         "Ring Shape" => {
             "The carrier's waveform, from triangle through sine to square. A sine puts \
-             energy at the sum and the difference and nowhere else, which is two new \
+             energy only at the sum and the difference, which is two new \
              partials for every one that went in; anything else gives the carrier \
              harmonics of its own and each of those brings a pair with it, so the result \
              is a cluster. It is also the control that decides whether the top of the \

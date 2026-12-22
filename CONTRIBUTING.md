@@ -162,7 +162,7 @@ Commit messages are prose, present tense, stating what is now true, with the iss
 The input chain no longer steps as diffusion leaves zero (#77)
 ```
 
-The bare form is right here and nowhere else: a commit belongs to the repository it lands in, so GitHub resolves `#77` against that repository. An issue or pull request body is read from elsewhere and writes the reference in full.
+The bare form is right only here: a commit belongs to the repository it lands in, so GitHub resolves `#77` against that repository. An issue or pull request body is read from elsewhere and writes the reference in full.
 
 The subject stands on its own, in one clause, under 72 characters. A pull request inherits it and GitHub truncates it, so two statements joined by `and` or `, so` arrive as half a sentence that finishes in the body. The second statement goes in the body, or it is a second commit.
 

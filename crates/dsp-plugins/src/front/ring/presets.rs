@@ -75,7 +75,7 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         name: "Slow Tremolo",
         note: "The bottom of the axis: a carrier far below hearing, offset so it never \
-               reaches zero, which is a level that breathes and nothing else",
+               reaches zero, which is only a level that breathes",
         carrier_hz: 3.2,
         depth: 0.35,
         stereo: 0.0,

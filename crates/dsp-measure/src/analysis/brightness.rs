@@ -25,8 +25,8 @@ pub fn post_lowpass(signal: &[f32], sr: f32, hz: f32) -> Vec<f32> {
 /// Share of tail energy above 1 kHz: how bright a tail is, between 0 and 1.
 ///
 /// Not a spectral centroid, though it was called one while it lived in the `throb` bin.
-/// It is one subtraction and two sums, which is enough to say whether two tails are
-/// equally dark, and that is all it is ever asked.
+/// It is one subtraction and two sums, which is enough for the one thing it is ever asked:
+/// whether two tails are equally dark.
 ///
 /// The regions check needs it because brightness became an axis of the space
 /// (`dsp-core/src/controls/README.md`).

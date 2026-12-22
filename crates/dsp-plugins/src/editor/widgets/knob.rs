@@ -868,7 +868,7 @@ fn entry_id(scope: egui::Id, name: &str) -> egui::Id {
 /// The knob's value, as a label that becomes a text field when clicked.
 ///
 /// Separate from `knob` because the entry state machine is the whole of it: the buffer has
-/// to survive between frames, be addressed by this widget and no other, and be abandoned on
+/// to survive between frames, be addressed only by this widget, and be abandoned on
 /// Escape without writing anything.
 fn knob_value<P: DialParam>(
     ui: &mut egui::Ui,

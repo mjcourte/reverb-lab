@@ -140,7 +140,7 @@ The axis is continuous and the panel is one knob, with both boundaries falling o
 
 So there are two blocks over one `Lfo`, and the duplication is the carrier's offset arithmetic, which is one line. `a_blend_against_the_dry_is_this_control_again` makes the Mix arithmetic checkable and `the_panel_offers_no_blend_because_depth_is_the_blend` is what stops the knob reappearing.
 
-**Nothing band-limits the product, and that is measured rather than assumed.** A sine carrier cannot fold at any setting offered: the highest partial it can make is the carrier's ceiling above the input, which does not reach Nyquist at 48 kHz. Every other point on the shape axis gives the carrier harmonics of its own, and those do fold. At the square end with a carrier near its ceiling the folded energy reaches about 22 dB below the input tone, which is plainly audible. It is left in rather than oversampled away on three grounds: the sine end is provably clean, the folding is the carrier's harmonics and not the product, and the player hears the result of a knob they are holding. **This is the part of the record most likely to be superseded**; if oversampling is added it should be for the shape axis at a high carrier and nothing else, and the figures to beat are in `--bin sidebands`.
+**Nothing band-limits the product, and that is measured rather than assumed.** A sine carrier cannot fold at any setting offered: the highest partial it can make is the carrier's ceiling above the input, which does not reach Nyquist at 48 kHz. Every other point on the shape axis gives the carrier harmonics of its own, and those do fold. At the square end with a carrier near its ceiling the folded energy reaches about 22 dB below the input tone, which is plainly audible. It is left in rather than oversampled away on three grounds: the sine end is provably clean, the folding is the carrier's harmonics and not the product, and the player hears the result of a knob they are holding. **This is the part of the record most likely to be superseded**; if oversampling is added it should be only for the shape axis at a high carrier, and the figures to beat are in `--bin sidebands`.
 
 Three consequences are worth knowing. Tempo sync reaches one of the three regions, the fastest division a host offers being near the bottom of hearing, which `a_synced_carrier_cannot_reach_the_clangorous_end` holds. The shape axis is a timbre control at audio rate and an aliasing control at the same time, and nothing on the panel separates them. And half a turn of carrier phase cancels on a mono sum exactly, the two sides' gains being reflections of each other about the dry; the range reaches it deliberately, and `half_a_turn_of_carrier_phase_cancels_in_mono` is where the cost is written down.
 
@@ -189,7 +189,7 @@ Section count is the length and the cost; the coefficient is the shape.
 
 `Resynth` sounds each partial a caller hands it at a few intervals, one voice a partial, keyed by the identity the caller follows it by. It takes plain figures and not a `Partial`, because the follower is in `dynamics/` and this tier knows only the primitives; whatever owns both does the handing over.
 
-From `--bin resynth`, a source through the resonance detector at its defaults, the follower and the voices, nothing else:
+From `--bin resynth`, a source through the resonance detector at its defaults, the follower and the voices:
 
 | | |
 | --- | --- |

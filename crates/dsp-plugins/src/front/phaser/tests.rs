@@ -58,7 +58,7 @@ fn every_notch_count_the_panel_offers_is_a_stage_count_the_cascade_keeps() {
     assert_eq!(p.notches.default_plain_value(), 2);
 }
 
-/// Zero depth is the input and nothing else, which is what lets the cascade sit in a
+/// Zero depth is the input unchanged, which is what lets the cascade sit in a
 /// chain without being in the way.
 #[test]
 fn the_cascade_has_an_off_and_it_is_the_range_reaching_zero() {

@@ -16,8 +16,8 @@
 //! **The ballistics are here and not in the widget**, because the audio thread is the one
 //! that knows how much time has passed. A panel falls at its frame rate, which is whatever
 //! the host and the display between them decide, and a meter that emptied faster on a
-//! 144 Hz screen than on a 60 Hz one would be reporting the screen. The widget draws the
-//! number it is handed and nothing else.
+//! 144 Hz screen than on a 60 Hz one would be reporting the screen. The widget draws only
+//! the number it is handed.
 //!
 //! **Rise is instant and fall is slow**, which is what a meter is for: a peak that lasted
 //! one block is a peak that happened, and a needle that averaged it away would be hiding
@@ -342,7 +342,7 @@ impl Meters {
     }
 
     /// How far the level leaving sits from the level arriving, in decibels, or NaN while
-    /// nothing has been measured. Written by [`Balance`] and by nothing else.
+    /// nothing has been measured. Written only by [`Balance`].
     pub fn balance_db(&self) -> f32 {
         f32::from_bits(self.balance_db.load(Ordering::Relaxed))
     }

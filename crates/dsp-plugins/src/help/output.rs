@@ -9,8 +9,8 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
     Some(match name {
         "Channel Mode" | "Input" => {
             "Whether the two incoming channels are summed before they enter. Mono is the \
-             usual choice on a mono source, and costs nothing there. It decides what \
-             arrives and nothing else: the image belongs to the pans, the width and the \
+             usual choice on a mono source, and costs nothing there. It decides only \
+             what arrives: the image belongs to the pans, the width and the \
              cross-feed."
         }
         "Mix" => "Dry against wet for the whole plugin, after every stage it has.",

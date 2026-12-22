@@ -71,7 +71,7 @@ pub struct LabApp {
     gui: Option<GuiContext>,
 }
 
-/// The whole panel, as a function of the parameters and nothing else.
+/// The whole panel, as a function of only the parameters.
 ///
 /// Separate from `LabApp::ui` so it can be drawn without a window: `ui` takes a
 /// `baseview::Frame` the layout never uses, and with the frame gone an `egui::Context` and
@@ -609,7 +609,7 @@ fn late_coord(p: &LabParams) -> dsp_core::instrument::regions::Coord {
 /// Beside the region row rather than beside Density, for the reason the row is there: the
 /// position is a function of four controls, and this is the thing that writes it.
 ///
-/// Sets the three axes a region names and nothing else, which is the restraint
+/// Sets only the three axes a region names, which is the restraint
 /// `Region::apply_to` already shows about decay. One of the three reaches outside this
 /// section, the post low-pass is in Output, so the hover text says so, since a
 /// control that silently moves another column's slider is worse than no control.

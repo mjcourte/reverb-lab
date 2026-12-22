@@ -129,7 +129,7 @@ pub struct Resynth {
 }
 
 impl Resynth {
-    /// Sounds each partial at unison and nothing else until told otherwise.
+    /// Sounds each partial only at unison until told otherwise.
     pub fn new(sample_rate: f32) -> Self {
         let mut r = Self {
             sample_rate,

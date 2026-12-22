@@ -240,7 +240,7 @@ where
 
 /// The factory preset list, as a drop-down over a front end's own table.
 ///
-/// Returns the index clicked, and nothing else: applying a preset and deciding whether the
+/// Returns only the index clicked: applying a preset and deciding whether the
 /// patch is still that preset are the caller's, because a table's figures and the rule for
 /// when a name stops being true are what differ between front ends. The Reverb's rule is a
 /// settling check rather than a comparison, which is why that is not in here.

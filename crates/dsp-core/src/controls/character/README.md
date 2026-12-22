@@ -129,7 +129,7 @@ This is the clearest case in the project of a macro being the wrong shape for a 
 
 ### An amplifier is a device on the character axis, not a second control
 
-Two more variants on the existing `Flavour` axis, `Tube` and `SolidState`, and nothing else. No second drive control, no second signal path, no mode switch. `Clean` is not a variant, because every flavour is already clean at amount zero and that is the one point they share.
+Two more variants on the existing `Flavour` axis, `Tube` and `SolidState`. No second drive control, no second signal path, no mode switch. `Clean` is not a variant, because every flavour is already clean at amount zero and that is the one point they share.
 
 An amplifier is a medium in exactly the sense the other three are: a thing the signal passes through that has blocks the others do not, and one axis of how hard it is being worked. A second Drive control would be a second thing to automate, a second thing for every preset to carry and a second place in the chain to maintain, and ADR-0029 wants a structural obstruction before any of that. What makes the two amplifiers different in measurable terms is in the mathematics above.
 

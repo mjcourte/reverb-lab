@@ -1,4 +1,4 @@
-//! The Phaser: an allpass cascade and nothing else.
+//! The Phaser: only an allpass cascade.
 //!
 //! | file | what |
 //! | --- | --- |

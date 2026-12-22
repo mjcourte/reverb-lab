@@ -6,7 +6,7 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **The idea.** A comb is periodic in frequency, so autocorrelate the log spectrum and take the largest peak.
 
-**Why it is closed, and it was wrong twice.** Neighbouring bins of any spectrum correlate, so the autocorrelation falls away monotonically from lag zero and its maximum is whatever lag the search starts at. Detrending with a moving average moved the figure without fixing it. Both versions read the Flange preset, a 3 ms delay whose comb is 333 Hz, as a period of tens of milliseconds, which was the search floor and nothing else.
+**Why it is closed, and it was wrong twice.** Neighbouring bins of any spectrum correlate, so the autocorrelation falls away monotonically from lag zero and its maximum is whatever lag the search starts at. Detrending with a moving average moved the figure without fixing it. Both versions read the Flange preset, a 3 ms delay whose comb is 333 Hz, as a period of tens of milliseconds, which was the search floor.
 
 **The general lesson.** A statistic with a shoulder at the edge of its own search range reports the edge. A sinusoidal projection has no such shoulder, because a smooth trend is orthogonal to every candidate and so cannot win; `the_instrument_finds_a_comb_it_was_given` is the check that the delay put in comes back out.
 

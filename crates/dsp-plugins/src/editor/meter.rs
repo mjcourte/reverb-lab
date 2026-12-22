@@ -7,8 +7,8 @@
 //!
 //! The cell is a knob's cell exactly: a bar where the dial would be, the scale where the
 //! knob's ends are, the label where the knob's label is. A meter can then stand in a row of
-//! knobs without a layout of its own, and a panel that gains one gains a knob's worth of
-//! width and nothing else. [`meter_pair`] fills the same cell with two narrower bars, for
+//! knobs without a layout of its own, and a panel that gains one gains only a knob's worth
+//! of width. [`meter_pair`] fills the same cell with two narrower bars, for
 //! a device whose two readings are one picture.
 
 use super::metrics::END_SIZE;
@@ -146,8 +146,8 @@ fn cell(
     paint: impl FnOnce(&egui::Ui, egui::Rect),
 ) {
     // A bar is the one thing on these panels that moves without anybody touching it, so
-    // it is also the one thing that has to ask for the next frame: egui redraws on input
-    // and nothing else, and a meter that only moved when the mouse did would read as a
+    // it is also the one thing that has to ask for the next frame: egui redraws only on
+    // input, and a meter that only moved when the mouse did would read as a
     // broken meter rather than as a still one. `repaint` is why the asking goes through
     // the editor's notifier rather than through egui's own delay.
     crate::editor::repaint::ask(ui.ctx());

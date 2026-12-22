@@ -94,8 +94,8 @@ impl SchroederAllpass {
     pub fn process(&mut self, x: f32) -> f32 {
         // A zero-gain allpass is not a no-op, it is a pure delay: with g = 0 the
         // transfer function collapses to z^-M. So this branch returns the delayed
-        // sample, not the input — it skips the arithmetic that g = 0 annihilates and
-        // nothing else, which makes it an optimisation rather than a different filter.
+        // sample, not the input: it only skips the arithmetic that g = 0 annihilates,
+        // which makes it an optimisation rather than a different filter.
         //
         // Returning `x` instead, to save the signal path a delay that smears nothing,
         // makes the whole chain switch between absent and present as the amount leaves

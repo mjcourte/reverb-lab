@@ -175,7 +175,7 @@ fn band_db(signal: &[f32], hz: f32, rate: f32) -> f32 {
 /// The Amount sweep over a synthetic resonance of known depth.
 ///
 /// Run at two depths on purpose. A 24 dB resonance reads far enough past the threshold to
-/// hold the knee wide open, so the cut there is the depth and nothing else; a 12 dB one
+/// hold the knee wide open, so the cut there is only the depth; a 12 dB one
 /// sits inside the knee, which is where the dial's shape is actually visible.
 fn sweep_table(analysis: Analysis, dials: Sensitivity, gain: f32, q: f32) {
     let hz = 1_000.0f32;

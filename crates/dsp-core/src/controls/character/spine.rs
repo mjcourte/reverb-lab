@@ -226,7 +226,7 @@ impl CharacterSpine {
     /// the block: `bbd` is a filter on a register's output, `mod_depth_ms` is a transport
     /// slipping, and `damping_scale` is a loss on the way through. The first two need a
     /// line to be on and are absent from such a chain, so a bucket brigade with no bucket
-    /// brigade in it is the drive and the compander and nothing else, which is why a front
+    /// brigade in it is only the drive and the compander, which is why a front
     /// end here should check its flavours still measure apart (`--bin character`). The
     /// third needs only a filter, and the caller is expected to own one, so it is returned.
     ///

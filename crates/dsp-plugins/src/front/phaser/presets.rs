@@ -101,7 +101,7 @@ impl Preset {
     /// through the host does not necessarily read back inside the same frame, and a
     /// snapshot would capture the values on their way out and clear the name at once.
     ///
-    /// The tolerance covers the round trip through normalisation and nothing else. Every
+    /// The tolerance covers only the round trip through normalisation. Every
     /// control's own smallest useful step is orders of magnitude larger, so no edit a user
     /// can make lands inside it.
     pub fn still_applies(&self, p: &PhaserParams) -> bool {
@@ -187,7 +187,7 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         name: "Script Phase",
-        note: "Two notches and nothing else: no resonance, no stereo, one knob's worth of \
+        note: "Two notches: no resonance, no stereo, one knob's worth of \
                effect. Sits under a part instead of on top of it.",
         notches: 2,
         rate_hz: 0.5,

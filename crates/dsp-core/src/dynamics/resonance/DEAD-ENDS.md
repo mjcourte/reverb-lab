@@ -40,7 +40,7 @@ The general lesson is the one this folder keeps meeting. A setting whose unit is
 
 ### Narrowing the analysis span to work on a trouble band
 
-**The idea.** A player who only wants to tame low mud should build the bank over 40 to 300 Hz and pay for nothing else.
+**The idea.** A player who only wants to tame low mud should pay only for a bank over 40 to 300 Hz.
 
 **Why it is closed as the *only* way to do it.** The span is still a setting and still does this, but it is the wrong handle for the job, because a bin is judged against its neighbours and narrowing the span takes those neighbours away. The weakest judgement in the band then sits at exactly the frequency the band was narrowed to, which is the frequency the player cared about. `Sensitivity::focus_hz` restricts the verdict instead, costs nothing, and leaves every bin judged against the whole spectrum.
 

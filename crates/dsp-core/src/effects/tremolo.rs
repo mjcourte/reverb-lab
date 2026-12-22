@@ -270,7 +270,7 @@ impl Tremolo {
 ///
 /// One type for every caller, so what a setting means is one fact: the Tremolo plugin
 /// resolves its controls to this and the engine's insert is given one, and both reach
-/// the component through [`TremoloSetting::apply_to`] and nowhere else.
+/// the component only through [`TremoloSetting::apply_to`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TremoloSetting {
     pub rate_hz: f32,

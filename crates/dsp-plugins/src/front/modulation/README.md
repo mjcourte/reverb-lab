@@ -94,7 +94,7 @@ Sync goes the other way and every preset turns it off. A chorus and a flange are
 
 Five tests hold the table: every value inside its own control's range (a figure outside it is not an error, it is a silent clamp), no two drawing the same sweep, no two sharing a name, every control either written by a preset or declared exempt (`param_map` walked and the code asked what `apply` touched, with Out Gain and Sweep Div the exemptions), and nothing on Clean leaving Character turned up behind a greyed knob.
 
-Only that last direction, though. A flavour carries a `mapping` as well as a `spine`, so Chorus takes Dig for how it scales the sweep and wants none of its grit; the tremolo, where a medium is the amplifier and nothing else, can fairly require the converse and this cannot.
+Only that last direction, though. A flavour carries a `mapping` as well as a `spine`, so Chorus takes Dig for how it scales the sweep and wants none of its grit; the tremolo, where a medium is only the amplifier, can fairly require the converse and this cannot.
 
 Closed ideas, and the measurements that closed them, are in `../DEAD-ENDS.md`.
 
