@@ -190,7 +190,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and the
     /// reason it is longer here than on any other panel.
-    const UNDEMONSTRATED: [&str; 12] = [
+    const UNDEMONSTRATED: [&str; 24] = [
         "Trem Sync",
         "Trem Div",
         "Delay Offset",
@@ -203,6 +203,18 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
         "Spread Mod Skew",
         "Spread Mod Bias",
         "Spread Mod Jitter",
+        "Lengthen",
+        "Lengthen Feedback",
+        "Lengthen Interval",
+        "Late Voice 1",
+        "Late Voice 1 Level",
+        "Late Voice 2",
+        "Late Voice 2 Level",
+        "Late Voice 3",
+        "Late Voice 3 Level",
+        "Late Voice 4",
+        "Late Voice 4 Level",
+        "Late Voice Shape",
     ];
 
     let p = LabParams::default();

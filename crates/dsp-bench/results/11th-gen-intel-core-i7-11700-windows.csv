@@ -22,19 +22,22 @@ denormal/settle,590.00,566.55,614.86,2026-12-22,c3239ea
 denormal/spring,1536.39,1508.41,1566.39,2026-12-22,c3239ea
 denormal/tremolo,4.49,4.34,4.67,2026-12-22,c3239ea
 denormal/voicing,2168.83,2070.74,2271.19,2026-12-22,c3239ea
-engine/default,918.77,884.13,951.64,2026-12-22,c3239ea
-engine/delays heard,1150.88,1090.82,1216.78,2026-12-22,c3239ea
-engine/delays unfed,991.56,943.40,1040.65,2026-12-22,c3239ea
-engine/duck on,973.68,925.36,1024.73,2026-12-22,c3239ea
-engine/four taps,1021.35,971.39,1074.94,2026-12-22,c3239ea
-engine/gate on,981.09,930.13,1028.20,2026-12-22,c3239ea
-engine/lines 4,203.39,199.90,207.52,2026-12-22,c3239ea
-engine/lines 8,390.19,378.92,406.35,2026-12-22,c3239ea
-engine/modulation off,872.03,834.19,913.60,2026-12-22,c3239ea
-engine/settings only/512,46.99,45.86,48.57,2026-12-22,c3239ea
-engine/settings only/64,388.40,373.98,407.04,2026-12-22,c3239ea
-engine/tank on,1004.00,938.39,1082.11,2026-12-22,c3239ea
-engine/wet filters on,1059.16,1036.70,1082.58,2026-12-22,c3239ea
+engine/default,886.44,869.89,908.42,2026-12-22,5c53c8b-dirty
+engine/delays heard,833.46,825.44,843.03,2026-12-22,5c53c8b-dirty
+engine/delays unfed,838.52,818.59,862.58,2026-12-22,5c53c8b-dirty
+engine/duck on,890.56,860.40,926.21,2026-12-22,5c53c8b-dirty
+engine/four taps,839.31,823.05,862.53,2026-12-22,5c53c8b-dirty
+engine/gate on,859.81,833.96,890.32,2026-12-22,5c53c8b-dirty
+engine/late voices,1599.45,1583.63,1621.60,2026-12-22,5c53c8b-dirty
+engine/lengthened,1656.95,1632.77,1695.93,2026-12-22,5c53c8b-dirty
+"engine/lengthened, fed back",1655.29,1630.34,1686.00,2026-12-22,5c53c8b-dirty
+engine/lines 4,210.79,208.69,213.36,2026-12-22,5c53c8b-dirty
+engine/lines 8,404.73,401.91,408.85,2026-12-22,5c53c8b-dirty
+engine/modulation off,779.78,768.12,795.29,2026-12-22,5c53c8b-dirty
+engine/settings only/512,43.58,42.73,44.38,2026-12-22,5c53c8b-dirty
+engine/settings only/64,340.42,336.12,346.06,2026-12-22,5c53c8b-dirty
+engine/tank on,869.60,852.01,892.22,2026-12-22,5c53c8b-dirty
+engine/wet filters on,829.19,820.14,841.66,2026-12-22,5c53c8b-dirty
 fdn/lengthen/0,678.58,659.56,700.94,2026-12-22,c3239ea
 fdn/lengthen/1,789.95,774.51,813.73,2026-12-22,c3239ea
 fdn/lengthen/4,1063.52,1045.03,1088.11,2026-12-22,c3239ea
@@ -62,12 +65,13 @@ resonance/span/40..300 (20 bins),90.60,85.10,95.16,2026-12-22,c3239ea
 "resonance/suppress/every bell live, 2k..8k",555.87,545.00,568.50,2026-12-22,c3239ea
 "resonance/suppress/every bell live, 40..16k",626.11,618.05,637.22,2026-12-22,c3239ea
 "resonance/suppress/resting, nothing found",547.81,532.61,569.97,2026-12-22,c3239ea
-"resynth/32 voices, 4 intervals",178.59,175.13,182.25,2026-12-22,c3239ea
-"resynth/32 voices, 4 intervals, from the image",341.01,336.47,346.13,2026-12-22,c3239ea
-"resynth/32 voices, 4 intervals, two sides",250.52,247.76,252.98,2026-12-22,c3239ea
-"resynth/32 voices, one interval, from the image",216.45,215.38,217.68,2026-12-22,c3239ea
-"resynth/32 voices, unison",120.31,119.23,121.76,2026-12-22,c3239ea
-"resynth/8 voices, unison",29.17,29.00,29.40,2026-12-22,c3239ea
+"resynth/32 voices, 4 intervals",174.03,171.33,176.79,2026-12-22,5c53c8b-dirty
+"resynth/32 voices, 4 intervals, from the image",341.65,337.58,346.74,2026-12-22,5c53c8b-dirty
+"resynth/32 voices, 4 intervals, square",593.64,584.78,603.27,2026-12-22,5c53c8b-dirty
+"resynth/32 voices, 4 intervals, two sides",249.84,245.59,255.18,2026-12-22,5c53c8b-dirty
+"resynth/32 voices, one interval, from the image",211.61,209.42,214.25,2026-12-22,5c53c8b-dirty
+"resynth/32 voices, unison",117.21,116.26,118.32,2026-12-22,5c53c8b-dirty
+"resynth/8 voices, unison",29.31,29.08,29.60,2026-12-22,5c53c8b-dirty
 silence/cascade,1195.16,1170.70,1222.22,2026-12-22,c3239ea
 silence/character,19.70,19.30,20.22,2026-12-22,c3239ea
 silence/delay,69.10,68.28,69.91,2026-12-22,c3239ea

@@ -11,6 +11,7 @@
 //! | `tremolo` | a tremolo's cycle: its rate, depth, offsets and shape |
 //! | `feeds` | what the pitch voices and the tremolo are fed and what they feed |
 //! | `micropitch` | a micropitch's voices and the wobble they share |
+//! | `partials` | the loop that lengthens a tail and feeds voices of it back, and voices at intervals of what a network is fed |
 //! | `lab` | the whole set, as the Lab registers it |
 //! | `smoothing` | how fast a control is allowed to move |
 //!
@@ -29,6 +30,7 @@ mod late;
 pub(crate) mod micropitch;
 mod output;
 mod output_mode;
+mod partials;
 mod smoothing;
 pub(crate) mod taps;
 #[cfg(test)]
@@ -47,6 +49,8 @@ pub(crate) use micropitch::pitch_setting;
 pub use micropitch::MicropitchGroup;
 pub use output::OutputGroup;
 pub use output_mode::OutputMode;
+pub(crate) use partials::{feedback_param, interval_level_param, interval_param, length_param};
+pub use partials::{FeedInterval, LateVoicesGroup, LengthenGroup, VoiceRow, MAX_FEEDBACK, REACH};
 pub use taps::{TapCross, TapEngine, TapMedium, TapRefs, TapSweep};
 pub(crate) use tremolo::tremolo_setting;
 pub use tremolo::TremoloGroup;

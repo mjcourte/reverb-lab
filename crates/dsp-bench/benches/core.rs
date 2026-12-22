@@ -8,9 +8,9 @@ use dsp_core::controls::delay::DelaySetting;
 use dsp_core::instrument::engine::BUTTERWORTH_Q;
 use dsp_core::{
     erb_hz, Analysis, Biquad, DelayPair, DenormalGuard, DensitySpine, DuckSettings, Dynamics,
-    Engine, Fdn, Gate, GateSettings, Levels, Limiter, Loudness, Partials, Resonance,
-    ResonanceDetector, Resynth, Sensitivity, Settings, StereoDelay, StereoProcessor, Suppressor,
-    TankAmps, Tap, Voiced, MAX_BELLS, MAX_TAPS, MAX_VOICES,
+    Engine, Fdn, Gate, GateSettings, LengthenSetting, Levels, Limiter, Loudness, Partials,
+    Resonance, ResonanceDetector, Resynth, Sensitivity, Settings, StereoDelay, StereoProcessor,
+    Suppressor, TankAmps, Tap, Voiced, VoicesSetting, MAX_BELLS, MAX_TAPS, MAX_VOICES,
 };
 use std::hint::black_box;
 
@@ -306,6 +306,39 @@ fn engine(c: &mut Criterion) {
             "tank on",
             Settings {
                 tank_drive: 0.5,
+                ..base
+            },
+        ),
+        // The Lab's Late controls, which cut the network into strides and run a detector
+        // each: lengthened alone, then fed back as well, then the voices into it.
+        (
+            "lengthened",
+            Settings {
+                lengthen: LengthenSetting {
+                    factor: 3.0,
+                    ..base.lengthen
+                },
+                ..base
+            },
+        ),
+        (
+            "lengthened, fed back",
+            Settings {
+                lengthen: LengthenSetting {
+                    factor: 3.0,
+                    feedback: 0.5,
+                    ..base.lengthen
+                },
+                ..base
+            },
+        ),
+        (
+            "late voices",
+            Settings {
+                voices: VoicesSetting {
+                    intervals: [(12.0, 0.5), (19.0, 0.3), (0.0, 0.0), (-12.0, 0.3)],
+                    ..base.voices
+                },
                 ..base
             },
         ),
@@ -647,6 +680,23 @@ fn resynth(c: &mut Criterion) {
             },
         );
     }
+    // A square on every voice, which runs each oscillator's odd harmonics up to the
+    // fifteenth through one recurrence where a sine reads its rotation.
+    row(
+        &mut group,
+        "32 voices, 4 intervals, square",
+        BLOCK,
+        Signal::Noise,
+        move || {
+            let mut v = Voicing::new(all, &octaves, Sides::One);
+            v.resynth.set_shape(1.0);
+            v
+        },
+        |v, l, r| {
+            v.step(l, r);
+            black_box(&v.out);
+        },
+    );
     group.finish();
 }
 

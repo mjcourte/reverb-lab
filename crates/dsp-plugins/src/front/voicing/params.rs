@@ -8,16 +8,14 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::{
-    network_damping_param, network_decay_param, output_gain_param, OutputMode, GAIN_SMOOTH_MS,
+    interval_level_param, interval_param, network_damping_param, network_decay_param,
+    output_gain_param, wave_shape, OutputMode, GAIN_SMOOTH_MS,
 };
 use crate::units::InputMode;
 use dsp_core::MAX_INTERVALS;
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use std::sync::Arc;
-
-/// How far an interval reaches either way, in semitones: two octaves.
-pub const REACH: f32 = 24.0;
 
 #[derive(Params)]
 pub struct VoicingParams {
@@ -37,6 +35,11 @@ pub struct VoicingParams {
     /// Delay, this is a choice about what is added and not about what was already there.
     #[id = "input"]
     pub input: EnumParam<InputMode>,
+
+    /// Every voice's waveform, on the LFO's axis: triangle, sine and square, band-limited
+    /// so a voice near the top folds nothing back (`dsp_core::Resynth`).
+    #[id = "vcshape"]
+    pub shape: FloatParam,
 
     /// The network the voices are heard through, and only through: a sine played dry is a
     /// test tone over the source, and through a tail it is part of the room. Decay and
@@ -90,28 +93,8 @@ pub struct IntervalParams {
 impl IntervalParams {
     fn new(n: usize, semitones: f32, level: f32, pan: f32) -> Self {
         Self {
-            semitones: FloatParam::new(
-                format!("Interval {n}"),
-                semitones,
-                FloatRange::Linear {
-                    min: -REACH,
-                    max: REACH,
-                },
-            )
-            .with_step_size(1.0)
-            .with_unit(" st")
-            .with_value_to_string(Arc::new(|v| format!("{v:+.0}")))
-            .with_string_to_value(Arc::new(|text| {
-                text.trim().trim_end_matches("st").trim().parse().ok()
-            })),
-            level: FloatParam::new(
-                format!("Interval {n} Level"),
-                level,
-                FloatRange::Linear { min: 0.0, max: 1.0 },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(0))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            semitones: interval_param(format!("Interval {n}"), semitones),
+            level: interval_level_param(format!("Interval {n} Level"), level),
             pan: FloatParam::new(
                 format!("Interval {n} Pan"),
                 pan,
@@ -144,6 +127,7 @@ impl Default for VoicingParams {
             third: IntervalParams::new(3, 0.0, 0.0, 0.0),
             fourth: IntervalParams::new(4, -12.0, 0.0, 0.0),
             input: EnumParam::new("Input", InputMode::Mono),
+            shape: wave_shape("Voice Shape"),
             decay: network_decay_param(),
             damping: network_damping_param(),
 

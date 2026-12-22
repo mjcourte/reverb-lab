@@ -1,6 +1,6 @@
 # controls
 
-The control macros: one axis each, driving several settings through staged knees. `density.rs` walks the network from a delay to a wash, `tone.rs` sets the decay's colour, `character/` carries a flavour and an amount with its own README beside it, and `delay.rs` is the same idea applied to the stereo delay rather than the network.
+The control macros: one axis each, driving several settings through staged knees. `density.rs` walks the network from a delay to a wash, `tone.rs` sets the decay's colour, `character/` carries a flavour and an amount with its own README beside it, and `delay.rs` is the same idea applied to the stereo delay rather than the network. `tail_loop.rs` and `voices.rs` are loops rather than knobs: the Cascade's and the Voicing's per-stride glue between a detector, the partials it follows and the voices sounding them, which each plugin and the engine's Late stage play through one copy.
 
 This is the only tier allowed to reach sideways into several components at once, which is the whole point of it. There is deliberately no `Macro` trait: what they share is testing, and that lives in the test-only `checks` module.
 

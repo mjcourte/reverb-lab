@@ -25,6 +25,12 @@
 //! in and a recovery stage on the way out, so the reverb path is `predelay ─► driver ─►
 //! FDN ─► recovery ─► × Late Level` (`tank/README.md`).
 //!
+//! Two controls of the network's live inside the stage rather than beside it: a loop that
+//! lengthens what the tail holds and feeds voices of it back, and voices at intervals of
+//! what the network is fed, played in after the driver. Both are heard only as reverb.
+//! While either is engaged the network runs in strides, so its judgements fall on the same
+//! samples at any block size (`README.md`).
+//!
 //! Series and parallel are positions on the feeds rather than a routing mode (ADR-0029).
 //! `the_feeds_place_the_halves_in_series_or_parallel` holds those positions, and
 //! `every_cell_carries_its_source_to_its_destination` holds the triangle.
@@ -43,7 +49,8 @@ use crate::dynamics::follower::Dynamics;
 use crate::dynamics::limiter::Limiter;
 use crate::instrument::tank::TankAmps;
 use crate::{
-    Biquad, DelayLine, DelayPair, Fdn, Gate, Micropitch, StereoDelay, StereoProcessor, Tremolo,
+    Biquad, DelayLine, DelayPair, Fdn, Gate, Micropitch, PartialVoices, StereoDelay,
+    StereoProcessor, TailLoop, Tremolo, VOICE_STRIDE,
 };
 
 /// Lowest frequency the post high-pass can be set to, and the value at which it is off.
@@ -419,6 +426,16 @@ pub struct Engine {
     early: DelayPair,
     predelay: [DelayLine; 2],
     late: Fdn,
+    /// The network's tail, listened to and handed back as bells and voices.
+    tail_loop: TailLoop,
+    /// Voices at intervals of what the network is fed.
+    late_voices: PartialVoices,
+    /// Where the network is in its stride, counted whether or not anything strides, so a
+    /// loop engaged mid-stream judges on the same samples it would have from the start.
+    late_pos: usize,
+    /// Whether each ran last block, so one engaged afresh starts from nothing.
+    loop_ran: bool,
+    voices_ran: bool,
     /// The driver and recovery stages the network sits between (`README.md`).
     tank: TankAmps,
     /// Last in the chain, so it can pulse anything the others make.
@@ -446,6 +463,8 @@ pub struct Engine {
     wet: [Vec<f32>; 2],
     /// The voices' output, read only while `pitch_idle` says they are sounding.
     pit: [Vec<f32>; 2],
+    /// The late voices, one side, which is both sides: they start centred.
+    lvo: Vec<f32>,
     /// The tremolo's input, then its output in place.
     tre: [Vec<f32>; 2],
     /// Samples since each insert was last fed. Past its drain an insert is stepped over.
@@ -480,6 +499,11 @@ impl Engine {
                 DelayLine::new(predelay_samples),
             ],
             late: Fdn::new(sample_rate),
+            tail_loop: TailLoop::new(sample_rate),
+            late_voices: PartialVoices::new(sample_rate),
+            late_pos: 0,
+            loop_ran: false,
+            voices_ran: false,
             tank: TankAmps::new(sample_rate),
             tremolo: Tremolo::new(sample_rate),
             gate: Gate::new(sample_rate),
@@ -497,6 +521,7 @@ impl Engine {
             send: buffer(),
             wet: buffer(),
             pit: buffer(),
+            lvo: vec![0.0; max_block],
             tre: buffer(),
             pitch_idle: usize::MAX,
             trem_idle: usize::MAX,
@@ -532,6 +557,13 @@ impl Engine {
         self.trem_idle = usize::MAX;
         self.early_fed = false;
         self.late.prepare(sample_rate, max_block);
+        self.tail_loop.prepare(sample_rate);
+        self.late_voices.prepare(sample_rate);
+        self.late_pos = 0;
+        self.loop_ran = false;
+        self.voices_ran = false;
+        self.lvo.clear();
+        self.lvo.resize(max_block, 0.0);
         self.tank.set_sample_rate(sample_rate);
         self.early.prepare(sample_rate, max_delay_secs, max_block);
         self.gate.prepare(sample_rate);
@@ -621,6 +653,24 @@ impl Engine {
         &mut self.late
     }
 
+    /// The loop around the network: Length and the voices it feeds back.
+    pub fn tail_loop(&self) -> &TailLoop {
+        &self.tail_loop
+    }
+
+    pub fn tail_loop_mut(&mut self) -> &mut TailLoop {
+        &mut self.tail_loop
+    }
+
+    /// The voices played into the network.
+    pub fn late_voices(&self) -> &PartialVoices {
+        &self.late_voices
+    }
+
+    pub fn late_voices_mut(&mut self) -> &mut PartialVoices {
+        &mut self.late_voices
+    }
+
     /// The amplifier stages around the network. The chain drives both from one setting;
     /// the per-stage setters are the bench's (`README.md`).
     pub fn tank(&self) -> &TankAmps {
@@ -698,6 +748,11 @@ impl Engine {
         self.late.reset();
         self.tank.reset();
         self.gate.reset();
+        self.tail_loop.reset();
+        self.late_voices.reset();
+        self.late_pos = 0;
+        self.loop_ran = false;
+        self.voices_ran = false;
         self.dynamics.reset();
         self.limiter.reset();
         for filter in self.post_hp.iter_mut().chain(self.post_lp.iter_mut()) {
@@ -731,6 +786,78 @@ impl Engine {
         self.dry[0][..n].copy_from_slice(&in_l[..n]);
         self.dry[1][..n].copy_from_slice(&in_r[..n]);
         self.run(routing, n, out_l, out_r);
+    }
+
+    /// The network over `send` into `wet`, with its loop and its voices if either is
+    /// engaged.
+    ///
+    /// With both off this is the network over the whole block, as it was before either
+    /// existed. With either on, the block is cut at every stride boundary, counted from the
+    /// engine's start, and each is committed there, so a host's block size cannot move a
+    /// judgement. The voices hear what the driver hands the network and are added after
+    /// it, so a sine reaches the network unclipped.
+    fn run_late(&mut self, n: usize) {
+        let loop_on = self.tail_loop.engaged(&self.late);
+        let voices_on = self.late_voices.engaged();
+        // Whatever either held when it last went quiet is from another time.
+        if loop_on && !self.loop_ran {
+            self.tail_loop.reset();
+        }
+        if voices_on && !self.voices_ran {
+            self.late_voices.reset();
+        }
+        self.loop_ran = loop_on;
+        self.voices_ran = voices_on;
+
+        if !loop_on && !voices_on {
+            let (snd, wet) = (&self.send, &mut self.wet);
+            let (wet_l, wet_r) = wet.split_at_mut(1);
+            self.late.process(
+                &snd[0][..n],
+                &snd[1][..n],
+                &mut wet_l[0][..n],
+                &mut wet_r[0][..n],
+            );
+            self.late_pos = (self.late_pos + n) % VOICE_STRIDE;
+            return;
+        }
+
+        let mut at = 0;
+        while at < n {
+            let m = (VOICE_STRIDE - self.late_pos).min(n - at);
+            let span = at..at + m;
+            let [send_l, send_r] = &mut self.send;
+            let (send_l, send_r) = (&mut send_l[span.clone()], &mut send_r[span.clone()]);
+            if voices_on {
+                self.late_voices.hear(send_l, send_r);
+                let voiced = &mut self.lvo[..m];
+                self.late_voices.play(voiced);
+                for k in 0..m {
+                    send_l[k] += voiced[k];
+                    send_r[k] += voiced[k];
+                }
+            }
+            if loop_on {
+                self.tail_loop.voice(send_l, send_r);
+            }
+            let [wet_l, wet_r] = &mut self.wet;
+            let (wet_l, wet_r) = (&mut wet_l[span.clone()], &mut wet_r[span]);
+            self.late.process(send_l, send_r, wet_l, wet_r);
+            if loop_on {
+                self.tail_loop.listen(wet_l, wet_r);
+            }
+            self.late_pos += m;
+            if self.late_pos == VOICE_STRIDE {
+                self.late_pos = 0;
+                if voices_on {
+                    self.late_voices.commit();
+                }
+                if loop_on {
+                    self.tail_loop.commit(&mut self.late);
+                }
+            }
+            at += m;
+        }
     }
 
     /// The chain itself, from `self.dry` to the output slices.
@@ -880,14 +1007,7 @@ impl Engine {
             }
         }
 
-        let (snd, wet) = (&self.send, &mut self.wet);
-        let (wet_l, wet_r) = wet.split_at_mut(1);
-        self.late.process(
-            &snd[0][..n],
-            &snd[1][..n],
-            &mut wet_l[0][..n],
-            &mut wet_r[0][..n],
-        );
+        self.run_late(n);
 
         // The recovery stage: the first thing out of the network and ahead of Late Level,
         // because the stage reading the pickup feeds the reverb pot and not the reverse.
@@ -1007,7 +1127,7 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::controls::character::ValveKind;
-    use crate::DensitySpine;
+    use crate::{DensitySpine, LengthenSetting, VoicesSetting};
 
     const SR: f32 = 48_000.0;
 
@@ -2131,5 +2251,159 @@ mod tests {
                 "a block of {max_block} left part of the output unwritten"
             );
         }
+    }
+
+    /// The Lab's late stage alone, a plain network with nothing modulated, with the loop and
+    /// the voices as given. Nothing modulated, because the network holds its modulation for
+    /// a call, which is a block boundary of its own the strides would otherwise answer for.
+    fn late_stage(lengthen: LengthenSetting, voices: VoicesSetting) -> crate::Settings {
+        crate::Settings {
+            predelay_ms: 0.0,
+            late_mod_depth: 0.0,
+            matrix_depth: 0.0,
+            dist_depth: 0.0,
+            lengthen,
+            voices,
+            levels: Levels {
+                mix: 1.0,
+                ..crate::Settings::base().levels
+            },
+            ..crate::Settings::base()
+        }
+    }
+
+    /// The test tone for half a second and then its tail, to 1.5 s, a block at a time.
+    fn a_note(settings: &crate::Settings, block: usize) -> Vec<f32> {
+        let mut e = Engine::new(SR, 512, 1.0, 0.2);
+        let routing = settings.apply_to(&mut e);
+        let len = (SR * 1.5) as usize;
+        let on = (SR * 0.5) as usize;
+        let mut input = tone(len);
+        input[on..].fill(0.0);
+        let mut out = Vec::new();
+        let (mut ol, mut or) = (vec![0.0f32; block], vec![0.0f32; block]);
+        for chunk in input.chunks(block) {
+            let n = chunk.len();
+            e.process(&routing, chunk, chunk, &mut ol[..n], &mut or[..n]);
+            out.extend_from_slice(&ol[..n]);
+        }
+        out
+    }
+
+    /// The level of one frequency over a window, in dB.
+    fn level_at(v: &[f32], hz: f32, from_ms: f32, to_ms: f32) -> f32 {
+        let a = (from_ms * 1e-3 * SR) as usize;
+        let b = ((to_ms * 1e-3 * SR) as usize).min(v.len());
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        for (k, x) in v[a..b].iter().enumerate() {
+            let p = std::f64::consts::TAU * f64::from(hz) * k as f64 / f64::from(SR);
+            re += f64::from(*x) * p.cos();
+            im += f64::from(*x) * p.sin();
+        }
+        let amplitude = 2.0 * re.hypot(im) / (b - a) as f64;
+        20.0 * amplitude.max(1e-12).log10() as f32
+    }
+
+    fn worst_gap(a: &[f32], b: &[f32]) -> f32 {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0f32, f32::max)
+    }
+
+    fn an_octave_up() -> VoicesSetting {
+        VoicesSetting {
+            intervals: [(12.0, 1.0), (19.0, 0.0), (0.0, 0.0), (-12.0, 0.0)],
+            shape: 0.0,
+        }
+    }
+
+    /// The loop and the voices judge on the same samples whatever the host's block, so
+    /// with both engaged a 37-sample block plays what a 512 one does, to the sample.
+    #[test]
+    fn the_late_loop_and_voices_fall_on_the_same_samples_at_any_block_size() {
+        let fed = LengthenSetting {
+            feedback: 0.5,
+            semitones: 7.0,
+            ..LengthenSetting::default()
+        };
+        let both = late_stage(fed, an_octave_up());
+        let (big, small) = (a_note(&both, 512), a_note(&both, 37));
+        assert!(big.iter().any(|x| x.abs() > 1e-3), "nothing came out");
+        assert_eq!(
+            worst_gap(&big, &small),
+            0.0,
+            "a 37-sample block moved a judgement"
+        );
+    }
+
+    /// Length's bells are the one part that hears a block boundary: the network glides and
+    /// redesigns them once a call, and a call ends at the host's block as well as at a
+    /// stride. Measured at 6e-4 on a 0.2 tone; bounded here so a change that widens it is
+    /// seen.
+    #[test]
+    fn lengthened_bells_hear_a_block_boundary_only_faintly() {
+        let long = LengthenSetting {
+            factor: 4.0,
+            ..LengthenSetting::default()
+        };
+        let settings = late_stage(long, an_octave_up());
+        let gap = worst_gap(&a_note(&settings, 512), &a_note(&settings, 37));
+        assert!(gap < 1e-3, "a 37-sample block differed by {gap}");
+    }
+
+    /// Length lets a note the tail holds ring on: four times as long puts the tone's own
+    /// partial about 12 dB higher half a second after it stops.
+    #[test]
+    fn length_rings_a_note_on_in_the_late_stage() {
+        let long = LengthenSetting {
+            factor: 4.0,
+            ..LengthenSetting::default()
+        };
+        let off = VoicesSetting::default();
+        let plain = a_note(&late_stage(LengthenSetting::default(), off), 256);
+        let longer = a_note(&late_stage(long, off), 256);
+        let (was, is) = (
+            level_at(&plain, 400.0, 900.0, 1400.0),
+            level_at(&longer, 400.0, 900.0, 1400.0),
+        );
+        assert!(
+            is > was + 6.0,
+            "the tail at 400 Hz went from {was:.1} to {is:.1} dB"
+        );
+    }
+
+    /// A voice row an octave up puts the octave into the tail, where the tone alone has
+    /// next to none.
+    #[test]
+    fn a_late_voice_puts_its_interval_into_the_tail() {
+        let off = LengthenSetting::default();
+        let plain = a_note(&late_stage(off, VoicesSetting::default()), 256);
+        let voiced = a_note(&late_stage(off, an_octave_up()), 256);
+        let (was, is) = (
+            level_at(&plain, 800.0, 200.0, 500.0),
+            level_at(&voiced, 800.0, 200.0, 500.0),
+        );
+        assert!(is > was + 40.0, "800 Hz went from {was:.1} to {is:.1} dB");
+    }
+
+    /// The voices hear only what the network is fed, so with no feed into it there is
+    /// nothing for them to sound, whatever the dry and the delays are doing.
+    #[test]
+    fn the_late_voices_hear_only_what_the_network_is_fed() {
+        let unfed = |voices| crate::Settings {
+            levels: Levels {
+                input_to_reverb: 0.0,
+                input_to_delay: 1.0,
+                early_a: 1.0,
+                delay_level: 1.0,
+                ..late_stage(LengthenSetting::default(), voices).levels
+            },
+            ..late_stage(LengthenSetting::default(), voices)
+        };
+        let quiet = a_note(&unfed(VoicesSetting::default()), 256);
+        let voiced = a_note(&unfed(an_octave_up()), 256);
+        assert!(quiet.iter().any(|x| x.abs() > 1e-3), "nothing came out");
+        assert_eq!(worst_gap(&quiet, &voiced), 0.0, "the voices sounded unfed");
     }
 }

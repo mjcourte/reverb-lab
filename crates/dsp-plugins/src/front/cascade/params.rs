@@ -9,53 +9,12 @@
 use super::panel::default_state;
 use crate::meters::Meters;
 use crate::params::{
-    network_damping_param, network_decay_param, output_gain_param, OutputMode, GAIN_SMOOTH_MS,
+    feedback_param, length_param, network_damping_param, network_decay_param, output_gain_param,
+    FeedInterval, OutputMode, GAIN_SMOOTH_MS,
 };
-use dsp_core::MAX_LENGTHENING;
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use std::sync::Arc;
-
-/// The most Voice Feedback goes to. Under one, so each generation of voices is quieter
-/// than the last by at least this much and a chain of them dies away; at 90 % an octave
-/// chain is still sounding ten generations up, which is past the top from any partial
-/// above 20 Hz.
-pub const MAX_FEEDBACK: f32 = 0.9;
-
-/// Where the voices fed back sit against the partial they were read from.
-///
-/// A menu rather than a pitch knob, because unison has to be out of reach: a voice at its
-/// own partial's pitch is its own child, which `dsp_core::Lineage` can hold but not bring
-/// down, so it would freeze the note. Every step here is far enough from unison that a
-/// child is never taken for its parent.
-#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FeedInterval {
-    #[name = "+12 st"]
-    OctaveUp,
-    #[name = "+7 st"]
-    FifthUp,
-    #[name = "+5 st"]
-    FourthUp,
-    #[name = "-5 st"]
-    FourthDown,
-    #[name = "-7 st"]
-    FifthDown,
-    #[name = "-12 st"]
-    OctaveDown,
-}
-
-impl FeedInterval {
-    pub fn semitones(self) -> f32 {
-        match self {
-            Self::OctaveUp => 12.0,
-            Self::FifthUp => 7.0,
-            Self::FourthUp => 5.0,
-            Self::FourthDown => -5.0,
-            Self::FifthDown => -7.0,
-            Self::OctaveDown => -12.0,
-        }
-    }
-}
 
 #[derive(Params)]
 pub struct CascadeParams {
@@ -113,31 +72,9 @@ impl Default for CascadeParams {
 
             // Three, which `dsp-core/src/fdn/README.md` measured: the harmonics ring two
             // and a half to three times longer and the bands between them do not move.
-            length: FloatParam::new(
-                "Length",
-                3.0,
-                FloatRange::Skewed {
-                    min: 1.0,
-                    max: MAX_LENGTHENING,
-                    factor: FloatRange::skew_factor(-1.0),
-                },
-            )
-            .with_value_to_string(Arc::new(|v| format!("{v:.2}x")))
-            .with_string_to_value(Arc::new(|text| {
-                text.trim().trim_end_matches(['x', 'X']).trim().parse().ok()
-            })),
+            length: length_param("Length", 3.0),
 
-            feedback: FloatParam::new(
-                "Voice Feedback",
-                0.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: MAX_FEEDBACK,
-                },
-            )
-            .with_unit(" %")
-            .with_value_to_string(formatters::v2s_f32_percentage(0))
-            .with_string_to_value(formatters::s2v_f32_percentage()),
+            feedback: feedback_param("Voice Feedback"),
             // An octave up, the interval a tail most plainly grows by.
             interval: EnumParam::new("Voice Interval", FeedInterval::OctaveUp),
 

@@ -9,14 +9,15 @@ use crate::meters::{Balance, Meters};
 use crate::params::taps::{publish_engine_time, tap_engine_setting};
 use crate::params::{
     audible_halves, pitch_setting, tremolo_setting, ContinuumGroup, DynamicsGroup, EarlyGroup,
-    EarlyMixGroup, GateGroup, InsertFeedGroup, LateGroup, LateMixGroup, LimiterGroup,
-    MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup, RoutingGroup, TailGroup,
-    TapCross, TapEngine, TapMedium, TapSweep, TremoloGroup, GAIN_SMOOTH_MS,
+    EarlyMixGroup, GateGroup, InsertFeedGroup, LateGroup, LateMixGroup, LateVoicesGroup,
+    LengthenGroup, LimiterGroup, MicropitchGroup, MonitorGroup, NetworkShapeGroup, OutputGroup,
+    RoutingGroup, TailGroup, TapCross, TapEngine, TapMedium, TapSweep, TremoloGroup,
+    GAIN_SMOOTH_MS,
 };
 use crate::{MAX_DELAY_SECS, MAX_PREDELAY_MS};
 use dsp_core::controls::delay::DelaySetting;
 use dsp_core::util::lin_to_db;
-use dsp_core::{Engine, PitchSetting, Settings, TremoloSetting};
+use dsp_core::{Engine, LengthenSetting, PitchSetting, Settings, TremoloSetting, VoicesSetting};
 use nice_plug::prelude::*;
 
 /// Fallback scratch size before the host tells us its real maximum block size.
@@ -265,6 +266,15 @@ impl EngineState {
             // plays exactly as it did. See `dsp-core/src/instrument/README.md`.
             tank_amp: dsp_core::ValveKind::Tube,
             tank_drive: 0.0,
+            // No Lengthen or late voices on this panel: off, so no detector runs.
+            lengthen: ep
+                .partials
+                .as_ref()
+                .map_or_else(LengthenSetting::default, |p| p.lengthen.setting()),
+            voices: ep
+                .partials
+                .as_ref()
+                .map_or_else(VoicesSetting::default, |p| p.voices.setting()),
             post_hp_hz: ep.output.post_highpass.value(),
             post_lp_hz: ep.output.post_lowpass.value(),
             gate: dsp_core::GateSettings {
@@ -394,6 +404,9 @@ pub(crate) struct EngineParams<'a> {
     /// The pitch voices, the tremolo and their cells of the matrix, which only the Lab has.
     /// `None` for the reason `early` is.
     pub inserts: Option<InsertParams<'a>>,
+    /// The loop around the late network and the voices into it, which only the Lab has.
+    /// `None` for the reason `early` is.
+    pub partials: Option<PartialsParams<'a>>,
     pub continuum: &'a ContinuumGroup,
     pub network_shape: &'a NetworkShapeGroup,
     pub late_mix: &'a LateMixGroup,
@@ -436,6 +449,21 @@ impl EarlyParams<'_> {
             self.medium,
             self.sweep,
         ]
+    }
+}
+
+/// What the Late stage makes of the partials it holds: the Cascade's loop and the Voicing's
+/// voices, without either plugin's rooms (`../../dsp-core/src/instrument/README.md`).
+pub(crate) struct PartialsParams<'a> {
+    pub lengthen: &'a LengthenGroup,
+    pub voices: &'a LateVoicesGroup,
+}
+
+impl PartialsParams<'_> {
+    /// Both groups, as `Params`, for walking their parameters.
+    #[cfg(test)]
+    pub(crate) fn groups(&self) -> [&dyn Params; 2] {
+        [self.lengthen, self.voices]
     }
 }
 

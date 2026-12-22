@@ -1,15 +1,14 @@
 //! The panel, and the editor that opens it.
 
-use super::params::{IntervalParams, VoicingParams};
+use super::params::VoicingParams;
 use super::plugin::TITLE;
 use super::presets::PRESETS;
 use crate::editor::{
-    chrome, knob, knob_row, knobs, meter, output_mode, picker, preset_menu, quad, section_row,
-    title, user_bank_row, MeterOrigin, QuadDial, QuadFit, Tint, UserBank, PRESET_MENU_NARROW,
+    chrome, knob, knob_row, knobs, meter, output_mode, picker, preset_menu, section_row, title,
+    user_bank_row, voice_quad, MeterOrigin, UserBank, PRESET_MENU_NARROW,
 };
 use crate::meters::BALANCE_RANGE_DB;
 use crate::params::SendTargets;
-use dsp_core::MAX_INTERVALS;
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
 use nice_plug::prelude::*;
@@ -18,9 +17,6 @@ use nice_plug_egui::{
     NiceEguiApp, RepaintNotifier,
 };
 use std::sync::Arc;
-
-/// What a quad's readout calls each of its dials: the interval the dial belongs to.
-const VOICE_NAMES: [&str; MAX_INTERVALS] = ["1", "2", "3", "4"];
 
 /// How small the window may be dragged. Below this the knobs start to clip.
 ///
@@ -119,25 +115,18 @@ pub fn panel(
             // quad names the control once and the tint says which voice an arc belongs to.
             row.section("Voices", |ui| {
                 let rows = p.intervals();
-                let quads = |ui: &mut egui::Ui,
-                             label: &str,
-                             gated: bool,
-                             pick: fn(&IntervalParams) -> &FloatParam| {
-                    let dials: [QuadDial<'_, FloatParam>; MAX_INTERVALS] =
-                        std::array::from_fn(|i| QuadDial {
-                            name: VOICE_NAMES[i],
-                            tint: Tint::voice(i),
-                            param: pick(rows[i]),
-                            enabled: !gated || rows[i].level.value() > 0.0,
-                        });
-                    quad(ui, label, &dials, setter, QuadFit::Roomy);
-                };
+                let levels = rows.map(|r| &r.level);
                 knobs(ui, |ui| {
-                    // Level is how a voice is brought in, so it always turns; the pitch and
-                    // pan of a silent voice are drawn dead and still read.
-                    quads(ui, "Level", false, |i| &i.level);
-                    quads(ui, "Pitch", true, |i| &i.semitones);
-                    quads(ui, "Pan", true, |i| &i.pan);
+                    voice_quad(ui, "Level", levels, None, setter);
+                    voice_quad(
+                        ui,
+                        "Pitch",
+                        rows.map(|r| &r.semitones),
+                        Some(levels),
+                        setter,
+                    );
+                    voice_quad(ui, "Pan", rows.map(|r| &r.pan), Some(levels), setter);
+                    knob(ui, "Shape", &p.shape, setter);
                 });
             });
 

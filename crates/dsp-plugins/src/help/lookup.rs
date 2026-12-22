@@ -1,6 +1,6 @@
 //! The search: every table there is, and the one name a control is found by.
 
-use super::{ducker, gate, line, medium, network, output, routing, sweep, taps};
+use super::{ducker, gate, line, medium, network, output, partials, routing, sweep, taps};
 use crate::front;
 
 /// Every table there is.
@@ -8,13 +8,14 @@ use crate::front;
 /// The components first and the plugins after, which decides the order of a search whose
 /// answers are unique anyway; `tests.rs` is what keeps them unique. A plugin with no entry
 /// here shows nothing another plugin does not show too.
-pub(super) const TABLES: [fn(&str) -> Option<&'static str>; 21] = [
+pub(super) const TABLES: [fn(&str) -> Option<&'static str>; 22] = [
     ducker::help,
     gate::help,
     line::help,
     medium::help,
     network::help,
     output::help,
+    partials::help,
     routing::help,
     sweep::help,
     taps::help,

@@ -10,7 +10,7 @@ The original scope was ONLY tapped delay line and FDN effects, but the mind wand
 | `effects/`    | `stereo_delay/`, `tremolo`, `ringmod`, `micropitch`, `phaser`, `spring`              | primitives                     |
 | `dynamics/`   | `follower` (duck and swell), `gate`, `limiter`, `compressor`, `resonance/`           | primitives                     |
 | `fdn/`        | `network` (the feedback delay network), `mixer` (the matrix)                         | primitives                     |
-| `controls/`   | `density`, `character/` (one file per device), `tone`, `delay`                       | the components each one drives |
+| `controls/`   | `density`, `character/` (one file per device), `tone`, `delay`, `tail_loop`, `voices` | the components each one drives |
 | `instrument/` | `engine` (The Lab's chain), `settings`, `presets`, `regions`, `tank/`, `spring_tank` | everything                     |
 
 **`controls/` holds the control macros**, not `macro_rules!` ones: one axis driving several

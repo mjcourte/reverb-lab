@@ -183,6 +183,20 @@ Neither costs the Reverb anything. Every one of their cells defaults to zero, an
 
 The voices run fully wet, the dry being a cell of the matrix rather than a blend inside the insert, so `PitchSetting` has no mix. Both settings live beside their components, and the two plugins configure through the same ones.
 
+### The Cascade's loop and the Voicing's voices are controls of Late, not stages
+
+The Lab draws both, in boxes under Late Reflections, so by the rule above they belong here. They are controls of the network and not stages beside it. The loop acts on the network's own feedback, and the voices are heard only through the network, which is the Voicing's rule. A stage would be a row and a column of the matrix, its ramps, its feeds and its place in the path, about 2.4k lines the last time one was added, for two things that never take a feed of their own. Each is one component in `controls/`, `TailLoop` and `PartialVoices`, which its own plugin plays too, so there is one copy of the per-stride glue.
+
+**The voices hear what the driver hands the network and enter after it.** Heard there, they follow whatever the matrix sends into Late and nothing else, so with the network unfed they have nothing to sound (`the_late_voices_hear_only_what_the_network_is_fed`). Added after the driver, a sine reaches the network clean rather than clipped with the rest.
+
+**No Pan and no Input mode.** The voices are one side added to both, so they start centred. The network then places a held sine by its pitch, 10 to 14 dB either way (`../../../dsp-plugins/src/front/voicing/README.md`), so a pan would not hold. Width and the Spread LFO are what move them. The Voicing's two rooms are what make its Pan hold, and the Lab has one network.
+
+**Strides from the engine's start, not the host's block.** With either engaged the network runs in pieces cut at every 64th sample counted from the start, and each component judges there, so a 37-sample block plays what a 512 one does, to the sample (`the_late_loop_and_voices_fall_on_the_same_samples_at_any_block_size`). The exception is Length's bells. The network glides and redesigns them once a call, and a call ends at the host's block as well as at a stride, so a lengthened tail differs between block sizes by up to 6e-4 on a 0.2 tone (`lengthened_bells_hear_a_block_boundary_only_faintly`). With both off the network runs over the whole block as it did before either existed, and every front end's output is unchanged to the bit.
+
+**Off, they cost nothing; engaged, about 0.7 to 0.8 µs a sample.** From `cargo xtask bench core -- engine/` on an i7-11700, the default chain is 886 ns a sample with both off, against 919 before either existed. Lengthened it is 1657, fed back as well 1655, and with three voice rows up 1599. Most of that is the detector and the network run in 64-sample pieces.
+
+**Their presets stay at home.** Neither plugin's presets play bit-identically here, the Cascade's network and the Voicing's rooms being their own, so under ADR-0077 the Lab does not offer them.
+
 ### The core's preset list is the network's reverb sounds
 
 The list is what the **network** does. A circulating delay is a delay sound, so `Circulating Delay` left this list and ships as the Multitap Delay's `Circulating` preset; `Dual Mono Delay` came the other way, from a plugin that could not carry the tail it asked for, and ships as a Dual Delay preset. More generally, where a preset wanted both halves the tail is now the Reverb plugin placed after the delay in the host rather than a `late_level` inside one preset. **That is what makes a plugin suite a suite.**

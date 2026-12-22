@@ -44,7 +44,9 @@ pub mod util;
 
 pub use controls::character::{Character, ValveKind};
 pub use controls::density::DensitySpine;
+pub use controls::tail_loop::{LengthenSetting, TailLoop};
 pub use controls::tone::Tone;
+pub use controls::voices::{PartialVoices, VoicesSetting, STRIDE as VOICE_STRIDE};
 pub use denormal::DenormalGuard;
 pub use dynamics::compressor::{Compressor, FLUTTER_OCTAVES};
 pub use dynamics::follower::Dynamics;
@@ -57,7 +59,7 @@ pub use dynamics::resonance::{
 pub use effects::lineage::{Lineage, KIN_CENTS};
 pub use effects::micropitch::{Micropitch, PitchSetting};
 pub use effects::phaser::{swept_break_hz, Phaser, MAX_STAGES as MAX_PHASER_STAGES};
-pub use effects::resynth::{Resynth, Voiced, MAX_INTERVALS, MAX_VOICES};
+pub use effects::resynth::{shape_weights, Resynth, Voiced, HARMONICS, MAX_INTERVALS, MAX_VOICES};
 pub use effects::ringmod::{
     region as ring_region, Region as RingRegion, RingMod, MAX_CARRIER_HZ, PITCH_FLOOR_HZ,
     SIGN_CHANGE_DEPTH,

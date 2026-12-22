@@ -3,7 +3,7 @@
 //! [`LabParams`](crate::LabParams) is registered whole rather than cut down, so
 //! `engine_params` here names every group there is. `README.md`.
 
-use crate::engine::{EarlyParams, EngineParams, InsertParams};
+use crate::engine::{EarlyParams, EngineParams, InsertParams, PartialsParams};
 use crate::params::LabParams;
 
 impl LabParams {
@@ -30,11 +30,21 @@ impl LabParams {
         }
     }
 
+    /// The loop and the voices around the late network, which the resolve reads and a
+    /// preset writes.
+    pub(crate) fn partials_params(&self) -> PartialsParams<'_> {
+        PartialsParams {
+            lengthen: &self.lengthen,
+            voices: &self.late_voices,
+        }
+    }
+
     /// Every group, since the Lab is the front end that shows all of them.
     pub(crate) fn engine_params(&self) -> EngineParams<'_> {
         EngineParams {
             early: Some(self.early_params()),
             inserts: Some(self.insert_params()),
+            partials: Some(self.partials_params()),
             continuum: &self.continuum,
             network_shape: &self.network_shape,
             late_mix: &self.late_mix,
