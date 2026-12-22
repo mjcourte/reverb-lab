@@ -12,7 +12,7 @@ Accuracy comes first. Everything below is cosmetic and never overrides saying th
 * **No planning or chat artifacts.** No review references, no "as discussed", and no ticket numbers: a comment cites only a README by path and a decision by ADR number.
 * **Measured figures do not belong in doc comments.** They belong in `dsp-measure`, `dsp-bench` and the READMEs that regenerate them. Trimmed reasoning goes to the folder's own README and the comment becomes a sentence plus a path.
 * Plain, direct English. Avoid em-dashes; use a period or a comma, or start a new sentence. Do not stack hyphenated modifiers.
-* **"Only", not "and nothing else".** The trailing fence is a prompt-instruction habit, and it usually guards a field nobody was standing in. Keep it where the exclusion is genuinely contested, as in a phaser being an allpass cascade and nothing else; everywhere else "only" says it in fewer words, or the sentence had already said it.
+* **"Only", not "and nothing else".** A trailing "and nothing else" or "and nowhere else" after a complete statement is a prompt-instruction habit that guards a field nobody was standing in. "Only" says it in fewer words, or the sentence had already said it.
 * Keep prose out of function bodies. A long doc-comment is fine only on a core type or a public API.
 * One line when it fits. Two to four lines: write them directly. Five or more: a one-line summary, a blank line, then the body. Let the line length climb or fall in a gentle sequence, a growing staircase rather than a justified rectangle. The bound is the file's own convention, which here is `rustfmt.toml`'s 100.
 

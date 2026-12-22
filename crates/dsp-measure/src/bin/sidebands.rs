@@ -3,7 +3,7 @@
 //! Three questions, in the order they have to be asked.
 //!
 //! Are the sidebands where multiplication says they are? A tone times a sine carrier is
-//! energy at the sum and the difference and nowhere else, each at half the amplitude of the
+//! energy only at the sum and the difference, each at half the amplitude of the
 //! product, so the first table is the instrument agreeing with the arithmetic. It also says
 //! what [`dsp_core::RingMod::set_depth`] does to the input tone
 //! (`dsp-core/src/effects/README.md`).

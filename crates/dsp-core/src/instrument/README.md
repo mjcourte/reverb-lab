@@ -109,7 +109,7 @@ The routing is pinned by extracting the two sums as free functions, `delay_input
 
 ### Mono is what the stages hear, and the dry stays as it arrived
 
-A mono input is summed into the buffer the pitch voices, the delays, the reverb and the tremolo read, and nowhere else. The dry at the output, and the key the gate and the ducker follow, are the input as it arrived. So Mono says what is fed in, not what the player hears of their own signal: a stereo source on a mono-in patch keeps its image in the dry while the wet is centred.
+A mono input is summed only into the buffer the pitch voices, the delays, the reverb and the tremolo read. The dry at the output, and the key the gate and the ducker follow, are the input as it arrived. So Mono says what is fed in, not what the player hears of their own signal: a stereo source on a mono-in patch keeps its image in the dry while the wet is centred.
 
 The engine once summed the input in place, so the dry came out mono too. That had nothing behind it but where the sum happened to be written, and it parted the engine from the Mega, which always kept its dry stereo. The Lab cannot offer a Mega preset that plays differently from the Mega (ADR-0077), so the engine moved to the Mega's meaning. A side effect is that an overflowing input no longer becomes infinite in the dry at once: it now reaches the stages first, which is how a reset that left the network's side-path diffusers full came to light, and `reset_clears_the_side_as_well` holds that.
 
@@ -117,7 +117,7 @@ The engine once summed the input in place, so the dry came out mono too. That ha
 
 A preset is `Settings`: one resolved description of the instrument, in the units the engine works in. `Settings::apply_to` puts it on an `Engine` and returns the routing, and the table of named presets lives in `presets`.
 
-Two settings that resolve to the same figures are the same sound however they were reached: whether a 320 ms time was typed into the Short range or arrived as a dotted eighth at 112 BPM changes the control surface and nothing else. What a preset is *about* is the instrument, which is also what makes it measurable from a crate that knows nothing of hosts.
+Two settings that resolve to the same figures are the same sound however they were reached: whether a 320 ms time was typed into the Short range or arrived as a dotted eighth at 112 BPM changes only the control surface. What a preset is *about* is the instrument, which is also what makes it measurable from a crate that knows nothing of hosts.
 
 **The plugin resolves rather than applies.** `process` builds a `Settings` from its parameters each block, working out ranges, divisions and links where they belong, and then calls the same `apply_to`. There is one implementation of "settings to components", and the measured path and the played path are both that implementation. A second one is how the drift this exists to remove gets back in.
 

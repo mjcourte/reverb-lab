@@ -79,7 +79,7 @@ The cost is accepted. The FDN went from 302.64 to 584.01 ns/sample with denormal
 
 ### A zero-gain allpass is the pure delay it is, and the delay floors at two samples
 
-`Allpass::process` returns the delayed sample at `g == 0`, reading before writing as the general path does, and both diffuser chains floor their scaled delay at `MIN_INTERPOLATED_DELAY`. The branch stays as an optimisation that skips the arithmetic `g = 0` annihilates, and nothing else.
+`Allpass::process` returns the delayed sample at `g == 0`, reading before writing as the general path does, and both diffuser chains floor their scaled delay at `MIN_INTERPOLATED_DELAY`. The branch stays only as an optimisation that skips the arithmetic `g = 0` annihilates.
 
 Two rate-independent events sat in a window a few thousandths of the density axis wide, just above the knee where `line_diffusion` leaves zero, and they are not separable.
 

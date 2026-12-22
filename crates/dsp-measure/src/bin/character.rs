@@ -185,7 +185,7 @@ fn main() {
 fn which_of_the_two_digital_noises_is_it() {
     let sr = 48_000.0f32;
 
-    // Subtracting a clean run, so the figure is what the block added and nothing else.
+    // Subtracting a clean run, so the figure is only what the block added.
     // Band-splitting measured the signal instead: `../../DEAD-ENDS.md`.
     let render = |bits: f32, down: f32| -> Vec<f32> {
         let mut d = StereoDelay::new(sr, 2.0);

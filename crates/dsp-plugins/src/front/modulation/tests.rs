@@ -755,7 +755,7 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 /// Only that direction. The tremolo's version of this also requires a chosen medium to be
 /// turned up, which cannot hold here: a flavour carries a `mapping` as well as a `spine`,
 /// so Chorus takes Dig for how it scales the sweep and wants none of its grit. On the
-/// tremolo a medium is the amplifier and nothing else, which is why the converse is fair
+/// tremolo a medium is only the amplifier, which is why the converse is fair
 /// there and not here.
 #[test]
 fn a_preset_on_clean_leaves_character_alone() {
@@ -793,7 +793,7 @@ fn a_hard_panned_voice_arrives_at_twice_a_hard_panned_dry() {
         .apply(&p, &ParamSetter::new(&recorder));
 
     unsafe {
-        // Clean medium, and still, so the figure is the summing and nothing else.
+        // Clean medium, and still, so the figure is only the summing.
         p.character._internal_set_plain_value(0.0);
         p.v1_depth._internal_set_plain_value(0.0);
         p.v1_level._internal_set_plain_value(1.0);

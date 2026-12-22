@@ -12,7 +12,7 @@ const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
 
 /// Four intervals of three controls each, what the voices hear, the rooms they are heard
-/// through, and the send's two levels, and nothing else.
+/// through, and the send's two levels.
 ///
 /// The detector's own dials are deliberately not here (`params.rs` says why), so one
 /// arriving later has to answer for itself in this list before it reaches the panel.

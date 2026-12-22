@@ -130,7 +130,7 @@ fn settling() {
         let window = window_ms * 1e-3;
         let mut loudness = Loudness::new(window, rate);
         // Two seconds of a steady tone at the reference, where the weighting is out of
-        // the way, so what the figures show is the window and nothing else.
+        // the way, so the figures show only the window.
         let total = (rate * 2.0) as usize;
         let mut settled_ms = f32::NAN;
         let (mut at_100, mut at_200, mut at_400) = (0.0, 0.0, 0.0);

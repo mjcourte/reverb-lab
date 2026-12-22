@@ -1493,7 +1493,7 @@ mod tests {
         }
     }
 
-    /// Each feed reaches where it is pointed and nowhere else.
+    /// Each feed reaches only where it is pointed.
     ///
     /// The whole of the routing claim: the delay's feed reaches the delay, and with the
     /// delay neither fed nor heard, moving its time cannot change a sample.
@@ -1545,7 +1545,7 @@ mod tests {
         );
     }
 
-    /// Each early delay is heard through its own level and no other, and B is silent by
+    /// Each early delay is heard only through its own level, and B is silent by
     /// default.
     ///
     /// Moving a delay's time cannot change a sample while its level is zero, and can once
@@ -1706,7 +1706,7 @@ mod tests {
         run_tone(&mut e, &Routing::default(), (SR * 0.3) as usize, 128)
     }
 
-    /// Each cell carries its own source to its own destination, and nothing else.
+    /// Each cell carries only its own source to its own destination.
     ///
     /// One path is opened at a time, from the input through the cell to the output, and
     /// the output has to move with every stage on that path and with no stage off it. A
@@ -2014,7 +2014,7 @@ mod tests {
         );
     }
 
-    /// Late Level at zero is a working stereo delay and nothing else, which is why the
+    /// Late Level at zero is a working stereo delay, which is why the
     /// delay is a complete one rather than a pre-delay with taps.
     #[test]
     fn late_level_at_zero_leaves_a_working_delay() {

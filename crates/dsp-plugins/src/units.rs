@@ -121,7 +121,7 @@ impl Medium {
 
     /// How the sweep lands on the delay time.
     ///
-    /// Clock space for the bucket brigade and nothing else. A BBD has a clock where the
+    /// Clock space, for the bucket brigade only. A BBD has a clock where the
     /// others have a read pointer, and modulating a clock is a reciprocal on the time: the
     /// sweep reaches further out than in. Part of what the machine is, not a taste.
     pub fn mapping(self) -> ModMapping {

@@ -208,8 +208,7 @@ pub(crate) fn chrome(
         ui.painter()
             .rect_filled(ui.ctx().content_rect(), 0.0, GROUND);
 
-        // NONE rather than default: it paints no fill or stroke, so this is an inset and
-        // nothing else.
+        // NONE rather than default: it paints no fill or stroke, so this is only an inset.
         let inner = egui::Frame::NONE
             .inner_margin(WINDOW_MARGIN)
             .show(ui, |ui| {

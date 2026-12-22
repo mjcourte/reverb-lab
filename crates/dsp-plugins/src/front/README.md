@@ -125,7 +125,7 @@ The Mega's panel went from 2212 points tall to 1646, and the two engines now sit
 
 **The Tremolo's cycle and the Micropitch's voices are groups for the same reason.** The Lab draws both, so `TremoloGroup` and `MicropitchGroup` sit in `../params/` and each plugin nests its own without a prefix, keeping every id it shipped with. Their boxes and pictures sit in `../editor/` beside the tap engine's, and all the panels that draw them draw them through those. What stays on the plugin is what a standalone effect needs around the group and an insert in a chain does not: the Tremolo's medium, and each one's mix and output gain.
 
-### The channel menu says what arrives, and nothing else
+### The channel menu says only what arrives
 
 Every delay panel carried a four-way menu answering three questions at once: sum the input, sum the output, keep the sides apart. Two of those are things the patch already decides. Measured one plugin at a time, by rendering the same impulse through every mode and taking the largest sample the output moves:
 
@@ -138,7 +138,7 @@ Every delay panel carried a four-way menu answering three questions at once: sum
 
 The Mono Delay's two sides are one line at one time with no pans and no cross-feed, so summing its output is a no-op and the −93 dB figure is Jitter de-correlating the two lines' modulation by a hair. The tap delays have no cross-feed at all, so there is nothing for Dual Mono to isolate. **That leaves one position carrying its weight in a way nothing else reaches:** Mono → Mono on the Dual Delay, the only delay with no pan or width control.
 
-So the menu is **Input: Mono or Stereo** and nothing else. Width is the patch's, through the tap delays' pans and Spread and the Dual Delay's two times and cross-feed pair. Independence is the patch's too: the two Dual Delay presets that wanted it say `cross_l: 0.0, cross_r: 0.0` in their own figures rather than relying on a mode to overrule a knob behind the user's back.
+So the menu is only **Input: Mono or Stereo**. Width is the patch's, through the tap delays' pans and Spread and the Dual Delay's two times and cross-feed pair. Independence is the patch's too: the two Dual Delay presets that wanted it say `cross_l: 0.0, cross_r: 0.0` in their own figures rather than relying on a mode to overrule a knob behind the user's back.
 
 The engine's `Channels` keeps all four combinations. It is the vocabulary `dsp-measure` works in, and a measurement of one combination is not a measurement of another. **What narrowed is what a panel offers.**
 

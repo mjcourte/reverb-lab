@@ -548,7 +548,7 @@ impl Preset {
     /// necessarily read back inside the same frame, a snapshot would capture the values
     /// that were on their way out and clear the name immediately.
     ///
-    /// The tolerance covers the round trip through normalisation and nothing else. A
+    /// The tolerance covers only the round trip through normalisation. A
     /// parameter's own smallest useful step is orders of magnitude larger, so no edit a
     /// user can make lands inside it.
     pub fn still_applies(&self, p: &ModulationParams) -> bool {

@@ -264,7 +264,7 @@ fn network(size: f32, density: f32, depth: f32, rate: f32, t60: f32) -> Settings
         decay_secs: t60,
         lines: 8,
         predelay_ms: 0.0,
-        // Straight through the network and nothing else.
+        // Only the network is heard.
         levels: Levels {
             input_to_delay: 0.0,
             input_to_reverb: 1.0,

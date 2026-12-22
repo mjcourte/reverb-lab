@@ -47,7 +47,7 @@ const DECADES: [(f32, &str); 5] = [
 /// What a row of band meters draws.
 ///
 /// The window is the caller's, as every other bar's is here, because what a cut can reach
-/// is a fact about the device: `DEPTH_MAX_DB` for a suppressor and nothing else.
+/// is a fact about the device: `DEPTH_MAX_DB` for a suppressor.
 pub(crate) struct BandMeters<'a> {
     pub label: &'a str,
     /// Centre in hertz and cut in decibels, one a band, rising in frequency.
@@ -64,7 +64,7 @@ pub(crate) struct BandMeters<'a> {
 /// Draw the row: a strip of bars, the acted band marked under it, and the deepest reading.
 pub(crate) fn band_meters(ui: &mut egui::Ui, m: &BandMeters) {
     // A bar moves without anybody touching it, so it has to ask for the next frame: egui
-    // redraws on input and nothing else. The same way `meter` asks.
+    // redraws only on input. The same way `meter` asks.
     crate::editor::repaint::ask(ui.ctx());
 
     let deepest = m.bands.iter().map(|&(_, db)| db).fold(0.0f32, f32::min);

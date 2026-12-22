@@ -65,7 +65,7 @@ pub struct Micropitch {
     /// Signed detune per side, in cents. Positive raises.
     cents: [f32; 2],
     /// Whether that side's read is shrinking, which is what raises the pitch. Kept rather
-    /// than recomputed per sample: it is the sign of `cents` and nothing else, and the
+    /// than recomputed per sample: it is the sign of `cents`, and the
     /// first version of this got the direction backwards.
     raising: [bool; 2],
     /// A static offset in front of the detune, in samples, one per side.
@@ -404,8 +404,8 @@ impl Micropitch {
 ///
 /// No mix: a standalone detuner blends against its own dry, and the engine's insert runs
 /// fully wet because the feeds around it are the blend. Each caller sets the mix it
-/// means, and everything else reaches the component through
-/// [`PitchSetting::apply_to`] and nowhere else.
+/// means, and everything else reaches the component only through
+/// [`PitchSetting::apply_to`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PitchSetting {
     /// Signed detune per side, in cents. Positive raises.
@@ -509,7 +509,7 @@ mod tests {
         }
         m.process(&l, &r, &mut ol, &mut or_);
 
-        // The silenced side is the dry signal and nothing else: mix sends all of it to
+        // The silenced side is only the dry signal: mix sends all of it to
         // the wet path, and a wet path at zero level leaves the channel empty.
         let right: f32 = or_.iter().map(|v| v * v).sum();
         assert!(right < 1e-9, "the silenced side still carried {right}");

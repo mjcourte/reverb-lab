@@ -1,7 +1,7 @@
 //! The amplifier stage the character axis offers in two devices.
 //!
 //! One drive control, one moving operating point, and a knee. Which device it is decides
-//! three things and nothing else: the softness of the knee, how asymmetric the two halves
+//! only three things: the softness of the knee, how asymmetric the two halves
 //! are, and how long the operating point takes to come back. [`tube`] and [`solid_state`]
 //! hold those numbers and the physics behind them; what both share is here.
 //!

@@ -542,8 +542,8 @@ pub fn lab() -> Vec<Preset> {
     vec![
         Preset {
             name: "Cascade",
-            note: "Each repeat blooms into its own tail. The reverb hears the delay and \
-                   nothing else, so the wash arrives in steps rather than all at once.",
+            note: "Each repeat blooms into its own tail. The reverb hears only the \
+                   delay, so the wash arrives in steps rather than all at once.",
             settings: Settings {
                 decay_secs: 4.0,
                 density: 0.85,

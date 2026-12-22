@@ -52,7 +52,7 @@ Ideas tried or argued through to a conclusion, with the measurement that closed 
 
 **The idea.** A note is prose beside a preset, so let it say how the sound measures.
 
-**Why it is closed.** Two of them did and both were wrong. Plate claimed it mixed in 72 ms and Hall in 412, "5.7x slower than Plate"; the pair were consistent with each other and with no measurement reproducible since, the landmark centres reading 52 and 102 ms and the settings rebuilt over `Fdn` and the density spine reading 48 and 118. Neither is the chain a preset actually describes. A figure in a note is user-visible, has no test behind it and ages silently, so a note may say what the preset is *set to* and nothing else, which is checkable against the preset beside it.
+**Why it is closed.** Two of them did and both were wrong. Plate claimed it mixed in 72 ms and Hall in 412, "5.7x slower than Plate"; the pair were consistent with each other and with no measurement reproducible since, the landmark centres reading 52 and 102 ms and the settings rebuilt over `Fdn` and the density spine reading 48 and 118. Neither is the chain a preset actually describes. A figure in a note is user-visible, has no test behind it and ages silently, so a note may say only what the preset is *set to*, which is checkable against the preset beside it.
 
 **The general lesson.** A bare "x" is forbidden because a ratio is a measurement: checking for "x slower" alone let "2.5x denser" through.
 

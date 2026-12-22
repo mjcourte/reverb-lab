@@ -1,4 +1,4 @@
-//! The one-multiplier lattice allpass, which is a phase shift and nothing else.
+//! The one-multiplier lattice allpass, which is only a phase shift.
 //!
 //! Run as the lattice rather than as a direct form, for one state word instead of two.
 //!
