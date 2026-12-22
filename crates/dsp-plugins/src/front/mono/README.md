@@ -2,6 +2,19 @@
 
 One line, read once. The delay anybody reaches for before they want anything in particular, and the one the other two are specialisations of.
 
+## Signal path
+
+```text
+ in L/R ─┬─────────────────────────────────────────────── dry ─────────────────────────────────────────┐
+         │                                                                                             │ × (1 − Mix)
+         └─► Input (Mono sums L+R) ─►(+)─► line ─┬─► read at Time + Offset, swept ─► Character* ─► Wet HP ─► Wet LP ─► Ducking ─►(+)─► × Out Gain ─► out
+                                      ▲          │                                                         key: dry  × Mix
+                                      │          └─► read at Time, swept ─► Diffusion ─► Damping ─► Character* ─┐
+                                      └──────────────────────────────── × Feedback ◄────────────────────────────┘
+```
+
+The Dual Delay's line with one time and no cross-feed, and a pair of lines run alike so a stereo source keeps its two sides. `*` Character is in the loop with In Loop on and on the output with it off; [Dual Delay](../delay/README.md) has the loop's order and why.
+
 ## Why it is its own plugin
 
 The [Multitap](../multitap/README.md) can already say everything here, and did: every preset below was a Multitap preset, each of them sitting at one tap with Spread at zero. That works, and it is the wrong panel for it. A grid held at its degenerate case is a panel talking itself down: six controls a tap that must all be left alone for the patch to be what it is, and a Count knob whose only correct value is one.

@@ -4,6 +4,18 @@
 
 A compressor with an oscillator inside its detector. The compression is ordinary and meant to be good on its own; what the plugin is for is the sweep on top of it.
 
+## Signal path
+
+```text
+ in L/R ─┬─► louder of L, R ─► detector ─► static curve: Threshold + Sweep·lfo, Ratio, Knee ─► Attack / Release·2^(Release Flutter·lfo) ─► gain
+         │                                                                                                                          │
+         └──────────────────────────────────────────────────────────────────────────────────────────► × (Makeup·gain·Mix + 1 − Mix) ◄┘ ─► × Out Gain ─► out
+```
+
+- **The oscillator is inside the detector's side**, moving the threshold and the release, and never the audio itself. Below the threshold there is no reduction to move, so the signal passes untouched however wide the sweep.
+- **One gain for both channels**, from the louder of the two, so compressing does not move the image.
+- **Mix is a blend of gains**, not of signals: the dry and the compressed signal are the same samples at two levels.
+
 ## A tremolo the signal has to earn
 
 A tremolo placed after a compressor is a gain with a clock. It runs at the same depth whether the part is loud or quiet, whether anyone is playing or not, and it ignores the music entirely, which is sometimes what you want and is not what this is.

@@ -10,6 +10,35 @@ The layout and the column widths are `../../editor/README.md`'s subject rather t
 
 There is no control list here. The Lab shows every control the other pages describe, so the page for whichever front end owns a control is where it is explained. What is specific to the Lab is that it holds nothing back: every group `Engine`'s resolve reads is one this panel registers and draws. The gate is the clearest case of why that matters, a gate being on no other panel here, so this is where it is drawn.
 
+## Signal path
+
+```text
+ ┌───────────────────────────────────────────────── dry × In→Out ──────────────────────────────────────────┐
+ │                                                                                                         │
+ in L/R ─► Mono? ─► In ─► Pitch ─► Early (A + B) ─► Late (Pre-delay ─► Drive ─► FDN ─► pickup) ─► Tremolo  │
+                     │       │            │                     │                                    │     │ × (1 − Mix)
+                     └───────┴── a feed from each stage into every stage to its right, and to Out ───┘     │
+                                            │                                                              │
+                                            ▼                                                              ▼
+                     Σ stage × its Level ─► Gate ─► Wet HP ─► Wet LP ─► Ducking ─► × Mix ─────────────────►(+)─► × Out Gain ─► Mono out? ─► Limiter ─► out
+                                             ▲                            ▲
+                                             └───────── key: dry ─────────┘
+```
+
+The whole of `dsp_core::Engine`, and every other engine-backed panel is this with stages closed. The feeds are the Routing tab's triangle, one knob a feed, and they only run left to right:
+
+```text
+    pitch  = in * in_to_pitch
+    delay  = in * in_to_delay  + pitch * pitch_to_delay
+    reverb = in * in_to_reverb + pitch * pitch_to_reverb + delay * send
+    trem   = in * in_to_trem   + pitch * pitch_to_trem   + delay * delay_to_trem + reverb * late_to_trem
+```
+
+- **Mono sums what the stages hear and nothing else.** The dry at the output, and the key for the gate and the ducker, stay as they arrived.
+- **An insert nobody feeds is not run.** Pitch and Tremolo are stepped over once their feeds have been at zero long enough for their tails to leave.
+- **The early pair is balanced into one wet** before anything reads it, so the Send to the reverb and Delay Level hear the same thing.
+- `dsp-core/src/instrument/README.md` has the order's reasons and the bound that keeps every feed up at once finite.
+
 ## The early reflections are the Mega's two tap engines
 
 The early stage is two `TapEngine`s, A and B, with one medium and one sweep between them, drawn with the Mega's own boxes from `../../editor/taps.rs`. The argument is the Mega's and lives in `../README.md`: two engines with a time each, and what a line does to its repeats shared. A dual delay with a time a side is the special case of one tap a side, hard left and hard right.

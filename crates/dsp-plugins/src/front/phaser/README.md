@@ -6,6 +6,20 @@ Giving each its own plugin is the consequence of the next finding: the swept del
 
 The split is a host-contract change. The parameter ids, ranges and defaults are the ones Modulation's Phase section had, so a patch written there reads back identically here; the class id is not, so a saved session reaching for Modulation does not find this.
 
+## Signal path
+
+```text
+ in L/R ─┬──────────────────────────────────────────────────────────────┐
+         │                                                              ▼
+         └─►(+)─► allpass cascade, two sections a notch ──┬──► × Depth ─►(+)─► × Out Gain ─► out
+             ▲     break swept by the LFO: Centre, Span   │
+             └──────────────── × Feedback ◄───────────────┘
+           the right side reads the LFO Stereo later
+```
+
+- **The notches are interference.** The cascade alone only shifts phase; it is adding it to the dry that cancels where the two are half a turn apart. Depth is how much is added, so zero is the input untouched.
+- **Feedback runs round the cascade**, not round the sum, which is what puts a peak beside each notch.
+
 ## The controls
 
 **Notches, not stages.** Each section is a quarter turn at its break, so a null needs two of them and an odd count cannot reach the half turn. Exposing the pair count leaves nothing to round, which `every_notch_count_the_panel_offers_is_a_stage_count_the_cascade_keeps` holds. It is a row of buttons rather than a knob, because six values on a knob sit a fifth of a travel apart and the control reads as though it sticks.

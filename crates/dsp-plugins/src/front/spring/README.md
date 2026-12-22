@@ -11,6 +11,20 @@ A spring tank and the amplifier it sits in. Four controls, because that is about
 | Emphasis | A lift before the tank and the matching cut after it, from one knob |
 | Spring Mix | The blend against the dry, plus Out Gain beside it |
 
+## Signal path
+
+```text
+ in L ─┬─► Emphasis lift ─► Drive ─┬─► spring 1 ─┐
+       │                           ├─► spring 2 ─┼─► Σ ─► pickup stage ─► Emphasis cut ─► × Spring Mix ─┐
+       │                           └─► spring 3 ─┘                                                      (+)─► × Out Gain ─► out L
+       └──────────────────────────────────────────────────────────────────── × (1 − Spring Mix) ───────┘
+ in R ─► the same, a second tank of the same lengths; the two never meet
+```
+
+- **Drive is in front of the springs**, so what the tank is given is already clipped and what comes back is a reverb of a distortion.
+- **One pickup reads all three springs**, so the recovery stage sees their sum.
+- **Emphasis is a matched pair**, a lift before and the same cut after, so it changes what the springs and the drive are given and puts the tone back on the way out, exact at DC and close at the top.
+
 ## Why it is not the Reverb plugin with a preset
 
 A chain over `dsp_core::SpringTank`, not a view of `Engine` (ADR-0053). Dispersion is a different operator rather than a setting of the network, so no coefficient of the FDN reaches it: `dsp-core/src/effects/README.md` has the obstruction and the section that answers it, `dsp-core/src/effects/DEAD-ENDS.md` has the two structures that do not, and S1 is the ticket. `--bin spring` is the measurement throughout.

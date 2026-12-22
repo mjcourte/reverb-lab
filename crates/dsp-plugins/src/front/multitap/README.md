@@ -2,6 +2,22 @@
 
 One delay line read from four places, each placeable in time, level, image and sweep.
 
+## Signal path
+
+```text
+ in L/R ─┬─────────────────────────────────────────────────────────────────── dry ─────────────────┐
+         │                                                                                         │ × (1 − Mix)
+         └─► Input ─►(+)─► line ─┬─► T1…T4: Time × Tap + Offset, each swept at its Depth and Phase   │
+                      ▲          │        └─► × Level ─► Pan (by Spread) ─► Σ ─► Character* ─► Wet HP/LP ─► Ducking ─►(+)─► × Out Gain ─► out
+                      │          │                                                                       key: dry  × Mix
+                      │          └─► bus = base read + Σ tap × Send ─► Diffusion ─► Damping ─► Character* ─┐
+                      └─────────────────────────────── × Feedback ◄─────────────────────────────────────────┘
+```
+
+- **What is heard and what goes round are separate reads.** A tap's Level is how loud it comes out, and its Send is how much of it joins the loop. Each lap is then a mixture of arrivals rather than one of them.
+- **Send is a share and not an addition.** The bus is normalised so the round trip is Feedback whatever the sends are, and raising them cannot make the loop run away (`dsp-core/src/primitives/multitap/README.md`).
+- The loop's own order, and where `*` Character goes, are the Dual Delay's: [Dual Delay](../delay/README.md).
+
 ## Why it is its own plugin
 
 It was half of the Delay. `StereoDelay` holds the taps as extra reads on each line, so one panel could carry two independent times and the grid at once, and the result is unusable in a specific way rather than merely crowded: a tap's read position is per channel while its image is not, so with two different times every tap is heard twice, at one point in the image, at two different times (`dsp-core/src/effects/stereo_delay/README.md`). Holding the two times equal is the fix, and holding them equal is what this plugin *is*. `../README.md` is the record.

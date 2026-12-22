@@ -4,6 +4,20 @@
 
 A resonance suppressor: the detector in `dsp-core/src/dynamics/resonance` decides where the material rings, and a bell cascade on an ERB grid takes those bands down while they ring. Four controls, because the detector needs no telling what to look for and the cascade needs no telling where to sit.
 
+## Signal path
+
+```text
+ in L/R ─┬─► detector, on L+R ─► which bands ring ─► Suppressor: a depth a bell, inside Low…High, from Amount and Speed
+         │                                                    │
+         ├──────────────────────────────────────► bell cascade on an ERB grid, one cut for both sides ─► wet ─┐
+         │                                                                                                    ├─► Delta? ─► × Out Gain ─► out
+         └────────────────────────────────────────────────────────────────────────────────────────── dry ─────┘   off: wet
+                                                                                                                  on:  dry − wet
+```
+
+- **Heard, then decided, then cut**, a block at a time: the detector hears the block before the bells that act on it are set.
+- **The cut is causal and adds no latency**, which is why `dry − wet` is exactly what the bells took away and Delta is that and nothing smeared.
+
 ## Why the panel is this small
 
 Every figure the suppressor runs on is derived. The bell centres come from the ERB law, each bell's Q from the bandwidth it is responsible for, and the floor under its attack and release from its own ring time, so a dial over any of them would be a dial over an answer the core already has. What is left is genuinely a player's: which part of the spectrum to look at, and how hard to act.
