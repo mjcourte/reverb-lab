@@ -362,7 +362,7 @@ fn files_where(dir: &Path, wanted: impl Fn(&str) -> bool) -> nice_plug_xtask::Re
     Ok(found)
 }
 
-fn output(program: &str, args: &[&str]) -> nice_plug_xtask::Result<String> {
+pub(crate) fn output(program: &str, args: &[&str]) -> nice_plug_xtask::Result<String> {
     let out = Command::new(program).args(args).output()?;
     if !out.status.success() {
         anyhow::bail!(

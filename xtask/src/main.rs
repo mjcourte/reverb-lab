@@ -5,11 +5,13 @@
 //!     cargo xtask render swatch[:PAGE]           target/render/swatches/<page>.png
 //!     cargo xtask check                          the bar in CONTRIBUTING.md, stopping at a failure
 //!     cargo xtask package                        target/package/<release>.zip, docs/RELEASING.md
+//!     cargo xtask bench <core|plugin> [-- ARGS]  crates/dsp-bench/results/<machine>.csv
 //!
 //! The `.vst3` is a proper VST3 bundle directory and the `.clap` sits alongside it. The
 //! `<name>` is read from `bundler.toml` at the workspace root rather than taken from the
 //! package, so it is not spelled here a second time (ADR-0055).
 
+mod bench;
 mod package;
 
 use dsp_plugins::headless::{FrontEnd, SwatchPage};
@@ -21,6 +23,7 @@ fn main() -> nice_plug_xtask::Result<()> {
         Some("render") => render(),
         Some("check") => check(),
         Some("package") => package::package(),
+        Some("bench") => bench::bench(),
         _ => nice_plug_xtask::main(),
     }
 }
