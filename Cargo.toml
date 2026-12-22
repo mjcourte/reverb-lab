@@ -49,3 +49,5 @@ panic = "unwind"
 inherits = "release"
 lto = false
 codegen-units = 16
+# Off in `release`, and a render or a fingerprint is run once per edit.
+incremental = true
