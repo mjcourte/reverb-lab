@@ -13,6 +13,7 @@ Accuracy comes first. Everything below is cosmetic and never overrides saying th
 * **Measured figures do not belong in doc comments.** They belong in `dsp-measure`, `dsp-bench` and the READMEs that regenerate them. Trimmed reasoning goes to the folder's own README and the comment becomes a sentence plus a path.
 * Plain, direct English. Avoid em-dashes; use a period or a comma, or start a new sentence. Do not stack hyphenated modifiers.
 * **"Only", not "and nothing else".** A trailing "and nothing else" or "and nowhere else" after a complete statement is a prompt-instruction habit that guards a field nobody was standing in. "Only" says it in fewer words, or the sentence had already said it.
+* **No rider on a complete phrase.** "The default run, and what it prints" is "The default run". A comma and a wh-clause tacked onto a heading, a summary line or a table cell says the thing twice. Drop the rider, or make it the whole line when it is the point; where both halves carry a claim, join them without the comma.
 * Keep prose out of function bodies. A long doc-comment is fine only on a core type or a public API.
 * One line when it fits. Two to four lines: write them directly. Five or more: a one-line summary, a blank line, then the body. Let the line length climb or fall in a gentle sequence, a growing staircase rather than a justified rectangle. The bound is the file's own convention, which here is `rustfmt.toml`'s 100.
 

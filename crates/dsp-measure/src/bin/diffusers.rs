@@ -1,4 +1,4 @@
-//! What do more allpasses per line buy, and what do they cost?
+//! What do more allpasses per line buy and cost?
 //!
 //! `DIFFUSERS_PER_LINE` and `INPUT_DIFFUSERS` are both 4. Cost answers half the question:
 //! doubling the input chain is free, and doubling the per-line chain costs about 77 %, the
@@ -307,7 +307,7 @@ mod delay {
             println!("    {t:5.0} ms             {}", got.join(" "));
         }
 
-        println!("\n  What each amount buys, and what it costs. The ceiling is set here:");
+        println!("\n  What each amount buys and costs. The ceiling is set here:");
         println!("  density has to be bought before the precursor reaches masking.");
         println!("    amount   pre-echo   peak density");
         for &g in &[0.2f32, 0.4, 0.6, 0.8, 1.0] {

@@ -1,4 +1,4 @@
-//! The controls, and what they set on the swept delay.
+//! What the controls set on the swept delay.
 //!
 //! [`ModulationParams`] is every control the panel and the host see; the resolve is
 //! [`sweep_setting`](super::sweep::sweep_setting), beside the trace it draws, and

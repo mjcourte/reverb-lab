@@ -1,5 +1,5 @@
-//! The host-facing vocabulary: the choices a parameter can hold, and how a typed value
-//! reads back.
+//! The host-facing vocabulary: the choices a parameter can hold and how a typed value reads
+//! back.
 //!
 //! Every one of these is a menu in a generic host panel, so each mirrors a `dsp-core` type
 //! rather than being one. The core's enums carry what the DSP needs; these carry a name, an

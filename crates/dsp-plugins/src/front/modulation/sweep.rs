@@ -60,7 +60,7 @@ impl SweepSetting {
         self.centre_ms * deepest
     }
 
-    /// The voices as taps, and how many of them the delay has to read.
+    /// The voices as taps and how many of them the delay has to read.
     ///
     /// Trailing silent voices are dropped rather than read and multiplied by zero, but a
     /// silent voice with a louder one after it stays: the array is positional, and closing

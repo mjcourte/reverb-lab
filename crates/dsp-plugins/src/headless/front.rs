@@ -1,4 +1,4 @@
-//! Every panel in the suite, and what each one draws.
+//! Every panel in the suite.
 
 use super::lab::frame_with;
 use super::text::{literals_under, param_text};
@@ -59,7 +59,7 @@ impl FrontEnd {
         FrontEnd::Character,
     ];
 
-    /// What to type on the command line, and what the test calls it when it fails.
+    /// What to type on the command line and what the test calls it when it fails.
     pub fn label(self) -> &'static str {
         match self {
             FrontEnd::Lab => "lab",

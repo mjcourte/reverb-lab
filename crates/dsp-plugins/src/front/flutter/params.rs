@@ -1,4 +1,4 @@
-//! The controls, and what they set on the compressor.
+//! What the controls set on the compressor.
 //!
 //! [`FlutterParams`] is every control the panel and the host see. There is no resolve
 //! struct: the oscillator lives inside the detector, so the plugin sets the compressor

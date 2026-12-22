@@ -312,7 +312,7 @@ where
     setter.end_set_parameter(param);
 }
 
-/// Which pill a count sits under, and which count a pill sets.
+/// Which pill a count sits under and which count a pill sets.
 ///
 /// Free functions for the reason `knob_step` is one: the only range in the suite that
 /// takes these starts at one, so an off-by-one here points a count at its neighbour and

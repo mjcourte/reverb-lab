@@ -1,4 +1,4 @@
-//! The plugin: what the host loads, and what it does to a block.
+//! The plugin the host loads.
 
 use super::panel::{create, MonoApp};
 use super::params::{mono_setting, publish_time, MonoParams, MAX_DELAY_SECS};

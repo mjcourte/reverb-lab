@@ -1,4 +1,4 @@
-//! Why a 2 s request measures long, and what the matrix has to do with it (nothing).
+//! Why a 2 s request measures long and what the matrix has to do with it (nothing).
 //!
 //!     cargo run --release -p dsp-measure --bin decayspread
 //!

@@ -34,7 +34,7 @@ So this is the ordinary case with nothing to hold still. Twenty-two parameters a
 | Section | What it decides |
 | --- | --- |
 | Line | Time, free or locked to the host; Offset; Feedback; Damping; Diffusion |
-| Medium | Which machine the repeats are pretending to be, and how much |
+| Medium | Which machine the repeats are pretending to be and how much |
 | Modulation | The sweep on the line, and the four controls that shape its curve |
 | Ducking | How far the repeats step aside while the part is playing |
 | Output | The wet-only filters, the blend and the level |

@@ -21,7 +21,7 @@ pub enum Flavour {
     Analog,
     /// Saturation, magnetic hysteresis, wow and flutter. No quantisation either.
     Tape,
-    /// Word length and sample rate, and how carefully the converter was built.
+    /// Word length, sample rate and how carefully the converter was built.
     Digital,
     /// Single-ended valve stage: asymmetric drive that blocks and recovers slowly.
     Tube,

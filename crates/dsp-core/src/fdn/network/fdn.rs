@@ -234,7 +234,7 @@ pub struct Fdn {
     matrix_mod_depth: f32,
     matrix_mod_rate: f32,
     matrix_lfo: Lfo,
-    /// How far toward focused injection the distribution sweep reaches, and how fast.
+    /// How far and how fast the distribution sweep reaches toward focused injection.
     ///
     /// Unipolar, unlike the matrix sweep: focus rests at `input_focus_base` and this
     /// reaches toward one line per ring and back. A bipolar sweep about a resting focus
@@ -259,7 +259,7 @@ pub struct Fdn {
     /// Scratch for the mixing stage; sized at construction, never in `process`.
     feed: [f32; MAX_LINES],
     mixed: [f32; MAX_LINES],
-    /// The resonances being made to ring longer, and where each bell has got to.
+    /// The resonances being made to ring longer.
     lengthening: Lengthening,
 }
 

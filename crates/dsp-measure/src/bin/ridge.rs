@@ -1,7 +1,7 @@
 //! The instantaneous-frequency ridge (the M2 item).
 //!
 //! A spectrogram's loudest bin per frame, refined and tracked over time. It answers the
-//! questions that a single number cannot: is the pitch *moving*, and how fast?
+//! questions that a single number cannot: is the pitch *moving*? How fast?
 //!
 //! Two things want it. A spring reverb's signature is a chirp whose frequency slides with
 //! time, and a slope is a ridge, not a number. And micropitch's cents figure is a mean

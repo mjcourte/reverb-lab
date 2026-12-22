@@ -1,4 +1,4 @@
-//! The tremolo: what the gain law does, and where the two positions sit.
+//! The tremolo: what the gain law does and where the two positions sit.
 //!
 //! The second table is the one worth having. A tremolo in front of a delay sends a pulsing
 //! signal into it, and the repeat returns a delay time later still pulsing, so where that

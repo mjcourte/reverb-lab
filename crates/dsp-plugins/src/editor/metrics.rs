@@ -111,8 +111,8 @@ pub(super) const GROUP_CAPTION_HEIGHT: f32 = 13.0;
 /// too.
 pub(super) const END_SIZE: f32 = 9.5;
 
-/// The copyright mark in the window's corner, and how far its corner sits from the
-/// window's.
+/// The size of the copyright mark in the window's corner and how far its corner sits from
+/// the window's.
 ///
 /// Smaller than every other text in the editor, which is the point: it is a signature and
 /// not a label. The inset is under `WINDOW_MARGIN`, so the mark lands in the strip the

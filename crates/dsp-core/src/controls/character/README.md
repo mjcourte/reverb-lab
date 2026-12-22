@@ -8,7 +8,7 @@ Closed ideas, and the measurements that closed them, are in `DEAD-ENDS.md`.
 
 ## The mathematics
 
-### What the loop does to a quantiser, and what it does not do to a saturator
+### What the loop does to a quantiser and not to a saturator
 
 An output quantiser adds an error bounded by half a step to whatever reaches it, so its noise energy is flat from the first repeat whatever the signal does. In the loop each pass's error is written into the delay, read back and re-quantised, so the errors sum as independent contributions through a loop of gain `g` and reach a plateau of
 
@@ -41,7 +41,7 @@ Those images do not exist until the hold creates them, so an anti-alias filter i
 
 Not the fold point and not the filter corner, both of which sit at *half* these figures. Decimation needs a filter before the hold **and** a reconstruction filter after it, and in a feedback loop that matters more than in a real device, because without it every pass adds another set of images to the ones already circulating.
 
-### A play operator, and why three of them
+### A play operator
 
 A Prandtl-Ishlinskii operator is a weighted sum of elementary *play* (backlash) hysterons. One hysteron of band width `r` is two compares:
 

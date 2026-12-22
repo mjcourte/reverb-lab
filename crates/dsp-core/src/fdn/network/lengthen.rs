@@ -76,7 +76,7 @@ pub(super) struct Slot {
     target: f32,
 }
 
-/// Which bells are where, and how far each has got.
+/// Which bells are where and how far each has got.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Lengthening {
     pub(super) slots: [Slot; MAX_BELLS],

@@ -622,7 +622,7 @@ fn tap_marks<'a>(
         .collect()
 }
 
-/// One engine as a line: its marks, and what its loop does with them.
+/// One engine as a line: its marks and what its loop does with them.
 ///
 /// A lap is the line's own time, which is where the feedback writes back, so the whole
 /// cluster arrives again a time later rather than each tap repeating at its own spacing.

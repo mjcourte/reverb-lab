@@ -1,4 +1,4 @@
-//! Where a ring modulator puts its sidebands, and what it folds back.
+//! Where a ring modulator puts its sidebands and what it folds back.
 //!
 //! Three questions, in the order they have to be asked.
 //!
@@ -176,11 +176,11 @@ fn where_the_sidebands_land() {
     println!("  arithmetic at depth 1, where what is left is the floor of the instrument.");
 }
 
-/// How far the gain travels over a cycle, as a share of its mean, and how far the two
+/// How far the gain travels over a cycle as a share of its mean and how far the two
 /// sidebands sit from the tone. One number each for the two things a region claims.
 fn how_the_regions_differ() {
     println!("\nDo the three names measure apart? One setting from each region, and the two");
-    println!("figures a region is named for: how much of the input tone survives, and how far");
+    println!("figures a region is named for: how much of the input tone survives and how far");
     println!("the nearer sideband sits from it.\n");
     println!("    region      carrier  depth     tone   sideband   separation");
     let settings = [(5.0f32, 0.4f32), (400.0, 0.4), (400.0, 1.0)];

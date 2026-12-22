@@ -8,7 +8,7 @@ Two of them have design arguments of their own and carry their own READMEs. The 
 
 ## The mathematics
 
-### The one-pole filter, and what a first-order slope buys
+### The one-pole filter
 
 ```text
     y[n] = y[n-1] + a (x[n] - y[n-1]),    a = 1 - exp(-2 pi fc / fs)

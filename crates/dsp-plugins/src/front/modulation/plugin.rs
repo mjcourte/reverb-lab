@@ -1,4 +1,4 @@
-//! The plugin: what the host loads, and what it does to a block.
+//! The plugin the host loads.
 
 use super::panel::{create, ModulationApp};
 use super::params::{configure, ModulationParams, BASE_DAMPING_HZ, MAX_SWEEP_SECS};

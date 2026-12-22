@@ -1,4 +1,4 @@
-//! What each component costs, and what each setting adds to the engine.
+//! What each component costs and what each setting adds to the engine.
 //!
 //!     cargo bench -p dsp-bench --no-default-features --bench core
 

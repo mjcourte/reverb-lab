@@ -40,7 +40,7 @@ Two engine boxes, stacked, with everything the pair shares beside them. Each box
 | --- | --- |
 | Ducking | How far the whole wet path steps aside while the part plays |
 | Output | The wet-only filters, the blend and the level |
-| Medium | The device both engines run through, and how much of it |
+| Medium | The device both engines run through and how much of it |
 | Modulation | The sweep over both lines, and the picture of it |
 | Engine A / B | Each one's line, its four taps, and how much of it reaches the output |
 

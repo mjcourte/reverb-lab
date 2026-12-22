@@ -42,7 +42,7 @@ struct Kin {
     cap_db: f32,
 }
 
-/// Which partials are children of voices already sent, and how loud each may be voiced.
+/// Which partials are children of voices already sent and how loud each may be voiced.
 #[derive(Clone, Debug)]
 pub struct Lineage {
     sent: [Sent; MAX_VOICES],

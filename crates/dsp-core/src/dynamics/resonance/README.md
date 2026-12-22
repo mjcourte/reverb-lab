@@ -14,11 +14,11 @@ Four stages to the decision, and each one is a dial. The bank runs per sample be
                            one per erb          amount, speed, band
 ```
 
-Closed ideas, and what closed them, are in `DEAD-ENDS.md`. The bank itself is `../../primitives/bank.rs`.
+Closed ideas are in `DEAD-ENDS.md`. The bank itself is `../../primitives/bank.rs`.
 
 ## The mathematics
 
-### The Q law, and why it is frequency dependent
+### The Q law
 
 A bin's Q fixes two things at once, its bandwidth and its ring time:
 
@@ -57,7 +57,7 @@ A bin's level cannot settle faster than its own filter rings, and a level read o
 
 which grows with sharpness in proportion. **A narrow searchlight and a quick one are the same request made twice, and the second cannot be granted.** At sharpness 3 the floor is 15 ms at 1 kHz; at sharpness 6, 32 ms. `a_sharper_bank_is_slower_to_report_what_it_finds` measures the rise time rising with it.
 
-### Why a median, and why symmetric
+### Why a symmetric median
 
 The reference is a running **median** of the level curve, not a mean, because the bin being judged is inside its own window: a mean lets a peak raise the reference it is measured against, so a tall enough resonance hides itself. A median cannot be moved by one member of its window. It is also what `--bin ringing` already removes the damping tilt with, so the real-time detector and the offline measurement agree about what a trend is.
 
@@ -111,7 +111,7 @@ This is not the bottom-octave bound below arriving at a different answer. That b
 
 ## Decisions
 
-### What looking costs, and why that is one number
+### What looking costs
 
 From `cargo bench -p dsp-bench --no-default-features --bench core -- resonance`, on an Apple M-series host:
 
@@ -129,7 +129,7 @@ From `cargo bench -p dsp-bench --no-default-features --bench core -- resonance`,
 
 At the defaults that is 267 ns a sample against 558 for the whole engine in the same run, so looking costs about half as much again as the instrument. Nobody should put one in a signal path without meeting that figure first, and the ways down are all the same way: fewer bins. A band-limited span is the cheapest of them, 40 to 300 Hz being a sixth of the price, which is the other reason `Analysis::span_hz` exists.
 
-### Four dials, and what each one trades
+### Four dials
 
 | Dial | Up | Down | Costs |
 | --- | --- | --- | --- |
@@ -266,7 +266,7 @@ So the familiar multiband-compressor setting, a 10 ms release on a 200 Hz band f
 
 The two things a gain needs are not the same measurement and do not want the same bandwidth.
 
-- **Whether, and how much**, is a judgement about a peak against its neighbours. It needs a bin narrower than the resonance, which is what sharpness buys and what costs the time above. A bell-wide reading cannot make it at all: one bin is 132 Hz at 1 kHz, so a narrow resonance is averaged in with the band around it and reads as barely prominent. Driven that way the cut collapsed from 22.5 dB to 0.55.
+- **Whether and how much**, is a judgement about a peak against its neighbours. It needs a bin narrower than the resonance, which is what sharpness buys and what costs the time above. A bell-wide reading cannot make it at all: one bin is 132 Hz at 1 kHz, so a narrow resonance is averaged in with the band around it and reads as barely prominent. Driven that way the cut collapsed from 22.5 dB to 0.55.
 - **When**, and **whether the band is still sounding**, is a question about one band's level over time. It wants the bandwidth the bell has, because that is the thing being cut, and at that width it can be answered in a couple of milliseconds.
 
 So the suppressor runs a second bank of its own: sharpness one, which puts a bin on each auditory bandwidth and so lines the two grids up without either being told about the other, one section rather than the default's two because skirt steepness is what tells a resonance from its neighbours and this bank is not being asked to, and a 20 ms window. Magnitude comes off the sharp bank, timing off this one.
@@ -298,7 +298,7 @@ It is a decision and not a side effect, and that distinction is the reason the c
 
 The cost is headroom. There is now no reserve above what is useful, so a resonance that needs more than 12 dB cannot be fully taken out in one pass, and the answer to one is a second instance rather than a hotter dial.
 
-### What it costs, and why resting is free
+### What it costs
 
 From `cargo bench -p dsp-bench --no-default-features --bench core -- resonance`, on an Apple M-series host, at the default analysis and a stereo pair:
 

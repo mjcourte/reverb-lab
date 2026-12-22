@@ -1,4 +1,4 @@
-//! What the resonance suppressor takes out, and what it costs the rest of the sound.
+//! What the resonance suppressor takes out and what it costs the rest of the sound.
 //!
 //! The detector's own bin answers whether a band is ringing. This one answers the
 //! question after it: having found the band, does pulling it down help, and at what

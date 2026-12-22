@@ -42,7 +42,7 @@ pub(crate) fn pitch_voices(ui: &mut egui::Ui, g: &MicropitchGroup, setter: &Para
     });
 }
 
-/// The wobble, and what it does to the detunes themselves.
+/// What the wobble does to the detunes themselves.
 ///
 /// Signed, so a pair leaning opposite ways is two curves either side of zero and the depth
 /// opens them out. One drift for both voices, so every track carries both their colours,

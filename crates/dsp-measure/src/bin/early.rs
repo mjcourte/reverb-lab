@@ -47,7 +47,7 @@ struct Early {
     feedback: f32,
     crossfeed: f32,
     damping_hz: f32,
-    /// How much of the stage is heard, and how hard it drives the tank.
+    /// How much of the stage is heard and how hard it drives the tank.
     level: f32,
     send: f32,
 }

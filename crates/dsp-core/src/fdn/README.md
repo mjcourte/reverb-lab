@@ -34,7 +34,7 @@ is orthogonal for every `s`, equals the identity at `s = 0`, holds determinant +
 
 Determinant +1 throughout is what forces the ring construction below: nothing in the other component of `O(n)` is reachable by a continuous path from the identity.
 
-### Ring routing, and which permutations are reachable
+### Ring routing
 
 A ping-pong is a cyclic permutation of the lines. The plain cycle over `m` lines has determinant `(-1)^(m-1)`, so at even `m` it sits outside `SO(m)` and no continuous energy-preserving path reaches it. The negacyclic shift, the last line returning to the first with inverted polarity, has determinant +1 for even `m`, and eigenvalues the `m`-th roots of −1, none of which is −1 itself. Every eigenvalue therefore sits in a conjugate pair and a real fractional power exists, which is what makes ring amount a control rather than a switch. Odd ring lengths use the plain cycle.
 

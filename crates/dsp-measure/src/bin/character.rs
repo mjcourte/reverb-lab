@@ -144,9 +144,9 @@ fn tape_in_the_loop_makes_runaway_feedback_settle() {
     println!("  which is the clamp doing its job, not a runaway being survived.");
 }
 
-/// Digital: word length and sample rate, and what the amount axis asks for.
+/// Digital: the word length and sample rate the amount axis asks for.
 fn digital_walks_word_length_and_rate_together() {
-    println!("\n\n  Digital: what the amount axis asks for, and what it costs.");
+    println!("\n\n  Digital: what the amount axis asks for and what it costs.");
     println!("    amount   bits   hold   deadband");
     for k in 0..=4 {
         let t = k as f32 / 4.0;
@@ -617,7 +617,7 @@ fn the_two_amplifiers_differ_in_order_and_in_recovery() {
     println!("  it.");
 }
 
-/// Why a bucket brigade has a compander, and what that does to its noise.
+/// Why a bucket brigade has a compander and what that does to its noise.
 fn the_companders_noise_goes_down_with_the_signal() {
     println!("\n\n  Companding: what the register's noise does as the signal falls.");
     println!("  Digital is the control. Quantisation noise is a fixed amplitude, so it");

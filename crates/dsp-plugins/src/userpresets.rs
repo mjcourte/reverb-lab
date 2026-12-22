@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 
 use nice_plug::prelude::*;
 
-/// What a preset file is, and what a reader may assume about it.
+/// What a preset file is and what a reader may assume about it.
 ///
 /// Bumped only when an older reader would get a *wrong* answer from a newer file, which is
 /// not the same as the file having changed: a parameter added to the plugin changes every
