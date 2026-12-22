@@ -30,6 +30,7 @@ Each is a parameter set, a panel and an identity. The identities are permanent: 
 | Phaser | `dev.bitshop.phaser` | `dsp_core::Phaser`, an allpass cascade | 12 |
 | Spring | `dev.bitshop.spring` | `dsp_core::SpringTank` in an amplifier | 5 |
 | Ring | `dev.bitshop.ring` | `dsp_core::RingMod`, one carrier on the gain | 10 |
+| Character | `dev.bitshop.character` | A `Character` block, its medium's loss and a dry path | 4 |
 
 Two are views of the chain and eleven are chains over core components, and each was placed by measurement rather than taste: `--bin flange` and `--bin micropitch` are ADR-0053's records, and `--bin phaser` is the one in `../dsp-core/src/effects/README.md` for the front end that carries two structures.
 

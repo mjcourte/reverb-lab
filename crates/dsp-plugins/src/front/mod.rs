@@ -12,6 +12,7 @@
 //! group rather than across for the front end.
 
 pub mod cascade;
+pub mod character;
 pub mod delay;
 pub mod flutter;
 pub mod lab;
