@@ -239,7 +239,7 @@ fn the_reverb_feeds_the_delays_it_does_not_draw_nothing() {
 /// The balance bar reads the level the plugin is adding, through the real chain.
 ///
 /// Dry only and a known Out Gain, which is the one setting where the answer is arithmetic:
-/// at Mix 0 the output is the source through that gain and nothing else, so a bar reading
+/// at Mix 0 the output is only the source through that gain, so a bar reading
 /// anything but the gain is measuring the wrong side, the wrong window, or the wrong
 /// block. The engine renders, as it does in a host, and the figure comes off
 /// `Meters::balance_db` exactly as the panel reads it.
@@ -544,7 +544,7 @@ fn a_user_preset_carries_the_groups_the_host_cannot_see() {
     // than swapped in.
     assert!(taken.contains_key("ldensity"));
 
-    // The capture describes this patch and no other: move one held knob and it stops
+    // The capture describes only this patch: move one held knob and it stops
     // applying, which is what clears the name in the picker.
     assert!(crate::userpresets::still_applies(&taken, &every, &[]));
     unsafe {
@@ -561,8 +561,8 @@ fn a_user_preset_carries_the_groups_the_host_cannot_see() {
 /// A held parameter must come back from a preset, and the host cannot be the one to set it.
 ///
 /// Sent through the host, a held parameter is dropped without a word: the wrapper looks it
-/// up in the map the plugin exposed, does not find it, and takes a branch that is a debug
-/// assertion and nothing else. In a release build the preset would appear to load while
+/// up in the map the plugin exposed, does not find it, and takes a branch that is only a
+/// debug assertion. In a release build the preset would appear to load while
 /// quietly leaving the network shape wherever the last one left it.
 #[test]
 fn a_held_parameter_comes_back_from_a_preset_without_the_host() {

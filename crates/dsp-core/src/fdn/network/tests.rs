@@ -1514,8 +1514,8 @@ fn two_voices_are_opposed() {
     assert_eq!(mod_phase_turns(2, 2), 0.0);
 }
 
-/// A level is not a decay. Scaling what a line contributes must scale the output and
-/// nothing else: the same tail, quieter, rather than a shorter one.
+/// A level is not a decay. Scaling what a line contributes must only scale the output:
+/// the same tail, quieter, rather than a shorter one.
 #[test]
 fn a_lines_level_scales_what_it_contributes_and_not_how_long_it_rings() {
     let make = |level: f32| {

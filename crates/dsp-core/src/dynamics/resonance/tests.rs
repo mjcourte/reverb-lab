@@ -83,7 +83,7 @@ fn at(d: &ResonanceDetector, hz: f32) -> f32 {
 /// A resonance put at a known frequency is found there.
 ///
 /// The one test everything else rests on. Four frequencies across the span, because a
-/// detector that works at 1 kHz and nowhere else has found the bank's middle rather than
+/// detector that works only at 1 kHz has found the bank's middle rather than
 /// a resonance.
 #[test]
 fn a_resonance_is_found_at_the_frequency_it_was_put_at() {

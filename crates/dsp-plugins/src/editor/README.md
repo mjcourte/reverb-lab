@@ -58,7 +58,7 @@ The tint is **ambient**. `tinted` sets it for a run of controls, so a knob, a pi
 
 What keeps the palette meaning anything is a test. egui's dark theme carries blues of its own that nobody here chose, in the hyperlink, the text cursor and the ring around a selection, and they are barely seen, which is the reason to deal with them rather than to leave them: a second blue beside the palette's would have been found by eye on the one day it mattered. `no_colour_in_the_visuals_is_one_the_palette_did_not_choose` walks every colour in the `Visuals` and asks that each is grey, which is the chrome, or one the palette chose.
 
-### A panel owns its voices and its table, and nothing else about a picture or a menu
+### A panel owns its voices and its table, not a picture or a menu
 
 Twelve panels each carried a hand-written preset menu, and three a hand-written sweep view. Both were the same code with the types changed, which is how the two of them came to disagree about things nobody chose: the menu was drawn at `PRESET_MENU_WIDTH` in four panels and at a bare `180.0` in eight, and the sweep's traces faded by 0.2 per voice in two panels and 0.35 in a third.
 

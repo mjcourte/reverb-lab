@@ -282,7 +282,7 @@ Measured at 220 Hz and full Amount, with the band at 150 to 350 Hz:
 
 **The onset figure is 96 ms of waiting and then 11 ms of moving.** The waiting is the detector's persistence, and it is deliberate: the hold climbing past the threshold is what keeps a drum hit from arming a bell. Nothing in the suppressor can shorten it and nothing should. What the sidechain bought is everything after it, and the shape is now a gate rather than a ramp.
 
-It is also only the first onset. The flag stays up through the troughs of a figure, so a band that has been named once is re-engaged at the sidechain's speed and not the detector's. Measured over 150 ms bursts at 220 Hz, time to 1 dB: 86 ms on the first, then 27 and 27. **Lookahead would buy the first burst of a passage and nothing else**, which is not worth a delay line on every band or a latency figure on the plugin.
+It is also only the first onset. The flag stays up through the troughs of a figure, so a band that has been named once is re-engaged at the sidechain's speed and not the detector's. Measured over 150 ms bursts at 220 Hz, time to 1 dB: 86 ms on the first, then 27 and 27. **Lookahead would buy only the first burst of a passage**, which is not worth a delay line on every band or a latency figure on the plugin.
 
 ### Depth is spent on what is brief
 

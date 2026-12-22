@@ -357,7 +357,7 @@ fn detector(sharpness: f32, order: usize) -> ResonanceDetector {
     ResonanceDetector::new(analysis, Sensitivity::default(), SAMPLE_RATE)
 }
 
-/// What looking costs, which is a bin count and nothing else.
+/// What looking costs, which is only a bin count.
 ///
 /// The detector is `order` biquads and a multiply-add per bin per sample, plus a median
 /// per bin per block, so every row here is a row about how many bins there are. The
@@ -604,7 +604,7 @@ impl Voicing {
 /// What sounding partials costs, which is voices times intervals.
 ///
 /// Each oscillator is a complex rotation and a gain glide a sample, with one `sin_cos`
-/// per oscillator per block, so the rows should scale with the product and nothing else.
+/// per oscillator per block, so the rows should scale only with the product.
 /// Two sides add a second glide and product an oscillator. Reading the image adds a
 /// rotation and four one-poles a voice, which is what Stereo costs in place of a second
 /// detector.

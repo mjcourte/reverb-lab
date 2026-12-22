@@ -37,7 +37,7 @@ pub struct SweepSetting {
     pub mapping: ModMapping,
     pub spine: CharacterSpine,
     /// Per voice: level, pan, depth as a share of `centre_ms`, and phase in turns, the
-    /// controls read in degrees and are converted on the way in, here and nowhere else.
+    /// controls read in degrees and are converted on the way in, only here.
     pub voices: [(f32, f32, f32, f32); MAX_TAPS],
 }
 

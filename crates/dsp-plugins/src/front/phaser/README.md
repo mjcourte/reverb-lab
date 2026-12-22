@@ -1,6 +1,6 @@
 # Phaser
 
-An allpass cascade and nothing else. Its notches sit where no delay can put them, which is why it is not a position on the Modulation panel's axis: `dsp-core/src/effects/README.md` is the derivation and `--bin phaser` the measurement, 0.35 to 0.42 comb coherence against the Flange preset's 0.983, with neither reaching the other by tuning.
+Only an allpass cascade. Its notches sit where no delay can put them, which is why it is not a position on the Modulation panel's axis: `dsp-core/src/effects/README.md` is the derivation and `--bin phaser` the measurement, 0.35 to 0.42 comb coherence against the Flange preset's 0.983, with neither reaching the other by tuning.
 
 Giving each its own plugin is the consequence of the next finding: the swept delay grew the controls a chorus actually needs, voices and bias and jitter and a shape axis, and a panel holding all of that beside a cascade is two instruments sharing a window.
 

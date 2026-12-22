@@ -34,7 +34,7 @@ The whole of `dsp_core::Engine`, and every other engine-backed panel is this wit
     trem   = in * in_to_trem   + pitch * pitch_to_trem   + delay * delay_to_trem + reverb * late_to_trem
 ```
 
-- **Mono sums what the stages hear and nothing else.** The dry at the output, and the key for the gate and the ducker, stay as they arrived.
+- **Mono sums only what the stages hear.** The dry at the output, and the key for the gate and the ducker, stay as they arrived.
 - **An insert nobody feeds is not run.** Pitch and Tremolo are stepped over once their feeds have been at zero long enough for their tails to leave.
 - **The early pair is balanced into one wet** before anything reads it, so the Send to the reverb and Delay Level hear the same thing.
 - `dsp-core/src/instrument/README.md` has the order's reasons and the bound that keeps every feed up at once finite.
@@ -89,7 +89,7 @@ After the Lab's own, each run under a heading that names its home. A preset stil
 
 For the Reverb's that holds because the Reverb hides no setting its presets change, which `no_reverb_preset_needs_a_group_the_panel_hides` keeps true from the other side, and because a preset closes every stage it does not use.
 
-The Mega's are not core presets but a table of the Mega's own controls, and the Mega is a chain over components rather than a view of the engine, so for them it is two implementations agreeing. A Mega preset closes what the Mega lacks, the reverb and the inserts, then writes its two engines, the medium and the sweep through the Mega's own writer, because the early stage is the same groups. Two things had to agree first. **Mono sums what the stages hear and nothing else**, so the dry at the output and the key for the gate and the ducker stay stereo, as the Mega's always did (`dsp_core`'s `instrument/README.md`). And **Out Gain is left where the player put it**, because the Mega's presets never write it, and writing 1.0 would not even keep 1.0: the gain range is skewed, and the host's trip through the normalized value lands one step under.
+The Mega's are not core presets but a table of the Mega's own controls, and the Mega is a chain over components rather than a view of the engine, so for them it is two implementations agreeing. A Mega preset closes what the Mega lacks, the reverb and the inserts, then writes its two engines, the medium and the sweep through the Mega's own writer, because the early stage is the same groups. Two things had to agree first. **Mono sums only what the stages hear**, so the dry at the output and the key for the gate and the ducker stay stereo, as the Mega's always did (`dsp_core`'s `instrument/README.md`). And **Out Gain is left where the player put it**, because the Mega's presets never write it, and writing 1.0 would not even keep 1.0: the gain range is skewed, and the host's trip through the normalized value lands one step under.
 
 The run from the Mega is its whole menu, not only its own list: the Multitap's presets and the Mono Delay's come with it, each under its own home's heading. The Mega plays those exactly as their homes do (`front::mega::tests`), and `every_mega_preset_plays_the_same_in_the_lab` holds the Lab to the Mega for every entry on that menu, so the chain closes without a test per pair.
 
@@ -103,7 +103,7 @@ The PCM70's hall, and the Lab's because its early reflections sum at the output 
 
 Each is a routing the delay and the reverb cannot say between them, and each makes one part of it the whole character of the sound.
 
-- **Halo** feeds the tail the detuned voices and nothing else.
+- **Halo** feeds the tail only the detuned voices.
 - **Lighthouse** takes the tail out through the tremolo, its two bands in opposition.
 - **Motel** is wholly wet, so the dry's only way out is the tremolo, with the room beside it untouched.
 - **Loom** plays both engines' grids with their cross sends, the voices feeding the repeats and the tremolo cutting them. It is the one preset that plays both grids whole.

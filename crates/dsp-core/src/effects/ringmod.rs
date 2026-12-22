@@ -154,7 +154,7 @@ impl RingMod {
     /// Move along the shape axis: `-1` triangle, `0` sine, `+1` square.
     ///
     /// At audio rate a timbre control and not a sweep shape. A sine carrier puts energy at
-    /// the sum and the difference and nowhere else; every other point has harmonics of its
+    /// only the sum and the difference; every other point has harmonics of its
     /// own, each bringing a sideband pair. It also decides when the folding starts, those
     /// harmonics reaching Nyquist long before the fundamental.
     pub fn set_shape_axis(&mut self, position: f32) {

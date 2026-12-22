@@ -11,8 +11,8 @@
 //!
 //! **Shape is an axis, not a table.** Triangle, sine and square are three landmarks on one
 //! control, reached by crossfade, and the crossfade is exact at each end. All three share
-//! their zero crossings and all three peak at one, so moving along the axis changes the
-//! path between those points and nothing else — no setting steps the delay, and none of
+//! their zero crossings and all three peak at one, so moving along the axis changes only
+//! the path between those points: no setting steps the delay, and none of
 //! them loses sweep depth to the blend. ADR-0029's preferred shape for a control: a knob
 //! along an axis with the named shapes as places to stand on it.
 //!

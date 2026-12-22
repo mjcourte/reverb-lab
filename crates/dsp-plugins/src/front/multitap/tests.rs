@@ -223,7 +223,7 @@ fn every_preset_sets_values_its_own_controls_can_reach() {
     }
 }
 
-/// A preset written out reads back as itself, and as nothing else.
+/// A preset written out reads back as itself, and as no other preset.
 #[test]
 fn a_preset_written_out_reads_back_as_itself() {
     let menu = menu();

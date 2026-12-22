@@ -1,7 +1,7 @@
 //! Sines voiced from the partials a source holds: how far off the source they sound, how
 //! loud, and how late.
 //!
-//! The whole path a front end would run, and nothing else: the source into a resonance
+//! The whole path a front end would run: the source into a resonance
 //! detector, its partials into the follower, the follower's partials into the oscillator
 //! bank. The source is the dry signal, as `mjcourte/reverb-lab#152` plans, so the network is
 //! not in this bin at all; what it does to the voices is the network's business.

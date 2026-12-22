@@ -1,5 +1,5 @@
 //! What stands between a front end's block and the host: a panic, or a sample that is not a
-//! number, costs sound and nothing else.
+//! number, costs only sound.
 //!
 //! The host calls in through a C function, and Rust aborts the process when a panic reaches
 //! one, so an uncaught panic takes the DAW and the session with it. nice-plug does not catch

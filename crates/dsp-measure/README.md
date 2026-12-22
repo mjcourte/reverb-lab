@@ -109,7 +109,7 @@ Neither is an absolute. Both compare two captures of similar structure and say w
 
 | Module | Holds | Knows about |
 | --- | --- | --- |
-| `analysis/` | `decay`, `density`, `spectrum`, `stereo`, `brightness` | buffers and nothing else |
+| `analysis/` | `decay`, `density`, `spectrum`, `stereo`, `brightness` | only buffers |
 | `ir` | `Ir`, `capture_ir`, `capture_noise`, `noise_burst`, `read_wav`, `write_wav` | the `StereoProcessor` trait, and `Engine` for noise |
 | `plot` | `Axes`, `Plot` | pixels and hertz |
 | `instrument` | `preset`, `engine_for`, `width_of`, `without_a_carrier`, `balance_db` | presets, `Settings`, the chain |

@@ -42,7 +42,7 @@ pub(super) fn literals_under(served: &str) -> Vec<String> {
 ///
 /// What [`literals_under`] reads, and what a test asking whether a file *does* something
 /// reads: a front end that has to call the same pair of lines as its twelve siblings is
-/// checkable here and nowhere else, since nothing enumerates a `process` at run time.
+/// checkable only here, since nothing enumerates a `process` at run time.
 ///
 /// Asserts that the prefix matched something, because an empty harvest is exactly the
 /// failure being guarded against and it reads as a pass everywhere else.

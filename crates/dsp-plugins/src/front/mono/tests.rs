@@ -113,7 +113,7 @@ const PLAIN_DIV: TempoDivision = TempoDivision::Eighth;
 /// A control nothing reaches for is a control nobody finds.
 ///
 /// Diffusion is on this panel because the simplest front end in the set is the best place
-/// to hear what it does, one line, one tap, nothing else moving. A table where every
+/// to hear what it does, with one line and one tap. A table where every
 /// preset left it at zero would make that argument and then not show it.
 #[test]
 fn at_least_one_preset_actually_diffuses() {

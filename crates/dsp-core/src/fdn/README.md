@@ -99,9 +99,9 @@ Project-wide records this folder leans on: ADR-0012 on measuring with more than 
 
 ### Expose the input and output vectors, never the feedback matrix
 
-`b` and `c` take any values at all; `A` is never editable element-wise. The asymmetry is the per-pass argument above: `b` and `c` change level and imaging and nothing else, while a single editable cell of `A` is enough to diverge or to add unasked-for decay. What the user gets instead is the scatter axis, constrained to stay orthogonal.
+`b` and `c` take any values at all; `A` is never editable element-wise. The asymmetry is the per-pass argument above: `b` and `c` change only level and imaging, while a single editable cell of `A` is enough to diverge or to add unasked-for decay. What the user gets instead is the scatter axis, constrained to stay orthogonal.
 
-The vocabulary follows. `A` is a type, `Mixer`, with a `Topology` enum naming its settings. **"Topology" in this project means `A` and nothing else**, so a reader tracing the network will find three distributors and only one of them under that name. `b` and `c` are per-line gain arrays inside `Fdn`, assembled in the `process` loop and owned by nothing. Per-line pan lives in `c` and is therefore unconstrained, continuous and unlimited: panning a line cannot affect its decay or the network's stability.
+The vocabulary follows. `A` is a type, `Mixer`, with a `Topology` enum naming its settings. **"Topology" in this project means only `A`**, so a reader tracing the network will find three distributors and only one of them under that name. `b` and `c` are per-line gain arrays inside `Fdn`, assembled in the `process` loop and owned by nothing. Per-line pan lives in `c` and is therefore unconstrained, continuous and unlimited: panning a line cannot affect its decay or the network's stability.
 
 **`b` and `c` are unconstrained, not independent.** Both are derived from shared state, and some of that state belongs to `A`:
 

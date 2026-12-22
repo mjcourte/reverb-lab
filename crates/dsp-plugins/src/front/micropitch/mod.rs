@@ -1,4 +1,4 @@
-//! The Micropitch: the detuner and nothing else.
+//! The Micropitch: only the detuner.
 //!
 //! | file | what |
 //! | --- | --- |
