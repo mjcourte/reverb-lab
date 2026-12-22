@@ -19,6 +19,17 @@ cargo bench -p dsp-bench --no-default-features --bench core          # without b
 
 **Every figure is nanoseconds a sample**, whatever the block size. At 48 kHz one core has 20,833 of them, so 208 ns is 1 %. The build is the release profile, which is what ships, and the link takes minutes for that reason.
 
+## Keeping results
+
+```sh
+cargo xtask bench plugin -- meters    # the same run, then recorded
+cargo xtask bench core                # --no-default-features is added for core
+```
+
+This runs the target and writes what it measured to `results/<machine>.csv`, where the machine is named from its CPU and OS, as in `11th-gen-intel-core-i7-11700-windows`. A run only writes the file of the host it ran on, so each machine keeps its own record without any setup. A run merges: the rows it measured are replaced, and every other row keeps the date (UTC) and commit it was last measured at. A commit marked `-dirty` had changes outside `results/` when it was measured. The figure is the one Criterion prints as `time:`, with its 95 % bounds.
+
+The noise rule below holds between two rows of one file. Rows from two files are two machines, and they say nothing about each other.
+
 ## Reading a figure
 
 **Let the machine go quiet.** A compiler running beside it read the same binary 20 to 100 % slower. `meters/balance` is the check: it is the same code in every build, so if it has moved then everything has.

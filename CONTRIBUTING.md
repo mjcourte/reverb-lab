@@ -62,6 +62,7 @@ Benchmarking. Save a baseline before a change and compare after it, and read [`d
 cargo bench -p dsp-bench --bench plugin -- --save-baseline before
 cargo bench -p dsp-bench --bench plugin -- --baseline before
 cargo bench -p dsp-bench --no-default-features --bench core   # without building the GUI
+cargo xtask bench plugin -- meters                           # run, then record in dsp-bench/results/<machine>.csv
 ```
 
 **Always run a measurement bin `--release`.** Debug-build DSP measurement is unusably slow. Output goes to `out/`, which is gitignored.
