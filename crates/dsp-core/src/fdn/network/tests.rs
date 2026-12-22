@@ -467,6 +467,47 @@ fn pan_spread_controls_stereo_width() {
     assert!(wide > 0.1, "full spread should be wide, got {wide}");
 }
 
+/// A mono source leads from neither side.
+///
+/// The pans summing to zero does not say this: lines are ordered by length, so a pattern
+/// that gives one side the shorter line of every pair sums to zero and still leans. Read
+/// over several sizes, because one mode layout scatters by as much as the lean.
+#[test]
+fn a_mono_onset_leans_to_neither_side() {
+    const SIZES: [f32; 8] = [0.5, 0.65, 0.8, 1.0, 1.2, 1.45, 1.7, 2.0];
+    // Four lines up: at two, one side has to sound first.
+    for density in [0.15f32, 0.35, 0.7, 0.85, 1.0] {
+        let (mut first, mut onset) = (0.0f32, 0.0f32);
+        for size in SIZES {
+            let mut rev = Fdn::new(48_000.0);
+            crate::controls::density::DensitySpine::new(density).apply_to(&mut rev);
+            rev.set_t60(3.0);
+            rev.set_size(size);
+            rev.prepare(48_000.0, 64);
+            let (l, r) = stereo_response(&mut rev, 14_400, 1.0, 1.0);
+            let peak = l.iter().chain(&r).fold(0.0f32, |m, x| m.max(x.abs()));
+            let from = (0..l.len())
+                .find(|&k| l[k].abs().max(r[k].abs()) > 0.02 * peak)
+                .expect("the network is silent");
+            let lean_db = |ms: usize| {
+                let to = from + ms * 48;
+                let energy = |x: &[f32]| x[from..to].iter().map(|v| v * v).sum::<f32>() + 1e-20;
+                10.0 * (energy(&r) / energy(&l)).log10()
+            };
+            first += lean_db(5) / SIZES.len() as f32;
+            onset += lean_db(100) / SIZES.len() as f32;
+        }
+        println!("density {density}: first 5 ms {first:+.2} dB, first 100 ms {onset:+.2} dB");
+        assert!(
+            first.abs() < 3.6,
+            "density {density}: the first arrival leans {first:+.2} dB"
+        );
+        assert!(
+            onset.abs() < 0.3,
+            "density {density}: the onset leans {onset:+.2} dB"
+        );
+    }
+}
 #[test]
 fn ping_pong_moves_energy_across_the_field() {
     let mut rev = Fdn::new(48_000.0);
@@ -966,7 +1007,7 @@ fn input_stereo_survives_a_second_prepare() {
 fn group_separation_is_exactly_off_at_zero() {
     // Separation 0 must leave whichever pattern the topology uses untouched, bit for
     // bit. Which pattern that is now depends on the topology: a ring traces its
-    // circuit, scatter keeps the balanced alternating walk.
+    // circuit, scatter keeps the balanced pattern.
     for &n in &LINE_COUNTS {
         for (topology, ring) in [
             (Topology::Scatter, false),

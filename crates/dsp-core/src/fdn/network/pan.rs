@@ -64,9 +64,10 @@ pub(super) fn star_step(m: usize) -> usize {
 
 /// Pan position for line `i` of `n`, in [-1, 1], before `pan_spread` scales it.
 ///
-/// Magnitudes come in pairs, each used once a side, descending from the outside in, so
-/// the positions sum to zero. Descending matters for rings: lines are ordered by delay
-/// length, so the shortest and loudest get the widest positions. `--bin ringpan`.
+/// Each magnitude is used once a side, so the positions sum to zero. Lines are ordered by
+/// delay length, so a sum of zero is not enough: which side holds the shorter line of a
+/// pair alternates, and the first pair to arrive takes the innermost position. Otherwise
+/// one side always leads, and the ear places the whole tail there. `../README.md`.
 pub(super) fn pan_pattern(i: usize, n: usize) -> f32 {
     if n <= 1 {
         return 0.0;
@@ -77,12 +78,14 @@ pub(super) fn pan_pattern(i: usize, n: usize) -> f32 {
     }
     let pairs = n / 2;
     let pair = i / 2;
+    // Counted from the outside in.
+    let place = if pair == 0 { pairs - 1 } else { pair - 1 };
     let mag = if pairs <= 1 {
         1.0
     } else {
-        1.0 - 0.7 * pair as f32 / (pairs - 1) as f32
+        1.0 - 0.7 * place as f32 / (pairs - 1) as f32
     };
-    if i.is_multiple_of(2) {
+    if i.is_multiple_of(2) == pair.is_multiple_of(2) {
         mag
     } else {
         -mag

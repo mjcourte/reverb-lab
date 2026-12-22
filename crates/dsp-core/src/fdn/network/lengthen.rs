@@ -234,6 +234,8 @@ mod tests {
         let mut rev = Fdn::new(SR);
         rev.set_lines(8);
         rev.set_t60(1.0);
+        // Centred, because `run` reads one channel and would hear half the lines.
+        rev.set_pan_spread(0.0);
         rev.set_resonances(wanted.iter().copied());
         // Half a second of silence, ten glide times, so the bells are where they are going.
         run(&mut rev, &vec![0.0; SR as usize / 2]);

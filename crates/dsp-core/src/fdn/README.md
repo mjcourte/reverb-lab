@@ -188,6 +188,25 @@ The mean pan is the wrong statistic to judge any of it by. The mean is zero for 
 
 Four rings over eight lines is not fixable here and is not a pan problem: two members a ring means two positions opposite each other, one of them holds line 0, and input focus sends everything to line 0.
 
+### The scattered network leads from neither side
+
+Lines are ordered by length, so a pan pattern whose mean is zero can still lean. A plain right, left, right, left gives one side the shorter line of every pair: that side sounds first at every density, and the ear places the whole tail there even where the two sides carry the same energy. Which side holds the shorter line therefore alternates from pair to pair, and the first pair to arrive takes the innermost position. Right over left in decibels from the first arrival, a mono source, mean over twelve sizes:
+
+```text
+ density   plain alternation            as shipped
+            5 ms   20 ms  100 ms        5 ms   20 ms  100 ms
+    0.05   +4.25   +2.71   +0.68       +1.23   +0.79   -0.60
+    0.15   +3.82   +0.57   +0.31       +1.09   -0.42   -0.09
+    0.35   +7.92   +0.58   +0.38       +2.08   -0.52   +0.05
+    1.00  +41.70   +2.74   +0.57       +2.73   +0.24   +0.07
+```
+
+**The cost is the hard-panned source.** Input placement reads the same pans, so the first pair takes a hard left input near the centre. At full density the first 100 ms leans left by 8.6 dB where the plain pattern gave 10.9, and the first 20 ms by 5.5 where it gave 24. A mono source also opens 1 dB narrower over the first 100 ms, and no narrower over the whole tail.
+
+Three alternatives lose. *Swapping sides without moving the first pair in* balances the first 100 ms and leaves the first arrival where it was. *Dealing every pair narrow to wide* costs 5 dB of early width. *Centring the first pair* takes the first arrival to zero, for another 0.8 dB of width over the tail and more of the hard-panned source.
+
+Two lines are not fixable by a pattern: one side has to sound first. The spine is there only at the very bottom of Density. `--bin ringpan` prints both sources along the spine.
+
 ### Chosen resonances ring longer inside the loop, and a bell follows its partial
 
 `Fdn::set_resonances` takes resonances keyed by an id, each a frequency, a bandwidth and a factor on its decay time, and puts a bell in every line's loop for each, under the ceiling above. It is the network's half of mjcourte/reverb-lab#151: what already rings, rings longer, and nothing outside the network can do that, because a boost on the output makes a band louder and leaves its decay where it was. Who decides which resonances is the caller's business. The network cannot reach the detector, which sits beside it in the tiers rather than below it.
@@ -259,12 +278,12 @@ A multi-voice chorus is the central claim pointed at the modulation family: a ne
 ```text
   setting                              n   first   last   spread      far    T60
   Chorus preset (the stereo delay)     1    19.5   19.5     12.5     0.0%   0.01
-  Symphonic preset (the network)       5    10.2   31.9     10.5     0.0%      -
-  network: size 0.25, density 0.15, depth 1.5   6    10.2   32.9     21.0     0.1%      -
-  network: size 0.25, density 0.15, no sweep   6    10.2   35.9      1.0     0.0%      -
-  network: a small room (size 1.0, 0.8)  58    31.9   59.8      1.0     0.0%   1.31
+  Symphonic preset (the network)      14     7.6   37.5     10.5     0.0%      -
+  network: size 0.25, density 0.15, depth 1.5  17     7.6   50.6     19.5     0.2%   0.19
+  network: size 0.25, density 0.15, no sweep  16     6.1   50.3      1.0     0.0%   0.18
+  network: a small room (size 1.0, 0.8)  61    30.7   59.8      1.0     0.0%   1.34
 ```
 
-`n` is how many arrivals land in the first 60 ms, spread is the half-width in cents holding 80 % of the energy around a 440 Hz carrier, and T60 is at 500 Hz, a dash meaning the decay is not a straight line, which is what "no tail" looks like. The Symphonic preset is that point: five voices between 10 and 32 ms, the same detune the Chorus preset gets from one voice a side, and nothing left behind them. Grow the size and the density and the same machine is a room.
+`n` is how many arrivals land in the first 60 ms, spread is the half-width in cents holding 80 % of the energy around a 440 Hz carrier, and T60 is at 500 Hz, a dash meaning the decay is not a straight line, which is what "no tail" looks like. The Symphonic preset is that point: fourteen arrivals between 8 and 38 ms, the same detune the Chorus preset gets from one voice a side, and nothing left behind them. Grow the size and the density and the same machine is a room.
 
-Tri-Stereo places those voices across the field instead of at its edges, which is a topology rather than a feature. Width alternates the lines left and right, so a wide chorus has its voices at the two edges with nothing between them; four rings at full separation give each group its own place, and the lines inside a group are the voices there. The first four arrivals land at +1.00, +0.50, -0.50 and -1.00, which no setting of Width produces. `--bin chorus` prints the field voice by voice.
+Tri-Stereo places those voices across the field instead of at its edges, which is a topology rather than a feature. Width deals the lines in mirrored pairs, so a wide chorus has its voices to either side with nothing placed on its own; four rings at full separation give each group its own place, and the lines inside a group are the voices there. The first four arrivals land at +1.00, +0.50, -0.50 and -1.00, which no setting of Width produces. `--bin chorus` prints the field voice by voice.

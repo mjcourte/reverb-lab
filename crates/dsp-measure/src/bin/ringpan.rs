@@ -9,7 +9,7 @@
 //! count puts more lines at position 0, all of them at +1, all of them near the input.
 //! This renders the actual impulse response and measures the stereo balance over time.
 
-use dsp_core::{DensitySpine, Fdn, StereoProcessor, Topology};
+use dsp_core::{DenormalGuard, DensitySpine, Fdn, StereoProcessor, Topology};
 use dsp_measure::SAMPLE_RATE as SR;
 
 fn balance(groups: usize, focus: f32, window_ms: f32) -> (f32, usize) {
@@ -84,6 +84,63 @@ fn liveness(groups: usize, focus: f32) -> (f32, f32, Option<f32>) {
     (early, mid, dsp_measure::mixing_time_secs(&profile))
 }
 
+/// Lean and early width of the scattered network at one density, averaged over sizes.
+///
+/// One mode layout scatters by as much as the lean being read. Returns right over left in
+/// decibels over the first 5, 20 and 100 ms from the first arrival and over the whole
+/// capture, then the width of the first 100 ms.
+fn scatter_onset(density: f32, right_in: f32) -> [f32; 5] {
+    const SIZES: usize = 12;
+    let mut mean = [0.0f32; 5];
+    for s in 0..SIZES {
+        let mut rev = Fdn::new(SR);
+        DensitySpine::new(density).apply_to(&mut rev);
+        rev.set_t60(3.0);
+        rev.set_damping_hz(9_000.0);
+        rev.set_size(0.5 + 0.137 * s as f32);
+        rev.set_input_stereo(1.0);
+        rev.prepare(SR, 256);
+
+        let len = 3 * SR as usize;
+        let (mut il, mut ir) = (vec![0.0f32; len], vec![0.0f32; len]);
+        il[0] = 1.0;
+        ir[0] = right_in;
+        let (mut l, mut r) = (vec![0.0f32; len], vec![0.0f32; len]);
+        let _guard = DenormalGuard::new();
+        for at in (0..len).step_by(256) {
+            let span = at..(at + 256).min(len);
+            let (out_l, out_r) = (&mut l[span.clone()], &mut r[span.clone()]);
+            rev.process(&il[span.clone()], &ir[span], out_l, out_r);
+        }
+
+        let peak = l.iter().chain(&r).fold(0.0f32, |m, x| m.max(x.abs()));
+        let from = (0..len)
+            .find(|&k| l[k].abs().max(r[k].abs()) > 0.02 * peak)
+            .unwrap_or(0);
+        let ratio_db = |to: usize, f: fn(f32, f32) -> (f32, f32)| {
+            let (mut a, mut b) = (1e-20f64, 1e-20f64);
+            for k in from..to.min(len) {
+                let (x, y) = f(l[k], r[k]);
+                a += (x as f64).powi(2);
+                b += (y as f64).powi(2);
+            }
+            (10.0 * (a / b).log10()) as f32
+        };
+        let ms = |ms: usize| from + ms * SR as usize / 1000;
+        let read = [
+            ratio_db(ms(5), |l, r| (r, l)),
+            ratio_db(ms(20), |l, r| (r, l)),
+            ratio_db(ms(100), |l, r| (r, l)),
+            ratio_db(len, |l, r| (r, l)),
+            ratio_db(ms(100), |l, r| (l - r, l + r)),
+        ];
+        for (m, x) in mean.iter_mut().zip(read) {
+            *m += x / SIZES as f32;
+        }
+    }
+    mean
+}
+
 fn main() {
     println!("\n  Stereo balance of the impulse response, 8 lines, input focus 1.0.");
     println!("  Positive is right-heavy. A circulating field should sit near zero at");
@@ -127,6 +184,17 @@ fn main() {
                 .map(|v| format!("{:>5.0} ms", v * 1e3))
                 .unwrap_or_else(|| "    -   ".to_string());
             println!("    {groups:5}   {early:>6.3}   {mid:>6.3}   {m}");
+        }
+    }
+
+    println!("\n  Scatter, along the density spine: right over left in dB from the first");
+    println!("  arrival, and the width of the first 100 ms. Mean over twelve sizes.");
+    for (source, right_in) in [("a mono source", 1.0), ("a hard left source", 0.0)] {
+        println!("\n  From {source}:");
+        println!("    density     5 ms    20 ms   100 ms      all    width");
+        for density in [0.01f32, 0.05, 0.15, 0.35, 0.5, 0.7, 0.85, 1.0] {
+            let [a, b, c, all, width] = scatter_onset(density, right_in);
+            println!("    {density:7.2}  {a:+7.2}  {b:+7.2}  {c:+7.2}  {all:+7.2}  {width:+7.2}");
         }
     }
     println!();
