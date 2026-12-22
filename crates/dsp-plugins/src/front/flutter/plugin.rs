@@ -127,17 +127,20 @@ impl Contained for BitShopFlutter {
             p.flutter_jitter.value(),
         );
 
-        let mut frames = 0usize;
-        for mut frame in buffer.iter_samples() {
-            let mut channels = frame.iter_mut();
-            let (Some(l), Some(r)) = (channels.next(), channels.next()) else {
-                continue;
-            };
-            let (wl, wr) = self.comp.process_sample(*l, *r);
+        let frames = buffer.samples();
+        let channels = buffer.as_slice();
+        if channels.len() < 2 {
+            return ProcessStatus::Normal;
+        }
+        let (left, right) = channels.split_at_mut(1);
+        let (left, right) = (&mut left[0][..frames], &mut right[0][..frames]);
+        // The block at once, never a sample at a time: the sweep is read and the
+        // oscillator advanced at the block's edges, so a per-sample path holds it still.
+        self.comp.process_in_place(left, right);
+        for k in 0..frames {
             let gain = p.output_gain.smoothed.next();
-            frames += 1;
-            *l = wl * gain;
-            *r = wr * gain;
+            left[k] *= gain;
+            right[k] *= gain;
         }
         // What the detector heard and the reduction in force when the block ends. The
         // reduction is the compressor's own, before Mix puts the dry back.

@@ -326,3 +326,67 @@ fn the_meters_open_with_nothing_to_report() {
     assert_eq!(p.meters.comp.level_db(), crate::meters::METER_FLOOR_DB);
     assert_eq!(p.meters.comp.reduction_db(), 0.0);
 }
+
+/// How far the plugin's output level swings, in dB, on a steady tone held over the threshold.
+///
+/// The real plugin through a host rig, in blocks, because that is where the sweep has to
+/// move: the component's own tests drive `Compressor::process` and cannot see a plugin
+/// that reaches it some other way. The windows are whole periods of the tone, so a still
+/// compressor reads flat.
+fn level_swing_db(sweep_db: f32) -> f32 {
+    use crate::headless::Rig;
+    const BLOCK: usize = 256;
+    const WINDOW: usize = 1_000; // ten periods of 480 Hz at 48 kHz
+    let mut rig = Rig::<BitShopFlutter>::new(48_000.0, BLOCK);
+    rig.set("cmpthr", -30.0);
+    rig.set("cmprat", 8.0);
+    rig.set("cmpatk", 1.0);
+    rig.set("cmprel", 20.0);
+    rig.set("cmpfswp", sweep_db);
+    rig.set("cmpfrate", 2.0);
+
+    let (mut phase, mut sum, mut filled) = (0usize, 0.0f64, 0usize);
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    // Half a second to settle, then two seconds, four cycles of the sweep, read.
+    for block in 0..(2.5 * 48_000.0 / BLOCK as f32) as usize {
+        let tone: Vec<f32> = (0..BLOCK)
+            .map(|k| {
+                0.5 * (std::f32::consts::TAU * 480.0 * ((phase + k) % 100) as f32 / 48_000.0).sin()
+            })
+            .collect();
+        phase += BLOCK;
+        let (l, _) = rig.process(&tone, &tone);
+        if block * BLOCK < 24_000 {
+            continue;
+        }
+        for &y in l {
+            sum += f64::from(y) * f64::from(y);
+            filled += 1;
+            if filled == WINDOW {
+                let db = 10.0 * (sum / WINDOW as f64).log10();
+                (lo, hi) = (lo.min(db), hi.max(db));
+                (sum, filled) = (0.0, 0);
+            }
+        }
+    }
+    (hi - lo) as f32
+}
+
+/// The sweep moves the plugin's level, and with it shut the level holds still.
+///
+/// The plugin once ran the compressor a sample at a time through a path that never
+/// advanced the oscillator, so Sweep and Release Flutter did nothing in a host while the
+/// component measured them working.
+#[test]
+fn the_sweep_moves_the_level_in_the_plugin_and_not_without_it() {
+    let shut = level_swing_db(0.0);
+    let swept = level_swing_db(12.0);
+    assert!(
+        shut < 0.5,
+        "the level swung {shut:.2} dB with the sweep shut"
+    );
+    assert!(
+        swept > 3.0,
+        "a 12 dB sweep swung the level only {swept:.2} dB"
+    );
+}
