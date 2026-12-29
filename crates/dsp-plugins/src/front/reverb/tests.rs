@@ -28,8 +28,8 @@ fn the_reverb_front_end_shows_the_groups_it_owns() {
 
     assert_eq!(
         ids.len(),
-        41,
-        "the panel's groups came to {} parameters, not 33: {ids:?}",
+        43,
+        "the panel's groups came to {} parameters, not 43: {ids:?}",
         ids.len()
     );
 
@@ -438,7 +438,7 @@ fn no_reverb_preset_needs_a_group_the_panel_hides() {
 fn the_preset_name_clears_on_a_shown_control_and_not_a_held_one() {
     let p = ReverbParams::default();
     let before = shown_values(&p);
-    assert_eq!(before.len(), 41, "the snapshot is not the shown parameters");
+    assert_eq!(before.len(), 43, "the snapshot is not the shown parameters");
 
     unsafe {
         p.continuum.late_density._internal_set_plain_value(0.25);
@@ -748,7 +748,9 @@ fn every_control_is_either_a_presets_business_or_declared_exempt() {
 
     /// Drawn here and reached by no preset on this menu. `README.md` has the list and what
     /// each would need to be worth a preset of its own.
-    const UNDEMONSTRATED: [&str; 12] = [
+    const UNDEMONSTRATED: [&str; 14] = [
+        "Low Decay",
+        "High Decay",
         "Matrix Mod Shape",
         "Matrix Mod Skew",
         "Matrix Mod Bias",

@@ -240,6 +240,8 @@ impl EngineState {
             size: ep.continuum.late_size.value(),
             freeze: ep.late.late_freeze.value(),
             tone: ep.continuum.late_tone.value(),
+            low_decay: ep.continuum.late_low_decay.value(),
+            high_decay: ep.continuum.late_high_decay.value(),
             late_mod_depth: ep.tail.late_mod_depth.value(),
             late_mod_rate: ep.tail.late_mod_rate.value(),
             matrix_depth: ep.late.late_matrix_depth.value(),

@@ -46,7 +46,19 @@ pub(crate) fn help(name: &str) -> Option<&'static str> {
             "Silence between the dry sound and the start of the tail. Reads as distance \
              from the wall rather than as a delay."
         }
-        "Width" => "How far apart the two output channels are placed.",
+        "Low Decay" => {
+            "How long the bottom of the tail rings, against what Tone gives it. Under 100 % \
+             the lows clear first, which keeps a long tail out of the way of what comes next."
+        }
+        "High Decay" => {
+            "How long the top of the tail rings, against what Tone gives it. Lower is darker \
+             the longer it lasts, and the tail's level starts to throb. For dark without the \
+             throb, use the low-pass."
+        }
+        "Width" => {
+            "How far apart the two output channels are placed. Past 100 % the tail reaches \
+             outside the speakers and loses a little level in mono."
+        }
         "Freeze" => {
             "Holds the tail indefinitely and stops new input entering it. Safe to leave \
              on because the mixing matrix is orthogonal, so the held energy neither grows \

@@ -98,7 +98,7 @@ impl Preset {
         set!(setter, &e.sweep.mod_jitter, a.mod_jitter);
     }
 
-    /// The seven controls that walk the delay-to-cloud axis.
+    /// The controls that walk the delay-to-cloud axis.
     pub fn apply_continuum(&self, g: &ContinuumGroup, setter: &ParamSetter) {
         let s = &self.settings;
         set!(setter, &g.late_density, s.density);
@@ -106,6 +106,8 @@ impl Preset {
         set!(setter, &g.late_decay, s.decay_secs);
         set!(setter, &g.late_size, s.size);
         set!(setter, &g.late_tone, s.tone);
+        set!(setter, &g.late_low_decay, s.low_decay);
+        set!(setter, &g.late_high_decay, s.high_decay);
     }
 
     /// How much of the tail reaches the output, which only a front end that draws it may

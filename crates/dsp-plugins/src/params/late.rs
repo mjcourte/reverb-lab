@@ -6,6 +6,7 @@ use super::smoothing::GAIN_SMOOTH_MS;
 use crate::front::delay::shape_name;
 use crate::units::{parse_shape, LineCount, MixTopology};
 use crate::MAX_PREDELAY_MS;
+use dsp_core::controls::tone::{HIGH_DECAY_RANGE, LOW_DECAY_RANGE};
 use std::sync::Arc;
 
 /// Size bounds. Named because the region reachability test sweeps them, and a test
@@ -14,7 +15,7 @@ use std::sync::Arc;
 pub(crate) const LATE_SIZE_MIN: f32 = 0.25;
 pub(crate) const LATE_SIZE_MAX: f32 = 2.0;
 
-/// The seven controls that walk the one structure from a delay to a cloud, which every
+/// The controls that walk the one structure from a delay to a cloud, which every
 /// engine-backed front end owns.
 ///
 /// Split out of [`LateGroup`] because the Delay front end is owed these and not the rest.
@@ -39,6 +40,10 @@ pub struct ContinuumGroup {
     pub late_size: FloatParam,
     #[id = "ltone"]
     pub late_tone: FloatParam,
+    #[id = "llowdec"]
+    pub late_low_decay: FloatParam,
+    #[id = "lhighdec"]
+    pub late_high_decay: FloatParam,
 }
 
 /// How much of the tail reaches the output, alone, so a front end can leave it out.
@@ -118,6 +123,8 @@ impl ContinuumGroup {
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
+            late_low_decay: decay_trim("Low Decay", LOW_DECAY_RANGE),
+            late_high_decay: decay_trim("High Decay", HIGH_DECAY_RANGE),
         }
     }
 
@@ -446,7 +453,7 @@ impl Default for LateGroup {
             // rose, which is right for a reverb and wrong for a sparse circulating delay,
             // where at density 0.10 it gave a spread of 0.300 and the taps nearly
             // collapsed to the centre.
-            late_width: FloatParam::new("Width", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
+            late_width: FloatParam::new("Width", 1.0, FloatRange::Linear { min: 0.0, max: 2.0 })
                 .with_unit(" %")
                 .with_value_to_string(formatters::v2s_f32_percentage(1))
                 .with_string_to_value(formatters::s2v_f32_percentage()),
@@ -456,6 +463,14 @@ impl Default for LateGroup {
             late_freeze: BoolParam::new("Freeze", false),
         }
     }
+}
+
+/// A factor on what Tone asks of one end of the spectrum, resting where it changes nothing.
+fn decay_trim(name: &str, (min, max): (f32, f32)) -> FloatParam {
+    FloatParam::new(name, 1.0, FloatRange::Linear { min, max })
+        .with_unit(" %")
+        .with_value_to_string(formatters::v2s_f32_percentage(1))
+        .with_string_to_value(formatters::s2v_f32_percentage())
 }
 
 /// A stand-alone network's decay, for a front end that carries one of its own: the Cascade

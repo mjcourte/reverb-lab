@@ -1,0 +1,13 @@
+figure,Stratocumulus 001,Overcast from settings alone,Overcast wide and short
+t60_125hz_s,7.0,12.5,7.7
+t60_250hz_s,10.0,12.3,10.0
+t60_500hz_s,12.2,11.5,12.0
+t60_1khz_s,11.9,11.1,12.1
+t60_2khz_s,8.4,9.8,8.9
+t60_4khz_s,4.9,7.6,5.7
+t60_8khz_s,2.6,6.2,4.7
+width_db,-1.4,-4.5,-1.6
+mono_fold_db,-2.4,-1.3,-2.3
+throb_1_to_5s_pct,9.2,7.0,9.3
+guitar_16_to_30s_rms_db,,1.5,1.7
+guitar_2_to_4.5s_rms_db,,2.0,1.4

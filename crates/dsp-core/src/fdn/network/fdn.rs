@@ -127,6 +127,8 @@ pub(super) struct Line {
     pub(super) diffusers: [SchroederAllpass; DIFFUSERS_PER_LINE],
     pub(super) base_diffuser: [f32; DIFFUSERS_PER_LINE],
     pan: f32,
+    /// How much further apart than its pan the line's two gains sit. 1.0 is the plain law.
+    side: f32,
     /// What this line contributes to the output, independent of its loop gain.
     ///
     /// Separate from `gain`, which is the decay: scaling a line's feedback to quieten it
@@ -159,6 +161,7 @@ impl Line {
             }),
             base_diffuser: [2.0; DIFFUSERS_PER_LINE],
             pan: 0.0,
+            side: 1.0,
             out_level: 1.0,
             pan_gain_l: core::f32::consts::FRAC_1_SQRT_2,
             pan_gain_r: core::f32::consts::FRAC_1_SQRT_2,
@@ -177,7 +180,13 @@ impl Line {
 
     fn refresh_pan_gains(&mut self) {
         // Constant power: correct for the largely incoherent lines of a reverb tail.
-        let theta = (self.pan + 1.0) * core::f32::consts::FRAC_PI_4;
+        let mut theta = (self.pan + 1.0) * core::f32::consts::FRAC_PI_4;
+        if self.side > 1.0 {
+            // The side raised against the mid, turned rather than scaled so the line keeps
+            // its power. Past a hard pan the far channel takes the line inverted.
+            let off_centre = theta - core::f32::consts::FRAC_PI_4;
+            theta = core::f32::consts::FRAC_PI_4 + (self.side * off_centre.tan()).atan();
+        }
         let (sin, cos) = theta.sin_cos();
         self.pan_gain_l = cos * self.out_level;
         self.pan_gain_r = sin * self.out_level;
@@ -414,7 +423,7 @@ impl Fdn {
     /// Stability is kept for free: the total low-frequency loop gain is `g^(1/m)`,
     /// which stays below unity for any positive `m` whenever `g` is below unity.
     pub fn set_bass_multiply(&mut self, multiplier: f32) {
-        self.bass_multiply = multiplier.clamp(0.25, 4.0);
+        self.bass_multiply = multiplier.clamp(0.125, 4.0);
         self.recompute_gains();
     }
 
@@ -600,12 +609,15 @@ impl Fdn {
         self.input_gain[n..].fill(0.0);
     }
 
-    /// Stereo spread of the generated pan positions, 0 (all centred, mono tail) to 1.
+    /// Stereo spread of the generated pan positions, 0 (all centred, mono tail) to 2.
+    ///
+    /// Up to 1 the pans open to their own places. Past 1 they stay there and every line's
+    /// side is raised against its mid by the figure, at the same power (`../README.md`).
     ///
     /// Regenerates every line's pan, overwriting anything set by
     /// [`set_line_pan`](Self::set_line_pan).
     pub fn set_pan_spread(&mut self, spread: f32) {
-        self.pan_spread = spread.clamp(0.0, 1.0);
+        self.pan_spread = spread.clamp(0.0, 2.0);
         self.reassign_pans();
     }
 
@@ -847,7 +859,8 @@ impl Fdn {
     }
 
     fn reassign_pans(&mut self) {
-        let (spread, n, sep) = (self.pan_spread, self.n, self.group_separation);
+        let (spread, side) = (self.pan_spread.min(1.0), self.pan_spread.max(1.0));
+        let (n, sep) = (self.n, self.group_separation);
         let groups = self.mixer.groups().clamp(1, n.max(1));
         // Under a ring, energy visits one line at a time in a fixed order, so the pans
         // trace that circuit: otherwise the walk is heard as alternation rather than as
@@ -875,6 +888,7 @@ impl Fdn {
             };
             // At sep 0 this is exactly spread * pan_pattern, as before.
             let pan = walk + (centre - walk) * sep;
+            line.side = side;
             line.set_pan(spread * pan);
         }
     }

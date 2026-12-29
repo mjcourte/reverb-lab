@@ -15,7 +15,7 @@ use crate::units::{LineCount, MixTopology};
 /// reorder, and a count alone once let a preset's controls go wrong unnoticed.
 #[test]
 fn the_host_sees_exactly_these_parameter_ids() {
-    const PINNED: [&str; 111] = [
+    const PINNED: [&str; 113] = [
         "chanmode",
         "dinfocus",
         "dlevel",
@@ -56,9 +56,11 @@ fn the_host_sees_exactly_these_parameter_ids() {
         "ldstskw",
         "lfreeze",
         "lgsep",
+        "lhighdec",
         "linfocus",
         "llevel",
         "llines",
+        "llowdec",
         "lmodbia",
         "lmoddep",
         "lmodjit",
@@ -322,7 +324,7 @@ fn every_parameter_reaches_the_host() {
     let params = LabParams::new();
     let exposed = params.param_map().len();
     assert_eq!(
-        exposed, 183,
+        exposed, 185,
         "{exposed} parameters reach the host; if that is one fewer than expected, \
          look for a field whose #[id] went missing"
     );
@@ -429,6 +431,8 @@ fn a_preset_note_quotes_only_figures_the_preset_is_set_to() {
             s.levels.late_level,
             s.density,
             s.tone,
+            s.low_decay,
+            s.high_decay,
             s.width,
             s.ring_amount,
             s.group_separation,

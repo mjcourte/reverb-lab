@@ -98,11 +98,11 @@ Promotion runs one way. Neither home can play what the Lab adds, so neither offe
 
 ## Concert Hall
 
-The PCM70's hall, and the Lab's because its early reflections sum at the output **beside** the tank rather than feeding it, which needs the delay and the reverb at once with the send at zero. They are four taps on engine A with no feedback, each placed at its own time, level and side, so the cluster is a figure of independent arrivals as the hardware's was, and engine B is silent. Two things are knowingly short of the original: the bass multiplier and its crossover ride on Tone rather than being set apart from the top, and the taps hear the input before any diffusion where the hardware diffused first.
+The PCM70's hall, and the Lab's because its early reflections sum at the output **beside** the tank rather than feeding it, which needs the delay and the reverb at once with the send at zero. They are four taps on engine A with no feedback, each placed at its own time, level and side, so the cluster is a figure of independent arrivals as the hardware's was, and engine B is silent. Two things are knowingly short of the original: the bass crossover rides on Tone rather than being set apart from the top, and the taps hear the input before any diffusion where the hardware diffused first.
 
 ## Overcast
 
-The Lab's because its bloom is the early stage heard **only** through the network: both engines go into the send and neither to the output, which is Concert Hall's routing the other way round. The direct feed is held down and the taps bring the rest in behind it, so the level is still rising after the first arrivals. It was fitted to recordings of a hardware reverb, and [`docs/experiments/cloud-reverb/`](../../../../../docs/experiments/cloud-reverb/) has the figures and what it falls short of.
+The Lab's because its bloom is the early stage heard **only** through the network: both engines go into the send and neither to the output, which is Concert Hall's routing the other way round. The direct feed is held down and the taps bring the rest in behind it, so the level is still rising after the first arrivals. It was fitted to recordings of a hardware reverb, which is where its width past full and its decay, short at both ends, come from. [`docs/experiments/cloud-reverb/`](../../../../../docs/experiments/cloud-reverb/) has the figures and what it falls short of.
 
 ## The four that play the matrix
 
