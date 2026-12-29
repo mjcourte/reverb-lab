@@ -138,6 +138,9 @@ pub struct Settings {
     pub size: f32,
     pub freeze: bool,
     pub tone: f32,
+    /// Trims on what `tone` asks of the bottom's decay and the top's. 1.0 is none.
+    pub low_decay: f32,
+    pub high_decay: f32,
     pub late_mod_depth: f32,
     pub late_mod_rate: f32,
     pub matrix_depth: f32,
@@ -209,6 +212,8 @@ impl Default for Settings {
             size: 1.0,
             freeze: false,
             tone: 0.5,
+            low_decay: 1.0,
+            high_decay: 1.0,
             late_mod_depth: 0.15,
             late_mod_rate: 0.7,
             matrix_depth: 0.25,
@@ -314,13 +319,21 @@ impl Settings {
             late.set_size(self.size);
             late.set_freeze(self.freeze);
         }
-        Tone::new(self.tone).apply_to(engine.late_mut());
+        Tone::new(self.tone)
+            .with_trims(self.low_decay, self.high_decay)
+            .apply_to(engine.late_mut());
         let mut density = DensitySpine::new(self.density);
         density.set_max_lines(self.lines);
         density.apply_to(engine.late_mut());
         {
             let late = engine.late_mut();
-            late.set_pan_spread(self.width);
+            // Past 1 each line reaches the far channel inverted, and isolated sides may not
+            // hear each other at all.
+            late.set_pan_spread(if isolate {
+                self.width.min(1.0)
+            } else {
+                self.width
+            });
             late.set_ring_amount(self.ring_amount);
             late.set_group_separation(if isolate { 1.0 } else { self.group_separation });
             late.set_modulation(self.late_mod_depth, self.late_mod_rate);
@@ -390,5 +403,47 @@ impl Settings {
             post_hp_hz: self.post_hp_hz,
             post_lp_hz: self.post_lp_hz,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two isolated sides stay isolated however wide the network is asked to be.
+    #[test]
+    fn width_past_full_does_not_join_two_isolated_sides() {
+        // What a left-only click leaves on the right.
+        let leak = |channels: Channels, width: f32| -> f32 {
+            let settings = Settings {
+                channels,
+                topology: Topology::Rings { groups: 2 },
+                density: 0.3,
+                width,
+                predelay_ms: 0.0,
+                levels: Levels {
+                    mix: 1.0,
+                    ..Settings::base().levels
+                },
+                ..Settings::base()
+            };
+            const N: usize = 48_000;
+            let mut engine = Engine::new(48_000.0, N, 1.0, 1.0);
+            let routing = settings.apply_to(&mut engine);
+            let (mut l, mut r) = (vec![0.0f32; N], vec![0.0f32; N]);
+            l[0] = 0.5;
+            engine.process_in_place(&routing, &mut l, &mut r);
+            let energy = |x: &[f32]| x.iter().map(|v| v * v).sum::<f32>();
+            10.0 * ((energy(&r) + 1e-20) / energy(&l)).log10()
+        };
+        let (full, past) = (leak(Channels::DualMono, 1.0), leak(Channels::DualMono, 2.0));
+        assert!(
+            full < -60.0,
+            "the sides are not isolated to begin with: {full:.1} dB"
+        );
+        assert!(
+            past < -60.0,
+            "width opened a path between the sides: {past:.1} dB"
+        );
     }
 }

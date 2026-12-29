@@ -9,7 +9,7 @@
 //!
 //! # Why the dark end is not darker
 //!
-//! Loop damping stops at 7 kHz and never goes below, which looks timid for a darkness
+//! Along the axis loop damping stops at 7 kHz and never goes below, which looks timid for a darkness
 //! control and is deliberate. Damping inside the loop shortens the HF decay, so what is
 //! still sounding after a second is narrowband — and a narrowband envelope fluctuates far
 //! more than a broadband one, because a short window of it holds fewer independent
@@ -62,10 +62,21 @@ pub fn tone_for_damping_hz(hz: f32) -> f32 {
     ((hz / warm).ln() / (even / warm).ln()).clamp(0.0, 1.0)
 }
 
+/// How far the low trim reaches either way, as a factor on what the tone asks for.
+pub const LOW_DECAY_RANGE: (f32, f32) = (0.15, 2.0);
+/// The high trim only shortens. At its bottom the loop damps well inside the band that
+/// throbs, which is the price of it and is stated on the panel.
+pub const HIGH_DECAY_RANGE: (f32, f32) = (0.25, 1.0);
+
 /// The decay-colour macro. 0 is warm, 1 is even.
+///
+/// The axis lengthens one end of the spectrum as it shortens the other, so a tail that is
+/// short at both is off it. The two trims are how to get there, and at 1.0 each is absent.
 #[derive(Clone, Copy, Debug)]
 pub struct Tone {
     tone: f32,
+    low: f32,
+    high: f32,
 }
 
 impl Default for Tone {
@@ -78,7 +89,17 @@ impl Tone {
     pub fn new(tone: f32) -> Self {
         Self {
             tone: tone.clamp(0.0, 1.0),
+            low: 1.0,
+            high: 1.0,
         }
+    }
+
+    /// Factors on the bass multiply and on the damping cutoff, clamped to
+    /// [`LOW_DECAY_RANGE`] and [`HIGH_DECAY_RANGE`].
+    pub fn with_trims(mut self, low: f32, high: f32) -> Self {
+        self.low = low.clamp(LOW_DECAY_RANGE.0, LOW_DECAY_RANGE.1);
+        self.high = high.clamp(HIGH_DECAY_RANGE.0, HIGH_DECAY_RANGE.1);
+        self
     }
 
     pub fn set_tone(&mut self, tone: f32) {
@@ -89,14 +110,14 @@ impl Tone {
         self.tone
     }
 
-    /// Loop damping cutoff, in Hz. Never below [`DAMPING_WARM_HZ`].
+    /// Loop damping cutoff, in Hz. Below [`DAMPING_WARM_HZ`] only by the high trim.
     pub fn damping_hz(&self) -> f32 {
-        geometric(DAMPING_WARM_HZ, DAMPING_EVEN_HZ, self.tone)
+        self.high * geometric(DAMPING_WARM_HZ, DAMPING_EVEN_HZ, self.tone)
     }
 
     /// How much longer the bottom decays than the rest.
     pub fn bass_multiply(&self) -> f32 {
-        geometric(BASS_WARM, BASS_EVEN, self.tone)
+        self.low * geometric(BASS_WARM, BASS_EVEN, self.tone)
     }
 
     /// Where the bass shelf takes over, in Hz.
@@ -153,6 +174,51 @@ mod tests {
             ("bass_multiply", t.bass_multiply()),
             ("lf_crossover_hz", t.lf_crossover_hz()),
         ]
+    }
+
+    /// Short at both ends is off the axis at every tone, and the trims reach it.
+    #[test]
+    fn the_trims_shorten_both_ends_where_no_tone_can() {
+        use crate::StereoProcessor;
+        // How long a band rings, as the level left in it late against early.
+        let falls = |tone: Tone, hz: f32| -> f32 {
+            let mut fdn = Fdn::new(48_000.0);
+            fdn.set_t60(4.0);
+            tone.apply_to(&mut fdn);
+            let mut input = vec![0.0f32; 48_000];
+            input[0] = 1.0;
+            let (mut l, mut r) = (vec![0.0f32; 48_000], vec![0.0f32; 48_000]);
+            fdn.process(&input, &input, &mut l, &mut r);
+            let mut band = [crate::Biquad::bandpass(hz, 2.0, 48_000.0); 2];
+            for x in &mut l {
+                let once = band[0].process(*x);
+                *x = band[1].process(once);
+            }
+            let energy = |at: usize| l[at..at + 12_000].iter().map(|x| x * x).sum::<f32>();
+            10.0 * (energy(6_000) / energy(36_000)).log10()
+        };
+        // Decibels lost at each end beyond what the middle lost over the same time.
+        let ends = |tone: Tone| {
+            let middle = falls(tone, 1_000.0);
+            (falls(tone, 80.0) - middle, falls(tone, 6_000.0) - middle)
+        };
+        for tone in [0.0, 0.5, 1.0] {
+            let (low, high) = ends(Tone::new(tone));
+            assert!(
+                low < 6.0 || high < 6.0,
+                "tone {tone} alone: {low:.1} and {high:.1} dB"
+            );
+        }
+        let (low, high) = ends(Tone::new(0.0).with_trims(0.15, 0.6));
+        assert!(
+            low > 6.0 && high > 6.0,
+            "trimmed: {low:.1} and {high:.1} dB"
+        );
+        let (_, untrimmed) = ends(Tone::new(0.0).with_trims(0.15, 1.0));
+        assert!(
+            high > untrimmed + 3.0,
+            "the high trim moved the top from {untrimmed:.1} to {high:.1} dB"
+        );
     }
 
     #[test]

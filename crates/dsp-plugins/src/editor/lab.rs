@@ -521,16 +521,20 @@ const ENGINE_WIDTH: f32 = 7.0 * KNOB_WIDTH;
 /// The reverb's controls, wide and short: what is played in a row, what is set under it.
 fn late_reflections(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
     knob_row(ui, |ui| {
+        // Seven cells fill the box, as an engine's do.
+        ui.spacing_mut().item_spacing.x = 0.0;
         knob(ui, "Density", &p.continuum.late_density, setter);
         knob(ui, "Decay (T60)", &p.continuum.late_decay, setter);
         knob(ui, "Size", &p.continuum.late_size, setter);
-        knob(ui, "Width", &p.late.late_width, setter);
         knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
         knob(ui, "Tone", &p.continuum.late_tone, setter);
+        knob(ui, "Low Decay", &p.continuum.late_low_decay, setter);
+        knob(ui, "High Decay", &p.continuum.late_high_decay, setter);
     });
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
-            ui.set_width(PANEL_WIDTH);
+            // What the two knobs beside it leave of the box.
+            ui.set_width(ENGINE_WIDTH - 2.0 * (KNOB_WIDTH + ui.spacing().item_spacing.x));
             toggle(ui, "Freeze", &p.late.late_freeze, setter);
             region_row(ui, p);
             go_to_row(ui, p, setter);
@@ -540,6 +544,7 @@ fn late_reflections(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
             // measures them.
             dropdown(ui, "Lines (Max)", &p.continuum.late_lines, setter);
         });
+        knob(ui, "Width", &p.late.late_width, setter);
         knob(ui, "Input Focus", &p.network_shape.late_input_focus, setter);
     });
 }
@@ -648,7 +653,9 @@ fn late_coord(p: &LabParams) -> dsp_core::instrument::regions::Coord {
     dsp_core::instrument::regions::Coord::new(
         p.continuum.late_density.value(),
         p.continuum.late_size.value(),
-        dsp_core::Tone::new(p.continuum.late_tone.value()).damping_hz(),
+        dsp_core::Tone::new(p.continuum.late_tone.value())
+            .with_trims(1.0, p.continuum.late_high_decay.value())
+            .damping_hz(),
         p.output.post_lowpass.value(),
     )
 }
@@ -688,7 +695,7 @@ fn go_to_row(ui: &mut egui::Ui, p: &LabParams, setter: &ParamSetter) {
         "Moves Density, Size and the post low-pass — which is in the Output panel — \
          to a landmark's centre. Tone moves only when the loop has to open to reach it, \
          because below 7 kHz the post filter sets the top on its own and tone also \
-         carries the bass character. Decay, width and pre-delay are left alone.",
+         carries the bass character. High Decay goes back to 100 %. Decay, width and pre-delay are left alone.",
     );
 }
 
@@ -705,6 +712,8 @@ fn jump_to(region: &dsp_core::instrument::regions::Region, p: &LabParams, setter
     if let Some(tone) = controls.tone {
         set(&p.continuum.late_tone, tone);
     }
+    // A landmark's brightness assumes the loop is where Tone alone puts it.
+    set(&p.continuum.late_high_decay, 1.0);
 }
 
 /// Names the region the late settings land in, as the last row of the section that sets

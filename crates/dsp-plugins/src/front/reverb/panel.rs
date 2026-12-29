@@ -298,6 +298,8 @@ pub fn panel(
                 knobs(ui, |ui| {
                     knob(ui, "Pre-delay", &p.tail.late_predelay, setter);
                     knob(ui, "Width", &p.late.late_width, setter);
+                    knob(ui, "Low Decay", &p.continuum.late_low_decay, setter);
+                    knob(ui, "High Decay", &p.continuum.late_high_decay, setter);
                 });
                 choice_row(ui, "Lines", &p.continuum.late_lines, setter);
 

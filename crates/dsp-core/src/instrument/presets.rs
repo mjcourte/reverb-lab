@@ -911,11 +911,13 @@ pub fn lab() -> Vec<Preset> {
                    note, closing over slowly into a wide, dark drift that never settles on \
                    one pitch.",
             settings: Settings {
-                decay_secs: 11.5,
+                decay_secs: 18.3,
                 density: 0.305,
                 early: [early_feed(86.0, 0.72), early_feed(115.0, 0.69)],
+                high_decay: 0.78,
                 late_mod_depth: 0.9,
                 late_mod_rate: 0.2,
+                low_decay: 0.17,
                 levels: Levels {
                     input_to_delay: 1.0,
                     early_a: 1.0,
@@ -925,14 +927,15 @@ pub fn lab() -> Vec<Preset> {
                     delay_level: 0.0,
                     late_level: 1.0,
                     mix: 0.4,
-                    output_gain: db_to_lin(3.1),
+                    output_gain: db_to_lin(3.4),
                     ..Levels::default()
                 },
                 post_hp_hz: 20.0,
                 post_lp_hz: 4000.0,
                 predelay_ms: 110.0,
                 size: 1.8,
-                tone: 0.7,
+                tone: 0.0,
+                width: 1.5,
                 ..Settings::base()
             },
         },
@@ -1491,6 +1494,7 @@ fn concert_hall_reflections() -> [Tap; MAX_TAPS] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::tone::{HIGH_DECAY_RANGE, LOW_DECAY_RANGE};
     use crate::fdn::mixer::MAX_LINES;
     use crate::Stage;
 
@@ -1834,6 +1838,13 @@ mod tests {
                 s.density
             );
             assert!((0.0..=1.0).contains(&s.tone), "{n}: tone {}", s.tone);
+            assert!((0.0..=2.0).contains(&s.width), "{n}: width {}", s.width);
+            for (trim, (min, max)) in [
+                (s.low_decay, LOW_DECAY_RANGE),
+                (s.high_decay, HIGH_DECAY_RANGE),
+            ] {
+                assert!((min..=max).contains(&trim), "{n}: decay trim {trim}");
+            }
             assert!(
                 s.post_hp_hz < s.post_lp_hz,
                 "{n}: the post filters cross at {} / {}",

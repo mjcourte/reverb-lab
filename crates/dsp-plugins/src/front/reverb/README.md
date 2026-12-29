@@ -13,6 +13,7 @@ One feedback delay network, opened at the dense end of the axis this project is 
                                                     ▲  │   ▲                            ▲       × Mix
                                                     └──┘   └──────── key: dry ──────────┘
                                          Density, Size, Decay, Tone, Lines, Width,
+                                         Low Decay, High Decay,
                                          the three modulators, Freeze
 ```
 
@@ -58,7 +59,7 @@ So the honest sentence, and the one worth having, is that this suite makes a sta
 
 ## The controls
 
-**Reverb** is the macro column. `Density` walks the axis; `Size` scales the line lengths; `Decay` is the tail length the preset asks for; `Tone` is the decay's colour, which floors at 7 kHz inside the loop because below that the tail throbs (`dsp-core/src/controls/README.md`).
+**Reverb** is the macro column. `Density` walks the axis; `Size` scales the line lengths; `Decay` is the tail length the preset asks for; `Tone` is the decay's colour, which floors at 7 kHz inside the loop because below that the tail throbs (`dsp-core/src/controls/README.md`). `Low Decay` and `High Decay` trim what Tone asks of each end, and the second may go under that floor.
 
 `Lines` is one to sixteen. The topology is not a control here: it is locked to continuous scatter, the matrix being generated from two parameters and never exposed element-wise (`dsp-core/src/fdn/README.md`).
 
@@ -74,6 +75,7 @@ There is no limiter knob. A ceiling is a mastering control and a reverb is a sen
 
 A control nothing demonstrates is a control nobody finds, and this menu is the only documentation of the parameter space a player of this panel reads. Asked of `param_map` rather than of `dsp_core::Settings`, the controls below are drawn here and reached by no preset on this menu. They are listed in `tests.rs` as `UNDEMONSTRATED`, checked both ways so the list shrinks as the gap is filled and cannot outlive it.
 
+- **Low Decay** and **High Decay**. The Lab's `Overcast` is built on both, and it needs the early stage.
 - **Ducking**, all four of it, and **Swell**. The panel draws a dynamics column and no reverb preset opens it. `Breathing Room` is the patch that would, and it is the Lab's, running both halves.
 - **The LFO box's shape row on Matrix and Spread.** Every preset takes the sine those rows open on. Line's row is reached, by `Glassworks` and `Driftwood`, and Spread's depth and rate by `Undertow` and `Nebula`.
 

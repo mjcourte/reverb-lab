@@ -62,6 +62,14 @@ The mechanism is in the mathematics above, and it is why plain brightness is the
 
 Every leg is geometric, because all three quantities are ratios: a factor matters, an offset does not. `--bin throb` measures envelope fluctuation against in-loop damping and post-filter cutoff, and taking darkness outside the loop measures strictly better on both axes: 2500 Hz in-loop alone reads 18.4 % throb at an HF share of 0.717, while 9000 in-loop with a 2200 post filter reads 13.4 % at 0.509, darker *and* smoother.
 
+### Two trims reach the decays the tone axis cannot
+
+Tone lengthens one end as it shortens the other, so a tail short at both ends is off the axis, and that is the decay a hardware cloud has: about 7 s at 125 Hz, 12 at 1 kHz and 5 at 4 kHz (`../../../../docs/experiments/cloud-reverb/`). Low Decay is a factor on the bass multiply and High Decay one on the damping cutoff. Both rest at 1.0, where the macro is untouched.
+
+**High Decay goes under the 7 kHz floor, on purpose.** The floor above stands for Tone, which never crosses it. Fitting the hardware's decay with the floor kept leaves 10 % of error against 5 % without it, and throb rises from 8.4 % to 9.3 %. The hardware reads 9.2 %, so here the throb is part of the sound being matched. The cost is stated in the control's help, and plain darkness is still the post low-pass's job.
+
+**Two trims and not three free controls.** The crossover stays on Tone: freeing it as well moves the fit from 5 % to 4 %.
+
 ### The region space's third axis is effective brightness, not in-loop damping
 
 Moving darkness out of the loop took Hall from 4 kHz of loop damping to a 6 kHz post filter and Cathedral to mild loop damping with a 2.2 kHz post filter, with measured throb falling from 17.0 % to 12.1 % at equal or greater darkness. **The region table did not follow.** Its third axis was the in-loop damping cutoff and the two centres kept their pre-migration figures, which the 7-18 kHz tone macro cannot express.
@@ -86,6 +94,6 @@ Measured at a 2 s request with 6 kHz damping, the achieved multiplier at 125 Hz 
 
 The gradient is not a ceiling on the amount, for the reason in the mathematics above: raise the crossover and the stated multiplier arrives, 1.96 of a requested 2.0 and 3.86 of 4.0.
 
-Nothing shows the figure to anyone. The shelf is driven only by `ToneSpine` and there is no user-facing bass-multiply or crossover parameter, so the multiplier is an internal spine coordinate tuned against the resulting tail rather than against its own nominal value. In the range actually shipped the warm end asks 1.8x at 240 Hz and delivers 1.52x at 125 Hz, and the even end asks 0.9x at 450 Hz and delivers 0.900x, exact because a multiplier near unity needs almost no shelf gain and the gradient has nothing to erode.
+Nothing shows the figure to anyone. Low Decay is a percentage of what Tone asks for and the crossover has no control, so the multiplier is tuned against the resulting tail rather than against its own nominal value. Along Tone alone the warm end asks 1.8x at 240 Hz and delivers 1.52x at 125 Hz, and the even end asks 0.9x at 450 Hz and delivers 0.900x, exact because a multiplier near unity needs almost no shelf gain and the gradient has nothing to erode.
 
 A steeper shelf would risk the in-loop guarantee, which is the third part of the mathematics above. If a deeper low-frequency rise is ever wanted there are three octaves of unused range between the shipped 1.8x and the 4.0x clamp, plus the crossover, before the gradient becomes the binding constraint. Reach for those first; the filter order is the last thing to change, not the first.

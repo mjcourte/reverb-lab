@@ -467,6 +467,41 @@ fn pan_spread_controls_stereo_width() {
     assert!(wide > 0.1, "full spread should be wide, got {wide}");
 }
 
+/// Past full spread the image keeps opening and the level does not move.
+#[test]
+fn width_past_full_opens_further_at_the_same_level() {
+    // Side over mid, and the total energy, both in dB.
+    let read = |spread: f32| -> (f32, f32) {
+        let mut rev = Fdn::new(48_000.0);
+        rev.set_lines(16);
+        rev.set_t60(1.0);
+        rev.set_pan_spread(spread);
+        let mut input = vec![0.0f32; 48_000];
+        input[0] = 1.0;
+        let (mut l, mut r) = (vec![0.0f32; 48_000], vec![0.0f32; 48_000]);
+        rev.process(&input, &input, &mut l, &mut r);
+        let energy = |f: fn(f32, f32) -> f32| -> f32 {
+            l.iter().zip(&r).map(|(a, b)| f(*a, *b).powi(2)).sum()
+        };
+        let (side, mid) = (energy(|a, b| a - b), energy(|a, b| a + b));
+        (10.0 * (side / mid).log10(), 10.0 * (side + mid).log10())
+    };
+    let (full, level) = read(1.0);
+    let mut last = full;
+    for spread in [1.25, 1.5, 2.0] {
+        let (width, loud) = read(spread);
+        assert!(
+            width > last + 0.5,
+            "spread {spread}: {last:.1} to {width:.1} dB"
+        );
+        assert!(
+            (loud - level).abs() < 0.3,
+            "spread {spread} moved the level {level:.2} to {loud:.2}"
+        );
+        last = width;
+    }
+}
+
 /// A mono source leads from neither side.
 ///
 /// The pans summing to zero does not say this: lines are ordered by length, so a pattern

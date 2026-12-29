@@ -207,6 +207,14 @@ Three alternatives lose. *Swapping sides without moving the first pair in* balan
 
 Two lines are not fixable by a pattern: one side has to sound first. The spine is there only at the very bottom of Density. `--bin ringpan` prints both sources along the spine.
 
+### Width past full turns each line's gains, and leaves its pan alone
+
+At full spread most lines still sit well inside the hard positions, so the tail reads 4.5 dB more mid than side and a hardware cloud reads 1.4 (`../../../../docs/experiments/cloud-reverb/`). Past 1, `set_pan_spread` raises every line's side against its mid and renormalises, so the line keeps its power and the level holds. It lives in `c`, costs nothing per sample, and cannot touch decay.
+
+**Dealing the lines nearer the hard positions loses.** It widens as well, but it changes the image of every existing preset, and input placement reads the same pans, so it would move a hard-panned source too.
+
+The far channel takes the line inverted past a hard pan. That costs about 1 dB more in a mono fold at 1.5, and it is why `Settings::apply_to` holds dual mono at 1: a leak between isolated sides is a leak whichever its sign.
+
 ### Chosen resonances ring longer inside the loop, and a bell follows its partial
 
 `Fdn::set_resonances` takes resonances keyed by an id, each a frequency, a bandwidth and a factor on its decay time, and puts a bell in every line's loop for each, under the ceiling above. It is the network's half of mjcourte/reverb-lab#151: what already rings, rings longer, and nothing outside the network can do that, because a boost on the output makes a band louder and leaves its decay where it was. Who decides which resonances is the caller's business. The network cannot reach the detector, which sits beside it in the tiers rather than below it.
