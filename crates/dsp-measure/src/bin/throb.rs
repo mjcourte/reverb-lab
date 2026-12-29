@@ -4,73 +4,10 @@
 //! frequencies ring longer than others. This asks whether the tail's level wobbles over
 //! time, a temporal property no spectral measure can see.
 //!
-//! Method: short-window RMS, the exponential decay removed by a running median in the log
-//! domain, then the coefficient of variation of what is left. Calibrated against
-//! exponentially decaying Gaussian noise, since a diffuse tail is a random field and
-//! fluctuates on its own: without the reference there is no telling an excessive wobble
-//! from the irreducible one.
+//! The method and the reference it is read against are `../analysis/throb.rs`.
 
 use dsp_core::{DensitySpine, Fdn, StereoProcessor};
-use dsp_measure::capture_ir;
-
-const WINDOW_MS: f32 = 20.0;
-/// Median window, in envelope frames: wide enough to be the decay trend, not the wobble.
-const TREND_FRAMES: usize = 25;
-
-fn throb(signal: &[f32], sr: f32, from_s: f32, to_s: f32) -> f32 {
-    let win = (WINDOW_MS * 1e-3 * sr) as usize;
-    let (a, b) = (
-        (from_s * sr) as usize,
-        ((to_s * sr) as usize).min(signal.len()),
-    );
-    let mut env = Vec::new();
-    let mut k = a;
-    while k + win <= b {
-        let e: f32 = signal[k..k + win].iter().map(|x| x * x).sum();
-        // Log domain, so removing an exponential decay is removing a straight line.
-        env.push((e / win as f32).max(1e-20).ln());
-        k += win;
-    }
-    if env.len() < TREND_FRAMES * 2 {
-        return f32::NAN;
-    }
-    // Running median as the trend, so a few loud frames cannot drag it.
-    let mut residual = Vec::with_capacity(env.len());
-    for i in 0..env.len() {
-        let lo = i.saturating_sub(TREND_FRAMES / 2);
-        let hi = (i + TREND_FRAMES / 2 + 1).min(env.len());
-        let mut w: Vec<f32> = env[lo..hi].to_vec();
-        w.sort_by(|x, y| x.partial_cmp(y).unwrap());
-        residual.push(env[i] - w[w.len() / 2]);
-    }
-    // Spread of the log residual, converted to a percentage of level.
-    let mean = residual.iter().sum::<f32>() / residual.len() as f32;
-    let var = residual
-        .iter()
-        .map(|r| (r - mean) * (r - mean))
-        .sum::<f32>()
-        / residual.len() as f32;
-    // Half the log-energy spread is the amplitude spread.
-    (var.sqrt() * 0.5).exp_m1() * 100.0
-}
-
-/// An ideally diffuse tail: Gaussian noise with the same exponential decay.
-fn reference(sr: f32, secs: f32, t60: f32) -> Vec<f32> {
-    let n = (sr * secs) as usize;
-    let mut state = 0x5eed_1234u32;
-    let mut out = Vec::with_capacity(n);
-    for k in 0..n {
-        // Irwin-Hall: twelve uniforms sum to very nearly Gaussian.
-        let mut s = 0.0f32;
-        for _ in 0..12 {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            s += (state >> 8) as f32 / 16_777_216.0 - 0.5;
-        }
-        let t = k as f32 / sr;
-        out.push(s * 10f32.powf(-3.0 * t / t60));
-    }
-    out
-}
+use dsp_measure::{capture_ir, diffuse_tail, throb};
 
 fn cathedral(mod_depth: f32, mod_rate: f32, damping: f32, sr: f32) -> Fdn {
     let mut rev = Fdn::new(sr);
@@ -94,7 +31,7 @@ fn main() {
     let sr = 48_000.0;
     let secs = 8.0;
 
-    let r = reference(sr, secs, 6.0);
+    let r = diffuse_tail(sr, secs, 6.0);
     let ideal = throb(&r, sr, 1.0, 5.0);
     println!("\n  Cathedral: envelope fluctuation in the tail, 1-5 s.");
     println!("  An ideally diffuse tail of the same decay reads {ideal:.1} %.\n");
