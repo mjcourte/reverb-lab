@@ -102,7 +102,8 @@ pub(crate) fn interval_param(name: String, semitones: f32) -> FloatParam {
     )
     .with_step_size(1.0)
     .with_unit(" st")
-    .with_value_to_string(Arc::new(|v| format!("{v:+.0}")))
+    // The added zero turns -0 into 0, which would otherwise read back as a different text.
+    .with_value_to_string(Arc::new(|v| format!("{:+.0}", v.round() + 0.0)))
     .with_string_to_value(Arc::new(|text| {
         text.trim().trim_end_matches("st").trim().parse().ok()
     }))
