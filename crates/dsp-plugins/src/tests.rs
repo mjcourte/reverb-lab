@@ -547,14 +547,21 @@ fn no_front_end_holds_on_to_a_bad_sample() {
 /// rather than the value is what allows a readout to round.
 #[test]
 fn every_control_reads_back_its_own_text() {
+    // The even count lands on a centre and the odd one just either side of it, where a
+    // signed readout can round to a negative zero.
+    let places = || {
+        [40, 99]
+            .into_iter()
+            .flat_map(|n| (0..=n).map(move |k| k as f32 / n as f32))
+    };
     let suite = suite_params();
     let mut refused = std::collections::BTreeMap::new();
     for (plugin, params) in &suite {
         for (_, ptr, _) in params.param_map() {
-            for step in 0..=40 {
+            for place in places() {
                 // SAFETY: `params` outlives every pointer its map hands out.
                 let (name, shown, back) = unsafe {
-                    let shown = ptr.normalized_value_to_string(step as f32 / 40.0, true);
+                    let shown = ptr.normalized_value_to_string(place, true);
                     let back = ptr
                         .string_to_normalized_value(&shown)
                         .map(|at| ptr.normalized_value_to_string(at, true));
