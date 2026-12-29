@@ -1,0 +1,26 @@
+parameter,Stratocumulus
+Time,20 s
+Predelay,77 ms
+Size,75 of 100
+Crossover Frequency,140 Hz
+Low Freq Time,0.15 of 2
+High Freq Time,0.04 of 2
+Low Cut (Hz / slope / Q),20 Hz / 6 dB/oct / 0.707
+High Cut (Hz / slope / Q),4 kHz / 6 dB/oct / 0.707
+Early Level,-3 dB
+Late Level,0 dB
+Echo Density,8 (max)
+Early Diffusion,89 %
+Early Diffusion Time,35 %
+Early Decay,100 %
+Late Input Mix,100 %
+Quality,ultra-high (max)
+Wall Diffusion,100 %
+Input Diffusion,60 %
+Input Diffusion Time,50 %
+Mic Spacing,90 cm
+Mod Depth,79 %
+Mod Rate,0.2 Hz
+LFO Phase,90 deg
+Pitch Mix,0 %
+Ducker Attenuation,off
