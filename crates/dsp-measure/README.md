@@ -109,7 +109,7 @@ Neither is an absolute. Both compare two captures of similar structure and say w
 
 | Module | Holds | Knows about |
 | --- | --- | --- |
-| `analysis/` | `decay`, `density`, `spectrum`, `stereo`, `brightness` | only buffers |
+| `analysis/` | `decay`, `density`, `dispersion`, `spectrum`, `stereo`, `brightness`, `onset`, `ringing`, `throb`, `align` | only buffers |
 | `ir` | `Ir`, `capture_ir`, `capture_noise`, `noise_burst`, `read_wav`, `write_wav` | the `StereoProcessor` trait, and `Engine` for noise |
 | `plot` | `Axes`, `Plot` | pixels and hertz |
 | `instrument` | `preset`, `engine_for`, `width_of`, `without_a_carrier`, `balance_db` | presets, `Settings`, the chain |
@@ -125,6 +125,12 @@ Everything in `analysis/` would serve a different reverb unchanged: it takes buf
 Always run them `--release`. Debug-build DSP measurement is unusably slow, and output goes to `out/`, which is gitignored.
 
 A bin asserts nothing. It prints a table and the reader draws the conclusion; the tests here cover the measurement functions and not the measurements, so no bin holds one and `--lib` is the whole suite.
+
+### A box that cannot be opened is read through its bypass
+
+`--bin outboard` measures hardware from recordings, so the path to it is part of every take. A fully wet reverb smears whatever marker it is sent, so no marker inside the take can say when the input arrived. The bypassed box can, because what comes back is the test file with one delay and one gain, and the bin refuses a path that leaves more than that. A take read without it is lined up on its own first arrival, and its predelay is lost.
+
+The same subtraction between two takes says more than comparing their figures does: two settings that null are one processor, where two that agree on decay and density may be anything.
 
 ### Some figures are pictures, and the pictures are SVG
 

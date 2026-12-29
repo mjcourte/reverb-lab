@@ -160,6 +160,31 @@ pub fn levels(signal: &[f32], sample_rate: f32, window: usize) -> Levels {
     }
 }
 
+/// Where the energy around `hz` is centred and how far it spreads, both in cents from `hz`.
+///
+/// The power-weighted mean and standard deviation over `within` cents either side. For a
+/// tone whose frequency wanders this is the wander's own RMS, whatever its rate, which is
+/// what makes it readable on a tail summing many wandering copies. The floor is the
+/// window's: a still tone reads about half a bin.
+pub fn pitch_spread(levels: &Levels, hz: f32, within: f32) -> (f32, f32) {
+    let ratio = 2f32.powf(within / 1200.0);
+    let lo = ((hz / ratio / levels.bin_hz).ceil() as usize).max(1);
+    let hi = ((hz * ratio / levels.bin_hz) as usize).min(levels.db.len() - 1);
+    let (mut sum, mut first, mut second) = (0.0f64, 0.0f64, 0.0f64);
+    for k in lo..=hi {
+        let power = 10f64.powf(levels.db[k] as f64 / 10.0);
+        let cents = 1200.0 * (k as f64 * levels.bin_hz as f64 / hz as f64).log2();
+        sum += power;
+        first += power * cents;
+        second += power * cents * cents;
+    }
+    let mean = first / sum;
+    (
+        mean as f32,
+        (second / sum - mean * mean).max(0.0).sqrt() as f32,
+    )
+}
+
 /// How strongly a spectrum combs, and at what delay, as (coherence 0..1, delay in ms).
 ///
 /// A comb makes `log|H(f)|` periodic in `f` with period `1/tau`, so the question is how
@@ -277,6 +302,37 @@ mod level_tests {
             "the quiet partial read as {} dB",
             l.partial_at(3_000.0)
         );
+    }
+
+    /// A tone swept sinusoidally by `d` cents spreads by the sweep's RMS, `d / sqrt(2)`.
+    #[test]
+    fn the_pitch_spread_is_the_wander_put_in_and_the_centre_is_the_tone() {
+        const RATE: f32 = 48_000.0;
+        const WINDOW: usize = 1 << 16;
+        let read = |hz: f32, cents: f32| {
+            let mut phase = 0.0f64;
+            let tone: Vec<f32> = (0..WINDOW)
+                .map(|k| {
+                    let sweep = (std::f32::consts::TAU * 5.0 * k as f32 / RATE).sin();
+                    let now = hz * 2f32.powf(cents * sweep / 1200.0);
+                    phase = (phase + (now / RATE) as f64).fract();
+                    (std::f64::consts::TAU * phase).sin() as f32
+                })
+                .collect();
+            pitch_spread(&levels(&tone, RATE, WINDOW), 1_000.0, 100.0)
+        };
+        assert!(read(1_000.0, 0.0).1 < 1.5);
+        for cents in [10.0f32, 25.0] {
+            let (centre, spread) = read(1_000.0, cents);
+            let want = cents / 2f32.sqrt();
+            assert!(
+                (spread - want).abs() < want * 0.1,
+                "{spread} against {want}"
+            );
+            assert!(centre.abs() < 1.5, "{centre}");
+        }
+        let sharp = read(1_000.0 * 2f32.powf(30.0 / 1200.0), 0.0).0;
+        assert!((sharp - 30.0).abs() < 1.0, "{sharp}");
     }
 }
 

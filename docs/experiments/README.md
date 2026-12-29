@@ -38,4 +38,5 @@ docs/experiments/
 
 | Topic | What is being looked at |
 | --- | --- |
+| [`cloud-reverb/`](cloud-reverb/) | what a hardware cloud reverb does, control by control, and how near the Lab gets |
 | [`resonance/`](resonance/) | what the detector finds in real material and what that says about suppressing it |

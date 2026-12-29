@@ -1,10 +1,7 @@
 //! Is the allpass diffusion enough, or does the tail ring?
 //!
-//! Ringing is a few modes standing out from their neighbours in the late tail, so: narrow
-//! filters (Q 30, cascaded, roughly a thirtieth of an octave), late-tail energy per band,
-//! then the damping filter's smooth tilt divided out with a running median. What is left is
-//! peakiness, and its spread is the number that matters. Resolution has to come from the
-//! filter's bandwidth and not from the step between centres (`../../DEAD-ENDS.md`).
+//! Ringing is a few modes standing out from their neighbours in the late tail, read as
+//! peakiness by the method in `../analysis/ringing.rs`.
 //!
 //! Every figure is a mean over several nearby sizes with its scatter beside it. One capture
 //! is one draw: size sets every prime delay length, so whether a mode lands inside a Q=30
@@ -12,69 +9,9 @@
 //! difference smaller than the scatter printed beside it is not an effect
 //! (`dsp-core/src/controls/DEAD-ENDS.md`).
 
-use dsp_core::{Biquad, DensitySpine, Fdn, StereoProcessor};
-use dsp_measure::capture_ir;
-
-const Q: f32 = 30.0;
-const TAIL_FROM: f32 = 0.30;
-const TAIL_TO: f32 = 1.50;
-/// Half-width of the running median used to remove the damping tilt, in bands.
-const TREND: usize = 6;
-
-fn centres() -> Vec<f32> {
-    let mut v = Vec::new();
-    let mut f = 300.0f32;
-    while f <= 4_000.0 {
-        v.push(f);
-        f *= 2f32.powf(1.0 / 24.0);
-    }
-    v
-}
-
-fn median(mut v: Vec<f32>) -> f32 {
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    v[v.len() / 2]
-}
-
-/// Per-band late energy, with the smooth tilt removed.
-///
-/// Returns (coefficient of variation, worst single peak), both as percentages.
-fn peakiness(ir: &[f32], sr: f32) -> (f32, f32) {
-    let (from, to) = ((TAIL_FROM * sr) as usize, (TAIL_TO * sr) as usize);
-    let energies: Vec<f32> = centres()
-        .iter()
-        .map(|&c| {
-            let mut a = Biquad::bandpass(c, Q, sr);
-            let mut b = Biquad::bandpass(c, Q, sr);
-            let mut e = 0.0f32;
-            for (n, &x) in ir.iter().enumerate() {
-                let y = b.process(a.process(x));
-                if n >= from && n < to.min(ir.len()) {
-                    e += y * y;
-                }
-            }
-            e.max(1e-30)
-        })
-        .collect();
-
-    // Divide out the damping tilt: a reverb is meant to be darker up top, and that is
-    // not ringing. Only the departure from the local trend is.
-    let mut residual = Vec::new();
-    for i in 0..energies.len() {
-        let lo = i.saturating_sub(TREND);
-        let hi = (i + TREND + 1).min(energies.len());
-        let trend = median(energies[lo..hi].to_vec());
-        residual.push(energies[i] / trend);
-    }
-    let mean = residual.iter().sum::<f32>() / residual.len() as f32;
-    let var = residual
-        .iter()
-        .map(|r| (r - mean) * (r - mean))
-        .sum::<f32>()
-        / residual.len() as f32;
-    let worst = residual.iter().fold(0.0f32, |m, &r| m.max(r));
-    (var.sqrt() / mean * 100.0, worst * 100.0)
-}
+use dsp_core::{DensitySpine, Fdn, StereoProcessor};
+use dsp_measure::analysis::ringing::{TAIL_FROM, TAIL_TO};
+use dsp_measure::{capture_ir, peakiness};
 
 /// Sizes the average is taken over, as fractions either side of the stated one. Each
 /// moves every prime delay length, so each gives an independent mode layout.

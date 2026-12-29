@@ -899,6 +899,43 @@ pub fn lab() -> Vec<Preset> {
                 ..Settings::base()
             },
         },
+        // Written against recordings of a hardware cloud (`docs/experiments/cloud-reverb/`).
+        // The direct feed is held under the whole and the taps bring the rest in behind it,
+        // so the level is still rising after the first arrivals. Density sits low on the
+        // spine because a slow build-up is the sound: at the top the network is a wash
+        // before the taps have landed. The taps are few and quiet because four coherent
+        // copies of the source comb what the network is fed, and that reads as ringing.
+        Preset {
+            name: "Overcast",
+            note: "A cloud that gathers. Separate echoes first, still swelling behind the \
+                   note, closing over slowly into a wide, dark drift that never settles on \
+                   one pitch.",
+            settings: Settings {
+                decay_secs: 11.5,
+                density: 0.305,
+                early: [early_feed(86.0, 0.72), early_feed(115.0, 0.69)],
+                late_mod_depth: 0.9,
+                late_mod_rate: 0.2,
+                levels: Levels {
+                    input_to_delay: 1.0,
+                    early_a: 1.0,
+                    early_b: 1.0,
+                    input_to_reverb: 0.7,
+                    send: 0.25,
+                    delay_level: 0.0,
+                    late_level: 1.0,
+                    mix: 0.4,
+                    output_gain: db_to_lin(3.1),
+                    ..Levels::default()
+                },
+                post_hp_hz: 20.0,
+                post_lp_hz: 4000.0,
+                predelay_ms: 110.0,
+                size: 1.8,
+                tone: 0.7,
+                ..Settings::base()
+            },
+        },
         // The four below are what the inserts and the matrix are for, each a routing that
         // the two halves alone cannot say.
         Preset {
@@ -1418,6 +1455,20 @@ fn loom() -> [DelaySetting; 2] {
             ],
         ),
     ]
+}
+
+/// A pair of taps for the network rather than the ear, one at `time_ms` and one `spacing`
+/// of that later, with no loop behind them.
+fn early_feed(time_ms: f32, spacing: f32) -> DelaySetting {
+    let mut taps = [Tap::default(); MAX_TAPS];
+    taps[1].spacing = spacing;
+    DelaySetting {
+        time_ms: (time_ms, time_ms),
+        taps,
+        tap_count: 2,
+        mod_stereo_phase_turns: 0.0,
+        ..DelaySetting::default()
+    }
 }
 
 /// Concert Hall's reflections at 23, 31, 47 and 61 ms, as multiples of the first past it,

@@ -17,6 +17,7 @@ pub mod ir;
 pub mod plot;
 pub mod reference;
 
+pub use analysis::align::{align, Alignment};
 pub use analysis::brightness::{hf_share, post_lowpass};
 pub use analysis::decay::{
     decay, decay_from_edc, octave_band, schroeder_edc, Decay, OCTAVE_CENTERS,
@@ -24,8 +25,11 @@ pub use analysis::decay::{
 pub use analysis::density::{
     density_at, echo_density, mean_density, mixing_time_secs, EchoDensity,
 };
-pub use analysis::spectrum::{comb, levels, log_spectrum, Levels, LogSpectrum};
+pub use analysis::onset::{onset, Onset};
+pub use analysis::ringing::peakiness;
+pub use analysis::spectrum::{comb, levels, log_spectrum, pitch_spread, Levels, LogSpectrum};
 pub use analysis::stereo::width_db;
+pub use analysis::throb::{diffuse_tail, throb};
 pub use instrument::{
     balance_db, engine_for, preset, width_of, BALANCE_WINDOW_SECS, BLOCK, MAX_DELAY_SECS,
     MAX_PREDELAY_SECS, SAMPLE_RATE,
